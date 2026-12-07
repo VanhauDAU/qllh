@@ -1,5 +1,7 @@
 # Tài liệu QLLH
 
+**Bắt buộc khi code liên quan đến tệp/media:** [Quy tắc lưu trữ QLLH V1](01-phan-tich/quy-tac-luu-tru-v1.md). Quy định này chốt R2 Standard cho triển khai thật và toàn bộ giới hạn/kiểm tra/quyền/vòng đời; xem [ADR 0002](adr/0002-storage-policy-v1.md).
+
 | Thư mục                                  | Nội dung                                          |
 | ---------------------------------------- | ------------------------------------------------- |
 | [01-phan-tich](01-phan-tich/README.md)   | Yêu cầu, phạm vi và các giai đoạn                 |

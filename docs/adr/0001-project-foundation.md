@@ -2,6 +2,8 @@
 
 Trạng thái: Accepted, 08/12/2026.
 
+Phần lựa chọn lưu trữ triển khai thật đã được [ADR 0002](0002-storage-policy-v1.md) thay thế bằng Cloudflare R2 Standard theo quy tắc V1 của chủ dự án. Các nội dung dưới đây giữ lại lịch sử quyết định ban đầu; RustFS chỉ còn là hạ tầng local/test.
+
 Quyết định: giữ Next.js full-stack modular monolith + worker, một workspace TypeScript. Hai thư mục sản phẩm cấp cao là frontend và backend. Tách thư mục để rõ trách nhiệm, chưa thêm backend HTTP process riêng. Frontend server adapter import backend trực tiếp.
 
 Env nằm trong frontend/backend, không ở root. Compose nội suy bằng file backend rồi frontend; secrets chỉ ở backend. Public config frontend phải có tiền tố NEXT_PUBLIC và an toàn để lộ.
