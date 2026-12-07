@@ -1,6 +1,6 @@
 # Tổng quan kỹ thuật
 
-Next.js 16, React 19.3, TypeScript strict, Node 26 LTS trong Docker, pnpm workspace/Turborepo, PostgreSQL 18, Prisma 7, Better Auth, pg-boss, RustFS/S3 và Nodemailer. UI: Tailwind 4, Base UI/shadcn Nova, Lucide, next-intl.
+Next.js 16, React 19.3, TypeScript strict, Node 26 LTS trong Docker, pnpm workspace/Turborepo, PostgreSQL 18, Prisma 7, Better Auth, pg-boss và Nodemailer. UI: Tailwind 4, Base UI/shadcn Nova, Lucide, next-intl. Đích lưu trữ triển khai thật là Cloudflare R2 Standard; RustFS/S3 trong scaffold chỉ dùng local/test. Xem [quy tắc lưu trữ V1](../01-phan-tich/quy-tac-luu-tru-v1.md) và [ADR 0002](../adr/0002-storage-policy-v1.md).
 
 `frontend/` sở hữu trình bày và HTTP entrypoints. `backend/` sở hữu cấu hình auth, database, worker, services và nghiệp vụ tương lai. Đây là **một modular monolith**: web gọi trực tiếp backend package, worker dùng cùng package, không có API server NestJS riêng.
 

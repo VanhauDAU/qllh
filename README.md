@@ -2,6 +2,8 @@
 
 Khung hệ thống quản lý lớp học Việt–Trung. **Chỉ dựng khung**: giao diện xem trước, theme/i18n, adapter xác thực, database nền, email worker và kho S3. Chưa triển khai các cổng nghiệp vụ, tuyển sinh, điểm danh, bài tập hay học phí. Dữ liệu trên giao diện là mẫu, nút đăng nhập chưa kích hoạt.
 
+Mọi lần code liên quan tệp/media phải tuân thủ [Quy tắc lưu trữ QLLH V1](docs/01-phan-tich/quy-tac-luu-tru-v1.md). Đích triển khai thật là **Cloudflare R2 Standard**; RustFS và các template backup hiện tại chỉ phục vụ scaffold local, cần điều chỉnh trước khi chạy dữ liệu thật.
+
 ## Cấu trúc đã chốt
 
 ```text

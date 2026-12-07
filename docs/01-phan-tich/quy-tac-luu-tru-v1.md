@@ -1,0 +1,86 @@
+# Quy tắc lưu trữ tệp và media QLLH V1
+
+Trạng thái: **bắt buộc khi phát triển QLLH**, ghi nhận ngày 08/12/2026 theo yêu cầu chủ dự án.
+
+Nguồn: `Quy-tac-luu-tru-QLLH-V1.docx`, phiên bản V1.0, “Quy định triển khai”, do chủ dự án cung cấp. Bản Markdown này lưu đầy đủ các quy tắc và giới hạn để người và AI đọc trực tiếp trong repo. Khi chủ dự án sửa quy định, cập nhật tài liệu này và ADR liên quan cùng nhau. Không tự thay giới hạn theo mặc định của thư viện.
+
+## 1. Nền tảng lưu trữ
+
+- Cloudflare R2 **Standard** lưu tệp; PostgreSQL lưu metadata, thư mục, phiên bản và quyền.
+- CDN phục vụ media đã xuất bản. Tách bucket public/private.
+- Không lưu tệp lâu dài trên backend hoặc Base64 trong database.
+- Google Drive/YouTube chỉ dùng làm link; chưa dùng Cloudinary/Stream.
+
+## 2. Media và hình ảnh
+
+| Mục đích                    | Định dạng            | Tối đa/tệp | Số lượng   |
+| --------------------------- | -------------------- | ---------- | ---------- |
+| Avatar giáo viên / học viên | JPG, JPEG, PNG, WebP | 5 MB       | 1/người    |
+| Logo trung tâm              | JPG, JPEG, PNG, WebP | 5 MB       | 1          |
+| Ảnh bìa                     | JPG, JPEG, PNG, WebP | 10 MB      | 1          |
+| Ảnh giới thiệu giáo viên    | JPG, JPEG, PNG, WebP | 10 MB      | 5          |
+| Ảnh trang giới thiệu        | JPG, JPEG, PNG, WebP | 10 MB      | 30/trang   |
+| Ảnh bài học                 | JPG, JPEG, PNG, WebP | 20 MB      | Theo quota |
+| Favicon                     | PNG, ICO             | 1 MB       | 1          |
+
+## 3. Tài liệu giảng dạy
+
+| Loại                   | Định dạng cho phép   | Tối đa/tệp  |
+| ---------------------- | -------------------- | ----------- |
+| PDF                    | PDF                  | 100 MB      |
+| Word                   | DOCX, DOC            | 50 MB       |
+| Excel                  | XLSX, XLS            | 50 MB       |
+| PowerPoint             | PPTX, PPT            | 100 MB      |
+| Văn bản / dữ liệu bảng | TXT / CSV            | 5 / 20 MB   |
+| Hình ảnh               | JPG, JPEG, PNG, WebP | 20 MB       |
+| Âm thanh               | MP3, M4A, WAV, OGG   | 50 MB       |
+| Video ngắn             | MP4, WebM            | 200 MB      |
+| Ảnh động               | GIF                  | 10 MB       |
+| Liên kết ngoài         | HTTPS URL            | 2.048 ký tự |
+
+Video dài: ưu tiên link ngoài. Hỗ trợ âm thanh từ V1 để phục vụ luyện nghe, nói và phát âm.
+
+## 4. Tệp bài tập và bài nộp
+
+| Quy định                  | Giáo viên giao bài | Học viên nộp bài |
+| ------------------------- | ------------------ | ---------------- |
+| Số tệp tối đa mỗi bài     | 10                 | 5                |
+| Dung lượng tối đa mỗi tệp | 100 MB             | 50 MB            |
+| Tổng dung lượng mỗi bài   | 300 MB             | 150 MB           |
+| Nộp văn bản trực tiếp     | Có                 | Có               |
+| Độ dài văn bản tối đa     | 30.000 ký tự       | 20.000 ký tự     |
+| Số liên kết HTTPS tối đa  | 10                 | 5                |
+| Ghi âm / video ngắn       | Có                 | Có               |
+| Tệp thực thi / tệp nén    | Không              | Không            |
+
+Áp dụng giới hạn thấp hơn giữa loại tệp và chức năng. Ví dụ: ảnh bài nộp tối đa 20 MB; video đề bài tối đa 100 MB.
+
+## 5. Định dạng bị chặn
+
+| Nhóm                | Ví dụ                                            |
+| ------------------- | ------------------------------------------------ |
+| Thực thi / hệ thống | EXE, MSI, APK, BAT, CMD, COM, DLL, SYS, ISO, DMG |
+| Script / website    | JS, PHP, PY, SH, PS1, VBS, HTML, HTM             |
+| Ảnh có mã hoạt động | SVG                                              |
+| Office chứa macro   | DOCM, XLSM, PPTM                                 |
+| Tệp nén             | ZIP, RAR, 7Z, TAR, GZ                            |
+| Không xác định      | Không có đuôi hoặc ngoài danh sách cho phép      |
+
+## 6. Bảo mật, dung lượng và vòng đời
+
+- **Kiểm tra tệp:** allowlist; kiểm tra phần mở rộng, MIME, chữ ký/nội dung và dung lượng; quét mã độc trước khi cho truy cập.
+- **Quota:** khởi điểm 5 GB/không gian giáo viên, có thể cấu hình tăng; kiểm tra ở backend.
+- **Phân quyền:** tệp mặc định riêng tư; chỉ media đã xuất bản được công khai. Kiểm tra workspace, lớp, trạng thái học và quyền từng bài ở máy chủ.
+- **Truy cập:** signed URL 1–5 phút; nếu cần thu hồi tức thì, kiểm tra quyền mỗi yêu cầu qua backend/Worker.
+- **Thư mục và phiên bản:** thư mục ảo; di chuyển không đổi quyền. Chia sẻ một tệp cho nhiều lớp; bản mới không ghi đè bản cũ.
+- **Bài nộp:** tự thay trước hạn thì giữ bản mới nhất. Giáo viên yêu cầu nộp lại thì giữ bản trước để đối chiếu.
+- **Vận hành:** dọn tệp không còn tham chiếu; tối ưu ảnh; sao lưu database và tệp vào kho độc lập, thử khôi phục trước khi chạy thật.
+
+## 7. Áp dụng vào bộ khung hiện tại
+
+Phần này ghi trạng thái repo, không bổ sung hoặc thay đổi giới hạn trong tài liệu nguồn:
+
+- R2 Standard là đích triển khai thật. RustFS/S3 đang có trong Docker chỉ phục vụ phát triển và kiểm thử local; không thay thế quyết định dùng R2.
+- Bộ khung chưa triển khai upload nghiệp vụ, quét mã độc, quota, metadata/phiên bản/chia sẻ hoặc bucket public/private. Không mô tả những phần này là đã hoàn thành.
+- Compose production và scripts backup/restore hiện còn dựa trên volume RustFS; cần điều chỉnh cho R2 và kho sao lưu độc lập trước khi triển khai thật. Lần ghi nhận quy tắc này chưa thay đổi runtime hoặc di chuyển tệp.
+- Khi triển khai upload, kiểm tra toàn bộ mục 1–6 cùng yêu cầu nghiệp vụ. Giới hạn request của framework/proxy, SDK hoặc UI không được âm thầm thay thế giới hạn ở đây.
