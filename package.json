@@ -1,0 +1,53 @@
+{
+  "name": "qllh",
+  "type": "module",
+  "private": true,
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "pnpm db:generate && turbo build",
+    "typecheck": "pnpm db:generate && turbo typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test",
+    "db:generate": "pnpm --filter @qllh/database generate",
+    "db:migrate": "pnpm --filter @qllh/database migrate",
+    "infra:init": "pnpm --filter @qllh/backend infra:init",
+    "backup": "bash scripts/backup.sh",
+    "restore": "bash scripts/restore.sh"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@axe-core/playwright": "^4.11.0",
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.57.0",
+    "@qllh/database": "workspace:*",
+    "@qllh/domain": "workspace:*",
+    "@qllh/i18n": "workspace:*",
+    "@qllh/services": "workspace:*",
+    "@qllh/ui": "workspace:*",
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^26.0.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^16.5.0",
+    "jsdom": "^27.2.0",
+    "prettier": "^3.7.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "^4.21.0",
+    "turbo": "^2.6.1",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.48.0",
+    "vitest": "^4.0.15"
+  }
+}

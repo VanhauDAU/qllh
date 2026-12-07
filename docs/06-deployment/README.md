@@ -1,0 +1,24 @@
+# Docker và triển khai
+
+## Env
+
+Chỉ có `frontend/.env` (public configuration) và `backend/.env` (database, auth, SMTP, S3 và Compose). Hai `.env.example` được commit. Compose lấy nội suy bằng hai `--env-file`; wrapper `scripts/compose.sh` đã thêm sẵn. Không tạo root `.env`.
+
+Next local đọc backend env trong `next.config.ts` trên server; worker tự đọc `backend/.env`. Container nhận biến tại runtime qua env_file. Không COPY env vào image. Dùng secret ngẫu nhiên URL-safe; thay mật khẩu DB cần đổi role trong DB cùng lúc, không chỉ sửa env trên volume cũ.
+
+## VPS
+
+Trỏ DNS, mở 80/443, đặt APP_DOMAIN, BETTER_AUTH_URL=https://domain và cấu hình SMTP thật trong backend env. File production dùng riêng:
+
+```sh
+bash scripts/compose.sh -f compose.production.yaml config --quiet
+bash scripts/compose.sh -f compose.production.yaml up --build -d
+```
+
+Production không có Mailpit, không publish DB/S3; Caddy cấp HTTPS. Web image standalone chạy non-root; worker non-root; root filesystem chỉ đọc với tmpfs cần thiết. Worker và web chỉ chạy sau migration và khởi tạo bucket thành công. Chưa deploy VPS trong lần dựng khung này.
+
+## Backup và phục hồi
+
+Scripts dùng `pg_dump`, snapshot volume S3 khi dừng ghi, `age` để mã hóa và `scp` ra máy ngoài VPS. Cài age, đặt AGE_RECIPIENT và BACKUP_TARGET; chạy `pnpm backup`. Lập lịch bằng cron/systemd của VPS khi triển khai thật (chưa tự cài lịch).
+
+`pnpm restore` yêu cầu RESTORE_ARCHIVE, AGE_IDENTITY và RESTORE_TO_EMPTY=yes; chỉ nhận stack khôi phục có database/volume trống. Khôi phục dump không chạy init lại đè schema. Đối chiếu bảng, queue, bucket và health trước mở web/worker. Giữ khóa age ngoài VPS, thử phục hồi mỗi tháng. Script là nền vận hành, cần kiểm chứng trên hạ tầng đích.

@@ -1,0 +1,7 @@
+# Phân tích và phạm vi
+
+Nguồn yêu cầu: bản kế hoạch Word ngày 07/12/2026 do người dùng cung cấp. Bổ sung mới nhất: chỉ dựng khung, hai thư mục frontend/backend, env riêng, docs theo nhóm.
+
+Hệ thống dự kiến gồm Admin chỉ quản lý giáo viên; giáo viên có không gian riêng; học viên chỉ xem lớp và kết quả của mình; trang giới thiệu công khai không lộ dữ liệu nội bộ.
+
+Thứ tự phát triển tương lai: nền tảng → tuyển sinh → vận hành lớp → nội dung/kết quả → học phí/trang kéo thả. Hiện tại chỉ giao nền kỹ thuật và mẫu UI. Giữ chỗ 48 giờ, quyền theo lớp, lịch theo múi giờ và ghi nhận học phí thủ công là yêu cầu tương lai, chưa phải tính năng đã hoàn thành.

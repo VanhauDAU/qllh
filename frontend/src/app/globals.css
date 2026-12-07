@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "@fontsource/noto-sans/latin-400.css";
+@import "@fontsource/noto-sans/latin-600.css";
+@import "@fontsource/noto-sans/vietnamese-400.css";
+@import "@fontsource/noto-sans/vietnamese-600.css";
+@import "@fontsource/noto-sans-sc/400.css";
+@import "@qllh/ui/styles.css";
+@source "../../ui/src";
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+}

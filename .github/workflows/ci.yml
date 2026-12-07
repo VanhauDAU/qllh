@@ -1,0 +1,35 @@
+name: Foundation checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare local infrastructure env
+        run: |
+          cp frontend/.env.example frontend/.env
+          cp backend/.env.example backend/.env
+      - run: bash scripts/compose.sh up -d db storage mailpit
+      - run: bash scripts/compose.sh run --build --rm migrate
+      - run: bash scripts/compose.sh up -d worker
+      - run: pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build
+      - run: pnpm test:integration
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+        env:
+          BETTER_AUTH_SECRET: ci_only_secret_at_least_thirty_two_characters
+      - run: docker build --target web -t qllh-web:ci .
+      - run: docker build --target worker -t qllh-worker:ci .
+      - name: Show infrastructure logs on failure
+        if: failure()
+        run: bash scripts/compose.sh logs --tail=100

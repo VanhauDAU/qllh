@@ -1,0 +1,52 @@
+name: qllh
+include: []
+services:
+  db:
+    extends: { file: compose.yaml, service: db }
+    ports: !reset []
+  storage:
+    extends: { file: compose.yaml, service: storage }
+    ports: !reset []
+  migrate:
+    extends: { file: compose.yaml, service: migrate }
+    build: { context: ., target: tools }
+  web:
+    extends: { file: compose.yaml, service: web }
+    build: { context: ., target: web }
+    environment:
+      NODE_ENV: production
+      SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+    ports: !reset []
+    volumes: !reset []
+    read_only: true
+    tmpfs: ["/tmp", "/app/frontend/.next/cache:uid=1000,gid=1000"]
+  worker:
+    extends: { file: compose.yaml, service: worker }
+    build: { context: ., target: worker }
+    command: ["pnpm", "--filter", "@qllh/backend", "start"]
+    volumes: !reset []
+    environment:
+      NODE_ENV: production
+      SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+    read_only: true
+    tmpfs: ["/tmp"]
+  caddy:
+    image: caddy:2-alpine
+    environment: { APP_DOMAIN: "${APP_DOMAIN:?Set APP_DOMAIN}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      [
+        "./infra/Caddyfile:/etc/caddy/Caddyfile:ro",
+        "caddy_data:/data",
+        "caddy_config:/config",
+      ]
+    depends_on:
+      web: { condition: service_healthy }
+    restart: unless-stopped
+volumes:
+  database:
+  objects:
+  caddy_data:
+  caddy_config:

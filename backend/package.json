@@ -1,0 +1,23 @@
+{
+  "name": "@qllh/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --import tsx --watch src/index.ts",
+    "start": "node --env-file-if-exists=.env --import tsx src/index.ts",
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "infra:init": "node --env-file-if-exists=.env --import tsx scripts/init.ts"
+  },
+  "dependencies": {
+    "@qllh/services": "workspace:*",
+    "@qllh/database": "workspace:*",
+    "tsx": "^4.21.0",
+    "better-auth": "1.7.30",
+    "pg-boss": "12.41.0",
+    "@qllh/domain": "workspace:*"
+  },
+  "exports": {
+    "./auth": "./src/auth.ts"
+  }
+}
