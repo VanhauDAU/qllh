@@ -7,6 +7,9 @@ services:
   storage:
     extends: { file: compose.yaml, service: storage }
     ports: !reset []
+  scanner:
+    extends: { file: compose.yaml, service: scanner }
+    ports: !reset []
   migrate:
     extends: { file: compose.yaml, service: migrate }
     build: { context: ., target: tools }
@@ -48,5 +51,6 @@ services:
 volumes:
   database:
   objects:
+  virusdb:
   caddy_data:
   caddy_config:

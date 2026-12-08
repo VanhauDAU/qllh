@@ -13,14 +13,41 @@ export const db =
       "postgresql://qllh_app:local_application_password@localhost:55432/qllh",
   );
 if (process.env.NODE_ENV !== "production") globalDb.qllhDb = db;
-export type Actor = { id: string; role: "ADMIN" | "TEACHER" | "STUDENT" };
+export type Actor = {
+  id: string;
+  role: "ADMIN" | "TEACHER" | "STUDENT";
+  requestId?: string;
+};
+
+async function setActorContext(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  workspaceId?: string,
+) {
+  await tx.$executeRaw`SELECT
+    set_config('app.user_id', ${actor.id}, true),
+    set_config('app.actor_role', ${actor.role}, true),
+    set_config('app.workspace_id', ${workspaceId ?? ""}, true),
+    set_config('app.request_id', ${actor.requestId ?? ""}, true)`;
+}
+
+export async function actorTransaction<T>(
+  actor: Actor,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await setActorContext(tx, actor);
+    return work(tx);
+  });
+}
+
 export async function tenantTransaction<T>(
   actor: Actor,
   workspaceId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ) {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${actor.id}, true), set_config('app.workspace_id', ${workspaceId}, true)`;
+    await setActorContext(tx, actor, workspaceId);
     return work(tx);
   });
 }

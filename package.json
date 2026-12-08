@@ -19,6 +19,8 @@
     "db:generate": "pnpm --filter @qllh/database generate",
     "db:migrate": "pnpm --filter @qllh/database migrate",
     "infra:init": "pnpm --filter @qllh/backend infra:init",
+    "admin:bootstrap": "pnpm --filter @qllh/backend admin:bootstrap",
+    "admin:reset-totp": "pnpm --filter @qllh/backend admin:reset-totp",
     "backup": "bash scripts/backup.sh",
     "restore": "bash scripts/restore.sh"
   },

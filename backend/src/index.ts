@@ -1,31 +1,238 @@
 import { createServer } from "node:http";
-import { db } from "@qllh/database";
+import { db, Prisma } from "@qllh/database";
 import {
   logger,
   newQueue,
   mailer,
   mailSchema,
   ensureBucket,
+  processAvatarAsset,
+  processSupportAsset,
+  cleanupOrphanMedia,
+  scannerReady,
+  runM01LifecycleSweep,
+  sha256,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
 await boss.start();
 await ensureBucket();
+
+function emailForOutbox(event: { type: string; payload: unknown }) {
+  const payload = event.payload as Record<string, unknown>;
+  const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+  if (event.type === "identity.teacher.activation.requested")
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Kích hoạt tài khoản giáo viên / 激活教师账号",
+      text: `${appUrl}/giaovien/activate?token=${encodeURIComponent(String(payload.token))}`,
+    };
+  if (event.type === "identity.admin.activation.requested")
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Kích hoạt tài khoản quản trị / 激活管理员账号",
+      text: `${appUrl}/admin/activate?token=${encodeURIComponent(String(payload.token))}`,
+    };
+  if (event.type === "identity.account.locked" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Tài khoản đã bị khóa / 账号已锁定",
+      text: "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên. / 您的账号已被锁定，请联系管理员。",
+    };
+  if (event.type === "identity.account.unlocked" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Tài khoản đã được mở khóa / 账号已解锁",
+      text: "Tài khoản đã được mở khóa. Vui lòng đăng nhập lại. / 账号已解锁，请重新登录。",
+    };
+  if (event.type === "identity.teacher.activated" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Tài khoản đã kích hoạt / 账号已激活",
+      text: "Tài khoản của bạn đã được kích hoạt. / 您的账号已激活。",
+    };
+  if (event.type === "identity.account.deletion.requested" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Đã nhận yêu cầu xóa tài khoản / 已收到账号删除申请",
+      text: "Yêu cầu xóa tài khoản đã được ghi nhận. / 账号删除申请已记录。",
+    };
+  if (event.type === "identity.account.deletion.cancelled" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Đã hủy yêu cầu xóa / 删除申请已取消",
+      text: "Yêu cầu xóa tài khoản đã được hủy. / 账号删除申请已取消。",
+    };
+  if (event.type === "identity.role-change.consent.requested" && payload.email)
+    return {
+      to: String(payload.email),
+      subject: "QLLH · Xác nhận đổi vai trò / 确认角色变更",
+      text: `${appUrl}/role-change/consent?token=${encodeURIComponent(String(payload.token))}`,
+    };
+  return null;
+}
+
+await boss.work("outbox-dispatch", async () => {
+  const events = await db.outboxEvent.findMany({
+    where: { publishedAt: null },
+    orderBy: { occurredAt: "asc" },
+    take: 25,
+  });
+  for (const event of events) {
+    const email = emailForOutbox(event);
+    const safePayload = {
+      ...(event.payload as Record<string, unknown>),
+    };
+    delete safePayload.token;
+    try {
+      if (event.type === "media.avatar.uploaded") {
+        const payload = event.payload as { assetId?: unknown };
+        await boss.send(
+          "media-process-avatar",
+          { assetId: String(payload.assetId ?? "") },
+          { singletonKey: event.id },
+        );
+      } else if (event.type === "media.support.uploaded") {
+        const payload = event.payload as { assetId?: unknown };
+        await boss.send(
+          "media-process-support",
+          { assetId: String(payload.assetId ?? "") },
+          { singletonKey: event.id },
+        );
+      } else if (email)
+        await boss.send(
+          "email",
+          { ...email, outboxEventId: event.id, templateKey: event.type },
+          { singletonKey: event.id },
+        );
+      await db.outboxEvent.updateMany({
+        where: { id: event.id, publishedAt: null },
+        data: {
+          publishedAt: new Date(),
+          attempts: { increment: 1 },
+          lastError: null,
+          payload: safePayload as Prisma.InputJsonObject,
+        },
+      });
+    } catch (error) {
+      await db.outboxEvent.update({
+        where: { id: event.id },
+        data: {
+          attempts: { increment: 1 },
+          lastError:
+            error instanceof Error ? error.message.slice(0, 500) : "unknown",
+        },
+      });
+      throw error;
+    }
+  }
+});
+
+await boss.work("media-process-avatar", async (jobs) => {
+  for (const job of jobs) {
+    const assetId = String((job.data as { assetId?: unknown }).assetId ?? "");
+    if (assetId) await processAvatarAsset(assetId);
+  }
+});
+
+await boss.work("media-process-support", async (jobs) => {
+  for (const job of jobs) {
+    const assetId = String((job.data as { assetId?: unknown }).assetId ?? "");
+    if (assetId) await processSupportAsset(assetId);
+  }
+});
+
+await boss.work("m01-lifecycle-sweep", async () => {
+  const [identity, media] = await Promise.all([
+    runM01LifecycleSweep(),
+    cleanupOrphanMedia(),
+  ]);
+  logger.info({ identity, media }, "M01 lifecycle sweep completed");
+});
+
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
-    await mailer.sendMail({
-      ...data,
-      from: process.env.SMTP_FROM ?? "QLLH <hello@qllh.local>",
-      messageId: `<${job.id}@qllh.local>`,
-    });
-    logger.info({ jobId: job.id }, "email delivered");
+    const { outboxEventId, templateKey, ...message } = data;
+    const recipientHash = sha256(data.to);
+    const [local, domain = ""] = data.to.split("@");
+    const recipientMask = `${local.slice(0, 2)}***@${domain}`;
+    if (outboxEventId && templateKey)
+      await db.emailDelivery.upsert({
+        where: {
+          outboxEventId_templateKey_recipientHash: {
+            outboxEventId,
+            templateKey,
+            recipientHash,
+          },
+        },
+        create: {
+          outboxEventId,
+          templateKey,
+          recipientHash,
+          recipientMask,
+          attempts: 1,
+        },
+        update: { status: "PENDING", attempts: { increment: 1 } },
+      });
+    try {
+      await mailer.sendMail({
+        ...message,
+        from: process.env.SMTP_FROM ?? "QLLH <hello@qllh.local>",
+        messageId: `<${job.id}@qllh.local>`,
+      });
+      if (outboxEventId && templateKey)
+        await db.emailDelivery.update({
+          where: {
+            outboxEventId_templateKey_recipientHash: {
+              outboxEventId,
+              templateKey,
+              recipientHash,
+            },
+          },
+          data: { status: "SENT", lastErrorCode: null, nextRetryAt: null },
+        });
+      logger.info({ jobId: job.id }, "email delivered");
+    } catch (error) {
+      if (outboxEventId && templateKey)
+        await db.emailDelivery.update({
+          where: {
+            outboxEventId_templateKey_recipientHash: {
+              outboxEventId,
+              templateKey,
+              recipientHash,
+            },
+          },
+          data: {
+            status: "FAILED_RETRYABLE",
+            lastErrorCode: "SMTP_DELIVERY_FAILED",
+            nextRetryAt: new Date(Date.now() + 60_000),
+          },
+        });
+      throw error;
+    }
   }
+});
+
+const outboxTimer = setInterval(() => {
+  void boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-poll" });
+}, 5000);
+outboxTimer.unref();
+const lifecycleTimer = setInterval(() => {
+  void boss.send("m01-lifecycle-sweep", null, {
+    singletonKey: "m01-lifecycle-sweep",
+  });
+}, 60_000);
+lifecycleTimer.unref();
+await boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-start" });
+await boss.send("m01-lifecycle-sweep", null, {
+  singletonKey: "m01-lifecycle-start",
 });
 const server = createServer(async (_req, res) => {
   try {
     await db.$queryRaw`SELECT 1`;
     await boss.getQueue("email");
+    await scannerReady();
     res.writeHead(200).end("ok");
   } catch {
     res.writeHead(503).end("unavailable");
@@ -34,6 +241,8 @@ const server = createServer(async (_req, res) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   process.on(signal, async () => {
     server.close();
+    clearInterval(outboxTimer);
+    clearInterval(lifecycleTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

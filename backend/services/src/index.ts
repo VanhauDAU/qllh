@@ -7,6 +7,7 @@ import {
   HeadBucketCommand,
   CreateBucketCommand,
 } from "@aws-sdk/client-s3";
+export * from "./m01/index";
 export const logger = pino({
   redact: [
     "password",
@@ -21,6 +22,8 @@ export const mailSchema = z.object({
   to: z.email(),
   subject: z.string().max(200),
   text: z.string().max(10000),
+  outboxEventId: z.string().optional(),
+  templateKey: z.string().max(100).optional(),
 });
 export const mailer = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "localhost",

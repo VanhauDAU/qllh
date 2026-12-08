@@ -3,11 +3,19 @@ import { db } from "@qllh/database";
 import { ensureBucket } from "@qllh/services";
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL });
 await boss.start();
-await boss.createQueue("email", {
-  retryLimit: 5,
-  retryDelay: 15,
-  retryBackoff: true,
-});
+for (const queueName of [
+  "email",
+  "outbox-dispatch",
+  "media-process-avatar",
+  "media-process-support",
+  "m01-lifecycle-sweep",
+]) {
+  await boss.createQueue(queueName, {
+    retryLimit: 5,
+    retryDelay: 15,
+    retryBackoff: true,
+  });
+}
 await db.$executeRawUnsafe("GRANT USAGE ON SCHEMA pgboss TO qllh_app");
 await db.$executeRawUnsafe(
   "GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA pgboss TO qllh_app",
