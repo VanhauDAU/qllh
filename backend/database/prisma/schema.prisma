@@ -1,79 +1,636 @@
 generator client {
   provider = "prisma-client"
-  output = "../src/generated/prisma"
+  output   = "../src/generated/prisma"
 }
+
 datasource db {
   provider = "postgresql"
 }
+
 enum Role {
   ADMIN
   TEACHER
   STUDENT
 }
+
+enum UserStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  LOCKED
+  DELETION_PENDING
+  DELETED
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  LOCKED
+  CLOSURE_PENDING
+  ARCHIVED
+}
+
+enum ProvisioningStatus {
+  PENDING
+  SENT
+  ACTIVATED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReferralStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum RoleChangeStatus {
+  DRAFT
+  CHECKED
+  AWAITING_USER_CONSENT
+  READY
+  EXECUTED
+  REJECTED
+  BLOCKED
+  EXPIRED
+  CANCELLED
+}
+
+enum DeletionRequestStatus {
+  PENDING
+  CANCELLED
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+enum MediaPurpose {
+  AVATAR
+  SUPPORT_ATTACHMENT
+}
+
+enum MediaStatus {
+  PENDING
+  UPLOADED
+  SCANNING
+  READY
+  REJECTED
+  ORPHANED
+  DELETED
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum AnnouncementAudience {
+  ALL
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum MaintenanceMode {
+  OFF
+  READ_ONLY
+  BLOCK_ALL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED_RETRYABLE
+  FAILED_FINAL
+}
+
+enum SettingScope {
+  SYSTEM
+  WORKSPACE
+}
+
 model User {
-  id String @id
-  name String
-  email String @unique
-  emailVerified Boolean @default(false)
-  image String?
-  role Role @default(STUDENT)
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
-  sessions Session[]
-  accounts Account[]
-  workspaces Workspace[]
+  id                String     @id
+  name              String
+  email             String     @unique
+  emailVerified     Boolean    @default(false)
+  image             String?
+  phoneE164         String?    @db.VarChar(16)
+  role              Role       @default(STUDENT)
+  status            UserStatus @default(PENDING_ACTIVATION)
+  credentialVersion Int        @default(1)
+  twoFactorEnabled  Boolean    @default(false)
+  createdAt         DateTime   @default(now()) @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @db.Timestamptz
+
+  sessions                Session[]
+  accounts                Account[]
+  twoFactors              TwoFactor[]
+  profile                 UserProfile?
+  publicProfileDraft      TeacherPublicProfileDraft?
+  workspaces              Workspace[]
+  accountLocks            AccountLock[]              @relation("LockedUser")
+  createdAccountLocks     AccountLock[]              @relation("LockCreator")
+  releasedAccountLocks    AccountLock[]              @relation("LockReleaser")
+  roleChanges             RoleChangeRequest[]        @relation("RoleChangeTarget")
+  createdRoleChanges      RoleChangeRequest[]        @relation("RoleChangeCreator")
+  deletionRequests        AccountDeletionRequest[]
+  teacherProvisionings    TeacherProvisioning[]      @relation("ProvisionedUser")
+  createdProvisionings    TeacherProvisioning[]      @relation("ProvisioningCreator")
+  teacherReferrals        TeacherReferral[]          @relation("ReferralCreator")
+  reviewedReferrals       TeacherReferral[]          @relation("ReferralReviewer")
+  auditEvents             AuditEvent[]               @relation("AuditActor")
+  mediaAssets             MediaAsset[]
+  supportRequests         SupportRequest[]           @relation("SupportRequester")
+  assignedSupportRequests SupportRequest[]           @relation("SupportAssignee")
+  createdAnnouncements    SystemAnnouncement[]
+  createdSettings         SystemSettingOverride[]    @relation("SettingCreator")
+
+  @@index([role, status])
+  @@index([status, createdAt])
 }
+
+model UserProfile {
+  userId        String          @id
+  chineseName   String?         @db.VarChar(50)
+  birthDate     DateTime?       @db.Date
+  bio           String?         @db.VarChar(2000)
+  locale        String          @default("vi") @db.VarChar(10)
+  timezone      String          @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  theme         ThemePreference @default(SYSTEM)
+  avatarAssetId String?         @unique
+  createdAt     DateTime        @default(now()) @db.Timestamptz
+  updatedAt     DateTime        @updatedAt @db.Timestamptz
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatarAsset MediaAsset? @relation("ActiveAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
+}
+
+model TeacherPublicProfileDraft {
+  userId            String   @id
+  introduction      String?  @db.VarChar(2000)
+  experience        String?  @db.VarChar(5000)
+  credentials       Json?
+  specialties       Json?
+  teachingLanguages Json?
+  publicContact     Json?
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model Session {
-  id String @id
-  expiresAt DateTime @db.Timestamptz
-  token String @unique
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
-  ipAddress String?
-  userAgent String?
-  userId String
+  id                String    @id
+  expiresAt         DateTime  @db.Timestamptz
+  token             String    @unique
+  createdAt         DateTime  @default(now()) @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @db.Timestamptz
+  ipAddress         String?
+  userAgent         String?
+  lastActivityAt    DateTime  @default(now()) @db.Timestamptz
+  revokedAt         DateTime? @db.Timestamptz
+  revokedReason     String?   @db.VarChar(100)
+  credentialVersion Int       @default(1)
+  userId            String
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
+  @@index([userId, expiresAt])
 }
+
 model Account {
-  id String @id
-  accountId String
-  providerId String
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken String?
-  refreshToken String?
-  idToken String?
-  accessTokenExpiresAt DateTime? @db.Timestamptz
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz
   refreshTokenExpiresAt DateTime? @db.Timestamptz
-  scope String?
-  password String?
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
   @@index([userId])
 }
+
 model Verification {
-  id String @id
+  id         String   @id
   identifier String
-  value String
-  expiresAt DateTime @db.Timestamptz
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
+  value      String
+  expiresAt  DateTime @db.Timestamptz
+  createdAt  DateTime @default(now()) @db.Timestamptz
+  updatedAt  DateTime @updatedAt @db.Timestamptz
+
   @@index([identifier])
 }
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean   @default(false)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+}
+
+model AccountLock {
+  id            String    @id @default(cuid())
+  userId        String
+  kind          String    @db.VarChar(50)
+  reason        String    @db.VarChar(1000)
+  startsAt      DateTime  @default(now()) @db.Timestamptz
+  expiresAt     DateTime? @db.Timestamptz
+  releasedAt    DateTime? @db.Timestamptz
+  createdById   String
+  releasedById  String?
+  releaseReason String?   @db.VarChar(1000)
+  workspaceStatusBeforeLock WorkspaceStatus?
+
+  user       User  @relation("LockedUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy  User  @relation("LockCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  releasedBy User? @relation("LockReleaser", fields: [releasedById], references: [id], onDelete: Restrict)
+
+  @@index([userId, releasedAt, expiresAt])
+}
+
+model RoleChangeRequest {
+  id               String           @id @default(cuid())
+  userId           String
+  fromRole         Role
+  toRole           Role
+  status           RoleChangeStatus @default(DRAFT)
+  reason           String           @db.VarChar(1000)
+  checks           Json?
+  consentTokenHash String?
+  expiresAt        DateTime?        @db.Timestamptz
+  consentedAt      DateTime?        @db.Timestamptz
+  executedAt       DateTime?        @db.Timestamptz
+  createdById      String
+  createdAt        DateTime         @default(now()) @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @db.Timestamptz
+
+  user      User @relation("RoleChangeTarget", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy User @relation("RoleChangeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
+model AccountDeletionRequest {
+  id               String                @id @default(cuid())
+  userId           String
+  status           DeletionRequestStatus @default(PENDING)
+  requestedAt      DateTime              @default(now()) @db.Timestamptz
+  cancelUntil      DateTime              @db.Timestamptz
+  cancelledAt      DateTime?             @db.Timestamptz
+  processedAt      DateTime?             @db.Timestamptz
+  legalHoldSummary String?               @db.VarChar(1000)
+  reason           String?               @db.VarChar(1000)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
 model Workspace {
-  id String @id @default(cuid())
-  name String
-  slug String @unique
-  ownerId String
-  owner User @relation(fields: [ownerId], references: [id])
-  locked Boolean @default(false)
-  createdAt DateTime @default(now()) @db.Timestamptz
+  id                 String          @id @default(cuid())
+  name               String          @db.VarChar(100)
+  slug               String          @unique @db.VarChar(50)
+  ownerId            String          @unique
+  status             WorkspaceStatus @default(ACTIVE)
+  slugChangedAt      DateTime?       @db.Timestamptz
+  closureRequestedAt DateTime?       @db.Timestamptz
+  closureEffectiveAt DateTime?       @db.Timestamptz
+  createdAt          DateTime        @default(now()) @db.Timestamptz
+  updatedAt          DateTime        @updatedAt @db.Timestamptz
+
+  owner            User                    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  profile          WorkspaceProfile?
+  slugHistory      WorkspaceSlugHistory[]
+  limits           WorkspaceLimit?
+  usage            WorkspaceUsage?
+  provisionings    TeacherProvisioning[]
+  mediaAssets      MediaAsset[]
+  settingOverrides SystemSettingOverride[]
+  auditEvents      AuditEvent[]
+
+  @@index([status, createdAt])
+}
+
+model WorkspaceProfile {
+  workspaceId      String   @id
+  shortDescription String?  @db.VarChar(500)
+  introduction     String?  @db.VarChar(10000)
+  contactEmail     String?  @db.VarChar(254)
+  contactPhone     String?  @db.VarChar(16)
+  address          String?  @db.VarChar(300)
+  socialLinks      Json?
+  publicFields     Json?
+  brandColor       String?  @db.VarChar(20)
+  logoAssetId      String?
+  coverAssetId     String?
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WorkspaceSlugHistory {
+  id          String   @id @default(cuid())
+  workspaceId String
+  slug        String   @unique @db.VarChar(50)
+  validUntil  DateTime @db.Timestamptz
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([validUntil])
+}
+
+model WorkspaceLimit {
+  workspaceId        String   @id
+  courseLimit        Int      @default(100)
+  classLimit         Int      @default(50)
+  studentsPerClass   Int      @default(100)
+  activeStudentLimit Int      @default(500)
+  storageBytes       BigInt   @default(5368709120)
+  version            Int      @default(1)
+  updatedAt          DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WorkspaceUsage {
+  workspaceId     String    @id
+  courseCount     Int       @default(0)
+  classCount      Int       @default(0)
+  studentCount    Int       @default(0)
+  readyBytes      BigInt    @default(0)
+  reservedBytes   BigInt    @default(0)
+  mediaBytes      BigInt    @default(0)
+  documentBytes   BigInt    @default(0)
+  submissionBytes BigInt    @default(0)
+  version         Int       @default(1)
+  reconciledAt    DateTime? @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model TeacherProvisioning {
+  id           String             @id @default(cuid())
+  userId       String
+  workspaceId  String
+  status       ProvisioningStatus @default(PENDING)
+  tokenHash    String             @unique
+  tokenVersion Int                @default(1)
+  expiresAt    DateTime           @db.Timestamptz
+  sentAt       DateTime?          @db.Timestamptz
+  activatedAt  DateTime?          @db.Timestamptz
+  cancelledAt  DateTime?          @db.Timestamptz
+  createdById  String
+  createdAt    DateTime           @default(now()) @db.Timestamptz
+  updatedAt    DateTime           @updatedAt @db.Timestamptz
+
+  user      User      @relation("ProvisionedUser", fields: [userId], references: [id], onDelete: Restrict)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  createdBy User      @relation("ProvisioningCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([expiresAt, status])
+}
+
+model TeacherReferral {
+  id             String         @id @default(cuid())
+  referrerUserId String
+  name           String         @db.VarChar(100)
+  email          String         @db.VarChar(254)
+  phoneE164      String         @db.VarChar(16)
+  workspaceName  String         @db.VarChar(100)
+  status         ReferralStatus @default(PENDING)
+  reason         String?        @db.VarChar(1000)
+  reviewedById   String?
+  reviewedAt     DateTime?      @db.Timestamptz
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @db.Timestamptz
+
+  referrer   User  @relation("ReferralCreator", fields: [referrerUserId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("ReferralReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@index([referrerUserId, status])
+  @@index([email, status])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorId     String?
+  action      String   @db.VarChar(100)
+  targetType  String   @db.VarChar(100)
+  targetId    String?  @db.VarChar(191)
+  workspaceId String?
+  before      Json?
+  after       Json?
+  reason      String?  @db.VarChar(1000)
+  requestId   String   @db.VarChar(100)
+  ipHash      String?  @db.VarChar(128)
+  userAgent   String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  actor     User?      @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  type        String    @db.VarChar(100)
+  payload     Json
+  dedupeKey   String    @unique @db.VarChar(191)
+  occurredAt  DateTime  @default(now()) @db.Timestamptz
+  publishedAt DateTime? @db.Timestamptz
+  attempts    Int       @default(0)
+  lastError   String?   @db.VarChar(500)
+
+  @@index([publishedAt, occurredAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  actorId     String
+  operation   String   @db.VarChar(100)
+  key         String   @db.VarChar(191)
+  requestHash String   @db.VarChar(128)
+  result      Json?
+  expiresAt   DateTime @db.Timestamptz
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  @@unique([actorId, operation, key])
+  @@index([expiresAt])
+}
+
+model SystemSettingOverride {
+  id          String       @id @default(cuid())
+  key         String       @db.VarChar(100)
+  scope       SettingScope @default(SYSTEM)
+  scopeId     String?
+  value       Json
+  version     Int          @default(1)
+  reason      String       @db.VarChar(1000)
+  createdById String
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  updatedAt   DateTime     @updatedAt @db.Timestamptz
+
+  createdBy User       @relation("SettingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  workspace Workspace? @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+
+  @@unique([key, scope, scopeId])
+}
+
+model MediaAsset {
+  id               String       @id @default(cuid())
+  ownerUserId      String?
+  workspaceId      String?
+  purpose          MediaPurpose
+  status           MediaStatus  @default(PENDING)
+  objectKey        String       @unique @db.VarChar(500)
+  derivedObjectKey String?      @unique @db.VarChar(500)
+  originalName     String?      @db.VarChar(255)
+  extension        String       @db.VarChar(20)
+  declaredMime     String       @db.VarChar(100)
+  detectedMime     String?      @db.VarChar(100)
+  bytes            BigInt?
+  checksumSha256   String?      @db.VarChar(64)
+  width            Int?
+  height           Int?
+  scanResult       String?      @db.VarChar(100)
+  rejectionCode    String?      @db.VarChar(100)
+  createdAt        DateTime     @default(now()) @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @db.Timestamptz
+  readyAt          DateTime?    @db.Timestamptz
+
+  ownerUser        User?               @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  workspace        Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  activeForProfile UserProfile?        @relation("ActiveAvatar")
+  supportLinks     SupportAttachment[]
+
+  @@index([ownerUserId, purpose, status])
+  @@index([workspaceId, status])
+}
+
+model SupportRequest {
+  id           String        @id @default(cuid())
+  requesterId  String
+  subject      String        @db.VarChar(200)
+  content      String        @db.VarChar(10000)
+  status       SupportStatus @default(OPEN)
+  assignedToId String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @db.Timestamptz
+  resolvedAt   DateTime?     @db.Timestamptz
+
+  requester   User                @relation("SupportRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedTo  User?               @relation("SupportAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  attachments SupportAttachment[]
+
+  @@index([requesterId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SupportAttachment {
+  supportRequestId String
+  mediaAssetId     String   @unique
+  createdAt        DateTime @default(now()) @db.Timestamptz
+
+  supportRequest SupportRequest @relation(fields: [supportRequestId], references: [id], onDelete: Cascade)
+  mediaAsset     MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@id([supportRequestId, mediaAssetId])
+}
+
+model SystemAnnouncement {
+  id          String               @id @default(cuid())
+  audience    AnnouncementAudience @default(ALL)
+  content     Json
+  startsAt    DateTime             @db.Timestamptz
+  expiresAt   DateTime             @db.Timestamptz
+  createdById String
+  createdAt   DateTime             @default(now()) @db.Timestamptz
+  updatedAt   DateTime             @updatedAt @db.Timestamptz
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([audience, startsAt, expiresAt])
+}
+
+model MaintenanceState {
+  id          Int             @id @default(1)
+  mode        MaintenanceMode @default(OFF)
+  message     Json?
+  startsAt    DateTime?       @db.Timestamptz
+  endsAt      DateTime?       @db.Timestamptz
+  changedById String?
+  reason      String?         @db.VarChar(1000)
+  version     Int             @default(1)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz
+}
+
+model EmailDelivery {
+  id            String         @id @default(cuid())
+  outboxEventId String
+  templateKey   String         @db.VarChar(100)
+  recipientHash String         @db.VarChar(128)
+  recipientMask String         @db.VarChar(254)
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextRetryAt   DateTime?      @db.Timestamptz
+  lastErrorCode String?        @db.VarChar(100)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @updatedAt @db.Timestamptz
+
+  @@unique([outboxEventId, templateKey, recipientHash])
+  @@index([status, nextRetryAt])
+}
+
+model BackupRunSummary {
+  id             String    @id
+  startedAt      DateTime  @db.Timestamptz
+  completedAt    DateTime? @db.Timestamptz
+  status         String    @db.VarChar(50)
+  manifestStatus String?   @db.VarChar(50)
+  checksumStatus String?   @db.VarChar(50)
+  locationAlias  String?   @db.VarChar(100)
+  createdAt      DateTime  @default(now()) @db.Timestamptz
+
+  @@index([startedAt])
 }
 
 model RateLimit {
-  id String @id
-  key String @unique
-  count Int
+  id          String @id
+  key         String @unique
+  count       Int
   lastRequest BigInt
 }

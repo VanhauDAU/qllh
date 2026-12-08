@@ -7,7 +7,9 @@
     "start": "node --env-file-if-exists=.env --import tsx src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "infra:init": "node --env-file-if-exists=.env --import tsx scripts/init.ts"
+    "infra:init": "node --env-file-if-exists=.env --import tsx scripts/init.ts",
+    "admin:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap-admin.ts",
+    "admin:reset-totp": "node --env-file-if-exists=.env --import tsx scripts/reset-admin-totp.ts"
   },
   "dependencies": {
     "@qllh/services": "workspace:*",
@@ -18,6 +20,10 @@
     "@qllh/domain": "workspace:*"
   },
   "exports": {
-    "./auth": "./src/auth.ts"
+    "./auth": "./src/auth.ts",
+    "./m01": "./src/m01.ts",
+    "./portals/access": "./src/portals/access.ts",
+    "./portals/admin": "./src/portals/admin.ts",
+    "./portals/teacher": "./src/portals/teacher.ts"
   }
 }

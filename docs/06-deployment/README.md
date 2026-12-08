@@ -4,7 +4,7 @@
 
 Chỉ có `frontend/.env` (public configuration) và `backend/.env` (database, auth, SMTP, S3 và Compose). Hai `.env.example` được commit. Compose lấy nội suy bằng hai `--env-file`; wrapper `scripts/compose.sh` đã thêm sẵn. Không tạo root `.env`.
 
-Next local đọc backend env trong `next.config.ts` trên server; worker tự đọc `backend/.env`. Container nhận biến tại runtime qua env_file. Không COPY env vào image. Dùng secret ngẫu nhiên URL-safe; thay mật khẩu DB cần đổi role trong DB cùng lúc, không chỉ sửa env trên volume cũ.
+Next local đọc backend env trong `next.config.ts` trên server; worker tự đọc `backend/.env`. Container nhận biến tại runtime qua env_file. Không COPY env vào image. Dùng secret ngẫu nhiên URL-safe; thay mật khẩu DB cần đổi role trong DB cùng lúc, không chỉ sửa env trên volume cũ. M01 thêm `CLAMAV_HOST/PORT` và tùy chọn Google OAuth; production phải chọn scanner/provider và quản lý credential riêng.
 
 ## VPS
 

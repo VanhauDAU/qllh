@@ -1,5 +1,6 @@
 import { z } from "zod";
-export const locales = ["vi", "zh-CN"] as const;
+export * from "./m01";
+export const locales = ["vi", "en", "zh-CN"] as const;
 export type Locale = (typeof locales)[number];
 export type Theme = "light" | "dark" | "system";
 export type Role = "ADMIN" | "TEACHER" | "STUDENT";
@@ -12,7 +13,9 @@ export function formatTime(
   timezone: string,
   locale: Locale = "vi",
 ) {
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "zh-CN", {
+  const intlLocale =
+    locale === "vi" ? "vi-VN" : locale === "zh-CN" ? "zh-CN" : "en";
+  return new Intl.DateTimeFormat(intlLocale, {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: timezone,

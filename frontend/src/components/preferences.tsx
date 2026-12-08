@@ -47,6 +47,7 @@ export function Preferences({ initialTheme }: { initialTheme: Theme }) {
           }}
         >
           <option value="vi">Tiếng Việt</option>
+          <option value="en">English</option>
           <option value="zh-CN">简体中文</option>
         </select>
       </label>

@@ -1,0 +1,524 @@
+import { connect } from "node:net";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  GetObjectCommand,
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import sharp from "sharp";
+import { actorTransaction, db } from "@qllh/database";
+import { avatarUploadSchema, DomainError, M01_LIMITS } from "@qllh/domain";
+import { type M01Actor, writeAudit, writeOutbox } from "./shared";
+
+const mediaStorage = new S3Client({
+  endpoint: process.env.S3_ENDPOINT ?? "http://localhost:9000",
+  region: process.env.S3_REGION ?? "us-east-1",
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY ?? "",
+    secretAccessKey: process.env.S3_SECRET_KEY ?? "",
+  },
+});
+const mediaBucket = process.env.S3_BUCKET ?? "qllh-private";
+
+class ScanUnavailableError extends Error {}
+
+export async function scannerReady() {
+  const host = process.env.CLAMAV_HOST;
+  if (!host) throw new Error("CLAMAV_HOST is not configured");
+  const port = Number(process.env.CLAMAV_PORT ?? 3310);
+  await new Promise<void>((resolve, reject) => {
+    const socket = connect({ host, port });
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error("ClamAV readiness timeout"));
+    }, 3000);
+    socket.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    socket.once("data", (chunk) => {
+      clearTimeout(timer);
+      socket.end();
+      if (chunk.toString("utf8").includes("PONG")) resolve();
+      else reject(new Error("Unexpected ClamAV readiness response"));
+    });
+    socket.once("connect", () => socket.write("zPING\0"));
+  });
+}
+
+export async function createAvatarUpload(actor: M01Actor, rawInput: unknown) {
+  const input = avatarUploadSchema.parse(rawInput);
+  const id = randomUUID();
+  const objectKey = `quarantine/avatar/${actor.id}/${id}.${input.extension}`;
+  await actorTransaction(actor, async (tx) => {
+    await tx.mediaAsset.create({
+      data: {
+        id,
+        ownerUserId: actor.id,
+        purpose: "AVATAR",
+        objectKey,
+        originalName: input.originalName,
+        extension: input.extension,
+        declaredMime: input.declaredMime,
+        bytes: BigInt(input.bytes),
+      },
+    });
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "avatar.upload.reserved",
+      targetType: "MediaAsset",
+      targetId: id,
+      requestId: actor.requestId,
+    });
+  });
+  const uploadUrl = await getSignedUrl(
+    mediaStorage,
+    new PutObjectCommand({
+      Bucket: mediaBucket,
+      Key: objectKey,
+      ContentType: input.declaredMime,
+      ContentLength: input.bytes,
+      Metadata: { purpose: "avatar", owner: actor.id },
+    }),
+    { expiresIn: 300 },
+  );
+  return { id, uploadUrl, expiresInSeconds: 300 };
+}
+
+export async function completeAvatarUpload(actor: M01Actor, assetId: string) {
+  const asset = await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.findFirst({
+      where: {
+        id: assetId,
+        ownerUserId: actor.id,
+        purpose: "AVATAR",
+        status: "PENDING",
+      },
+    }),
+  );
+  if (!asset) throw new DomainError("MEDIA_ASSET_NOT_FOUND", undefined, 404);
+  const head = await mediaStorage.send(
+    new HeadObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),
+  );
+  const bytes = Number(head.ContentLength ?? 0);
+  if (bytes <= 0 || bytes > M01_LIMITS.avatarBytes) {
+    await actorTransaction(actor, (tx) =>
+      tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: { status: "REJECTED", rejectionCode: "INVALID_SIZE" },
+      }),
+    );
+    throw new DomainError("INVALID_SIZE", undefined, 400);
+  }
+  return actorTransaction(actor, async (tx) => {
+    const updated = await tx.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: "UPLOADED", bytes: BigInt(bytes) },
+    });
+    await writeOutbox(tx, {
+      type: "media.avatar.uploaded",
+      dedupeKey: `avatar-uploaded:${asset.id}`,
+      payload: { assetId: asset.id },
+    });
+    return updated;
+  });
+}
+
+export async function createSupportAttachmentUpload(
+  actor: M01Actor,
+  rawInput: unknown,
+) {
+  const input = avatarUploadSchema.parse(rawInput);
+  if (input.bytes > M01_LIMITS.supportImageBytes)
+    throw new DomainError("INVALID_SIZE", undefined, 400);
+  const id = randomUUID();
+  const objectKey = `quarantine/support/${actor.id}/${id}.${input.extension}`;
+  await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.create({
+      data: {
+        id,
+        ownerUserId: actor.id,
+        purpose: "SUPPORT_ATTACHMENT",
+        objectKey,
+        originalName: input.originalName,
+        extension: input.extension,
+        declaredMime: input.declaredMime,
+        bytes: BigInt(input.bytes),
+      },
+    }),
+  );
+  const uploadUrl = await getSignedUrl(
+    mediaStorage,
+    new PutObjectCommand({
+      Bucket: mediaBucket,
+      Key: objectKey,
+      ContentType: input.declaredMime,
+      ContentLength: input.bytes,
+      Metadata: { purpose: "support", owner: actor.id },
+    }),
+    { expiresIn: 300 },
+  );
+  return { id, uploadUrl, expiresInSeconds: 300 };
+}
+
+export async function completeSupportAttachmentUpload(
+  actor: M01Actor,
+  assetId: string,
+) {
+  const asset = await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.findFirst({
+      where: {
+        id: assetId,
+        ownerUserId: actor.id,
+        purpose: "SUPPORT_ATTACHMENT",
+        status: "PENDING",
+      },
+    }),
+  );
+  if (!asset) throw new DomainError("MEDIA_ASSET_NOT_FOUND", undefined, 404);
+  const head = await mediaStorage.send(
+    new HeadObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),
+  );
+  const bytes = Number(head.ContentLength ?? 0);
+  if (bytes <= 0 || bytes > M01_LIMITS.supportImageBytes)
+    throw new DomainError("INVALID_SIZE", undefined, 400);
+  return actorTransaction(actor, async (tx) => {
+    const updated = await tx.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: "UPLOADED", bytes: BigInt(bytes) },
+    });
+    await writeOutbox(tx, {
+      type: "media.support.uploaded",
+      dedupeKey: `support-uploaded:${asset.id}`,
+      payload: { assetId: asset.id },
+    });
+    return updated;
+  });
+}
+
+export async function getOwnMediaAsset(actor: M01Actor, assetId: string) {
+  return actorTransaction(actor, (tx) =>
+    tx.mediaAsset.findFirst({
+      where: { id: assetId, ownerUserId: actor.id },
+      select: { id: true, purpose: true, status: true, rejectionCode: true },
+    }),
+  );
+}
+
+export async function createMediaDownloadUrl(actor: M01Actor, assetId: string) {
+  const asset = await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.findFirst({
+      where: { id: assetId, status: "READY" },
+      select: {
+        id: true,
+        purpose: true,
+        ownerUserId: true,
+        derivedObjectKey: true,
+      },
+    }),
+  );
+  if (!asset?.derivedObjectKey)
+    throw new DomainError("MEDIA_ASSET_NOT_FOUND", undefined, 404);
+  if (actor.role !== "ADMIN" && asset.ownerUserId !== actor.id)
+    throw new DomainError("FORBIDDEN", undefined, 403);
+  const downloadUrl = await getSignedUrl(
+    mediaStorage,
+    new GetObjectCommand({ Bucket: mediaBucket, Key: asset.derivedObjectKey }),
+    { expiresIn: 60 },
+  );
+  return {
+    assetId: asset.id,
+    purpose: asset.purpose,
+    downloadUrl,
+    expiresInSeconds: 60,
+  };
+}
+
+async function scanWithClamAv(buffer: Buffer) {
+  const host = process.env.CLAMAV_HOST;
+  if (!host)
+    throw new ScanUnavailableError(
+      "CLAMAV_HOST is required before media can become READY",
+    );
+  const port = Number(process.env.CLAMAV_PORT ?? 3310);
+  return new Promise<void>((resolve, reject) => {
+    const socket = connect({ host, port });
+    const response: Buffer[] = [];
+    socket.once("error", (error) =>
+      reject(new ScanUnavailableError(error.message)),
+    );
+    socket.on("data", (chunk) => response.push(Buffer.from(chunk)));
+    socket.once("close", () => {
+      const message = Buffer.concat(response).toString("utf8");
+      if (message.includes("OK")) resolve();
+      else if (message.includes("FOUND")) reject(new Error("MALWARE_DETECTED"));
+      else
+        reject(
+          new ScanUnavailableError(
+            `Scanner response: ${message.slice(0, 120)}`,
+          ),
+        );
+    });
+    socket.once("connect", () => {
+      socket.write("zINSTREAM\0");
+      const size = Buffer.alloc(4);
+      size.writeUInt32BE(buffer.length);
+      socket.write(size);
+      socket.write(buffer);
+      socket.write(Buffer.alloc(4));
+      socket.end();
+    });
+  });
+}
+
+export async function processAvatarAsset(assetId: string) {
+  const asset = await db.mediaAsset.findUnique({
+    where: { id: assetId },
+    include: { ownerUser: { select: { role: true } } },
+  });
+  if (!asset || asset.purpose !== "AVATAR" || asset.status !== "UPLOADED")
+    return;
+  if (!asset.ownerUserId || !asset.ownerUser)
+    throw new Error("Avatar owner is missing");
+  const actor: M01Actor = {
+    id: asset.ownerUserId,
+    role: asset.ownerUser.role,
+    requestId: `media-${asset.id}`,
+  };
+  await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: "SCANNING" },
+    }),
+  );
+  try {
+    const object = await mediaStorage.send(
+      new GetObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),
+    );
+    const bytes = Buffer.from(await object.Body!.transformToByteArray());
+    if (bytes.length > M01_LIMITS.avatarBytes) throw new Error("INVALID_SIZE");
+    await scanWithClamAv(bytes);
+    const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
+    const image = sharp(bytes, { failOn: "warning" }).rotate();
+    const metadata = await image.metadata();
+    if (!metadata.format || !["jpeg", "png", "webp"].includes(metadata.format))
+      throw new Error("INVALID_IMAGE_SIGNATURE");
+    const expectedFormat = ["jpg", "jpeg"].includes(asset.extension)
+      ? "jpeg"
+      : asset.extension;
+    if (metadata.format !== expectedFormat)
+      throw new Error("MIME_SIGNATURE_MISMATCH");
+    const output = await image
+      .resize(512, 512, { fit: "cover", withoutEnlargement: true })
+      .webp({ quality: 86 })
+      .toBuffer();
+    const derivedMetadata = await sharp(output).metadata();
+    const derivedObjectKey = `ready/avatar/${asset.ownerUserId}/${asset.id}.webp`;
+    await mediaStorage.send(
+      new PutObjectCommand({
+        Bucket: mediaBucket,
+        Key: derivedObjectKey,
+        Body: output,
+        ContentType: "image/webp",
+        CacheControl: "private, no-store",
+      }),
+    );
+    await actorTransaction(actor, async (tx) => {
+      const profile = await tx.userProfile.findUnique({
+        where: { userId: asset.ownerUserId! },
+      });
+      const oldAvatarId = profile?.avatarAssetId;
+      await tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: {
+          status: "READY",
+          derivedObjectKey,
+          detectedMime: "image/webp",
+          bytes: BigInt(output.length),
+          width: derivedMetadata.width,
+          height: derivedMetadata.height,
+          scanResult: "CLEAN",
+          checksumSha256,
+          readyAt: new Date(),
+        },
+      });
+      await tx.userProfile.upsert({
+        where: { userId: asset.ownerUserId! },
+        create: { userId: asset.ownerUserId!, avatarAssetId: asset.id },
+        update: { avatarAssetId: asset.id },
+      });
+      if (oldAvatarId && oldAvatarId !== asset.id)
+        await tx.mediaAsset.updateMany({
+          where: { id: oldAvatarId, ownerUserId: asset.ownerUserId },
+          data: { status: "ORPHANED" },
+        });
+      await writeAudit(tx, {
+        actorId: asset.ownerUserId!,
+        action: "avatar.updated",
+        targetType: "MediaAsset",
+        targetId: asset.id,
+        before: oldAvatarId ? { avatarAssetId: oldAvatarId } : undefined,
+        after: { avatarAssetId: asset.id },
+        requestId: actor.requestId,
+      });
+    });
+  } catch (error) {
+    await actorTransaction(actor, (tx) =>
+      tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: {
+          status:
+            error instanceof ScanUnavailableError ? "UPLOADED" : "REJECTED",
+          rejectionCode:
+            error instanceof ScanUnavailableError
+              ? "SCAN_UNAVAILABLE"
+              : error instanceof Error
+                ? error.message.slice(0, 100)
+                : "SCAN_FAILED",
+        },
+      }),
+    );
+    throw error;
+  }
+}
+
+export async function processSupportAsset(assetId: string) {
+  const asset = await db.mediaAsset.findUnique({
+    where: { id: assetId },
+    include: { ownerUser: { select: { role: true } } },
+  });
+  if (
+    !asset ||
+    asset.purpose !== "SUPPORT_ATTACHMENT" ||
+    asset.status !== "UPLOADED"
+  )
+    return;
+  if (!asset.ownerUserId || !asset.ownerUser)
+    throw new Error("Support attachment owner is missing");
+  const actor: M01Actor = {
+    id: asset.ownerUserId,
+    role: asset.ownerUser.role,
+    requestId: `media-support-${asset.id}`,
+  };
+  await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: "SCANNING" },
+    }),
+  );
+  try {
+    const object = await mediaStorage.send(
+      new GetObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),
+    );
+    const bytes = Buffer.from(await object.Body!.transformToByteArray());
+    if (bytes.length > M01_LIMITS.supportImageBytes)
+      throw new Error("INVALID_SIZE");
+    await scanWithClamAv(bytes);
+    const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
+    const image = sharp(bytes, { failOn: "warning" }).rotate();
+    const metadata = await image.metadata();
+    if (!metadata.format || !["jpeg", "png", "webp"].includes(metadata.format))
+      throw new Error("INVALID_IMAGE_SIGNATURE");
+    const expectedFormat = ["jpg", "jpeg"].includes(asset.extension)
+      ? "jpeg"
+      : asset.extension;
+    if (metadata.format !== expectedFormat)
+      throw new Error("MIME_SIGNATURE_MISMATCH");
+    const output = await image
+      .resize(1600, 1600, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 86 })
+      .toBuffer();
+    const derivedMetadata = await sharp(output).metadata();
+    const derivedObjectKey = `ready/support/${asset.ownerUserId}/${asset.id}.webp`;
+    await mediaStorage.send(
+      new PutObjectCommand({
+        Bucket: mediaBucket,
+        Key: derivedObjectKey,
+        Body: output,
+        ContentType: "image/webp",
+        CacheControl: "private, no-store",
+      }),
+    );
+    await actorTransaction(actor, (tx) =>
+      tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: {
+          status: "READY",
+          derivedObjectKey,
+          detectedMime: "image/webp",
+          bytes: BigInt(output.length),
+          width: derivedMetadata.width,
+          height: derivedMetadata.height,
+          scanResult: "CLEAN",
+          checksumSha256,
+          readyAt: new Date(),
+        },
+      }),
+    );
+  } catch (error) {
+    await actorTransaction(actor, (tx) =>
+      tx.mediaAsset.update({
+        where: { id: asset.id },
+        data: {
+          status:
+            error instanceof ScanUnavailableError ? "UPLOADED" : "REJECTED",
+          rejectionCode:
+            error instanceof ScanUnavailableError
+              ? "SCAN_UNAVAILABLE"
+              : error instanceof Error
+                ? error.message.slice(0, 100)
+                : "SCAN_FAILED",
+        },
+      }),
+    );
+    throw error;
+  }
+}
+
+export async function cleanupOrphanMedia(now = new Date()) {
+  const pendingCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const orphanCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const assets = await db.mediaAsset.findMany({
+    where: {
+      OR: [
+        { status: "PENDING", updatedAt: { lt: pendingCutoff } },
+        { status: "ORPHANED", updatedAt: { lt: orphanCutoff } },
+        {
+          purpose: "SUPPORT_ATTACHMENT",
+          status: "READY",
+          updatedAt: { lt: orphanCutoff },
+          supportLinks: { none: {} },
+        },
+      ],
+    },
+    include: { ownerUser: { select: { role: true } } },
+    take: 100,
+  });
+  let deleted = 0;
+  for (const asset of assets) {
+    if (!asset.ownerUserId || !asset.ownerUser) continue;
+    for (const key of [asset.objectKey, asset.derivedObjectKey])
+      if (key)
+        await mediaStorage.send(
+          new DeleteObjectCommand({ Bucket: mediaBucket, Key: key }),
+        );
+    await actorTransaction(
+      {
+        id: asset.ownerUserId,
+        role: asset.ownerUser.role,
+        requestId: `media-cleanup-${asset.id}`,
+      },
+      (tx) =>
+        tx.mediaAsset.update({
+          where: { id: asset.id },
+          data: { status: "DELETED" },
+        }),
+    );
+    deleted += 1;
+  }
+  return { deleted };
+}

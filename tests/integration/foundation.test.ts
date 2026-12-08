@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { db, createDatabaseClient, tenantTransaction } from "@qllh/database";
+import {
+  actorTransaction,
+  db,
+  createDatabaseClient,
+  tenantTransaction,
+} from "@qllh/database";
 import { ensureBucket, storage, bucket, queue, logger } from "@qllh/services";
 import {
   PutObjectCommand,
@@ -77,6 +82,61 @@ it("uses a non-owner runtime role and denies missing/cross-tenant context", asyn
     ).count,
   ).toBe(0);
   expect(await db.workspace.findMany()).toEqual([]);
+});
+
+it("enforces M01 profile RLS and the single-Admin invariant", async () => {
+  const adminOne = `admin-one-${suffix}`;
+  const adminTwo = `admin-two-${suffix}`;
+  await admin.userProfile.createMany({
+    data: [
+      { userId: one, locale: "vi", timezone: "Asia/Ho_Chi_Minh" },
+      { userId: two, locale: "zh-CN", timezone: "Asia/Shanghai" },
+    ],
+  });
+  try {
+    expect(
+      await actorTransaction({ id: one, role: "TEACHER" }, (tx) =>
+        tx.userProfile.findMany({ orderBy: { userId: "asc" } }),
+      ),
+    ).toEqual([expect.objectContaining({ userId: one, locale: "vi" })]);
+
+    const existingAdmin = await admin.user.findFirst({
+      where: { role: "ADMIN", status: { not: "DELETED" } },
+      select: { id: true },
+    });
+    if (!existingAdmin)
+      await admin.user.create({
+        data: {
+          id: adminOne,
+          name: "Admin test",
+          email: `${adminOne}@example.invalid`,
+          emailVerified: true,
+          phoneE164: "+84900000001",
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      });
+    await expect(
+      admin.user.create({
+        data: {
+          id: adminTwo,
+          name: "Admin test 2",
+          email: `${adminTwo}@example.invalid`,
+          emailVerified: true,
+          phoneE164: "+84900000002",
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await admin.userProfile.deleteMany({
+      where: { userId: { in: [one, two] } },
+    });
+    await admin.user.deleteMany({
+      where: { id: { in: [adminOne, adminTwo] } },
+    });
+  }
 });
 it("round-trips a private S3 object", async () => {
   await ensureBucket();

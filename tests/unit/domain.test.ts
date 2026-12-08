@@ -5,10 +5,13 @@ it("keeps both translations complete", () => {
   expect(Object.keys(messages.vi).sort()).toEqual(
     Object.keys(messages["zh-CN"]).sort(),
   );
+  expect(Object.keys(messages.vi).sort()).toEqual(
+    Object.keys(messages.en).sort(),
+  );
 });
 it("accepts only supported locales", () => {
   expect(localeSchema.safeParse("zh-CN").success).toBe(true);
-  expect(localeSchema.safeParse("en").success).toBe(false);
+  expect(localeSchema.safeParse("en").success).toBe(true);
 });
 it("follows the device only in system mode", () => {
   expect(resolveTheme("system", true)).toBe("dark");
