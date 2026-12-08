@@ -19,19 +19,20 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 - Admin dashboard, teacher search/provisioning, lock/unlock, role change consent, settings, maintenance, audit, announcement, email/support/backup projection.
 - Avatar và ảnh support: signed upload 5 phút, private quarantine, kiểm tra byte/MIME/signature, ClamAV, Sharp bỏ metadata và tạo WebP; chỉ READY mới được tham chiếu.
 - Transactional outbox, pg-boss retry/dedupe, email delivery status và lifecycle sweep.
-- UI Việt/Anh/Trung giản thể, Sáng/Tối/Theo thiết bị, các trang auth/account/admin/teacher/workspace.
+- UI Việt/Anh/Trung giản thể, Sáng/Tối/Theo thiết bị và các trang auth. Nhánh `feat/m01-portal-workspaces` đang triển khai shell ba cổng, trang tài khoản, workspace và màn quản trị M01; một số mục Admin hiện mới đọc dữ liệu, chưa có đủ thao tác và nghiệm thu.
 - Unit tests cho policy/validator/state/quota và kiểm tra đầy đủ khóa dịch ba locale.
 
 ## Chờ nghiệm thu local
 
 - Apply migration `202612080003_m01_foundation` trên PostgreSQL sạch và PostgreSQL đã có migration scaffold.
-- Integration đầy đủ cho provisioning trùng, slug reserve, quota version, role-change rollback và media policy; hiện đã có test RLS/cross-tenant và ràng buộc một Admin.
+- Integration đầy đủ cho provisioning trùng, slug reserve, quota version, role-change rollback và media policy; hiện đã có test RLS/cross-tenant, ràng buộc một Admin và resolve workspace Teacher qua provisioning trước khi vào tenant RLS.
 - ClamAV, RustFS upload/scan/derived object và lifecycle worker; hiện đã kiểm tra S3 private object và email qua queue/Mailpit.
 - E2E đăng nhập bằng tài khoản test, Admin TOTP, activation và session cap; hiện đã kiểm tra route ba cổng, locale/theme mobile/desktop và a11y.
+- Hoàn thiện UI sau đăng nhập theo [layout ba cổng](../08-frontend/m01-layout-ba-cong.md): tài khoản liên kết, email/password, avatar, support attachment, vòng đời provisioning/role change, bảng Admin có tìm kiếm/phân trang và trạng thái lỗi/thành công đầy đủ. Các màn mới trên nhánh chưa có E2E với tài khoản đã đăng nhập.
 
 ## Bằng chứng local hiện có
 
-Ngày 08/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (11/11), `pnpm test:integration` (4/4), `pnpm test:e2e` (10/10) và `pnpm build` đều PASS. Docker Compose sau rebuild có web/worker healthy; `/health/ready`, `/hocvien`, `/giaovien`, `/admin` đều trả 200. Đây là smoke test của các phần đã chạy, chưa thay thế những mục nghiệm thu còn thiếu ở trên.
+Ngày 08/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (11/11), `pnpm test:integration` (5/5), `pnpm test:e2e` (10/10) và `pnpm build` đều PASS trên nhánh triển khai UI. E2E dùng bản build ở cổng riêng để tránh xung đột cổng 3000; các ca hiện có chỉ kiểm tra trước đăng nhập. Docker Compose trước đó có web/worker healthy; `/health/ready`, `/hocvien`, `/giaovien`, `/admin` trả 200, nhưng lỗi `/giaovien` khi tài khoản Teacher chưa resolve được workspace mới được sửa trên nhánh này và chưa có E2E đăng nhập xác nhận trên Docker. Đây là smoke test của các phần đã chạy, chưa thay thế những mục nghiệm thu còn thiếu ở trên.
 
 ## Không thuộc chứng nhận M01 local
 

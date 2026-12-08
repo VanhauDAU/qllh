@@ -80,6 +80,10 @@ export async function searchTeachers(
         phoneE164: true,
         status: true,
         createdAt: true,
+        accountLocks: {
+          where: { releasedAt: null },
+          select: { id: true, kind: true, reason: true, expiresAt: true },
+        },
         workspaces: {
           select: {
             id: true,

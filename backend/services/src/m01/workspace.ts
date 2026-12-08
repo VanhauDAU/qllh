@@ -17,19 +17,28 @@ import {
 
 export async function getTeacherWorkspace(actor: M01Actor) {
   requireTeacher(actor);
-  const workspace = await actorTransaction(actor, (tx) =>
-    tx.workspace.findFirst({
-      where: { ownerId: actor.id },
-      select: { id: true },
+  // Workspace RLS requires its ID in transaction context. Resolve the ID from
+  // the server-owned provisioning record, then verify ownership under tenant RLS.
+  const provisioning = await actorTransaction(actor, (tx) =>
+    tx.teacherProvisioning.findFirst({
+      where: { userId: actor.id },
+      select: { workspaceId: true },
+      orderBy: { createdAt: "desc" },
     }),
+  );
+  if (!provisioning)
+    throw new DomainError("WORKSPACE_NOT_FOUND", undefined, 404);
+  const workspace = await tenantTransaction(
+    actor,
+    provisioning.workspaceId,
+    (tx) =>
+      tx.workspace.findFirst({
+        where: { id: provisioning.workspaceId, ownerId: actor.id },
+        include: { profile: true, limits: true, usage: true },
+      }),
   );
   if (!workspace) throw new DomainError("WORKSPACE_NOT_FOUND", undefined, 404);
-  return tenantTransaction(actor, workspace.id, (tx) =>
-    tx.workspace.findUnique({
-      where: { id: workspace.id },
-      include: { profile: true, limits: true, usage: true },
-    }),
-  );
+  return workspace;
 }
 
 export async function updateWorkspaceProfile(

@@ -443,6 +443,26 @@ export async function listOwnTeacherReferrals(actor: M01Actor) {
   );
 }
 
+export async function listAdminTeacherReferrals(actor: M01Actor) {
+  requireAdmin(actor);
+  return actorTransaction(actor, (tx) =>
+    tx.teacherReferral.findMany({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        phoneE164: true,
+        workspaceName: true,
+        status: true,
+        reason: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    }),
+  );
+}
+
 export async function reviewTeacherReferral(
   actor: M01Actor,
   input: { referralId: string; decision: "REJECT"; reason: string },
