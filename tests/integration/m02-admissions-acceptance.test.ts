@@ -14,10 +14,12 @@ import {
   createClassImageUpload,
   exportApplicationsCsv,
   getApplication,
+  getAdmissionOverview,
   getPublicClass,
   getWaitlist,
   issueClassInvitations,
   listApplications,
+  listAdmissionHistory,
   listMyApplications,
   listMyClasses,
   listNotifications,
@@ -81,6 +83,7 @@ const actorOf = (t: Teacher) => ({
   role: "TEACHER" as const,
   requestId: ids.requestId,
 });
+
 const actor = () => actorOf(a);
 
 const storage = new S3Client({
@@ -1243,5 +1246,80 @@ describe("M02 admissions acceptance", () => {
         payload: { workspaceId: b.workspaceId, classId: classroom.id },
       }),
     ).toEqual([]);
+  });
+});
+
+describe("M02 admissions overview and history", () => {
+  it("counts each verified application once and isolates whitelisted audit data", async () => {
+    const classroom = await openClass(a, 5);
+    const verified = await submitAndVerify(
+      a,
+      classroom.code,
+      "overview-verified",
+    );
+    await submit(a, classroom.code, "overview-unverified");
+    const summary = await getAdmissionOverview(actor(), {
+      classId: classroom.id,
+    });
+    expect(summary.totalApplications).toBe(1);
+    expect(summary.applications.PENDING).toBe(1);
+    expect(summary.enrolmentRate).toBe(0);
+
+    const audit = await owner.auditEvent.create({
+      data: {
+        actorId: a.userId,
+        action: "m02.application.rejected",
+        targetType: "Application",
+        targetId: verified.applicationId,
+        workspaceId: a.workspaceId,
+        requestId: ids.requestId,
+        reason: "Lý do của giáo viên",
+        before: { privateNote: "never-return-this" },
+        after: { email: "never-return-this@example.invalid" },
+        ipHash: "never-return-this",
+        userAgent: "never-return-this",
+      },
+    });
+    const own = await listAdmissionHistory(actor(), {
+      classId: classroom.id,
+      action: audit.action,
+    });
+    const item = own.items.find((row) => row.id === audit.id);
+    expect(item).toMatchObject({
+      code: expect.any(String),
+      reason: "Lý do của giáo viên",
+    });
+    expect(JSON.stringify(item)).not.toContain("never-return-this");
+    const another = await owner.auditEvent.create({
+      data: {
+        actorId: a.userId,
+        action: audit.action,
+        targetType: "Application",
+        targetId: verified.applicationId,
+        workspaceId: a.workspaceId,
+        requestId: ids.requestId,
+      },
+    });
+    const first = await listAdmissionHistory(actor(), {
+      classId: classroom.id,
+      action: audit.action,
+      limit: 1,
+    });
+    const second = await listAdmissionHistory(actor(), {
+      classId: classroom.id,
+      action: audit.action,
+      limit: 1,
+      cursor: first.nextCursor!,
+    });
+    expect(new Set([first.items[0]?.id, second.items[0]?.id])).toEqual(
+      new Set([audit.id, another.id]),
+    );
+    await expect(
+      listAdmissionHistory(actor(), { cursor: "invalid" }),
+    ).rejects.toMatchObject({ code: "INVALID_CURSOR" });
+    const foreign = await listAdmissionHistory(actorOf(b), {
+      action: audit.action,
+    });
+    expect(foreign.items.some((row) => row.id === audit.id)).toBe(false);
   });
 });

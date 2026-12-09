@@ -41,3 +41,16 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 - Test service ảnh READY/REJECTED/thay ảnh đã có ở `m02-classrooms-media.test.ts`. Test đi qua queue `m02-class-image` đang `it.todo`; Claude bật lại sau khi nối worker ở `feat/m02-admissions-acceptance`.
 - A11y/mobile các màn khóa/lớp sẽ thực hiện sau khi nhánh UI vào `dev`, đúng điểm chặn của mục 8 phân công.
 - Kiểm tra trên nền `1a83295`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (42 PASS), `pnpm test:integration` (65 PASS, 1 todo), `pnpm build` PASS. E2E với `CI=1 BETTER_AUTH_SECRET=ci_only_secret_at_least_thirty_two_characters E2E_USE_BUILD=1 E2E_PORT=3300` cần thêm `BETTER_AUTH_URL=http://localhost:3300` tạm trong lệnh vì `.env` local đang trỏ 3000; CORS RustFS local được bổ sung origin 3300 bằng `STORAGE_CORS_ORIGINS=... pnpm infra:init`. E2E toàn suite: 22 PASS, 5 skip (gồm 2 ca route khóa học), 1 flaky ở `account-recovery.spec.ts` do toast rate limit làm axe thấy contrast thấp, retry PASS. Test nghiệm thu lớp/khóa mới PASS desktop + mobile. Lệnh E2E nguyên bản đã chạy và fail do origin local không khớp; không sửa hoặc commit env.
+
+## Giai đoạn 3
+
+### 9.1 — `feat/m02-admissions-overview-history`
+
+- Tạo từ `origin/dev` `6d5b79d` trong worktree riêng. Thêm 7 tab Tuyển sinh, Tổng quan theo đơn duy nhất, lịch sử từ `AuditEvent` lọc `workspaceId` lấy từ actor và DTO whitelist. Giữ `?status=`/`?id=` vào tab danh sách phù hợp.
+- Integration riêng xác nhận đơn chưa xác minh không tính chờ duyệt, cách ly workspace và không trả `before`/`after`, IP, user agent. E2E mới desktop và mobile 390 px: 2 PASS, có axe WCAG A/AA.
+- Đã chạy `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (90 PASS), `pnpm build`. Toàn bộ `S3_BUCKET=qllh-private pnpm test:integration`: 83 PASS, 1 FAIL ở `foundation.test.ts` (Mailpit smoke 45 giây; SMTP local đang trỏ Gmail như mục 9.4 phân công). Không sửa nội dung `.env`.
+
+### Yêu cầu
+
+- **9.1:** Cho phép cập nhật `tests/e2e/m02-admissions.spec.ts` hoặc giao người sở hữu test này sửa: E2E cũ mở `/giaovien/tuyen-sinh` không có `?tab=`, rồi tìm đơn ngay; trang mặc định theo yêu cầu mới là Tổng quan nên ca đó cần đi tới `?tab=all`. File test cũ không khớp mẫu `m02-admissions-*` được phép sửa ở 9.1.
+- **9.2:** Chuông thông báo ở `frontend/src/features/portals/layout/notification-bell.tsx` dùng `KNOWN_KINDS` cố định. `kind: "class_completed"` mới sẽ chỉ hiện thông báo chung nếu chỉ thêm bản dịch `m02AdmissionsNotify_class_completed`. Cần cho phép thêm kind vào file dùng chung này hoặc giao người sở hữu file sửa; file nằm ngoài danh sách 9.2. Dừng phần hiển thị thông báo mới theo ranh giới file đã giao.
