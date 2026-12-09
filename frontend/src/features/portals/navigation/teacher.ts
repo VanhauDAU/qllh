@@ -45,8 +45,18 @@ export const teacherNavigation: PortalNavigation = {
       label: "navTraining",
       icon: School,
       items: [
-        { type: "link", label: "navCourses", icon: BookOpen },
-        { type: "link", label: "navClasses", icon: Users },
+        {
+          type: "link",
+          label: "navCourses",
+          icon: BookOpen,
+          href: "/giaovien/khoa-hoc",
+        },
+        {
+          type: "link",
+          label: "navClasses",
+          icon: Users,
+          href: "/giaovien/lop-hoc",
+        },
         { type: "link", label: "navAttendance", icon: ClipboardCheck },
         { type: "link", label: "navJournal", icon: NotebookPen },
       ],
