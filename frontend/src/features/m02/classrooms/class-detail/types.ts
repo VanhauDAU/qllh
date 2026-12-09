@@ -68,7 +68,6 @@ export const CLASS_TABS = [
     id: "diem-danh",
     icon: ClipboardCheck,
     label: "m02ClassroomsTabAttendance",
-    coming: "m02ClassroomsComingAttendance",
   },
   {
     id: "nhat-ky",

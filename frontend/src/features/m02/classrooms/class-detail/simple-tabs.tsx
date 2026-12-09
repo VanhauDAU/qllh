@@ -17,6 +17,7 @@ import { Mascot, MascotLoader, MascotNotice } from "@/features/mascot";
 import { ScheduleSummary } from "../schedule-fields";
 import { Card } from "./overview-tab";
 import { tabHref, type ClassDetail, type ClassStudent } from "./types";
+import { ClassScheduleTab } from "@/features/m03/schedule/class-schedule-tab";
 
 export function StudentsTab({
   classId,
@@ -174,7 +175,10 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
           {t("m02ClassroomsPlannedScheduleHint")}
         </p>
       </Card>
-      <ComingTab description={t("m02ClassroomsComingSchedule")} compact />
+      <ClassScheduleTab
+        classId={detail.id}
+        readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
+      />
     </div>
   );
 }
