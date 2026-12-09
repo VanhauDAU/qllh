@@ -35,7 +35,6 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 ## Chờ nghiệm thu local
 
 - E2E Admin TOTP: chỉ có một Admin hoạt động và mã TOTP thuộc về chủ dự án, nên không tự động hóa được nếu không có quy trình Admin test riêng.
-- E2E giới hạn 5 phiên (đã gỡ vướng giới hạn đăng nhập theo IP, chưa viết test).
 - Kiểm tra thủ công các màn Admin mới với phiên Admin thật (danh bạ giáo viên/workspace, cấu hình, công tắc quét virus, gửi lại email).
 
 ## Quyết định đã chốt
@@ -44,7 +43,7 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 
 ## Bằng chứng local hiện có
 
-Ngày 09/12/2026 (nhánh `feat/m01-acceptance`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (29/29, gồm lời mời đồng thời, kích hoạt một lần, đổi vai trò rollback, ảnh qua RustFS + ClamAV thật và khi không có ClamAV, gửi lại email, giới hạn đăng nhập), `pnpm test:e2e` (18 đạt, 2 bỏ qua có chủ ý trên mobile; gồm giáo viên được mời → kích hoạt → đăng nhập → đổi màu → đăng xuất bằng tài khoản tạm tự dọn) và `pnpm build` đều PASS. Migration áp dụng trên database trống: 4/4 migration, `prisma migrate diff` không lệch, 20 chính sách RLS, không seed tài khoản. Docker: build image `web`/`worker` local thất bại do mạng tới npm registry quá chậm (timeout khi `pnpm install`), không do mã nguồn; CI build hai image này trên PR.
+Ngày 09/12/2026 (nhánh `feat/m01-acceptance`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (32/32, gồm lời mời đồng thời, kích hoạt một lần, đổi vai trò rollback, ảnh qua RustFS + ClamAV thật và khi không có ClamAV, gửi lại email, giới hạn đăng nhập, giới hạn 5 phiên: không tự xóa phiên cũ, chỉ thu hồi được phiên của chính mình, challenge dùng một lần), `pnpm test:e2e` (19 đạt, 3 bỏ qua có chủ ý trên mobile; gồm giáo viên được mời → kích hoạt → đăng nhập → đổi màu → đăng xuất, và thiết bị thứ sáu phải thu hồi một phiên trước khi vào, bằng tài khoản tạm tự dọn) và `pnpm build` đều PASS. Migration áp dụng trên database trống: 4/4 migration, `prisma migrate diff` không lệch, 20 chính sách RLS, không seed tài khoản. Docker: build image `web`/`worker` local thất bại do mạng tới npm registry quá chậm (timeout khi `pnpm install`), không do mã nguồn; CI build hai image này trên PR.
 
 Ngày 09/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (14/14), `pnpm test:e2e` (16/16, chạy với dev server local) đều PASS, `pnpm build` PASS. Đã kiểm tra thủ công trên Chrome cổng Giáo viên: tab Tài khoản, tab Workspace, đổi màu xem trước trực tiếp. Màn Admin sau thay đổi chưa được kiểm tra thủ công với phiên Admin.
 

@@ -1,5 +1,7 @@
 import { loadEnvFile } from "node:process";
+import { signInThrottleKeys } from "@qllh/backend/sign-in-throttle";
 import { createDatabaseClient } from "@qllh/database";
+import { sha256 } from "@qllh/services";
 
 /*
  * Dữ liệu tạm cho E2E: mọi email/id chứa `suffix` và được dọn sau khi chạy.
@@ -62,9 +64,25 @@ export async function cleanupFixtures(suffix: string) {
     where: {
       OR: [{ email: { contains: suffix } }, { id: { contains: suffix } }],
     },
-    select: { id: true },
+    select: { id: true, email: true },
   });
   const userIds = users.map((user) => user.id);
+  // Challenge/bộ đếm giới hạn phiên và đăng nhập sai gắn với tài khoản tạm.
+  await owner.verification.deleteMany({
+    where: {
+      identifier: { in: userIds.map((id) => `session-cap:${id}`) },
+    },
+  });
+  await owner.rateLimit.deleteMany({
+    where: {
+      key: {
+        in: users.flatMap((user) => [
+          `m01-session-cap:${sha256(user.email)}`,
+          ...signInThrottleKeys(user.email, "local").slice(0, 2),
+        ]),
+      },
+    },
+  });
   const events = await owner.$queryRaw<{ id: string }[]>`
     SELECT id FROM "OutboxEvent" WHERE payload::text LIKE ${"%" + suffix + "%"}`;
   const eventIds = events.map((event) => event.id);
@@ -127,4 +145,56 @@ export async function resetLoopbackSignInLimit() {
       },
     },
   });
+}
+
+/** Đăng nhập trực tiếp qua Better Auth, giả lập một thiết bị riêng. */
+export async function signInAs(
+  email: string,
+  password: string,
+  device: string,
+) {
+  const { getAuth } = await import("@qllh/backend/auth");
+  return getAuth().api.signInEmail({
+    body: { email, password },
+    headers: new Headers({ "user-agent": device }),
+  });
+}
+
+/** Mời và kích hoạt một giáo viên tạm có mật khẩu (dùng cho test đăng nhập). */
+export async function activeTeacher(
+  suffix: string,
+  name: string,
+  password: string,
+) {
+  const { activateTeacher } = await import("@qllh/backend/m01");
+  const { provisionTeacher } = await import("@qllh/services");
+  const ids = fixtureIds(suffix);
+  const adminId = await fixtureAdmin(suffix);
+  const phone = () =>
+    `+849${Math.floor(10_000_000 + Math.random() * 89_999_999)}`;
+  const created = await provisionTeacher(
+    { id: adminId, role: "ADMIN", requestId: ids.requestId },
+    {
+      name: `Giáo viên ${name}`,
+      email: ids.email(name),
+      phoneE164: phone(),
+      workspaceName: `Lớp ${name} ${suffix}`,
+      workspaceSlug: `e2e-${name}-${suffix}`,
+    },
+  );
+  const payload = await takeOutbox(
+    suffix,
+    "identity.teacher.activation.requested",
+    ids.email(name),
+  );
+  await activateTeacher({
+    token: String(payload?.token ?? ""),
+    password,
+    phone: phone(),
+    locale: "vi",
+    timezone: "Asia/Ho_Chi_Minh",
+    requestId: ids.requestId,
+  });
+  await quiesce(suffix);
+  return { ...created, email: ids.email(name) };
 }
