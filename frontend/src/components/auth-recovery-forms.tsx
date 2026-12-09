@@ -4,24 +4,24 @@ import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Input } from "@qllh/ui";
+import { toast } from "@qllh/ui/components/sonner";
 import { authClient } from "@/lib/auth-client";
+import { submitForm } from "@/lib/form-submit";
 
 /** Bước 1: nhận link đặt lại; luôn báo cùng một câu để không lộ email tồn tại. */
 export function ForgotPasswordForm({ backHref }: { backHref: string }) {
   const t = useTranslations();
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState("");
   async function submit(formData: FormData) {
     setPending(true);
-    setError("");
     const result = await authClient.requestPasswordReset({
       email: String(formData.get("email") ?? ""),
       redirectTo: "/reset-password",
     });
     setPending(false);
     if (result.error && result.error.status === 429)
-      setError(t("err_RATE_LIMITED"));
+      toast.error(t("err_RATE_LIMITED"));
     else setSent(true);
   }
   return sent ? (
@@ -34,7 +34,7 @@ export function ForgotPasswordForm({ backHref }: { backHref: string }) {
       </Link>
     </div>
   ) : (
-    <form className="form" action={submit}>
+    <form className="form" onSubmit={submitForm(submit)}>
       <label className="field">
         <span>{t("email")}</span>
         <Input
@@ -45,11 +45,6 @@ export function ForgotPasswordForm({ backHref }: { backHref: string }) {
           required
         />
       </label>
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
       <Button type="submit" disabled={pending}>
         {pending ? t("formSaving") : t("forgotPasswordSend")}
       </Button>
@@ -62,22 +57,20 @@ export function ResetPasswordForm({ token }: { token: string }) {
   const t = useTranslations();
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState(false);
-  const [error, setError] = useState("");
   async function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
     if (password !== String(formData.get("confirm") ?? "")) {
-      setError(t("passwordMismatch"));
+      toast.error(t("passwordMismatch"));
       return;
     }
     setPending(true);
-    setError("");
     const result = await authClient.resetPassword({
       newPassword: password,
       token,
     });
     setPending(false);
     if (result.error)
-      setError(
+      toast.error(
         result.error.code === "INVALID_TOKEN"
           ? t("err_TOKEN_INVALID_OR_EXPIRED")
           : result.error.message ===
@@ -103,7 +96,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       </Link>
     </div>
   ) : (
-    <form className="form" action={submit}>
+    <form className="form" onSubmit={submitForm(submit)}>
       <label className="field">
         <span className="field-label-row">
           <span>{t("securityNewPassword")}</span>
@@ -129,11 +122,6 @@ export function ResetPasswordForm({ token }: { token: string }) {
           required
         />
       </label>
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
       <Button type="submit" disabled={pending}>
         {pending ? t("formSaving") : t("resetPasswordSave")}
       </Button>
@@ -146,10 +134,8 @@ export function RoleChangeConsentForm({ token }: { token: string }) {
   const t = useTranslations();
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const [error, setError] = useState("");
   async function accept() {
     setPending(true);
-    setError("");
     const response = await fetch("/api/m01/role-change/consent", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -163,7 +149,7 @@ export function RoleChangeConsentForm({ token }: { token: string }) {
     if (response.ok && json?.data) setDone(json.data.role);
     else {
       const key = `err_${json?.error?.code ?? ""}`;
-      setError(t.has(key) ? t(key) : t("error"));
+      toast.error(t.has(key) ? t(key) : t("error"));
     }
   }
   if (done)
@@ -183,11 +169,6 @@ export function RoleChangeConsentForm({ token }: { token: string }) {
   return (
     <div className="form">
       <p>{t("roleChangeConsentBody")}</p>
-      {error ? (
-        <p className="alert alert-error" role="alert">
-          {error}
-        </p>
-      ) : null}
       <Button
         type="button"
         disabled={pending || !token}

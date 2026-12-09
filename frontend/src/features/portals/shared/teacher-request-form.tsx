@@ -1,10 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
-import { Alert, AlertDescription } from "@qllh/ui/components/alert";
 import { Button } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -15,8 +12,9 @@ import {
 } from "@qllh/ui/components/dialog";
 import { Field, FieldGroup, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
-
-type Status = { ok: boolean; text: string } | null;
+import { apiRequest } from "@/lib/api-client";
+import { useFormSubmit } from "../account/form-status";
+import { submitForm } from "@/lib/form-submit";
 
 export function TeacherRequestForm({
   mode,
@@ -26,14 +24,10 @@ export function TeacherRequestForm({
   embedded?: boolean;
 }) {
   const t = useTranslations();
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState<Status>(null);
+  const { pending, run } = useFormSubmit();
   const idPrefix = `teacher-${mode}`;
 
   async function submit(formData: FormData) {
-    setPending(true);
-    setStatus(null);
     const body: Record<string, string> = {
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
@@ -42,20 +36,16 @@ export function TeacherRequestForm({
     };
     if (mode === "provision")
       body.workspaceSlug = String(formData.get("workspaceSlug") ?? "");
-    const response = await fetch(
-      mode === "provision" ? "/api/m01/admin/teachers" : "/api/m01/referrals",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      },
+    return run(
+      () =>
+        apiRequest(
+          mode === "provision"
+            ? "/api/m01/admin/teachers"
+            : "/api/m01/referrals",
+          { method: "POST", body },
+        ),
+      t("teacherCreated"),
     );
-    setStatus({
-      ok: response.ok,
-      text: response.ok ? t("teacherCreated") : t("error"),
-    });
-    setPending(false);
-    if (response.ok) router.refresh();
   }
 
   const field = (
@@ -70,7 +60,7 @@ export function TeacherRequestForm({
   );
 
   const form = (
-    <form action={submit}>
+    <form onSubmit={submitForm(submit)}>
       <FieldGroup className="gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {field("name", t("name"), {
@@ -97,19 +87,6 @@ export function TeacherRequestForm({
               })
             : null}
         </div>
-        {status ? (
-          <Alert
-            role="status"
-            variant={status.ok ? "default" : "destructive"}
-            className={status.ok ? "border-primary/30 bg-accent" : undefined}
-          >
-            <AlertDescription
-              className={status.ok ? "text-accent-foreground" : undefined}
-            >
-              {status.text}
-            </AlertDescription>
-          </Alert>
-        ) : null}
         <Field orientation="horizontal" className="justify-end">
           <Button type="submit" disabled={pending}>
             {pending

@@ -25,6 +25,7 @@
     "./m01": "./src/m01.ts",
     "./portals/access": "./src/portals/access.ts",
     "./portals/admin": "./src/portals/admin.ts",
-    "./portals/teacher": "./src/portals/teacher.ts"
+    "./portals/teacher": "./src/portals/teacher.ts",
+    "./sign-in-throttle": "./src/sign-in-throttle.ts"
   }
 }

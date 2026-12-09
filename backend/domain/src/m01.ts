@@ -39,8 +39,13 @@ export const M01_LIMITS = {
   resendCooldownSeconds: 60,
   resendPerHour: 5,
   resendPerDay: 10,
+  /** Lần SAI tối đa mỗi tài khoản trong cửa sổ (AT-003). */
   signInFailures: 5,
   signInWindowSeconds: 15 * 60,
+  /** Lần SAI tối đa mỗi IP: cao để cả lớp dùng chung mạng (quyết định 09/12/2026). */
+  signInIpFailures: 50,
+  /** Chặn dội request đăng nhập (đúng lẫn sai) từ một IP. */
+  signInIpRequests: 300,
   workspaceStorageBytes: 5n * 1024n * 1024n * 1024n,
   avatarBytes: 5 * 1024 * 1024,
   supportImageBytes: 5 * 1024 * 1024,

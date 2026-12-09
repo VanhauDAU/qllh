@@ -26,6 +26,7 @@ export async function DELETE(request: Request) {
       data: await resolveSessionLimitChallenge({
         challenge: String(body.challenge ?? ""),
         sessionId: String(body.sessionId ?? ""),
+        requestId: request.headers.get("x-request-id") ?? undefined,
       }),
     });
   } catch (error) {

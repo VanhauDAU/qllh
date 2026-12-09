@@ -17,7 +17,7 @@ import {
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest } from "@/lib/api-client";
 import { DataPanel } from "../shared/data-panel";
-import { FormStatusAlert, useFormSubmit } from "./form-status";
+import { useFormSubmit } from "./form-status";
 
 export type ProfileValues = {
   name: string;
@@ -52,7 +52,7 @@ const TIMEZONES = [
 export function ProfileForm({ profile }: { profile: ProfileValues }) {
   const t = useTranslations();
   const id = useId();
-  const { pending, status, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   const zones = TIMEZONES.includes(profile.timezone)
     ? TIMEZONES
     : [profile.timezone, ...TIMEZONES];
@@ -202,8 +202,6 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
           </FieldDescription>
         </FieldGroup>
       </DataPanel>
-
-      <FormStatusAlert status={status} />
       <div className="flex justify-end">
         <Button type="submit" disabled={pending}>
           {pending ? t("formSaving") : t("profileSave")}

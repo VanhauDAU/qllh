@@ -95,3 +95,21 @@ export function assertExpectedVersion(actual: number, expected: number) {
       actual,
     });
 }
+
+/**
+ * Nhận diện vi phạm ràng buộc unique (Prisma P2002) do hai request đồng thời
+ * vượt qua bước kiểm tra trước. Trả về meta (chữ thường, có tên ràng buộc như
+ * `workspace_slug_key`) để biết cột nào bị trùng, hoặc null nếu không phải P2002.
+ */
+export function uniqueViolation(error: unknown): string | null {
+  if (
+    typeof error !== "object" ||
+    error === null ||
+    !("code" in error) ||
+    error.code !== "P2002"
+  )
+    return null;
+  // Chỉ đọc meta (tên ràng buộc/bảng); message của Prisma kèm cả đoạn mã nguồn.
+  const meta = "meta" in error ? JSON.stringify(error.meta ?? {}) : "";
+  return meta.toLowerCase();
+}

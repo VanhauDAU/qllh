@@ -11,7 +11,7 @@ import {
 import { Badge } from "@qllh/ui/components/badge";
 import { Button } from "@qllh/ui/components/button";
 import { IMAGE_ACCEPT, uploadImage } from "@/lib/image-upload";
-import { FormStatusAlert, useFormSubmit } from "./form-status";
+import { useFormSubmit } from "./form-status";
 
 function initials(name: string) {
   return name
@@ -38,8 +38,8 @@ export function AvatarCard({
 }) {
   const t = useTranslations();
   const input = useRef<HTMLInputElement>(null);
-  const [stage, setStage] = useState<"uploading" | "scanning" | null>(null);
-  const { pending, status, run } = useFormSubmit();
+  const [stage, setStage] = useState<"uploading" | "processing" | null>(null);
+  const { pending, run } = useFormSubmit();
 
   async function upload(file: File) {
     let processing = false;
@@ -102,14 +102,13 @@ export function AvatarCard({
           disabled={pending}
           onClick={() => input.current?.click()}
         >
-          {stage === "scanning"
+          {stage === "processing"
             ? t("avatarScanning")
             : stage === "uploading"
               ? t("avatarUploading")
               : t("avatarChange")}
         </Button>
         <p className="text-xs text-muted-foreground">{t("avatarHint")}</p>
-        <FormStatusAlert status={status} />
       </div>
     </div>
   );

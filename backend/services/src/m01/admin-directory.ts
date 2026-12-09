@@ -609,3 +609,70 @@ export async function listRoleChangeRequests(
     }),
   );
 }
+
+/**
+ * Email có link chứa token một lần. Token không được lưu lại sau khi gửi, nên
+ * không thể gửi lại nguyên văn: Admin phải tạo link mới (vd. gửi lại lời mời).
+ */
+export const EMAIL_TEMPLATES_WITH_TOKEN = [
+  "identity.teacher.activation.requested",
+  "identity.admin.activation.requested",
+  "identity.role-change.consent.requested",
+] as const;
+
+export function canResendEmail(item: { templateKey: string; status: string }) {
+  return (
+    (item.status === "FAILED_RETRYABLE" || item.status === "FAILED_FINAL") &&
+    !(EMAIL_TEMPLATES_WITH_TOKEN as readonly string[]).includes(
+      item.templateKey,
+    )
+  );
+}
+
+/** ADMIN-023: đưa một email lỗi vào hàng đợi gửi lại qua outbox (SQ-08). */
+export async function resendEmailDelivery(actor: M01Actor, deliveryId: string) {
+  requireAdmin(actor);
+  return actorTransaction(actor, async (tx) => {
+    const delivery = await tx.emailDelivery.findUnique({
+      where: { id: deliveryId },
+      select: {
+        id: true,
+        templateKey: true,
+        status: true,
+        outboxEventId: true,
+      },
+    });
+    if (!delivery) throw new DomainError("NOT_FOUND", undefined, 404);
+    if (
+      (EMAIL_TEMPLATES_WITH_TOKEN as readonly string[]).includes(
+        delivery.templateKey,
+      )
+    )
+      throw new DomainError("EMAIL_RESEND_NEEDS_NEW_LINK", undefined, 409);
+    const marked = await tx.emailDelivery.updateMany({
+      where: {
+        id: delivery.id,
+        status: { in: ["FAILED_RETRYABLE", "FAILED_FINAL"] },
+      },
+      data: { status: "PENDING", nextRetryAt: null },
+    });
+    if (marked.count === 0)
+      throw new DomainError("EMAIL_NOT_RESENDABLE", undefined, 409);
+    const requeued = await tx.outboxEvent.updateMany({
+      where: { id: delivery.outboxEventId },
+      data: { publishedAt: null, lastError: null },
+    });
+    if (requeued.count === 0)
+      throw new DomainError("EMAIL_SOURCE_MISSING", undefined, 409);
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "email.delivery.resent",
+      targetType: "EmailDelivery",
+      targetId: delivery.id,
+      before: { status: delivery.status },
+      after: { status: "PENDING" },
+      requestId: actor.requestId,
+    });
+    return { id: delivery.id, status: "PENDING" as const };
+  });
+}

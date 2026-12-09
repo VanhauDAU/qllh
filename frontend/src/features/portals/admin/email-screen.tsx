@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Mail } from "lucide-react";
-import { listEmailDeliveries } from "@qllh/services";
+import Link from "next/link";
+import { canResendEmail, listEmailDeliveries } from "@qllh/services";
 import {
   Table,
   TableBody,
@@ -16,6 +17,7 @@ import { ListPagination } from "../shared/list-pagination";
 import { PageHeader } from "../shared/page-header";
 import { StatusBadge } from "../shared/status-badge";
 import { getViewer } from "../shared/viewer";
+import { EmailResendAction } from "./email-actions";
 import type { SearchParams } from "./types";
 
 const BASE = "/admin/email";
@@ -81,55 +83,78 @@ export async function EmailScreen({ params }: { params: SearchParams }) {
                   {t("emailAttempts")}
                 </TableHead>
                 <TableHead>{t("emailError")}</TableHead>
-                <TableHead className="pr-4">{t("emailUpdated")}</TableHead>
+                <TableHead>{t("emailUpdated")}</TableHead>
+                <TableHead className="pr-4 text-right">
+                  <span className="sr-only">{t("teacherActionsColumn")}</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {result.items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="pl-4">
-                    <span className="font-medium" title={item.templateKey}>
-                      {t.has(
-                        `emailTemplate_${item.templateKey.replace(/[.-]/g, "_")}`,
-                      )
-                        ? t(
-                            `emailTemplate_${item.templateKey.replace(/[.-]/g, "_")}`,
-                          )
-                        : item.templateKey}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {item.recipientMask}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={item.status} />
-                    {item.nextRetryAt && item.status === "FAILED_RETRYABLE" ? (
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {t("emailNextRetry", {
-                          date: formatDateTime(
-                            item.nextRetryAt,
-                            locale,
-                            timeZone,
-                          ),
-                        })}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {item.attempts}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {item.lastErrorCode
-                      ? t.has(`err_${item.lastErrorCode}`)
-                        ? t(`err_${item.lastErrorCode}`)
-                        : item.lastErrorCode
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="pr-4 whitespace-nowrap text-muted-foreground tabular-nums">
-                    {formatDateTime(item.updatedAt, locale, timeZone)}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {result.items.map((item) => {
+                const templateKey = `emailTemplate_${item.templateKey.replace(/[.-]/g, "_")}`;
+                const templateLabel = t.has(templateKey)
+                  ? t(templateKey)
+                  : item.templateKey;
+                const failed =
+                  item.status === "FAILED_RETRYABLE" ||
+                  item.status === "FAILED_FINAL";
+                return (
+                  <TableRow key={item.id}>
+                    <TableCell className="pl-4">
+                      <span className="font-medium" title={item.templateKey}>
+                        {templateLabel}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {item.recipientMask}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={item.status} />
+                      {item.nextRetryAt &&
+                      item.status === "FAILED_RETRYABLE" ? (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {t("emailNextRetry", {
+                            date: formatDateTime(
+                              item.nextRetryAt,
+                              locale,
+                              timeZone,
+                            ),
+                          })}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {item.attempts}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {item.lastErrorCode
+                        ? t.has(`err_${item.lastErrorCode}`)
+                          ? t(`err_${item.lastErrorCode}`)
+                          : item.lastErrorCode
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums">
+                      {formatDateTime(item.updatedAt, locale, timeZone)}
+                    </TableCell>
+                    <TableCell className="pr-4 text-right">
+                      {canResendEmail(item) ? (
+                        <EmailResendAction
+                          deliveryId={item.id}
+                          label={templateLabel}
+                          recipient={item.recipientMask}
+                        />
+                      ) : failed ? (
+                        <Link
+                          href="/admin/teachers"
+                          className="text-xs text-primary underline-offset-4 hover:underline"
+                        >
+                          {t("emailResendNeedsNewLink")}
+                        </Link>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         ) : (

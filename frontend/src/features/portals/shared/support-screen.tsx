@@ -14,7 +14,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest } from "@/lib/api-client";
 import { IMAGE_ACCEPT, uploadImage } from "@/lib/image-upload";
-import { FormStatusAlert, useFormSubmit } from "../account/form-status";
+import { useFormSubmit } from "../account/form-status";
 import { DataPanel } from "./data-panel";
 import { PageHeader } from "./page-header";
 
@@ -175,10 +175,6 @@ export function SupportScreen() {
               </div>
               <FieldDescription>{t("supportImagesHint")}</FieldDescription>
             </Field>
-            <FormStatusAlert
-              status={upload.status?.ok ? null : upload.status}
-            />
-            <FormStatusAlert status={send.status} />
             <Field orientation="horizontal" className="justify-end">
               <Button type="submit" disabled={send.pending || upload.pending}>
                 {send.pending ? t("formSaving") : t("supportSend")}

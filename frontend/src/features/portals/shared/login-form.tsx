@@ -2,9 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, Input } from "@qllh/ui";
+import { toast } from "@qllh/ui/components/sonner";
+import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { portalPaths, type PortalKey } from "@/features/portals/paths";
+import { formatDateTime } from "@/lib/format";
+import { submitForm } from "@/lib/form-submit";
+import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
 
 export type PortalLoginLabels = {
   heading: string;
@@ -21,7 +27,6 @@ export type PortalLoginLabels = {
   error: string;
   devices: string;
   revoke: string;
-  unknownDevice: string;
   forgotPassword?: string;
   footerPrompt?: string;
   footerLinkText?: string;
@@ -29,9 +34,8 @@ export type PortalLoginLabels = {
 };
 
 type Credentials = { email: string; password: string; rememberMe: boolean };
-type SessionChoice = {
+type SessionChoice = DeviceSummary & {
   id: string;
-  userAgent: string | null;
   lastActivityAt: string;
 };
 
@@ -42,8 +46,20 @@ export function LoginForm({
   portal: PortalKey;
   labels: PortalLoginLabels;
 }) {
+  const errorText = useErrorText();
+  const t = useTranslations();
+  const locale = useLocale();
+  const deviceLabel = useDeviceLabel();
+  // Chưa đăng nhập nên chưa biết múi giờ tài khoản; dùng múi giờ thiết bị.
+  const lastActive = (value: string) =>
+    t("sessionLastActive", {
+      date: formatDateTime(
+        value,
+        locale,
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ),
+    });
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string>();
   const [credentials, setCredentials] = useState<Credentials>();
   const [challenge, setChallenge] = useState<string>();
   const [sessions, setSessions] = useState<SessionChoice[]>([]);
@@ -76,18 +92,18 @@ export function LoginForm({
       if (response.ok && payload.data) {
         setChallenge(payload.data.challenge);
         setSessions(payload.data.sessions);
-        setMessage(labels.devices);
         return;
       }
-      setMessage(payload.error?.code ?? labels.error);
+      toast.error(
+        payload.error?.code ? errorText(payload.error.code) : labels.error,
+      );
       return;
     }
-    setMessage(result.error.message ?? labels.error);
+    toast.error(errorText(result.error.code, result.error.status));
   }
 
   async function submit(formData: FormData) {
     setPending(true);
-    setMessage(undefined);
     const value = {
       email: String(formData.get("email") ?? ""),
       password: String(formData.get("password") ?? ""),
@@ -111,21 +127,20 @@ export function LoginForm({
       setChallenge(undefined);
       await signIn(credentials);
     } else {
-      setMessage(labels.error);
+      toast.error(labels.error);
     }
     setPending(false);
   }
 
   async function google() {
     setPending(true);
-    setMessage(undefined);
     const result = await authClient.signIn.social({
       provider: "google",
       callbackURL: portalPaths[portal],
       errorCallbackURL: `${portalPaths[portal]}?error=google`,
     });
     if (result?.error) {
-      setMessage(result.error.message ?? labels.error);
+      toast.error(errorText(result.error.code, result.error.status));
       setPending(false);
     }
   }
@@ -142,7 +157,7 @@ export function LoginForm({
         </span>
       </div>
 
-      <form className="form login-form" action={submit}>
+      <form className="form login-form" onSubmit={submitForm(submit)}>
         <label className="field">
           <span>{labels.email}</span>
           <Input
@@ -186,21 +201,17 @@ export function LoginForm({
           <p className="alert alert-info">{labels.adminTotpNotice}</p>
         ) : null}
 
-        {message ? (
-          <p className="alert alert-error" role="alert">
-            {message}
-          </p>
-        ) : null}
-
         {sessions.length > 0 ? (
           <div className="device-list">
+            <p className="alert alert-info" role="status">
+              {labels.devices}
+            </p>
             {sessions.map((session) => (
               <div className="device-row" key={session.id}>
-                <div>
-                  <strong>{session.userAgent ?? labels.unknownDevice}</strong>
-                  <small>
-                    {new Date(session.lastActivityAt).toLocaleString()}
-                  </small>
+                <DeviceIcon device={session.device} />
+                <div className="device-row-text">
+                  <strong>{deviceLabel(session)}</strong>
+                  <small>{lastActive(session.lastActivityAt)}</small>
                 </div>
                 <Button
                   type="button"

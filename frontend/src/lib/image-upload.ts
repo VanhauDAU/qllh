@@ -23,7 +23,7 @@ const endpoint: Record<Kind, string> = {
 export async function uploadImage(
   kind: Kind,
   file: File,
-  onStage?: (stage: "uploading" | "scanning") => void,
+  onStage?: (stage: "uploading" | "processing") => void,
 ): Promise<ApiResult<{ assetId: string; status: string }>> {
   const extension = EXTENSIONS[file.type];
   if (!extension) return { ok: false, code: "UNSUPPORTED_IMAGE" };
@@ -57,7 +57,7 @@ export async function uploadImage(
     body: { assetId: reserved.data.id },
   });
   if (!completed.ok) return completed;
-  onStage?.("scanning");
+  onStage?.("processing");
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const state = await apiRequest<{ status: string; rejectionCode?: string }>(

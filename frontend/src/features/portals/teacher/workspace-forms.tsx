@@ -1,10 +1,8 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { CircleCheck, DoorClosed, TriangleAlert, Undo2 } from "lucide-react";
-import { Alert, AlertDescription } from "@qllh/ui/components/alert";
+import { DoorClosed, Undo2 } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
   Field,
@@ -14,7 +12,8 @@ import {
 } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
-import { apiRequest, type ApiResult, useErrorText } from "@/lib/api-client";
+import { apiRequest } from "@/lib/api-client";
+import { useFormSubmit } from "../account/form-status";
 import { ActionDialog } from "../shared/action-dialog";
 
 export type WorkspaceProfileValues = {
@@ -28,49 +27,6 @@ export type WorkspaceProfileValues = {
   socialLinks: string[];
 };
 
-function useSubmit() {
-  const errorText = useErrorText();
-  const router = useRouter();
-  const [pending, setPending] = useState(false);
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
-  async function run(work: () => Promise<ApiResult>, okText: string) {
-    setPending(true);
-    setStatus(null);
-    const result = await work();
-    setPending(false);
-    setStatus(
-      result.ok
-        ? { ok: true, text: okText }
-        : { ok: false, text: errorText(result.code) },
-    );
-    if (result.ok) router.refresh();
-  }
-  return { pending, status, run };
-}
-
-function StatusAlert({
-  status,
-}: {
-  status: { ok: boolean; text: string } | null;
-}) {
-  if (!status) return null;
-  return status.ok ? (
-    <Alert role="status" className="border-primary/30 bg-accent">
-      <CircleCheck />
-      <AlertDescription className="text-accent-foreground">
-        {status.text}
-      </AlertDescription>
-    </Alert>
-  ) : (
-    <Alert role="alert" variant="destructive">
-      <TriangleAlert />
-      <AlertDescription>{status.text}</AlertDescription>
-    </Alert>
-  );
-}
-
 /** WS-003/004/019: thông tin thương hiệu; không cho CSS/JS/HTML tùy ý. */
 export function WorkspaceProfileForm({
   workspace,
@@ -79,7 +35,7 @@ export function WorkspaceProfileForm({
 }) {
   const t = useTranslations();
   const id = useId();
-  const { pending, status, run } = useSubmit();
+  const { pending, run } = useFormSubmit();
   return (
     <form
       onSubmit={(event) => {
@@ -180,7 +136,6 @@ export function WorkspaceProfileForm({
             maxLength={300}
           />
         </Field>
-        <StatusAlert status={status} />
         <Field orientation="horizontal" className="justify-end">
           <Button type="submit" disabled={pending}>
             {pending ? t("formSaving") : t("workspaceSave")}
@@ -203,7 +158,7 @@ export function WorkspaceSlugForm({
 }) {
   const t = useTranslations();
   const id = useId();
-  const { pending, status, run } = useSubmit();
+  const { pending, run } = useFormSubmit();
   return (
     <form
       onSubmit={(event) => {
@@ -238,7 +193,6 @@ export function WorkspaceSlugForm({
               : t("workspaceSlugRule")}
           </FieldDescription>
         </Field>
-        <StatusAlert status={status} />
         <Field orientation="horizontal" className="justify-end">
           <Button
             type="submit"

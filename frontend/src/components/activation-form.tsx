@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { Button, Input } from "@qllh/ui";
+import { toast } from "@qllh/ui/components/sonner";
+import { useErrorText } from "@/lib/api-client";
+import { submitForm } from "@/lib/form-submit";
 
 export type ActivationLabels = {
   token: string;
@@ -27,12 +30,11 @@ export function ActivationForm({
   labels: ActivationLabels;
 }) {
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<string>();
+  const errorText = useErrorText();
   const [success, setSuccess] = useState(false);
 
   async function submit(formData: FormData) {
     setPending(true);
-    setMessage(undefined);
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -48,16 +50,16 @@ export function ActivationForm({
       error?: { code?: string };
     };
     if (!response.ok) {
-      setMessage(data.error?.code ?? labels.error);
+      toast.error(data.error?.code ? errorText(data.error.code) : labels.error);
     } else {
       setSuccess(true);
-      setMessage(labels.done);
+      toast.success(labels.done, { duration: 10_000 });
     }
     setPending(false);
   }
 
   return (
-    <form className="form" action={submit}>
+    <form className="form" onSubmit={submitForm(submit)}>
       <label className="field">
         <span>{labels.token}</span>
         <Input
@@ -107,15 +109,6 @@ export function ActivationForm({
           <Input name="timezone" defaultValue="Asia/Ho_Chi_Minh" required />
         </label>
       </div>
-
-      {message ? (
-        <p
-          className={`alert ${success ? "alert-success" : "alert-error"}`}
-          role={success ? "status" : "alert"}
-        >
-          {message}
-        </p>
-      ) : null}
 
       <Button disabled={pending || success} type="submit">
         {labels.activate}

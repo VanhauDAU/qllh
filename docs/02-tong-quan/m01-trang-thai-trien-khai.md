@@ -26,19 +26,24 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 - Admin: bảng Giáo viên và Workspace tách riêng, có lọc/sắp xếp/phân trang trên URL; gửi lại/hủy lời mời, đặt lại mật khẩu, khóa có hạn/mở khóa, đổi vai trò; hạn mức workspace đủ năm loại; tra cứu khẩn cấp; duyệt giới thiệu; nhật ký có lọc theo hành động/đối tượng/ngày; email; hộp thư hỗ trợ có ảnh và đổi trạng thái; cấu hình; bảo trì và thông báo (tạo/kết thúc).
 - Hỗ trợ (Giáo viên/Học viên) đính kèm tối đa 5 ảnh, chỉ gửi ảnh đã quét READY.
 - Admin bật/tắt quét virus ClamAV ở trang Cấu hình (có lý do, ghi nhật ký, cảnh báo rủi ro); ảnh xử lý khi tắt được đánh dấu `SKIPPED_SCAN_DISABLED`. Tác vụ dọn ảnh mồ côi chạy với quyền `SYSTEM` hẹp.
-- API trả `400 VALIDATION_FAILED` cho dữ liệu sai thay vì 500.
+- API trả `400 VALIDATION_FAILED` cho dữ liệu sai thay vì 500; lời mời/đổi vai trò đồng thời trùng email/slug trả `409` thay vì 500.
+- Admin gửi lại email lỗi từ màn Email (ADMIN-023) qua outbox, có nhật ký; email chứa link dùng một lần thì hướng Admin tạo link mới.
+- Thông báo dạng toast (Sonner) ở góc trên bên phải, dưới header, có âm báo nhỏ và theo Sáng/Tối; form giữ nguyên dữ liệu khi lỗi.
+- Bucket RustFS tự cấu hình CORS cho đúng origin ứng dụng; worker đọc ảnh dưới quyền chủ sở hữu và nhận việc nguyên tử.
 - Unit tests cho policy/validator/state/quota và kiểm tra đầy đủ khóa dịch ba locale.
 
 ## Chờ nghiệm thu local
 
-- Apply migration `202612080003_m01_foundation` trên PostgreSQL sạch và PostgreSQL đã có migration scaffold.
-- Integration cho provisioning trùng, role-change rollback và media policy; đã có test RLS/cross-tenant, một Admin, resolve workspace qua provisioning, màu workspace (chuẩn hóa, chặn CSS, chặn sửa workspace người khác), slug trùng, quota optimistic locking, danh bạ Admin và lọc nhật ký.
-- ClamAV, RustFS upload/scan/derived object và lifecycle worker; hiện đã kiểm tra S3 private object và email qua queue/Mailpit.
-- E2E đăng nhập bằng tài khoản test, Admin TOTP, activation và session cap (cần quy trình tạo tài khoản test, không seed); hiện đã kiểm tra route ba cổng, locale/theme mobile/desktop, a11y, quên/đặt lại mật khẩu và link đổi vai trò không hợp lệ.
-- Upload ảnh từ trình duyệt lên RustFS local: bucket chưa có cấu hình CORS nên cần kiểm tra/bổ sung trước khi nghiệm thu avatar và ảnh hỗ trợ trên trình duyệt.
-- Gửi lại email lỗi từ màn Email (ADMIN-023) chưa có thao tác; hiện chỉ xem trạng thái.
+- E2E Admin TOTP: chỉ có một Admin hoạt động và mã TOTP thuộc về chủ dự án, nên không tự động hóa được nếu không có quy trình Admin test riêng.
+- Kiểm tra thủ công các màn Admin mới với phiên Admin thật (danh bạ giáo viên/workspace, cấu hình, công tắc quét virus, gửi lại email).
+
+## Quyết định đã chốt
+
+- 09/12/2026 — giới hạn đăng nhập (AT-003) chỉ đếm lần **sai**: 5 lần/15 phút theo tài khoản (email đã băm, kể cả email không tồn tại để không lộ tài khoản), khóa tăng gấp đôi khi tái phạm (tối đa 24 giờ, không khóa vĩnh viễn), đăng nhập đúng xóa bộ đếm. Theo IP chỉ chặn sau 50 lần sai/15 phút để lớp học dùng chung mạng vẫn đăng nhập được; ngoài ra chặn dội 300 request/15 phút/IP. IP lấy từ `x-forwarded-for` do reverse proxy tin cậy đặt. Mã nguồn: `backend/src/sign-in-throttle.ts`.
 
 ## Bằng chứng local hiện có
+
+Ngày 09/12/2026 (nhánh `feat/m01-acceptance`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (32/32, gồm lời mời đồng thời, kích hoạt một lần, đổi vai trò rollback, ảnh qua RustFS + ClamAV thật và khi không có ClamAV, gửi lại email, giới hạn đăng nhập, giới hạn 5 phiên: không tự xóa phiên cũ, chỉ thu hồi được phiên của chính mình, challenge dùng một lần), `pnpm test:e2e` (19 đạt, 3 bỏ qua có chủ ý trên mobile; gồm giáo viên được mời → kích hoạt → đăng nhập → đổi màu → đăng xuất, và thiết bị thứ sáu phải thu hồi một phiên trước khi vào, bằng tài khoản tạm tự dọn) và `pnpm build` đều PASS. Migration áp dụng trên database trống: 4/4 migration, `prisma migrate diff` không lệch, 20 chính sách RLS, không seed tài khoản. Docker: build image `web`/`worker` local thất bại do mạng tới npm registry quá chậm (timeout khi `pnpm install`), không do mã nguồn; CI build hai image này trên PR.
 
 Ngày 09/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (14/14), `pnpm test:e2e` (16/16, chạy với dev server local) đều PASS, `pnpm build` PASS. Đã kiểm tra thủ công trên Chrome cổng Giáo viên: tab Tài khoản, tab Workspace, đổi màu xem trước trực tiếp. Màn Admin sau thay đổi chưa được kiểm tra thủ công với phiên Admin.
 

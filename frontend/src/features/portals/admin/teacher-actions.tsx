@@ -143,7 +143,6 @@ export function TeacherActions({ teacher }: { teacher: TeacherActionTarget }) {
             description={`${who}. ${t("provisionResendDesc")}`}
             submitLabel={t("provisionResend")}
             reason={false}
-            closeOnSuccess={false}
             successText={t("provisionResent")}
             onSubmit={() =>
               apiRequest("/api/m01/admin/provisionings", {
@@ -182,7 +181,6 @@ export function TeacherActions({ teacher }: { teacher: TeacherActionTarget }) {
         title={t("passwordResetSend")}
         description={`${who}. ${t("passwordResetDesc")}`}
         submitLabel={t("passwordResetSend")}
-        closeOnSuccess={false}
         successText={t("passwordResetSent")}
         onSubmit={(form) =>
           apiRequest("/api/m01/admin/password-reset", {
@@ -249,7 +247,6 @@ export function TeacherActions({ teacher }: { teacher: TeacherActionTarget }) {
             : `${who}. ${t("roleChangeNeedsArchive")}`
         }
         submitLabel={t("roleChangeRequest")}
-        closeOnSuccess={false}
         successText={t("roleChangeRequested")}
         onSubmit={(form) =>
           apiRequest("/api/m01/admin/role-changes", {

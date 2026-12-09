@@ -237,7 +237,6 @@ export function AccountLookup({ timeZone }: { timeZone: string }) {
             title={t("passwordResetSend")}
             description={`${who}. ${t("passwordResetDesc")}`}
             submitLabel={t("passwordResetSend")}
-            closeOnSuccess={false}
             successText={t("passwordResetSent")}
             onSubmit={(form) =>
               apiRequest("/api/m01/admin/password-reset", {
@@ -252,7 +251,6 @@ export function AccountLookup({ timeZone }: { timeZone: string }) {
             title={t("roleChangeToTeacher")}
             description={`${who}. ${t("roleChangeToTeacherDesc")}`}
             submitLabel={t("roleChangeRequest")}
-            closeOnSuccess={false}
             successText={t("roleChangeRequested")}
             onSubmit={(form) =>
               apiRequest("/api/m01/admin/role-changes", {
