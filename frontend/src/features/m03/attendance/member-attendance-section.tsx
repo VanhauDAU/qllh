@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Textarea } from "@qllh/ui/components/textarea";
+import { toast } from "@qllh/ui/components/sonner";
+import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -96,7 +98,6 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
   const { lessons, results, error, load } = useMemberData(membershipId);
   const [disputeId, setDisputeId] = useState<string | null>(null);
   const [body, setBody] = useState("");
-  const [message, setMessage] = useState("");
   const valid = useMemo(
     () =>
       results?.filter(
@@ -122,12 +123,12 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
       body: { membershipId, attendanceId: disputeId, body },
     });
     if (!r.ok) {
-      setMessage(errorText(r.code));
+      toast.error(errorText(r.code));
       return;
     }
     setDisputeId(null);
     setBody("");
-    setMessage(t("m03AttendanceSaved"));
+    toast.success(t("m03AttendanceSaved"));
     void load();
   }
   if (!lessons || !results)
@@ -209,7 +210,6 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
           </div>
         )}
       </DataPanel>
-      {message && <p role="status">{message}</p>}
       {disputeId && (
         <div
           role="dialog"
@@ -249,7 +249,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
   const [selected, setSelected] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [editing, setEditing] = useState<Absence | null>(null);
-  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
   const available = useMemo(
     () =>
       lessons?.lessons.filter(
@@ -264,11 +264,15 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
       ) ?? [],
     [lessons, absences],
   );
+  const notify = (ok: boolean, code = "", text = t("m03AttendanceSaved")) =>
+    ok ? toast.success(text) : toast.error(errorText(code));
   async function submit() {
+    setSending(true);
     const r = await apiRequest("/api/m03/me/absences", {
       body: { membershipId, lessonIds: selected, reason },
     });
-    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    setSending(false);
+    notify(r.ok, r.ok ? "" : r.code, t("m03AttendanceAbsenceSent"));
     if (r.ok) {
       setSelected([]);
       setReason("");
@@ -285,7 +289,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
         reason,
       },
     });
-    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    notify(r.ok, r.ok ? "" : r.code);
     if (r.ok) {
       setEditing(null);
       setReason("");
@@ -296,7 +300,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
     const r = await apiRequest(`/api/m03/me/absences/${row.id}/reconfirm`, {
       body: { membershipId, expectedVersion: row.version },
     });
-    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    notify(r.ok, r.ok ? "" : r.code);
     if (r.ok) void load();
   }
   async function withdrawAbsence(row: Absence) {
@@ -306,7 +310,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
         expectedVersion: row.version,
       },
     });
-    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    notify(r.ok, r.ok ? "" : r.code);
     if (r.ok) void load();
   }
   if (!lessons || !absences)
@@ -335,10 +339,14 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
               {available.map((l) => (
                 <label
                   key={l.id}
-                  className="flex min-h-11 items-center gap-2 rounded-lg border p-3 text-sm"
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50",
+                    selected.includes(l.id) && "border-primary/50 bg-primary/5",
+                  )}
                 >
                   <input
                     type="checkbox"
+                    className="size-4 accent-primary"
                     checked={selected.includes(l.id)}
                     onChange={(event) =>
                       setSelected((prev) =>
@@ -361,21 +369,35 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {t("m03AttendanceNoData")}
+              {t("m03AttendanceAbsenceNoUpcoming")}
             </p>
           )}
-          <Textarea
-            aria-label={t("m03AttendanceAbsenceReason")}
-            placeholder={t("m03AttendanceAbsenceReason")}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <Button
-            disabled={!selected.length || !reason.trim()}
-            onClick={() => void submit()}
-          >
-            {t("m03AttendanceSubmitAbsence")} ({selected.length})
-          </Button>
+          {available.length > 0 && (
+            <>
+              <Textarea
+                aria-label={t("m03AttendanceAbsenceReason")}
+                placeholder={t("m03AttendanceAbsenceReason")}
+                maxLength={1000}
+                value={editing ? "" : reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  disabled={sending || !selected.length || !reason.trim()}
+                  onClick={() => void submit()}
+                >
+                  {sending
+                    ? t("m03AttendanceSending")
+                    : `${t("m03AttendanceSubmitAbsence")} (${selected.length})`}
+                </Button>
+                {(!selected.length || !reason.trim()) && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("m03AttendanceAbsenceHint")}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </DataPanel>
       <DataPanel title={t("m03AttendanceAbsences")}>
@@ -447,7 +469,6 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
           </div>
         )}
       </DataPanel>
-      {message && <p role="status">{message}</p>}
       {editing && (
         <div
           role="dialog"
@@ -464,7 +485,13 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
               onChange={(event) => setReason(event.target.value)}
             />
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setEditing(null)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditing(null);
+                  setReason("");
+                }}
+              >
                 {t("m03AttendanceClose")}
               </Button>
               <Button

@@ -9,28 +9,40 @@ export const MARKS: Mark[] = [
   "EXCUSED_ABSENCE",
   "UNEXCUSED_ABSENCE",
 ];
-const config = {
+export const MARK_STYLE = {
   PRESENT: {
     icon: CircleCheck,
     key: "m03AttendancePresent",
+    short: "m03AttendancePresentShort",
     color:
       "border-emerald-500/60 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
+    solid: "bg-emerald-500",
+    text: "text-emerald-700 dark:text-emerald-300",
   },
   LATE: {
     icon: Clock3,
     key: "m03AttendanceLate",
+    short: "m03AttendanceLateShort",
     color:
       "border-amber-500/60 bg-amber-500/12 text-amber-800 dark:text-amber-300",
+    solid: "bg-amber-500",
+    text: "text-amber-700 dark:text-amber-300",
   },
   EXCUSED_ABSENCE: {
     icon: CircleMinus,
     key: "m03AttendanceExcused",
+    short: "m03AttendanceExcusedShort",
     color: "border-sky-500/60 bg-sky-500/12 text-sky-800 dark:text-sky-300",
+    solid: "bg-sky-500",
+    text: "text-sky-700 dark:text-sky-300",
   },
   UNEXCUSED_ABSENCE: {
     icon: CircleX,
     key: "m03AttendanceUnexcused",
+    short: "m03AttendanceUnexcusedShort",
     color: "border-rose-500/60 bg-rose-500/12 text-rose-800 dark:text-rose-300",
+    solid: "bg-rose-500",
+    text: "text-rose-700 dark:text-rose-300",
   },
 } as const;
 export function StatusBadge({
@@ -41,7 +53,7 @@ export function StatusBadge({
   className?: string;
 }) {
   const t = useTranslations();
-  const c = config[status];
+  const c = MARK_STYLE[status];
   return (
     <span
       className={cn(
@@ -65,7 +77,7 @@ export function StatusChoice({
   onClick: () => void;
 }) {
   const t = useTranslations();
-  const c = config[status];
+  const c = MARK_STYLE[status];
   return (
     <button
       type="button"
@@ -79,5 +91,73 @@ export function StatusChoice({
       <c.icon aria-hidden className="size-4" />
       <span>{t(c.key)}</span>
     </button>
+  );
+}
+/**
+ * Bộ chọn 4 trạng thái dạng phân đoạn liền khối: một chạm là chấm xong.
+ * Điện thoại: biểu tượng trên, nhãn ngắn dưới; màn rộng: biểu tượng cạnh nhãn.
+ */
+export function StatusSegment({
+  value,
+  onChange,
+  label,
+  className,
+}: {
+  value: Mark;
+  onChange: (mark: Mark) => void;
+  label: string;
+  className?: string;
+}) {
+  const t = useTranslations();
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        const step = event.key === "ArrowRight" ? 1 : MARKS.length - 1;
+        const next = MARKS[(MARKS.indexOf(value) + step) % MARKS.length]!;
+        onChange(next);
+        const group = event.currentTarget;
+        requestAnimationFrame(() =>
+          group
+            .querySelector<HTMLButtonElement>(`[data-mark="${next}"]`)
+            ?.focus(),
+        );
+      }}
+      className={cn(
+        "grid grid-cols-4 gap-0.5 rounded-xl border bg-muted/50 p-0.5",
+        className,
+      )}
+    >
+      {MARKS.map((mark, index) => {
+        const c = MARK_STYLE[mark];
+        const chosen = value === mark;
+        return (
+          <button
+            key={mark}
+            type="button"
+            role="radio"
+            aria-checked={chosen}
+            aria-label={t(c.key)}
+            title={`${t(c.key)} (${index + 1})`}
+            data-mark={mark}
+            tabIndex={chosen ? 0 : -1}
+            onClick={() => onChange(mark)}
+            className={cn(
+              "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-[10px] px-2 text-[0.7rem] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:text-xs",
+              "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+              chosen
+                ? cn("border shadow-xs", c.color)
+                : "border border-transparent text-muted-foreground hover:bg-background hover:text-foreground",
+            )}
+          >
+            <c.icon aria-hidden className="size-4 shrink-0" />
+            <span className="whitespace-nowrap">{t(c.short)}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

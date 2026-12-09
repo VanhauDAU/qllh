@@ -201,24 +201,37 @@ export async function attendanceCsv(actor: M02Actor, classId: string) {
   );
 }
 
+/** Số ngày gần đây vẫn hiện buổi đã điểm danh để giáo viên mở lại và cập nhật. */
+const TASK_RECENT_DAYS = 30;
+
+/**
+ * Danh sách buổi cho trang Điểm danh của giáo viên: mọi buổi đã bắt đầu mà
+ * chưa điểm danh, cộng các buổi đã điểm danh trong 30 ngày gần đây (để cập
+ * nhật trong/sau giờ học). Kèm số có mặt/tổng của lần lưu hiện hành.
+ */
 export async function attendanceTasks(actor: M02Actor) {
   return teacherTransaction(
     actor,
     { write: false },
     async ({ tx, workspaceId }) => {
       const now = await dbNow(tx);
-      const [lessons, absences, disputes] = await Promise.all([
+      const recent = new Date(now);
+      recent.setUTCDate(recent.getUTCDate() - TASK_RECENT_DAYS);
+      const [lessons, pendingLessons, absences, disputes] = await Promise.all([
         tx.lesson.findMany({
           where: {
             workspaceId,
             status: { in: ["SCHEDULED", "COMPLETED"] },
             startsAt: { lte: now },
-            attendanceVersion: 0,
+            OR: [{ attendanceVersion: 0 }, { startsAt: { gte: recent } }],
           },
           select: {
             id: true,
             code: true,
             startsAt: true,
+            endsAt: true,
+            timezone: true,
+            attendanceVersion: true,
             classId: true,
             classroom: {
               select: {
@@ -230,12 +243,49 @@ export async function attendanceTasks(actor: M02Actor) {
             },
           },
           orderBy: { startsAt: "desc" },
-          take: 100,
+          take: 200,
+        }),
+        tx.lesson.count({
+          where: {
+            workspaceId,
+            status: { in: ["SCHEDULED", "COMPLETED"] },
+            startsAt: { lte: now },
+            attendanceVersion: 0,
+          },
         }),
         tx.absenceRequest.count({ where: { workspaceId, status: "PENDING" } }),
         tx.attendanceDispute.count({ where: { workspaceId, status: "OPEN" } }),
       ]);
-      return { lessons, pendingAbsences: absences, openDisputes: disputes };
+      const recorded = lessons
+        .filter((l) => l.attendanceVersion > 0)
+        .map((l) => l.id);
+      const marks = recorded.length
+        ? await tx.attendance.findMany({
+            where: {
+              workspaceId,
+              voidedAt: null,
+              roster: { lessonId: { in: recorded } },
+            },
+            select: { status: true, roster: { select: { lessonId: true } } },
+          })
+        : [];
+      const tally = new Map<string, { present: number; total: number }>();
+      for (const m of marks) {
+        const row = tally.get(m.roster.lessonId) ?? { present: 0, total: 0 };
+        row.total += 1;
+        if (m.status === "PRESENT" || m.status === "LATE") row.present += 1;
+        tally.set(m.roster.lessonId, row);
+      }
+      return {
+        now,
+        lessons: lessons.map((l) => ({
+          ...l,
+          summary: tally.get(l.id) ?? null,
+        })),
+        pendingLessons,
+        pendingAbsences: absences,
+        openDisputes: disputes,
+      };
     },
   );
 }
