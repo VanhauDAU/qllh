@@ -1,6 +1,6 @@
 # ADR 0003 — Kiến trúc danh tính và tenant M01
 
-Trạng thái: Accepted, 08/12/2026.
+Trạng thái: Accepted, 08/12/2026. Triển khai hoàn thành 09/12/2026; xem [trạng thái M01](../02-tong-quan/m01-trang-thai-trien-khai.md).
 
 ## Bối cảnh
 

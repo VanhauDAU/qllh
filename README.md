@@ -1,6 +1,6 @@
 # QLLH · Lớp nhỏ
 
-Khung hệ thống quản lý lớp học Việt–Trung và nền danh tính/workspace M01. Ba cổng đã có form đăng nhập, kích hoạt và xác thực cần thiết; giao diện bên trong cổng hiện là trang chờ. Chưa triển khai tuyển sinh, lớp học, điểm danh, bài tập hay học phí. M01 còn chờ nghiệm thu integration trên hạ tầng local; xem [trạng thái M01](docs/02-tong-quan/m01-trang-thai-trien-khai.md).
+Hệ thống quản lý lớp học Việt–Trung. **M01 — nền tảng danh tính/workspace đã hoàn thành (09/12/2026)**: ba cổng Admin/Giáo viên/Học viên với đăng nhập, kích hoạt, TOTP Admin, hồ sơ, workspace, quản trị giáo viên, cấu hình, nhật ký, email và ảnh qua pipeline quét/xử lý; xem [trạng thái M01](docs/02-tong-quan/m01-trang-thai-trien-khai.md). Chưa triển khai khóa/lớp, tuyển sinh, điểm danh, bài tập hay học phí; milestone tiếp theo là M02 (khóa học, lớp học, tuyển sinh, lời mời), chỉ code sau khi thiết kế được phê duyệt.
 
 Mọi lần code liên quan tệp/media phải tuân thủ [Quy tắc lưu trữ QLLH V1](docs/01-phan-tich/quy-tac-luu-tru-v1.md). Đích triển khai thật là **Cloudflare R2 Standard**; RustFS và các template backup hiện tại chỉ phục vụ scaffold local, cần điều chỉnh trước khi chạy dữ liệu thật.
 

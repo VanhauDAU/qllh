@@ -2,7 +2,7 @@
 
 | Endpoint                          | Trạng thái                                                    |
 | --------------------------------- | ------------------------------------------------------------- |
-| `/hocvien`, `/giaovien`, `/admin` | Form khi chưa đăng nhập; trang chờ đúng vai trò sau đăng nhập |
+| `/hocvien`, `/giaovien`, `/admin` | Form khi chưa đăng nhập; giao diện đúng vai trò sau đăng nhập |
 | `GET /`                           | Chuyển về `/hocvien`                                          |
 | `/api/auth/*`                     | Better Auth adapter; đóng đăng ký tự do                       |
 | `GET /health/live`                | Kiểm tra web process                                          |
