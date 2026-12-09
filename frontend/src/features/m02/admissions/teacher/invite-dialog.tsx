@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { MailPlus, Plus, X } from "lucide-react";
+import { Mail, Plus, UserPlus, Users, X } from "lucide-react";
 import { M02_LIMITS } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
@@ -15,6 +15,10 @@ import { apiRequest } from "@/lib/api-client";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { InvitationExtraFields } from "./application-detail";
 import { useBulkSummary } from "./bulk-summary";
+import {
+  ExistingStudentPicker,
+  useExistingStudents,
+} from "./existing-students";
 
 const MAX = M02_LIMITS.bulkInviteMax;
 
@@ -154,102 +158,205 @@ function RecipientRows({
   );
 }
 
+type Mode = "existing" | "email";
+
+/**
+ * Thêm học viên vào lớp: chọn học viên đã có (vào lớp ngay, không cần nhận lời)
+ * hoặc mời người mới qua email (tạo tài khoản là vào lớp luôn).
+ */
 export function InviteDialog({
   classes,
+  defaultClassId,
+  variant = "default",
+  onDone,
 }: {
   classes: { id: string; label: string; fee: string }[];
+  defaultClassId?: string;
+  variant?: "default" | "outline";
+  onDone?: () => void;
 }) {
   const t = useTranslations();
   const summary = useBulkSummary();
   const [open, setOpen] = useState(false);
-  const [classId, setClassId] = useState(classes[0]?.id ?? "");
+  const [classId, setClassId] = useState(
+    defaultClassId ?? classes[0]?.id ?? "",
+  );
+  const [chosenMode, setMode] = useState<Mode>("existing");
   const [rows, setRows] = useState<Row[]>([{ key: 0, email: "", name: "" }]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const existing = useExistingStudents(classId, open);
+  // Chưa có học viên nào trong workspace thì chỉ còn cách mời qua email.
+  const mode: Mode = existing?.length === 0 ? "email" : chosenMode;
   const fee = classes.find((row) => row.id === classId)?.fee;
   const filled = rows.filter((row) => row.email.trim()).length;
+  const reset = () => {
+    setRows([{ key: 0, email: "", name: "" }]);
+    setPicked([]);
+  };
   return (
     <>
-      <Button onClick={() => setOpen(true)} disabled={!classes.length}>
-        <MailPlus aria-hidden />
-        {t("m02AdmissionsInviteStudents")}
+      <Button
+        variant={variant}
+        size={variant === "outline" ? "sm" : "default"}
+        onClick={() => setOpen(true)}
+        disabled={!classes.length}
+      >
+        <UserPlus aria-hidden />
+        {t("m02AdmissionsAddStudents")}
       </Button>
       <ActionDialog
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
-          if (!value) setRows([{ key: 0, email: "", name: "" }]);
+          if (!value) reset();
         }}
         size="wide"
-        title={t("m02AdmissionsInviteStudents")}
-        description={t("m02AdmissionsInviteHint")}
-        submitLabel={
-          filled > 1
-            ? t("m02AdmissionsSendInvitations", { count: filled })
-            : t("m02AdmissionsSendInvitation")
+        title={t("m02AdmissionsAddStudents")}
+        description={
+          mode === "existing"
+            ? t("m02AdmissionsAddExistingHint")
+            : t("m02AdmissionsInviteHint")
         }
-        successText={t("m02AdmissionsInvitationSent")}
+        submitLabel={
+          mode === "existing"
+            ? t("m02AdmissionsAddToClass", { count: picked.length })
+            : filled > 1
+              ? t("m02AdmissionsSendInvitations", { count: filled })
+              : t("m02AdmissionsSendInvitation")
+        }
+        successText={
+          mode === "existing"
+            ? t("m02AdmissionsAddedToClass")
+            : t("m02AdmissionsInvitationSent")
+        }
         reason={false}
         onSubmit={async (form) => {
+          if (mode === "existing" && !picked.length)
+            return { ok: false, code: "M02_PICK_STUDENT" };
           const text = (key: string) =>
             String(form.get(key) ?? "").trim() || undefined;
-          const result = await apiRequest<{ results: { outcome: string }[] }>(
-            `/api/m02/classes/${classId}/invitations`,
-            {
-              body: {
-                recipients: rows
-                  .filter((row) => row.email.trim())
-                  .map((row) => ({
-                    email: row.email.trim(),
-                    ...(row.name.trim() ? { name: row.name.trim() } : {}),
-                  })),
-                message: text("message"),
-                feeOverride: text("feeOverride") ?? null,
-                feeReason: text("feeReason"),
-                waitlistBypassReason: text("waitlistBypassReason"),
-              },
-            },
-          );
+          const common = {
+            feeOverride: text("feeOverride") ?? null,
+            feeReason: text("feeReason"),
+            waitlistBypassReason: text("waitlistBypassReason"),
+          };
+          const result =
+            mode === "existing"
+              ? await apiRequest<{ results: { outcome: string }[] }>(
+                  `/api/m02/classes/${classId}/members`,
+                  { body: { studentIds: picked, ...common } },
+                )
+              : await apiRequest<{ results: { outcome: string }[] }>(
+                  `/api/m02/classes/${classId}/invitations`,
+                  {
+                    body: {
+                      recipients: rows
+                        .filter((row) => row.email.trim())
+                        .map((row) => ({
+                          email: row.email.trim(),
+                          ...(row.name.trim() ? { name: row.name.trim() } : {}),
+                        })),
+                      message: text("message"),
+                      ...common,
+                    },
+                  },
+                );
           if (result.ok && result.data.results.length > 1)
             summary(result.data.results);
+          if (result.ok) {
+            reset();
+            onDone?.();
+          }
           return result;
         }}
       >
-        <Field>
-          <div className="flex items-baseline justify-between gap-2">
-            <FieldLabel htmlFor="invite-class">
-              {t("m02AdmissionsClass")}
-            </FieldLabel>
-            {fee ? (
-              <span className="text-xs text-muted-foreground">
-                {t("m02AdmissionsClassFee", { fee })}
-              </span>
-            ) : null}
-          </div>
-          <NativeSelect
-            id="invite-class"
-            className="w-full"
-            value={classId}
-            onChange={(event) => setClassId(event.target.value)}
+        {defaultClassId ? null : (
+          <Field>
+            <div className="flex items-baseline justify-between gap-2">
+              <FieldLabel htmlFor="invite-class">
+                {t("m02AdmissionsClass")}
+              </FieldLabel>
+              {fee ? (
+                <span className="text-xs text-muted-foreground">
+                  {t("m02AdmissionsClassFee", { fee })}
+                </span>
+              ) : null}
+            </div>
+            <NativeSelect
+              id="invite-class"
+              className="w-full"
+              value={classId}
+              onChange={(event) => {
+                setClassId(event.target.value);
+                setPicked([]);
+              }}
+            >
+              {classes.map((row) => (
+                <NativeSelectOption key={row.id} value={row.id}>
+                  {row.label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
+        {existing?.length === 0 ? null : (
+          <div
+            role="radiogroup"
+            aria-label={t("m02AdmissionsAddMode")}
+            className="grid grid-cols-2 gap-1 rounded-xl border bg-muted/40 p-1"
           >
-            {classes.map((row) => (
-              <NativeSelectOption key={row.id} value={row.id}>
-                {row.label}
-              </NativeSelectOption>
+            {(
+              [
+                ["existing", Users, t("m02AdmissionsModeExisting")],
+                ["email", Mail, t("m02AdmissionsModeEmail")],
+              ] as const
+            ).map(([value, Icon, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={mode === value}
+                onClick={() => setMode(value)}
+                className={`flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${mode === value ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}
+              >
+                <Icon aria-hidden className="size-4" />
+                {label}
+              </button>
             ))}
-          </NativeSelect>
-        </Field>
-        <fieldset className="grid gap-2">
-          <legend className="mb-2 flex w-full items-baseline justify-between gap-2 text-sm font-medium">
-            {t("m02AdmissionsRecipients")}
-            <span className="text-xs font-normal text-muted-foreground tabular-nums">
-              {t("m02AdmissionsRecipientsCount", { count: filled, max: MAX })}
-            </span>
-          </legend>
-          <RecipientRows rows={rows} onChange={setRows} />
-          <FieldDescription>
-            {t("m02AdmissionsRecipientsHint")}
-          </FieldDescription>
-        </fieldset>
-        <InvitationExtraFields />
+          </div>
+        )}
+        {mode === "existing" ? (
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 flex w-full items-baseline justify-between gap-2 text-sm font-medium">
+              {t("m02AdmissionsPickStudents")}
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                {t("m02AdmissionsRecipientsCount", {
+                  count: picked.length,
+                  max: MAX,
+                })}
+              </span>
+            </legend>
+            <ExistingStudentPicker
+              students={existing}
+              selected={picked}
+              onChange={setPicked}
+            />
+          </fieldset>
+        ) : (
+          <fieldset className="grid gap-2">
+            <legend className="mb-2 flex w-full items-baseline justify-between gap-2 text-sm font-medium">
+              {t("m02AdmissionsRecipients")}
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                {t("m02AdmissionsRecipientsCount", { count: filled, max: MAX })}
+              </span>
+            </legend>
+            <RecipientRows rows={rows} onChange={setRows} />
+            <FieldDescription>
+              {t("m02AdmissionsRecipientsHint")}
+            </FieldDescription>
+          </fieldset>
+        )}
+        <InvitationExtraFields key={mode} withMessage={mode === "email"} />
       </ActionDialog>
     </>
   );

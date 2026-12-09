@@ -5,8 +5,6 @@
  */
 export const m02Admissions = {
   vi: {
-    m02AdmissionsAccept: "Nhận lời",
-    m02AdmissionsAcceptClassTerms: "Tôi đồng ý nội quy và điều khoản vào lớp.",
     m02AdmissionsAcceptTerms:
       "Tôi đồng ý điều khoản tuyển sinh và chính sách quyền riêng tư.",
     m02AdmissionsAccessHint:
@@ -14,7 +12,7 @@ export const m02Admissions = {
     m02AdmissionsAccessLinkSent:
       "Nếu thông tin khớp, liên kết xem đơn (hiệu lực 60 phút) đã được gửi tới email của bạn.",
     m02AdmissionsAccountCreated:
-      "Đã tạo tài khoản học viên cho {email}. Hãy đăng nhập để nhận lời mời.",
+      "Đã tạo tài khoản học viên cho {email}. Đăng nhập để vào lớp.",
     m02AdmissionsActions: "Thao tác",
     m02AdmissionsAddQuestion: "Thêm câu hỏi",
     m02AdmissionsAdmissionStatus: "Trạng thái tuyển sinh",
@@ -50,13 +48,11 @@ export const m02Admissions = {
     m02AdmissionsClass: "Lớp",
     m02AdmissionsClassFee: "Học phí gốc: {fee}",
     m02AdmissionsClosesAt: "Đóng lúc",
-    m02AdmissionsConfirmFee: "Tôi xác nhận học phí {fee}.",
     m02AdmissionsCopied: "Đã sao chép.",
     m02AdmissionsCopy: "Sao chép",
     m02AdmissionsCourse: "Khóa học",
-    m02AdmissionsCreateAccount: "Tạo tài khoản học viên",
     m02AdmissionsCreateAccountHint:
-      "Tạo tài khoản học viên với email {email} để nhận lời mời.",
+      "Tạo tài khoản học viên với email {email}; tạo xong là vào lớp ngay.",
     m02AdmissionsCustomQuestions: "Câu hỏi riêng (tối đa 5)",
     m02AdmissionsDecline: "Từ chối lời mời",
     m02AdmissionsDeclineHint: "Chỗ giữ sẽ được trả lại cho lớp.",
@@ -106,8 +102,7 @@ export const m02Admissions = {
     m02AdmissionsInvitationsDescription:
       "Theo dõi lời mời, gửi lại, thu hồi và sắp xếp danh sách chờ.",
     m02AdmissionsInviteHint:
-      "Lời mời gửi qua email; mỗi lời mời giữ một chỗ trong lớp đến khi được nhận hoặc hết hạn.",
-    m02AdmissionsInviteStudents: "Mời học viên",
+      "Người được mời nhận email; tạo tài khoản xong là vào lớp ngay. Mỗi lời mời giữ một chỗ trong lớp đến khi vào lớp hoặc hết hạn.",
     m02AdmissionsJoined: "Bạn đã vào lớp.",
     m02AdmissionsJoinedAt: "Vào hàng chờ",
     m02AdmissionsKeepCode: "Giữ mã {code} để xem lại đơn sau này.",
@@ -135,12 +130,9 @@ export const m02Admissions = {
     m02AdmissionsMoveUp: "Lên một bậc",
     m02AdmissionsMovedToWaitlist: "Đã đưa vào danh sách chờ.",
     m02AdmissionsMyApplicationTitle: "Đơn đăng ký của tôi",
-    m02AdmissionsMyApplicationsDescription: "Đơn bạn đã gửi khi đăng nhập.",
-    m02AdmissionsMyClassesDescription: "Các lớp bạn đang tham gia.",
-    m02AdmissionsMyInvitationsDescription:
-      "Lời mời vào lớp gửi tới email của bạn.",
+    m02AdmissionsMyClassesDescription:
+      "Lời mời đang chờ, các lớp bạn đang học và đơn đăng ký.",
     m02AdmissionsNavApplications: "Đơn của tôi",
-    m02AdmissionsNavInvitations: "Lời mời",
     m02AdmissionsNo: "Không",
     m02AdmissionsNoApplications: "Chưa có đơn đăng ký.",
     m02AdmissionsNoClasses: "Bạn chưa tham gia lớp nào.",
@@ -218,7 +210,7 @@ export const m02Admissions = {
     m02AdmissionsShowFee: "Hiện học phí trên trang công khai",
     m02AdmissionsSignInStudent: "Đăng nhập học viên",
     m02AdmissionsSignInToAccept:
-      "Email {email} đã có tài khoản học viên. Đăng nhập để nhận lời mời.",
+      "Email {email} đã có tài khoản học viên. Đăng nhập rồi bấm “Vào lớp” ở trang Lớp của tôi.",
     m02AdmissionsSource_APPLICATION: "Từ đơn",
     m02AdmissionsSource_DIRECT: "Mời trực tiếp",
     m02AdmissionsSource_EXISTING_STUDENT: "Học viên cũ",
@@ -321,10 +313,28 @@ export const m02Admissions = {
     m02AdmissionsSendInvitations: "Gửi {count} lời mời",
     m02AdmissionsMoreOptions: "Tùy chọn thêm",
     m02AdmissionsMoreOptionsHint: "Lời nhắn, học phí riêng, vượt hàng chờ",
+    m02AdmissionsJoinClass: "Vào lớp",
+    m02AdmissionsPendingInvitations: "Lời mời vào lớp ({count})",
+    m02AdmissionsCreateAccountAndJoin: "Tạo tài khoản và vào lớp",
+    m02AdmissionsAddStudents: "Thêm học viên",
+    m02AdmissionsAddExistingHint:
+      "Học viên đã có được thêm thẳng vào lớp, không cần bấm nhận lời; họ sẽ nhận email báo đã vào lớp.",
+    m02AdmissionsAddToClass: "Thêm {count} học viên vào lớp",
+    m02AdmissionsAddedToClass: "Đã thêm vào lớp.",
+    m02AdmissionsAddMode: "Cách thêm học viên",
+    m02AdmissionsModeExisting: "Học viên đã có",
+    m02AdmissionsModeEmail: "Mời qua email",
+    m02AdmissionsPickStudents: "Chọn học viên",
+    m02AdmissionsNoExistingStudents: "Chưa có học viên nào khác để thêm",
+    m02AdmissionsNoExistingStudentsHint:
+      "Học viên từng vào lớp của bạn sẽ hiện ở đây. Người mới thì mời qua email.",
+    m02AdmissionsSearchStudents: "Tìm theo tên, mã HV hoặc email",
+    m02AdmissionsNoMatch: "Không có học viên phù hợp.",
+    m02AdmissionsMoreOptionsHintNoMessage: "Học phí riêng, vượt hàng chờ",
+    m02AdmissionsOutcome_ADDED: "Đã thêm vào lớp",
+    m02AdmissionsOutcome_CONSENT_REQUIRED: "Cần đồng ý của người giám hộ",
   },
   en: {
-    m02AdmissionsAccept: "Accept",
-    m02AdmissionsAcceptClassTerms: "I agree to the class rules and terms.",
     m02AdmissionsAcceptTerms:
       "I agree to the admission terms and privacy policy.",
     m02AdmissionsAccessHint:
@@ -332,7 +342,7 @@ export const m02Admissions = {
     m02AdmissionsAccessLinkSent:
       "If the details match, a viewing link (valid 60 minutes) has been sent to your email.",
     m02AdmissionsAccountCreated:
-      "Student account created for {email}. Sign in to accept the invitation.",
+      "Student account created for {email}. Sign in to see your class.",
     m02AdmissionsActions: "Actions",
     m02AdmissionsAddQuestion: "Add question",
     m02AdmissionsAdmissionStatus: "Admission status",
@@ -368,13 +378,11 @@ export const m02Admissions = {
     m02AdmissionsClass: "Class",
     m02AdmissionsClassFee: "Base fee: {fee}",
     m02AdmissionsClosesAt: "Closes at",
-    m02AdmissionsConfirmFee: "I confirm the fee of {fee}.",
     m02AdmissionsCopied: "Copied.",
     m02AdmissionsCopy: "Copy",
     m02AdmissionsCourse: "Course",
-    m02AdmissionsCreateAccount: "Create student account",
     m02AdmissionsCreateAccountHint:
-      "Create a student account with {email} to accept this invitation.",
+      "Create a student account with {email}; you join the class right after.",
     m02AdmissionsCustomQuestions: "Custom questions (up to 5)",
     m02AdmissionsDecline: "Decline",
     m02AdmissionsDeclineHint: "The held seat will be released.",
@@ -425,8 +433,7 @@ export const m02Admissions = {
     m02AdmissionsInvitationsDescription:
       "Track invitations, resend, revoke and order the waitlist.",
     m02AdmissionsInviteHint:
-      "Invitations are sent by email; each holds a seat until accepted or expired.",
-    m02AdmissionsInviteStudents: "Invite students",
+      "Invitees get an email and join the class as soon as they create an account. Each invitation holds a seat until they join or it expires.",
     m02AdmissionsJoined: "You have joined the class.",
     m02AdmissionsJoinedAt: "Joined",
     m02AdmissionsKeepCode: "Keep code {code} to view your application later.",
@@ -454,13 +461,9 @@ export const m02Admissions = {
     m02AdmissionsMoveUp: "Move up",
     m02AdmissionsMovedToWaitlist: "Moved to the waitlist.",
     m02AdmissionsMyApplicationTitle: "My application",
-    m02AdmissionsMyApplicationsDescription:
-      "Applications you submitted while signed in.",
-    m02AdmissionsMyClassesDescription: "Classes you have joined.",
-    m02AdmissionsMyInvitationsDescription:
-      "Class invitations sent to your email.",
+    m02AdmissionsMyClassesDescription:
+      "Pending invitations, your classes and applications.",
     m02AdmissionsNavApplications: "My applications",
-    m02AdmissionsNavInvitations: "Invitations",
     m02AdmissionsNo: "No",
     m02AdmissionsNoApplications: "No applications yet.",
     m02AdmissionsNoClasses: "You haven't joined any class yet.",
@@ -540,7 +543,7 @@ export const m02Admissions = {
     m02AdmissionsShowFee: "Show fee on public page",
     m02AdmissionsSignInStudent: "Student sign-in",
     m02AdmissionsSignInToAccept:
-      "{email} already has a student account. Sign in to accept.",
+      "{email} already has a student account. Sign in and tap “Join class” on My classes.",
     m02AdmissionsSource_APPLICATION: "From application",
     m02AdmissionsSource_DIRECT: "Direct",
     m02AdmissionsSource_EXISTING_STUDENT: "Existing student",
@@ -645,17 +648,34 @@ export const m02Admissions = {
     m02AdmissionsSendInvitations: "Send {count} invitations",
     m02AdmissionsMoreOptions: "More options",
     m02AdmissionsMoreOptionsHint: "Message, custom fee, waitlist bypass",
+    m02AdmissionsJoinClass: "Join class",
+    m02AdmissionsPendingInvitations: "Class invitations ({count})",
+    m02AdmissionsCreateAccountAndJoin: "Create account and join",
+    m02AdmissionsAddStudents: "Add students",
+    m02AdmissionsAddExistingHint:
+      "Existing students join the class right away without accepting; they get an email saying they were added.",
+    m02AdmissionsAddToClass: "Add {count} to class",
+    m02AdmissionsAddedToClass: "Added to the class.",
+    m02AdmissionsAddMode: "How to add students",
+    m02AdmissionsModeExisting: "Existing students",
+    m02AdmissionsModeEmail: "Invite by email",
+    m02AdmissionsPickStudents: "Choose students",
+    m02AdmissionsNoExistingStudents: "No other students to add",
+    m02AdmissionsNoExistingStudentsHint:
+      "Students who have joined your classes appear here. Invite new people by email.",
+    m02AdmissionsSearchStudents: "Search by name, student code or email",
+    m02AdmissionsNoMatch: "No matching students.",
+    m02AdmissionsMoreOptionsHintNoMessage: "Custom fee, waitlist bypass",
+    m02AdmissionsOutcome_ADDED: "Added",
+    m02AdmissionsOutcome_CONSENT_REQUIRED: "Guardian consent needed",
   },
   "zh-CN": {
-    m02AdmissionsAccept: "接受",
-    m02AdmissionsAcceptClassTerms: "我同意班级规则和条款。",
     m02AdmissionsAcceptTerms: "我同意报名条款和隐私政策。",
     m02AdmissionsAccessHint:
       "输入空间链接、邮箱和报名编号（DK…），我们会通过邮件发送查看链接。",
     m02AdmissionsAccessLinkSent:
       "如果信息匹配，查看链接（60 分钟内有效）已发送到您的邮箱。",
-    m02AdmissionsAccountCreated:
-      "已为 {email} 创建学员账号。请登录以接受邀请。",
+    m02AdmissionsAccountCreated: "已为 {email} 创建学员账户。请登录查看班级。",
     m02AdmissionsActions: "操作",
     m02AdmissionsAddQuestion: "添加问题",
     m02AdmissionsAdmissionStatus: "报名状态",
@@ -686,12 +706,11 @@ export const m02Admissions = {
     m02AdmissionsClass: "班级",
     m02AdmissionsClassFee: "标准学费：{fee}",
     m02AdmissionsClosesAt: "关闭时间",
-    m02AdmissionsConfirmFee: "我确认学费 {fee}。",
     m02AdmissionsCopied: "已复制。",
     m02AdmissionsCopy: "复制",
     m02AdmissionsCourse: "课程",
-    m02AdmissionsCreateAccount: "创建学员账号",
-    m02AdmissionsCreateAccountHint: "使用 {email} 创建学员账号以接受邀请。",
+    m02AdmissionsCreateAccountHint:
+      "使用 {email} 创建学员账户，创建后即加入班级。",
     m02AdmissionsCustomQuestions: "自定义问题（最多 5 个）",
     m02AdmissionsDecline: "婉拒邀请",
     m02AdmissionsDeclineHint: "保留的名额将被释放。",
@@ -738,8 +757,7 @@ export const m02Admissions = {
     m02AdmissionsInvitations: "邀请",
     m02AdmissionsInvitationsDescription: "跟踪邀请、重发、撤回并整理候补名单。",
     m02AdmissionsInviteHint:
-      "邀请通过邮件发送；每份邀请会保留一个名额，直到被接受或过期。",
-    m02AdmissionsInviteStudents: "邀请学员",
+      "受邀者会收到邮件，创建账户后即加入班级。每份邀请会保留一个名额，直到加入或过期。",
     m02AdmissionsJoined: "您已加入班级。",
     m02AdmissionsJoinedAt: "加入时间",
     m02AdmissionsKeepCode: "请保存编号 {code} 以便日后查看。",
@@ -766,11 +784,8 @@ export const m02Admissions = {
     m02AdmissionsMoveUp: "上移",
     m02AdmissionsMovedToWaitlist: "已加入候补。",
     m02AdmissionsMyApplicationTitle: "我的报名",
-    m02AdmissionsMyApplicationsDescription: "您登录后提交的报名。",
-    m02AdmissionsMyClassesDescription: "您已加入的班级。",
-    m02AdmissionsMyInvitationsDescription: "发送到您邮箱的入班邀请。",
+    m02AdmissionsMyClassesDescription: "待处理的邀请、您的班级和报名申请。",
     m02AdmissionsNavApplications: "我的报名",
-    m02AdmissionsNavInvitations: "邀请",
     m02AdmissionsNo: "否",
     m02AdmissionsNoApplications: "暂无报名。",
     m02AdmissionsNoClasses: "您尚未加入任何班级。",
@@ -842,7 +857,8 @@ export const m02Admissions = {
     m02AdmissionsSettingsSaved: "报名设置已保存。",
     m02AdmissionsShowFee: "在公开页显示学费",
     m02AdmissionsSignInStudent: "学员登录",
-    m02AdmissionsSignInToAccept: "{email} 已有学员账号，请登录接受邀请。",
+    m02AdmissionsSignInToAccept:
+      "{email} 已有学员账户。请登录后在“我的班级”点击“加入班级”。",
     m02AdmissionsSource_APPLICATION: "来自报名",
     m02AdmissionsSource_DIRECT: "直接邀请",
     m02AdmissionsSource_EXISTING_STUDENT: "老学员",
@@ -939,5 +955,25 @@ export const m02Admissions = {
     m02AdmissionsSendInvitations: "发送 {count} 份邀请",
     m02AdmissionsMoreOptions: "更多选项",
     m02AdmissionsMoreOptionsHint: "留言、单独学费、跳过候补",
+    m02AdmissionsJoinClass: "加入班级",
+    m02AdmissionsPendingInvitations: "入班邀请（{count}）",
+    m02AdmissionsCreateAccountAndJoin: "创建账户并加入班级",
+    m02AdmissionsAddStudents: "添加学员",
+    m02AdmissionsAddExistingHint:
+      "已有学员会直接加入班级，无需接受邀请；他们会收到入班通知邮件。",
+    m02AdmissionsAddToClass: "将 {count} 人加入班级",
+    m02AdmissionsAddedToClass: "已加入班级。",
+    m02AdmissionsAddMode: "添加方式",
+    m02AdmissionsModeExisting: "已有学员",
+    m02AdmissionsModeEmail: "邮件邀请",
+    m02AdmissionsPickStudents: "选择学员",
+    m02AdmissionsNoExistingStudents: "暂无可添加的学员",
+    m02AdmissionsNoExistingStudentsHint:
+      "加入过您班级的学员会显示在这里。新学员请通过邮件邀请。",
+    m02AdmissionsSearchStudents: "按姓名、学员编号或邮箱搜索",
+    m02AdmissionsNoMatch: "没有匹配的学员。",
+    m02AdmissionsMoreOptionsHintNoMessage: "单独学费、跳过候补",
+    m02AdmissionsOutcome_ADDED: "已加入",
+    m02AdmissionsOutcome_CONSENT_REQUIRED: "需要监护人同意",
   },
 } as const;

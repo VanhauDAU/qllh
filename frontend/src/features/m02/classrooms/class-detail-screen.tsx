@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -16,6 +16,8 @@ import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
+import { formatFee } from "@/features/m02/admissions/admission-badge";
+import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -62,6 +64,7 @@ export function ClassDetailScreen({
   section?: string;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const errorText = useErrorText();
   const router = useRouter();
   const [detail, setDetail] = useState<ClassDetail | null>(null);
@@ -106,15 +109,19 @@ export function ClassDetailScreen({
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    if (active === "tong-quan") void loadStats();
-    if (active === "hoc-vien" || confirm === "reopen")
-      void apiRequest<ClassStudent[]>(
+  const loadStudents = useCallback(
+    () =>
+      apiRequest<ClassStudent[]>(
         `/api/m02/classes/${encodeURIComponent(classId)}/students`,
       ).then((result) => {
         if (result.ok) setStudents(result.data);
-      });
-  }, [active, classId, confirm, loadStats]);
+      }),
+    [classId],
+  );
+  useEffect(() => {
+    if (active === "tong-quan") void loadStats();
+    if (active === "hoc-vien" || confirm === "reopen") void loadStudents();
+  }, [active, confirm, loadStats, loadStudents]);
   useEffect(() => {
     if (active !== "cai-dat" || detail?.status !== "DRAFT") return;
     void apiRequest<{
@@ -203,7 +210,26 @@ export function ClassDetailScreen({
         />
       )}
       {active === "hoc-vien" && (
-        <StudentsTab classId={classId} students={students} />
+        <StudentsTab
+          classId={classId}
+          students={students}
+          addAction={
+            detail.status === "ACTIVE" ? (
+              <InviteDialog
+                classes={[
+                  {
+                    id: classId,
+                    label: `${detail.code} · ${detail.name}`,
+                    fee: formatFee(detail.baseFee, locale),
+                  },
+                ]}
+                defaultClassId={classId}
+                variant="outline"
+                onDone={loadStudents}
+              />
+            ) : null
+          }
+        />
       )}
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
       {active === "cai-dat" && (

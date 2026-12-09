@@ -27,6 +27,8 @@ let teacher: { userId: string; workspaceId: string; email: string };
 let slug = "";
 let classCode = "";
 let className = "";
+let secondClassId = "";
+const secondClassName = `Lớp nối tiếp ${suffix}`;
 
 type MailpitList = { messages: { ID: string }[] };
 
@@ -121,9 +123,27 @@ test.beforeAll(async () => {
       createdById: teacher.userId,
     },
   });
+  // Lớp thứ hai để giáo viên thêm thẳng học viên đã có (không cần nhận lời).
+  const second = await owner.classroom.create({
+    data: {
+      workspaceId: teacher.workspaceId,
+      courseId: course.id,
+      code: `L9${n}`,
+      name: secondClassName,
+      normalizedName: secondClassName.toLowerCase(),
+      searchText: `lop noi tiep ${suffix}`,
+      capacity: 5,
+      mode: "ONLINE",
+      timezone: "Asia/Ho_Chi_Minh",
+      status: "ACTIVE",
+      baseFee: 1_000_000n,
+      createdById: teacher.userId,
+    },
+  });
+  secondClassId = second.id;
   await owner.workspaceUsage.update({
     where: { workspaceId: teacher.workspaceId },
-    data: { classCount: { increment: 1 }, courseCount: { increment: 1 } },
+    data: { classCount: { increment: 2 }, courseCount: { increment: 1 } },
   });
   await updateAdmissionSettings(
     { id: teacher.userId, role: "TEACHER", requestId: ids.requestId },
@@ -236,7 +256,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
 
   // 3b. Mời trực tiếp: mỗi người một dòng Email + Họ tên, tên hiện trong danh sách.
   await teacherPage.goto("/giaovien/loi-moi");
-  await teacherPage.getByRole("button", { name: "Mời học viên" }).click();
+  await teacherPage.getByRole("button", { name: "Thêm học viên" }).click();
   const invite = teacherPage.getByRole("dialog");
   await invite
     .getByRole("textbox", { name: "Email người thứ 1" })
@@ -254,7 +274,8 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   await teacherPage.reload();
   await expect(teacherPage.getByText(`Trần Bình ${suffix}`)).toBeVisible();
 
-  // 4. Người nhận mở lời mời, tạo tài khoản Student.
+  // 4. Người nhận mở lời mời, tạo tài khoản là vào lớp luôn (không còn bước
+  // đăng nhập rồi xác nhận học phí).
   const student = await browser.newPage();
   await student.goto(await mailLink(applicant, "/loi-moi"));
   await student.getByLabel("Họ và tên").fill(`Người học ${suffix}`);
@@ -262,29 +283,10 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
     .getByLabel("Số điện thoại")
     .fill(`094${String(Date.now()).slice(-7)}`);
   await student.locator('input[name="password"]').fill(studentPassword);
-  await student.getByRole("button", { name: "Tạo tài khoản học viên" }).click();
-  await expect(
-    student.getByText(`Đã tạo tài khoản học viên cho ${applicant}`),
-  ).toBeVisible();
-
-  // 5. Đăng nhập cổng học viên, nhận lời.
-  await student.goto("/hocvien");
-  await student.getByRole("textbox", { name: "Email" }).fill(applicant);
-  await student.locator('input[name="password"]').fill(studentPassword);
-  await student.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(
-    student.getByRole("button", { name: "Đăng nhập", exact: true }),
-  ).toHaveCount(0);
-  await student.goto("/hocvien/loi-moi");
-  await expect(student.getByText(className).first()).toBeVisible();
-  await student.getByLabel(/Tôi xác nhận học phí/).check();
-  await student.getByLabel("Tôi đồng ý nội quy và điều khoản vào lớp.").check();
-  await student.getByRole("button", { name: "Nhận lời" }).click();
-  await expect(
-    student
-      .locator("[data-sonner-toast]")
-      .filter({ hasText: "Bạn đã vào lớp." }),
-  ).toBeVisible();
+  await student
+    .getByRole("button", { name: "Tạo tài khoản và vào lớp" })
+    .click();
+  await expect(student).toHaveURL(/\/hocvien\/lop-hoc/, { timeout: 15_000 });
 
   // 6. Lớp xuất hiện ở "Lớp của tôi" (kể cả khung mobile).
   await student.goto("/hocvien/lop-hoc");
@@ -325,4 +327,23 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
     })
     .click();
   await expect(teacherPage).toHaveURL(/\/giaovien\/loi-moi/);
+
+  // 8. Giáo viên thêm thẳng học viên đã có vào lớp thứ hai từ tab Học viên.
+  await teacherPage.goto(`/giaovien/lop-hoc/${secondClassId}?tab=hoc-vien`);
+  await teacherPage.getByRole("button", { name: "Thêm học viên" }).click();
+  const add = teacherPage.getByRole("dialog");
+  await add
+    .getByRole("checkbox", { name: new RegExp(`Người học ${suffix}`) })
+    .check();
+  await add.getByRole("button", { name: "Thêm 1 học viên vào lớp" }).click();
+  await expect(
+    teacherPage
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Đã thêm vào lớp." }),
+  ).toBeVisible();
+  await expect(
+    teacherPage.getByRole("cell", { name: `Người học ${suffix}` }),
+  ).toBeVisible();
+  await student.reload();
+  await expect(student.getByText(secondClassName).first()).toBeVisible();
 });

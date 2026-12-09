@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { DomainError, studentActivationSchema } from "@qllh/domain";
 import {
+  acceptInvitation,
   activateStudentFromInvitation,
   APPLICANT_COOKIE,
   readApplicantSession,
@@ -98,16 +99,35 @@ export function clearApplicantCookie() {
   return `${APPLICANT_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureCookie()}`;
 }
 
-/** Q04 bước 1: tạo Student ACTIVE bằng token lời mời; bước 2 là đăng nhập + nhận lời. */
+/**
+ * Tạo Student ACTIVE bằng token lời mời rồi vào lớp luôn (quyết định chủ dự án
+ * 09/12/2026: không còn bước nhận lời riêng). Vào lớp lỗi (lớp đủ chỗ, cần
+ * đồng ý người giám hộ...) thì tài khoản vẫn còn và lời mời vẫn chờ ở "Lớp của
+ * tôi" để thử lại.
+ */
 export async function activateStudent(rawInput: unknown, headers: Headers) {
   const input = studentActivationSchema.parse(rawInput);
-  return activateStudentFromInvitation({
+  const id = requestId(headers);
+  const created = await activateStudentFromInvitation({
     token: input.token,
     name: input.name,
     phoneE164: input.phoneE164,
     passwordHash: await hashPassword(input.password),
     locale: input.locale,
     timezone: input.timezone,
-    requestId: requestId(headers),
+    requestId: id,
   });
+  const enrolled = await acceptInvitation(
+    {
+      id: created.userId,
+      role: "STUDENT",
+      email: created.email,
+      requestId: id,
+    },
+    created.invitationId,
+  ).then(
+    (result) => ({ classId: result.classId }),
+    () => null,
+  );
+  return { email: created.email, enrolled: Boolean(enrolled) };
 }

@@ -58,6 +58,7 @@ export const m02Shared = {
     err_CLASS_NOT_FOUND: "Không tìm thấy lớp học.",
     err_COURSE_NOT_FOUND: "Không tìm thấy khóa học.",
     err_INVALID_CURSOR: "Trang dữ liệu không hợp lệ. Hãy tải lại danh sách.",
+    err_M02_PICK_STUDENT: "Hãy chọn ít nhất một học viên.",
   },
   en: {
     m02CourseActive: "Active",
@@ -118,6 +119,7 @@ export const m02Shared = {
     err_CLASS_NOT_FOUND: "Class not found.",
     err_COURSE_NOT_FOUND: "Course not found.",
     err_INVALID_CURSOR: "Invalid page. Please reload the list.",
+    err_M02_PICK_STUDENT: "Choose at least one student.",
   },
   "zh-CN": {
     m02CourseActive: "使用中",
@@ -168,5 +170,6 @@ export const m02Shared = {
     err_CLASS_NOT_FOUND: "未找到班级。",
     err_COURSE_NOT_FOUND: "未找到课程。",
     err_INVALID_CURSOR: "分页无效，请刷新列表。",
+    err_M02_PICK_STUDENT: "请至少选择一名学员。",
   },
 } as const;

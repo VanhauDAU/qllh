@@ -632,7 +632,24 @@ export const invitationRevokeSchema = z.object({ reason: reasonSchema });
 export const invitationDeclineSchema = z.object({
   reason: optionalText(M02_LIMITS.declineReasonMax),
 });
-export const invitationAcceptSchema = z.object({
-  confirmFee: z.literal(true),
-  acceptTerms: z.literal(true),
+/**
+ * Nhận lời một chạm (quyết định chủ dự án 09/12/2026): bấm "Vào lớp" là đồng ý
+ * vào lớp với học phí đã hiện trên lời mời, không còn ô xác nhận riêng.
+ * Trường cũ vẫn được nhận để client cũ không lỗi.
+ */
+export const invitationAcceptSchema = z
+  .object({
+    confirmFee: z.boolean().optional(),
+    acceptTerms: z.boolean().optional(),
+  })
+  .optional();
+/** Giáo viên thêm thẳng học viên đã có trong workspace vào lớp. */
+export const classMemberAddSchema = z.object({
+  studentIds: z
+    .array(z.string().min(1).max(64))
+    .min(1)
+    .max(M02_LIMITS.bulkInviteMax),
+  feeOverride: vndAmountSchema.nullable().optional(),
+  feeReason: optionalText(M02_LIMITS.reasonMax),
+  waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });

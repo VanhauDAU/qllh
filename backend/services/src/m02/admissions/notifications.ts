@@ -206,14 +206,14 @@ async function resolveTarget(
             where: { id },
             select: { id: true },
           }))
-            ? "/hocvien/don-dang-ky"
+            ? "/hocvien/lop-hoc#don-dang-ky"
             : null;
         case "Invitation":
           return (await tx.invitation.findFirst({
             where: { id },
             select: { id: true },
           }))
-            ? "/hocvien/loi-moi"
+            ? "/hocvien/lop-hoc"
             : null;
         case "Classroom":
           // Chỉ học viên còn membership mới mở được lớp.

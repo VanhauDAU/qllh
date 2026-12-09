@@ -300,12 +300,16 @@ export function ApplicationDetail({
   );
 }
 
-/** Lời nhắn, học phí riêng (kèm lý do) và lý do vượt hàng chờ. */
 /**
  * Tùy chọn ít dùng khi gửi lời mời, thu gọn mặc định để form ngắn. Lý do học
  * phí riêng chỉ hiện (và bắt buộc) khi đã nhập học phí riêng.
  */
-export function InvitationExtraFields() {
+export function InvitationExtraFields({
+  withMessage = true,
+}: {
+  /** Thêm thẳng học viên có sẵn thì không có lời mời nên không có lời nhắn. */
+  withMessage?: boolean;
+}) {
   const t = useTranslations();
   const [fee, setFee] = useState("");
   return (
@@ -317,7 +321,9 @@ export function InvitationExtraFields() {
         />
         <span className="font-medium">{t("m02AdmissionsMoreOptions")}</span>
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {t("m02AdmissionsMoreOptionsHint")}
+          {withMessage
+            ? t("m02AdmissionsMoreOptionsHint")
+            : t("m02AdmissionsMoreOptionsHintNoMessage")}
         </span>
         <ChevronDown
           aria-hidden
@@ -325,17 +331,19 @@ export function InvitationExtraFields() {
         />
       </summary>
       <div className="grid gap-4 border-t p-3">
-        <Field>
-          <FieldLabel htmlFor="invite-message">
-            {t("m02AdmissionsInvitationMessage")}
-          </FieldLabel>
-          <Textarea
-            id="invite-message"
-            name="message"
-            rows={2}
-            maxLength={1000}
-          />
-        </Field>
+        {withMessage ? (
+          <Field>
+            <FieldLabel htmlFor="invite-message">
+              {t("m02AdmissionsInvitationMessage")}
+            </FieldLabel>
+            <Textarea
+              id="invite-message"
+              name="message"
+              rows={2}
+              maxLength={1000}
+            />
+          </Field>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="invite-fee">

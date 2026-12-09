@@ -1,10 +1,6 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
-import { MyInvitationsScreen } from "@/features/m02/admissions/student/student-screens";
+import { redirect } from "next/navigation";
 
+/** Đã gộp vào "Lớp của tôi"; giữ đường dẫn cũ cho link trong email/thông báo. */
 export default function StudentPage() {
-  return (
-    <PortalFrame portal="student">
-      <MyInvitationsScreen />
-    </PortalFrame>
-  );
+  redirect("/hocvien/lop-hoc");
 }

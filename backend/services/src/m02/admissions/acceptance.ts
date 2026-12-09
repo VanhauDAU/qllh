@@ -25,7 +25,11 @@ import {
 import { z } from "zod";
 import { createId, jsonObject } from "../../m01/shared";
 import { nextCode } from "../shared/codes";
-import { dbNow, withCapacityLock } from "../shared/coordinator";
+import {
+  dbNow,
+  withCapacityLock,
+  type CapacityLock,
+} from "../shared/coordinator";
 import { m02Error } from "../shared/errors";
 import { M02_EVENTS } from "../shared/events";
 import { workspacePersonCount } from "../shared/occupancy";
@@ -236,7 +240,7 @@ export async function activateStudentFromInvitation(input: {
           },
           payload: { userId, invitationId: invitation.id },
         });
-        return { userId, email };
+        return { userId, email, invitationId: invitation.id };
       },
     );
   } catch (error) {
@@ -353,7 +357,7 @@ function acceptContext(actor: StudentActor, workspaceId: string) {
 }
 
 /** Guard bảo vệ trẻ em (Q06). Chưa có chính sách → chỉ dữ liệu giả. */
-async function assertAgeGuard(
+export async function assertAgeGuard(
   tx: Prisma.TransactionClient,
   userId: string,
   invitationId: string,
@@ -397,13 +401,167 @@ async function assertAgeGuard(
   }
 }
 
+/**
+ * Ghi "vào lớp" cho một lời mời PENDING dưới khóa sức chứa (8.7 bước 2–4):
+ * dùng chung cho học viên nhận lời và giáo viên thêm thẳng học viên có sẵn.
+ * `addedBy` có giá trị khi giáo viên thêm (không ghi đồng ý thay học viên).
+ */
+export async function enrollInLock(
+  tx: Prisma.TransactionClient,
+  lock: CapacityLock,
+  input: {
+    invitationId: string;
+    userId: string;
+    actorId: string;
+    requestId: string;
+    addedBy?: string;
+  },
+) {
+  const { invitationId, userId } = input;
+  const invitation = await tx.invitation.findUniqueOrThrow({
+    where: { id: invitationId },
+  });
+  const workspaceId = invitation.workspaceId;
+  const classId = invitation.classId;
+  if (invitation.status === "ACCEPTED") {
+    const existing = await tx.membership.findFirst({
+      where: { invitationId, student: { userId } },
+      include: { student: { select: { code: true } } },
+    });
+    if (existing)
+      return {
+        membershipId: existing.id,
+        studentCode: existing.student.code,
+        classId: existing.classId,
+      };
+    throw m02Error("INVITATION_NOT_FOR_ACCOUNT");
+  }
+  if (invitation.status === "PENDING" && invitation.expiresAt <= lock.now)
+    throw m02Error("INVITATION_EXPIRED");
+  if (invitation.status !== "PENDING") throw m02Error("INVITATION_NOT_PENDING");
+  if (lock.workspace.status !== "ACTIVE") throw m02Error("WORKSPACE_LOCKED");
+  if (lock.classes.get(classId)?.status !== "ACTIVE")
+    throw m02Error("CLASS_STATE_INVALID");
+  const hold = await tx.seatHold.findFirst({
+    where: { invitationId, status: "HELD" },
+  });
+  if (!hold || hold.expiresAt <= lock.now) throw m02Error("INVITATION_EXPIRED");
+  const locked = await tx.accountLock.findFirst({
+    where: {
+      userId,
+      releasedAt: null,
+      OR: [{ expiresAt: null }, { expiresAt: { gt: lock.now } }],
+    },
+    select: { id: true },
+  });
+  if (locked) throw new DomainError("ACCOUNT_NOT_ACTIVE", undefined, 403);
+  await assertAgeGuard(tx, userId, invitationId);
+
+  const student =
+    (await tx.workspaceStudent.findFirst({
+      where: { workspaceId, userId },
+    })) ??
+    (await tx.workspaceStudent.create({
+      data: {
+        workspaceId,
+        userId,
+        code: await nextCode(tx, workspaceId, "HV"),
+        joinedAt: lock.now,
+      },
+    }));
+  const membership = await tx.membership.create({
+    data: {
+      workspaceId,
+      classId,
+      studentId: student.id,
+      invitationId,
+      status: "ACTIVE",
+      joinedAt: lock.now,
+    },
+  });
+  await tx.membershipChange.create({
+    data: {
+      workspaceId,
+      membershipId: membership.id,
+      toStatus: "ACTIVE",
+      source: input.addedBy ? "TEACHER_ADDED" : "INVITATION_ACCEPTED",
+      effectiveAt: lock.now,
+      actorId: input.actorId,
+    },
+  });
+  await tx.receivable.create({
+    data: {
+      workspaceId,
+      membershipId: membership.id,
+      code: await nextCode(tx, workspaceId, "HP"),
+      originalFee: invitation.feeSnapshot,
+      feeReason: invitation.feeReason,
+    },
+  });
+  // Bấm "Vào lớp" là đồng ý vào lớp; giáo viên thêm thì không ghi đồng ý thay.
+  if (!input.addedBy)
+    await tx.consentRecord.create({
+      data: {
+        userId,
+        invitationId,
+        purpose: "CLASS_ENROLMENT",
+        policyVersion: M02_POLICY_VERSIONS.classEnrolment,
+        status: "GRANTED",
+      },
+    });
+  await tx.seatHold.update({
+    where: { id: hold.id },
+    data: { status: "CONSUMED", endedAt: lock.now },
+  });
+  await tx.invitation.update({
+    where: { id: invitationId },
+    data: {
+      status: "ACCEPTED",
+      acceptedAt: lock.now,
+      userId,
+      version: { increment: 1 },
+    },
+  });
+  if (invitation.applicationId)
+    await tx.application.updateMany({
+      where: { id: invitation.applicationId, status: "INVITED" },
+      data: { status: "ENROLLED", version: { increment: 1 } },
+    });
+  const persons = await workspacePersonCount(tx, workspaceId, lock.now);
+  await tx.workspaceUsage.updateMany({
+    where: { workspaceId },
+    data: { studentCount: persons.count, version: { increment: 1 } },
+  });
+  await record(tx, {
+    event: M02_EVENTS.invitationAccepted,
+    actorId: input.actorId,
+    workspaceId,
+    targetType: "Invitation",
+    targetId: invitationId,
+    requestId: input.requestId,
+    dedupeKey: `${M02_EVENTS.invitationAccepted}:${invitationId}`,
+    after: {
+      membershipId: membership.id,
+      studentCode: student.code,
+      ...(input.addedBy ? { addedBy: input.addedBy } : {}),
+    },
+    payload: {
+      invitationId,
+      membershipId: membership.id,
+      classId,
+      ...(input.addedBy ? { addedByTeacher: true } : {}),
+    },
+  });
+  return { membershipId: membership.id, studentCode: student.code, classId };
+}
+
 /** Nhận lời (8.7, SQ-M02-02): idempotent; mọi lỗi rollback toàn bộ. */
 export async function acceptInvitation(
   actor: StudentActor,
   invitationId: string,
-  rawInput: unknown,
+  rawInput?: unknown,
 ) {
-  invitationAcceptSchema.parse(rawInput);
+  invitationAcceptSchema.parse(rawInput ?? undefined);
   const profile = await db.user.findUnique({
     where: { id: actor.id },
     select: { name: true, phoneE164: true, status: true, role: true },
@@ -417,142 +575,13 @@ export async function acceptInvitation(
     withCapacityLock(
       tx,
       { workspaceId: found.workspaceId, classIds: [found.classId] },
-      async (lock) => {
-        const invitation = await tx.invitation.findUniqueOrThrow({
-          where: { id: invitationId },
-        });
-        if (invitation.status === "ACCEPTED") {
-          const existing = await tx.membership.findFirst({
-            where: { invitationId, student: { userId: actor.id } },
-            include: { student: { select: { code: true } } },
-          });
-          if (existing)
-            return {
-              membershipId: existing.id,
-              studentCode: existing.student.code,
-              classId: existing.classId,
-            };
-          throw m02Error("INVITATION_NOT_FOR_ACCOUNT");
-        }
-        if (invitation.status === "PENDING" && invitation.expiresAt <= lock.now)
-          throw m02Error("INVITATION_EXPIRED");
-        if (invitation.status !== "PENDING")
-          throw m02Error("INVITATION_NOT_PENDING");
-        if (lock.workspace.status !== "ACTIVE")
-          throw m02Error("WORKSPACE_LOCKED");
-        if (lock.classes.get(found.classId)?.status !== "ACTIVE")
-          throw m02Error("CLASS_STATE_INVALID");
-        const hold = await tx.seatHold.findFirst({
-          where: { invitationId, status: "HELD" },
-        });
-        if (!hold || hold.expiresAt <= lock.now)
-          throw m02Error("INVITATION_EXPIRED");
-        const locked = await tx.accountLock.findFirst({
-          where: {
-            userId: actor.id,
-            releasedAt: null,
-            OR: [{ expiresAt: null }, { expiresAt: { gt: lock.now } }],
-          },
-          select: { id: true },
-        });
-        if (locked) throw new DomainError("ACCOUNT_NOT_ACTIVE", undefined, 403);
-        await assertAgeGuard(tx, actor.id, invitationId);
-
-        const workspaceId = found.workspaceId;
-        const student =
-          (await tx.workspaceStudent.findFirst({
-            where: { workspaceId, userId: actor.id },
-          })) ??
-          (await tx.workspaceStudent.create({
-            data: {
-              workspaceId,
-              userId: actor.id,
-              code: await nextCode(tx, workspaceId, "HV"),
-              joinedAt: lock.now,
-            },
-          }));
-        const membership = await tx.membership.create({
-          data: {
-            workspaceId,
-            classId: found.classId,
-            studentId: student.id,
-            invitationId,
-            status: "ACTIVE",
-            joinedAt: lock.now,
-          },
-        });
-        await tx.membershipChange.create({
-          data: {
-            workspaceId,
-            membershipId: membership.id,
-            toStatus: "ACTIVE",
-            source: "INVITATION_ACCEPTED",
-            effectiveAt: lock.now,
-            actorId: actor.id,
-          },
-        });
-        await tx.receivable.create({
-          data: {
-            workspaceId,
-            membershipId: membership.id,
-            code: await nextCode(tx, workspaceId, "HP"),
-            originalFee: invitation.feeSnapshot,
-            feeReason: invitation.feeReason,
-          },
-        });
-        await tx.consentRecord.create({
-          data: {
-            userId: actor.id,
-            invitationId,
-            purpose: "CLASS_ENROLMENT",
-            policyVersion: M02_POLICY_VERSIONS.classEnrolment,
-            status: "GRANTED",
-          },
-        });
-        await tx.seatHold.update({
-          where: { id: hold.id },
-          data: { status: "CONSUMED", endedAt: lock.now },
-        });
-        await tx.invitation.update({
-          where: { id: invitationId },
-          data: {
-            status: "ACCEPTED",
-            acceptedAt: lock.now,
-            userId: actor.id,
-            version: { increment: 1 },
-          },
-        });
-        if (invitation.applicationId)
-          await tx.application.updateMany({
-            where: { id: invitation.applicationId, status: "INVITED" },
-            data: { status: "ENROLLED", version: { increment: 1 } },
-          });
-        const persons = await workspacePersonCount(tx, workspaceId, lock.now);
-        await tx.workspaceUsage.updateMany({
-          where: { workspaceId },
-          data: { studentCount: persons.count, version: { increment: 1 } },
-        });
-        await record(tx, {
-          event: M02_EVENTS.invitationAccepted,
+      (lock) =>
+        enrollInLock(tx, lock, {
+          invitationId,
+          userId: actor.id,
           actorId: actor.id,
-          workspaceId,
-          targetType: "Invitation",
-          targetId: invitationId,
           requestId: actor.requestId,
-          dedupeKey: `${M02_EVENTS.invitationAccepted}:${invitationId}`,
-          after: { membershipId: membership.id, studentCode: student.code },
-          payload: {
-            invitationId,
-            membershipId: membership.id,
-            classId: found.classId,
-          },
-        });
-        return {
-          membershipId: membership.id,
-          studentCode: student.code,
-          classId: found.classId,
-        };
-      },
+        }),
     ),
   );
 }

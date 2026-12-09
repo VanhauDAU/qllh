@@ -369,6 +369,7 @@ export function bulkOutcome(error: unknown): BulkOutcome {
       "INVITATION_PENDING_EXISTS",
       "ALREADY_MEMBER",
       "WAITLIST_BYPASS_REASON_REQUIRED",
+      "CONSENT_REQUIRED",
     ];
     if ((known as string[]).includes(error.code))
       return error.code as BulkOutcome;

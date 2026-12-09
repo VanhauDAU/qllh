@@ -373,6 +373,9 @@ export async function m02NotificationsForOutbox(event: OutboxLike) {
     payload.status === "CANCELLED"
   )
     return 0;
+  // Giáo viên tự thêm học viên vào lớp: không báo lại cho chính giáo viên.
+  if (event.type === M02_EVENTS.invitationAccepted && payload.addedByTeacher)
+    return 0;
   return system(workspaceId, `outbox:${event.id}`, async (tx) => {
     const workspace = await tx.workspace.findUnique({
       where: { id: workspaceId },

@@ -122,6 +122,8 @@ export const studentActivationSchema = z.object({
 /** Kết quả từng dòng của thao tác hàng loạt (không coi cả lô thành công). */
 export const bulkOutcomes = [
   "ISSUED",
+  "ADDED",
+  "CONSENT_REQUIRED",
   "WAITLISTED",
   "REJECTED",
   "CLASS_FULL",
