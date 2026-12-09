@@ -26,17 +26,21 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 - Admin: bảng Giáo viên và Workspace tách riêng, có lọc/sắp xếp/phân trang trên URL; gửi lại/hủy lời mời, đặt lại mật khẩu, khóa có hạn/mở khóa, đổi vai trò; hạn mức workspace đủ năm loại; tra cứu khẩn cấp; duyệt giới thiệu; nhật ký có lọc theo hành động/đối tượng/ngày; email; hộp thư hỗ trợ có ảnh và đổi trạng thái; cấu hình; bảo trì và thông báo (tạo/kết thúc).
 - Hỗ trợ (Giáo viên/Học viên) đính kèm tối đa 5 ảnh, chỉ gửi ảnh đã quét READY.
 - Admin bật/tắt quét virus ClamAV ở trang Cấu hình (có lý do, ghi nhật ký, cảnh báo rủi ro); ảnh xử lý khi tắt được đánh dấu `SKIPPED_SCAN_DISABLED`. Tác vụ dọn ảnh mồ côi chạy với quyền `SYSTEM` hẹp.
-- API trả `400 VALIDATION_FAILED` cho dữ liệu sai thay vì 500.
+- API trả `400 VALIDATION_FAILED` cho dữ liệu sai thay vì 500; lời mời/đổi vai trò đồng thời trùng email/slug trả `409` thay vì 500.
+- Admin gửi lại email lỗi từ màn Email (ADMIN-023) qua outbox, có nhật ký; email chứa link dùng một lần thì hướng Admin tạo link mới.
+- Thông báo dạng toast (Sonner) ở góc trên bên phải, dưới header, có âm báo nhỏ và theo Sáng/Tối; form giữ nguyên dữ liệu khi lỗi.
+- Bucket RustFS tự cấu hình CORS cho đúng origin ứng dụng; worker đọc ảnh dưới quyền chủ sở hữu và nhận việc nguyên tử.
 - Unit tests cho policy/validator/state/quota và kiểm tra đầy đủ khóa dịch ba locale.
 
 ## Chờ nghiệm thu local
 
-- Apply migration `202612080003_m01_foundation` trên PostgreSQL sạch và PostgreSQL đã có migration scaffold.
-- Integration cho provisioning trùng, role-change rollback và media policy; đã có test RLS/cross-tenant, một Admin, resolve workspace qua provisioning, màu workspace (chuẩn hóa, chặn CSS, chặn sửa workspace người khác), slug trùng, quota optimistic locking, danh bạ Admin và lọc nhật ký.
-- ClamAV, RustFS upload/scan/derived object và lifecycle worker; hiện đã kiểm tra S3 private object và email qua queue/Mailpit.
-- E2E đăng nhập bằng tài khoản test, Admin TOTP, activation và session cap (cần quy trình tạo tài khoản test, không seed); hiện đã kiểm tra route ba cổng, locale/theme mobile/desktop, a11y, quên/đặt lại mật khẩu và link đổi vai trò không hợp lệ.
-- Upload ảnh từ trình duyệt lên RustFS local: bucket chưa có cấu hình CORS nên cần kiểm tra/bổ sung trước khi nghiệm thu avatar và ảnh hỗ trợ trên trình duyệt.
-- Gửi lại email lỗi từ màn Email (ADMIN-023) chưa có thao tác; hiện chỉ xem trạng thái.
+- E2E Admin TOTP: chỉ có một Admin hoạt động và mã TOTP thuộc về chủ dự án, nên không tự động hóa được nếu không có quy trình Admin test riêng.
+- E2E giới hạn 5 phiên: bị chặn bởi giới hạn đăng nhập 5 lần/15 phút theo IP (tính cả lần thành công) trước khi chạm giới hạn phiên; xem "Vấn đề cần quyết định".
+- Kiểm tra thủ công các màn Admin mới với phiên Admin thật (danh bạ giáo viên/workspace, cấu hình, công tắc quét virus, gửi lại email).
+
+## Vấn đề cần quyết định
+
+- Giới hạn đăng nhập `/sign-in/email` là 5 lần/15 phút **theo IP** và tính cả lần đăng nhập thành công. Lớp học dùng chung mạng (một IP công khai) sẽ bị chặn sau 5 lượt đăng nhập. Cần chủ dự án quyết định đổi sang giới hạn theo tài khoản/chỉ tính lần sai trước go-live.
 
 ## Bằng chứng local hiện có
 

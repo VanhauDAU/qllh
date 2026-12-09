@@ -10,6 +10,7 @@ Trạng thái: quyết định triển khai UI M01. Truy xuất: `USER-001–010
 - Header nổi, dính đầu trang: nút thu/mở sidebar, breadcrumb (Cổng › Nhóm › Trang) và tiêu đề trang suy ra từ cấu hình menu, ngày giờ theo múi giờ tài khoản (24h), chọn ngôn ngữ, chọn Sáng/Tối/Theo thiết bị, menu tài khoản (tên, vai trò, email, hồ sơ, đăng xuất). Chỉ hiển thị thông báo khi có dữ liệu thật.
 - Nội dung có tiêu đề, mô tả ngắn, hành động chính và trạng thái tải/rỗng/lỗi. Form giới hạn bề rộng đọc; bảng quản trị có vùng rộng và phương án card/cuộn trên mobile.
 - Trang có nhiều mục độc lập (Tài khoản, Workspace) chia tab theo URL `?tab=` thay vì một trang dài; mỗi tab chỉ chứa một nhóm việc và có nút lưu riêng.
+- Kết quả thao tác (lưu, gửi, lỗi) hiện bằng toast Sonner ở góc trên bên phải, ngay dưới header, không chèn vào form để bố cục không xê dịch; toast theo Sáng/Tối, nhãn trợ năng dịch ba locale, có âm báo nhỏ tạo bằng Web Audio (thành công/lỗi khác âm). Dùng `toast` từ `@qllh/ui/components/sonner`. Thông tin là nội dung (hướng dẫn, kết quả tra cứu) vẫn nằm trong trang. Form gửi bằng `submitForm` (`frontend/src/lib/form-submit.ts`) để giữ dữ liệu đã nhập khi lỗi.
 - Không hiển thị mã kỹ thuật (mã trạng thái, mã lỗi, mã hành động nhật ký, mã múi giờ); mọi nhãn đều qua i18n ba locale.
 - Tông "Bạc hà" trong `frontend/ui/src/styles/theme.css`, bo góc 12 px, font Noto Sans/Noto Sans SC, ba locale `vi/en/zh-CN`, ba chế độ theme và giảm chuyển động theo OS. Không dùng dữ liệu giả như dữ liệu thật.
 
@@ -27,7 +28,7 @@ Mobile-first: nội dung hẹp tối đa 1024 px; trên điện thoại có than
 
 ## Thư viện và ranh giới
 
-Dùng các dependency đã có: Next.js App Router/Server Components, `@qllh/ui` (component shadcn/ui style `base-nova` trên Base UI, Tailwind/CVA, `tw-animate-css` cho chuyển động), Lucide, next-intl, React Hook Form/Zod cho form, TanStack Table cho bảng Admin phức tạp. Chỉ dùng TanStack Query khi màn tương tác cần cache client. Không dùng thư viện kéo thả hoặc grid layout cho M01. Client component chỉ xử lý tương tác; route/server adapter gọi service và không import database vào client.
+Dùng các dependency đã có: Next.js App Router/Server Components, `@qllh/ui` (component shadcn/ui style `base-nova` trên Base UI, Tailwind/CVA, `tw-animate-css` cho chuyển động), Lucide, next-intl, Sonner (toast, chủ dự án yêu cầu 09/12/2026), React Hook Form/Zod cho form, TanStack Table cho bảng Admin phức tạp. Chỉ dùng TanStack Query khi màn tương tác cần cache client. Không dùng thư viện kéo thả hoặc grid layout cho M01. Client component chỉ xử lý tương tác; route/server adapter gọi service và không import database vào client.
 
 ## Thứ tự thực hiện
 
