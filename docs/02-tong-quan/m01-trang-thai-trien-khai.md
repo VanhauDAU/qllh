@@ -1,8 +1,8 @@
 # M01 — Trạng thái triển khai
 
-Trạng thái: **Implemented, pending integration acceptance**, cập nhật 09/12/2026.
+Trạng thái: **Accepted with evidence**, chủ dự án xác nhận hoàn thành ngày 09/12/2026 (merge PR #4 vào `dev`, commit `89efeec`).
 
-Tài liệu này phân biệt mã đã có với chức năng đã được chứng minh trên hạ tầng local. Không dùng nó để tuyên bố production-ready.
+M01 hoàn thành trên hạ tầng local/CI, kèm các ngoại lệ được chấp nhận bên dưới. Đây không phải chứng nhận production-ready: xem mục "Không thuộc chứng nhận M01 local".
 
 ## Đã triển khai
 
@@ -32,10 +32,11 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 - Bucket RustFS tự cấu hình CORS cho đúng origin ứng dụng; worker đọc ảnh dưới quyền chủ sở hữu và nhận việc nguyên tử.
 - Unit tests cho policy/validator/state/quota và kiểm tra đầy đủ khóa dịch ba locale.
 
-## Chờ nghiệm thu local
+## Ngoại lệ được chấp nhận khi đóng M01
 
-- E2E Admin TOTP: chỉ có một Admin hoạt động và mã TOTP thuộc về chủ dự án, nên không tự động hóa được nếu không có quy trình Admin test riêng.
-- Kiểm tra thủ công các màn Admin mới với phiên Admin thật (danh bạ giáo viên/workspace, cấu hình, công tắc quét virus, gửi lại email).
+- E2E Admin TOTP không tự động hóa: hệ thống chỉ có một Admin và mã TOTP thuộc về chủ dự án. Luồng kích hoạt Admin, TOTP và reset break-glass có unit/integration; cần quy trình Admin test riêng nếu muốn E2E sau này.
+- Docker smoke đầy đủ (gọi `/health/ready` và ba cổng trên container web) chưa chạy lại ở local vì mạng tới npm registry quá chậm; thay bằng bằng chứng CI bên dưới (build image web/worker, migrate và worker chạy trong Docker). Chạy lại smoke local trước khi dựng staging.
+- Kiểm tra thủ công các màn Admin mới do chủ dự án thực hiện với phiên Admin thật.
 
 ## Quyết định đã chốt
 
@@ -43,7 +44,9 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 
 ## Bằng chứng local hiện có
 
-Ngày 09/12/2026 (nhánh `feat/m01-acceptance`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (32/32, gồm lời mời đồng thời, kích hoạt một lần, đổi vai trò rollback, ảnh qua RustFS + ClamAV thật và khi không có ClamAV, gửi lại email, giới hạn đăng nhập, giới hạn 5 phiên: không tự xóa phiên cũ, chỉ thu hồi được phiên của chính mình, challenge dùng một lần), `pnpm test:e2e` (19 đạt, 3 bỏ qua có chủ ý trên mobile; gồm giáo viên được mời → kích hoạt → đăng nhập → đổi màu → đăng xuất, và thiết bị thứ sáu phải thu hồi một phiên trước khi vào, bằng tài khoản tạm tự dọn) và `pnpm build` đều PASS. Migration áp dụng trên database trống: 4/4 migration, `prisma migrate diff` không lệch, 20 chính sách RLS, không seed tài khoản. Docker: build image `web`/`worker` local thất bại do mạng tới npm registry quá chậm (timeout khi `pnpm install`), không do mã nguồn; CI build hai image này trên PR.
+Ngày 09/12/2026 (CI GitHub Actions "Foundation checks" trên PR #4, commit `580fb98`): PASS toàn bộ `lint`, `typecheck`, `format:check`, unit, build, integration, E2E; Docker Compose chạy `db`/`storage`/`mailpit`, build và chạy container `migrate` trên database trống, chạy container `worker`; build image `web` và `worker` thành công.
+
+Ngày 09/12/2026 (nhánh `feat/m01-acceptance`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (32/32, gồm lời mời đồng thời, kích hoạt một lần, đổi vai trò rollback, ảnh qua RustFS + ClamAV thật và khi không có ClamAV, gửi lại email, giới hạn đăng nhập, giới hạn 5 phiên: không tự xóa phiên cũ, chỉ thu hồi được phiên của chính mình, challenge dùng một lần), `pnpm test:e2e` (19 đạt, 3 bỏ qua có chủ ý trên mobile; gồm giáo viên được mời → kích hoạt → đăng nhập → đổi màu → đăng xuất, và thiết bị thứ sáu phải thu hồi một phiên trước khi vào, bằng tài khoản tạm tự dọn) và `pnpm build` đều PASS. Migration áp dụng trên database trống: 4/4 migration, `prisma migrate diff` không lệch, 20 chính sách RLS, không seed tài khoản. Docker: build image `web`/`worker` local thất bại do mạng tới npm registry quá chậm (timeout khi `pnpm install`), không do mã nguồn; CI build thành công hai image này (xem đoạn trên).
 
 Ngày 09/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` (26/26), `pnpm test:integration` (14/14), `pnpm test:e2e` (16/16, chạy với dev server local) đều PASS, `pnpm build` PASS. Đã kiểm tra thủ công trên Chrome cổng Giáo viên: tab Tài khoản, tab Workspace, đổi màu xem trước trực tiếp. Màn Admin sau thay đổi chưa được kiểm tra thủ công với phiên Admin.
 
@@ -57,4 +60,4 @@ Ngày 08/12/2026: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test
 
 ## Cổng bàn giao M01
 
-M01 chỉ chuyển sang **Accepted with evidence** khi `lint`, `format:check`, `typecheck`, unit, integration, E2E/a11y, build và Docker smoke đều PASS; migration/audit/RLS/media có bằng chứng và không còn lỗi nghiêm trọng.
+Đã đạt ngày 09/12/2026 với các ngoại lệ ở trên. Điều kiện gốc: M01 chỉ chuyển sang **Accepted with evidence** khi `lint`, `format:check`, `typecheck`, unit, integration, E2E/a11y, build và Docker smoke đều PASS; migration/audit/RLS/media có bằng chứng và không còn lỗi nghiêm trọng.

@@ -2,7 +2,7 @@
 
 ## Phạm vi hiện tại
 
-Khung và M01 nền tảng danh tính/workspace đã được triển khai theo ADR 0003. Không tự thêm nghiệp vụ tuyển sinh, lớp học, kho tài liệu, bài tập, học phí, tài khoản demo hoặc thanh toán của milestone sau. Màn hình mẫu còn lại phải ghi rõ là bản xem trước. Thương hiệu “Lớp nhỏ” chỉ là tên làm việc, chưa phải tên chính thức.
+Khung và M01 nền tảng danh tính/workspace đã hoàn thành ngày 09/12/2026 theo ADR 0003 ([trạng thái và bằng chứng](02-tong-quan/m01-trang-thai-trien-khai.md)). Milestone tiếp theo là M02 (khóa học, lớp học, tuyển sinh, lời mời/danh sách chờ; SRS nhóm 07–09, AT-009–013). Không tự thêm nghiệp vụ tuyển sinh, lớp học, kho tài liệu, bài tập, học phí, tài khoản demo hoặc thanh toán khi thiết kế/ADR của milestone đó chưa được chủ dự án phê duyệt. Màn hình mẫu còn lại phải ghi rõ là bản xem trước. Thương hiệu “Lớp nhỏ” chỉ là tên làm việc, chưa phải tên chính thức.
 
 ## Ranh giới mã nguồn
 

@@ -1,6 +1,6 @@
 # Ranh giới ba cổng ở backend
 
-- `access.ts`: quyết định khách/chuyển cổng/TOTP/trang chờ dựa trên session M01. Bao gồm cả cổng học viên; hiện chưa có API nghiệp vụ học viên.
+- `access.ts`: quyết định khách/chuyển cổng/TOTP dựa trên session M01. Bao gồm cả cổng học viên; hiện chưa có API nghiệp vụ học viên.
 - `admin.ts`: adapter xác thực Admin + TOTP cho các route quản trị; tùy chọn re-auth nhạy cảm vẫn do route yêu cầu.
 - `teacher.ts`: adapter xác thực giáo viên cho các route workspace và hồ sơ công khai dạng draft.
 

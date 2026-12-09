@@ -6,4 +6,4 @@ Quy định bổ sung bắt buộc ngày 08/12/2026: [Quy tắc lưu trữ tệp
 
 Hệ thống dự kiến gồm Admin chỉ quản lý giáo viên; giáo viên có không gian riêng; học viên chỉ xem lớp và kết quả của mình; trang giới thiệu công khai không lộ dữ liệu nội bộ.
 
-Thứ tự phát triển tương lai: nền tảng → tuyển sinh → vận hành lớp → nội dung/kết quả → học phí/trang kéo thả. Hiện tại chỉ giao nền kỹ thuật và mẫu UI. Giữ chỗ 48 giờ, quyền theo lớp, lịch theo múi giờ và ghi nhận học phí thủ công là yêu cầu tương lai, chưa phải tính năng đã hoàn thành.
+Thứ tự phát triển tương lai: nền tảng → tuyển sinh → vận hành lớp → nội dung/kết quả → học phí/trang kéo thả. M01 (nền tảng) đã hoàn thành ngày 09/12/2026; tiếp theo là M02 tuyển sinh (khóa, lớp, đơn đăng ký, lời mời, danh sách chờ). Giữ chỗ 48 giờ, quyền theo lớp, lịch theo múi giờ và ghi nhận học phí thủ công là yêu cầu tương lai, chưa phải tính năng đã hoàn thành.

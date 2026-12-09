@@ -8,4 +8,4 @@ Luồng nền: browser → Next Route Handler/Server Action → backend service 
 
 Database runtime dùng role không sở hữu bảng. Migration dùng role quản trị riêng. Frontend client chỉ import domain/UI/i18n; server secrets không đi vào bundle browser.
 
-Milestone nền tảng: [thiết kế chi tiết M01](m01-thiet-ke-chi-tiet.md), [sơ đồ tuần tự](m01-so-do-tuan-tu.md) và [trạng thái triển khai](m01-trang-thai-trien-khai.md). Thiết kế đã được phê duyệt; mã đã được triển khai nhưng còn chờ integration/E2E/Docker acceptance.
+Milestone nền tảng: [thiết kế chi tiết M01](m01-thiet-ke-chi-tiet.md), [sơ đồ tuần tự](m01-so-do-tuan-tu.md) và [trạng thái triển khai](m01-trang-thai-trien-khai.md). M01 đã hoàn thành ngày 09/12/2026 (Accepted with evidence, kèm ngoại lệ ghi trong trạng thái triển khai). Milestone tiếp theo: M02.
