@@ -373,17 +373,18 @@ export function WeekCalendar({
     const tone = classTone(item.tone);
     const body = (
       <>
-        <div className="flex items-center justify-between gap-2">
+        {/* Cột hẹp: nhãn "Đang học" rơi xuống dòng riêng, không bẻ chữ. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span
             className={cn(
-              "text-sm font-semibold tabular-nums",
+              "text-sm font-semibold whitespace-nowrap tabular-nums",
               item.cancelled && "line-through",
             )}
           >
             {item.timeLabel}
           </span>
           {live ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground uppercase">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-primary-foreground uppercase">
               <span
                 aria-hidden
                 className="size-1.5 animate-pulse rounded-full bg-current"
@@ -441,7 +442,11 @@ export function WeekCalendar({
         ) : (
           body
         )}
-        {item.action ? <div className="pt-1">{item.action}</div> : null}
+        {item.action ? (
+          <div className={cn("pt-1", compact && "grid *:w-full")}>
+            {item.action}
+          </div>
+        ) : null}
       </div>
     );
   };
