@@ -3,18 +3,21 @@
  * - nối outbox `m02.class.image_uploaded` sang queue xử lý ảnh lớp;
  * - email + thông báo khi lớp kết thúc làm hủy lời mời/đơn;
  * - nhắc hằng ngày: đơn chờ > 48 giờ, danh sách chờ > 30 ngày;
- * - đối soát `WorkspaceUsage.studentCount` (chỉ cảnh báo, không tự sửa).
+ * - đối soát và tự sửa bộ đếm `WorkspaceUsage` (người, khóa học, lớp học).
  *
  * Mọi đọc/ghi đi qua ngữ cảnh SYSTEM có workspace; quét xuyên workspace chỉ
- * dùng các policy SELECT `*_system_scan` (Application, Invitation).
+ * dùng các policy SELECT `*_system_scan` (Application, Invitation,
+ * WorkspaceUsage).
  */
 import { m02ContextTransaction, type Prisma } from "@qllh/database";
 import { M02_LIMITS } from "@qllh/domain";
 import { addSeconds } from "../../m01/shared";
 import { processClassImageAsset } from "../classrooms/media";
-import { reconcileClassroomUsage } from "../classrooms/reconcile";
+import { classroomUsageCounts } from "../classrooms/reconcile";
+import { withCapacityLock } from "../shared/coordinator";
 import { M02_EVENTS } from "../shared/events";
 import { workspacePersonCount } from "../shared/occupancy";
+import { record } from "./common";
 import type { M02Email } from "./dispatch";
 
 /** Tên queue pg-boss (tạo trong `backend/scripts/init.ts`). */
@@ -371,72 +374,94 @@ export type M02UsageDrift = {
 };
 
 /**
- * Đối soát bộ đếm `WorkspaceUsage` (C21), chỉ trả danh sách lệch để worker log
- * cảnh báo, không tự sửa:
- * - `studentCount` so với số người tính lại từ membership + hold;
- * - `courseCount`/`classCount` so với số thật qua `reconcileClassroomUsage`
- *   của phần lớp học.
+ * Đối soát và tự sửa bộ đếm `WorkspaceUsage` (C21; quyết định chủ dự án
+ * 09/12/2026, Y1 phương án b):
+ * - `studentCount` theo số người tính lại từ membership + hold;
+ * - `courseCount`/`classCount` theo số khóa/lớp thật (`classroomUsageCounts`).
  *
- * Workspace được tìm qua lời mời/đơn (policy quét chung): mọi người chiếm hạn
- * mức đều đi vào qua lời mời, nên workspace chưa từng có lời mời/đơn có số
- * người thật bằng 0. Bộ đếm khóa/lớp của workspace chưa từng có lời mời/đơn
- * chưa được quét (cần policy quét chung cho `WorkspaceUsage`, chưa duyệt).
+ * Mỗi workspace một transaction: khóa theo đúng thứ tự coordinator (Workspace
+ * FOR UPDATE qua `withCapacityLock`, rồi dòng WorkspaceUsage FOR UPDATE) rồi
+ * mới đếm lại, nên không đè lên lệnh tạo/xóa khóa, lớp hay nhận lời đang chạy:
+ * lệnh nào đã tăng/giảm bộ đếm thì đã commit trước khi ta đếm, lệnh nào chưa
+ * thì sẽ tăng/giảm sau trên số đã sửa. Có lệch thì ghi số đúng, tăng `version`
+ * và ghi audit `m02.usage.reconciled` (trước/sau); trả danh sách để worker log.
+ *
+ * Quét mọi workspace có dòng WorkspaceUsage qua policy
+ * `workspace_usage_system_scan` (migration `202612100501`).
  */
-export async function runM02UsageReconciliation(now = new Date()) {
+export async function runM02UsageReconciliation(
+  now = new Date(),
+  options: { workspaceIds?: readonly string[] } = {},
+) {
   const requestId = `m02-usage:${now.toISOString()}`;
-  const [fromInvitations, fromApplications] = await scan(requestId, (tx) =>
-    Promise.all([
-      tx.invitation.findMany({
-        select: { workspaceId: true },
-        distinct: ["workspaceId"],
-      }),
-      tx.application.findMany({
-        select: { workspaceId: true },
-        distinct: ["workspaceId"],
-      }),
-    ]),
+  // `workspaceIds`: chỉ đối soát các workspace này (test, chạy tay); mặc định tất cả.
+  const rows = await scan(requestId, (tx) =>
+    tx.workspaceUsage.findMany({
+      where: options.workspaceIds
+        ? { workspaceId: { in: [...options.workspaceIds] } }
+        : undefined,
+      select: { workspaceId: true },
+      orderBy: { workspaceId: "asc" },
+    }),
   );
-  const workspaceIds = [
-    ...new Set(
-      [...fromInvitations, ...fromApplications].map((row) => row.workspaceId),
-    ),
-  ];
   const drifts: M02UsageDrift[] = [];
-  for (const workspaceId of workspaceIds) {
-    const students = await system(workspaceId, requestId, async (tx) => {
-      const usage = await tx.workspaceUsage.findUnique({
-        where: { workspaceId },
-        select: { studentCount: true },
-      });
-      if (!usage) return null;
-      const persons = await workspacePersonCount(tx, workspaceId, now);
-      return { recorded: usage.studentCount, actual: persons.count };
-    });
-    // Không có dòng WorkspaceUsage thì không có gì để đối soát.
-    if (!students) continue;
-    const classrooms = await reconcileClassroomUsage(workspaceId);
-    const counts = [
-      ["studentCount", students],
-      [
-        "courseCount",
-        {
-          recorded: classrooms.courseCount.stored,
-          actual: classrooms.courseCount.actual,
-        },
-      ],
-      [
-        "classCount",
-        {
-          recorded: classrooms.classCount.stored,
-          actual: classrooms.classCount.actual,
-        },
-      ],
-    ] as const;
-    for (const [field, { recorded, actual }] of counts)
-      if (recorded !== actual)
-        drifts.push({ workspaceId, field, recorded, actual });
+  for (const { workspaceId } of rows) {
+    const fixed = await system(workspaceId, requestId, (tx) =>
+      withCapacityLock(tx, { workspaceId, classIds: [] }, async (lock) => {
+        const [usage] = await tx.$queryRaw<
+          Array<{
+            studentCount: number;
+            courseCount: number;
+            classCount: number;
+          }>
+        >`
+          SELECT "studentCount", "courseCount", "classCount"
+          FROM "WorkspaceUsage"
+          WHERE "workspaceId" = ${workspaceId}
+          FOR UPDATE`;
+        if (!usage) return [];
+        const persons = await workspacePersonCount(tx, workspaceId, lock.now);
+        const classrooms = await classroomUsageCounts(tx, workspaceId);
+        const actual = {
+          studentCount: persons.count,
+          courseCount: classrooms.courseCount,
+          classCount: classrooms.classCount,
+        };
+        const found: M02UsageDrift[] = [];
+        for (const field of [
+          "studentCount",
+          "courseCount",
+          "classCount",
+        ] as const)
+          if (usage[field] !== actual[field])
+            found.push({
+              workspaceId,
+              field,
+              recorded: usage[field],
+              actual: actual[field],
+            });
+        if (!found.length) return found;
+        const updated = await tx.workspaceUsage.update({
+          where: { workspaceId },
+          data: { ...actual, version: { increment: 1 } },
+          select: { version: true },
+        });
+        await record(tx, {
+          event: M02_EVENTS.usageReconciled,
+          workspaceId,
+          targetType: "WorkspaceUsage",
+          targetId: workspaceId,
+          requestId,
+          dedupeKey: `${M02_EVENTS.usageReconciled}:${workspaceId}:${updated.version}`,
+          before: Object.fromEntries(found.map((d) => [d.field, d.recorded])),
+          after: Object.fromEntries(found.map((d) => [d.field, d.actual])),
+        });
+        return found;
+      }),
+    );
+    drifts.push(...fixed);
   }
-  return { checked: workspaceIds.length, drifts };
+  return { checked: rows.length, drifts };
 }
 
 /** Job `m02-daily`: nhắc tổng hợp + đối soát; worker log kết quả. */
