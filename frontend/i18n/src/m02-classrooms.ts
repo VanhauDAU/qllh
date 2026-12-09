@@ -267,7 +267,7 @@ export const m02Classrooms = {
     m02ClassroomsImageChange: "Đổi ảnh",
     m02ClassroomsImageUploading: "Đang tải ảnh lên…",
     m02ClassroomsImageUsage:
-      "Ảnh đại diện của lớp, hiển thị ở đầu trang lớp và trên thẻ lớp trong danh sách để dễ nhận ra lớp. Nên dùng ảnh ngang (16:9).",
+      "Nếu chưa tải ảnh riêng, lớp dùng ảnh bìa mặc định. Ảnh lớp hiển thị ở đầu trang và trên thẻ trong danh sách. Nên dùng ảnh ngang (16:9).",
   },
   en: {
     m02ClassroomsQuotaExceeded: "Workspace storage is full.",
@@ -537,7 +537,7 @@ export const m02Classrooms = {
     m02ClassroomsImageChange: "Change image",
     m02ClassroomsImageUploading: "Uploading image…",
     m02ClassroomsImageUsage:
-      "The class cover image appears at the top of the class page and on the class card in lists so the class is easy to recognise. Landscape (16:9) works best.",
+      "Classes without their own image use the default cover. Class images appear at the top of the class page and on class cards. Landscape (16:9) works best.",
   },
   "zh-CN": {
     m02ClassroomsQuotaExceeded: "工作区存储空间已满。",
@@ -786,6 +786,6 @@ export const m02Classrooms = {
     m02ClassroomsImageChange: "更换图片",
     m02ClassroomsImageUploading: "正在上传图片…",
     m02ClassroomsImageUsage:
-      "班级封面图显示在班级页面顶部和列表中的班级卡片上，便于识别班级。建议使用横向图片（16:9）。",
+      "未上传专属图片时，班级使用默认封面。班级图片显示在班级页面顶部和列表卡片上。建议使用横向图片（16:9）。",
   },
 } as const;

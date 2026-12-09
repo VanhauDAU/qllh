@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ChevronRight,
   Clock,
-  GraduationCap,
   MapPin,
   Users,
   Video,
@@ -25,6 +24,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { MediaImage } from "@/features/portals/shared/media-image";
+import { DefaultClassCover } from "./default-class-cover";
 import { accentFor, type ViewMode } from "./view-mode";
 import { compactSchedule } from "./schedule-fields";
 
@@ -101,7 +101,7 @@ export function ClassCollection({
             <div
               className={cn(
                 "relative overflow-hidden bg-linear-to-br p-3",
-                row.imageAssetId ? "h-32" : showCourse ? "h-24" : "h-14",
+                "h-32",
                 accentFor(row.course.id),
               )}
             >
@@ -111,8 +111,13 @@ export function ClassCollection({
                   alt={t("m02ClassroomsImageAlt", { name: row.name })}
                   className="absolute inset-0 bg-transparent"
                   imgClassName="transition-transform duration-300 group-hover:scale-105 motion-reduce:group-hover:scale-100"
+                  fallback={
+                    <DefaultClassCover sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw" />
+                  }
                 />
-              ) : null}
+              ) : (
+                <DefaultClassCover sizes="(min-width: 1280px) 33vw, (min-width: 640px) 50vw, 100vw" />
+              )}
               <div className="relative z-10 flex items-start justify-between gap-2">
                 {showCourse ? (
                   <span className="inline-flex min-w-0 items-center gap-1 rounded-full bg-background/85 px-2 py-0.5 text-xs font-medium text-foreground shadow-xs ring-1 ring-foreground/5">
@@ -124,12 +129,6 @@ export function ClassCollection({
                 )}
                 <StatusBadge status={row.status} />
               </div>
-              {row.imageAssetId ? null : (
-                <GraduationCap
-                  aria-hidden
-                  className="absolute -right-2 -bottom-4 size-20 opacity-20 transition-transform group-hover:-rotate-6 motion-reduce:transition-none"
-                />
-              )}
             </div>
             <div className="flex flex-1 flex-col gap-3 p-4">
               <div className="min-w-0">
@@ -228,15 +227,11 @@ export function ClassCollection({
                       assetId={row.imageAssetId}
                       alt={t("m02ClassroomsImageAlt", { name: row.name })}
                       className="size-9 shrink-0 rounded-lg"
+                      fallback={<DefaultClassCover sizes="36px" />}
                     />
                   ) : (
-                    <span
-                      className={cn(
-                        "flex size-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br",
-                        accentFor(row.course.id),
-                      )}
-                    >
-                      <GraduationCap aria-hidden className="size-4" />
+                    <span className="relative size-9 shrink-0 overflow-hidden rounded-lg">
+                      <DefaultClassCover sizes="36px" />
                     </span>
                   )}
                   <div className="min-w-0">

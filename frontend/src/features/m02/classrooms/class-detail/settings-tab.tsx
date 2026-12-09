@@ -27,6 +27,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { MediaImage } from "@/features/portals/shared/media-image";
+import { DefaultClassCover } from "../default-class-cover";
 import { FormField, MoneyInput, UrlInput } from "../form-fields";
 import {
   capacityError,
@@ -731,10 +732,7 @@ function ImageSection({
           alt={t("m02ClassroomsImageAlt", { name: detail.name })}
           className="aspect-video w-full rounded-xl border"
           fallback={
-            <div className="flex size-full flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-              <ImageIcon aria-hidden className="size-8 opacity-60" />
-              {t("m02ClassroomsNoImage")}
-            </div>
+            <DefaultClassCover sizes="(min-width: 640px) 320px, 100vw" />
           }
         >
           {busy || status === "UPLOADED" || status === "SCANNING" ? (

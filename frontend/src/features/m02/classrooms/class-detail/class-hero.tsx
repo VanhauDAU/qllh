@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  GraduationCap,
   MapPin,
   MoreHorizontal,
   Play,
@@ -33,6 +32,7 @@ import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { urlHost } from "../form-logic";
 import { compactSchedule } from "../schedule-fields";
 import { MediaImage } from "@/features/portals/shared/media-image";
+import { DefaultClassCover } from "../default-class-cover";
 import type { ClassDetail, LifecycleAction } from "./types";
 
 /** Hành động chính theo trạng thái: chỉ một nút nổi bật, còn lại trong menu "⋯". */
@@ -43,23 +43,6 @@ const PRIMARY: Partial<
   COMPLETED: { action: "reopen", icon: RotateCcw },
   ARCHIVED: { action: "restore", icon: ArchiveRestore },
 };
-
-function HeroIcon({
-  className = "size-14 rounded-xl",
-}: {
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center bg-primary text-primary-foreground shadow-xs",
-        className,
-      )}
-    >
-      <GraduationCap aria-hidden className="size-7" />
-    </span>
-  );
-}
 
 export const ACTION_LABEL: Record<LifecycleAction, string> = {
   activate: "m02ClassroomsActivate",
@@ -158,10 +141,20 @@ export function ClassHero({
             assetId={detail.imageAssetId}
             alt={t("m02ClassroomsImageAlt", { name: detail.name })}
             className="size-20 shrink-0 rounded-xl shadow-xs ring-1 ring-foreground/10 sm:size-24"
-            fallback={<HeroIcon className="size-full" />}
+            fallback={
+              <DefaultClassCover
+                sizes="96px"
+                className="object-cover object-right"
+              />
+            }
           />
         ) : (
-          <HeroIcon />
+          <span className="relative size-20 shrink-0 overflow-hidden rounded-xl shadow-xs ring-1 ring-foreground/10 sm:size-24">
+            <DefaultClassCover
+              sizes="96px"
+              className="object-cover object-right"
+            />
+          </span>
         )}
         <div className="min-w-0 flex-1 space-y-1.5">
           <Link
