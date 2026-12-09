@@ -517,22 +517,19 @@ html[lang="zh-CN"] h3 {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
   min-height: 44px;
 }
 
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  flex-shrink: 0;
+.brand-full-logo {
+  display: block;
+  width: 136px;
+  height: 51px;
+}
+
+.brand-compact-logo {
+  display: none;
+  width: 40px;
+  height: 40px;
 }
 
 /* Header preferences toolbar */
@@ -854,6 +851,11 @@ textarea.input {
 }
 
 @media (max-width: 520px) {
+  .brand-full-logo {
+    width: 112px;
+    height: 42px;
+  }
+
   .auth-header-inner {
     padding: 8px 14px;
   }
@@ -883,6 +885,16 @@ textarea.input {
     max-width: 122px;
     font-size: 12px;
     padding: 0 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  .brand-full-logo {
+    display: none;
+  }
+
+  .brand-compact-logo {
+    display: block;
   }
 }
 

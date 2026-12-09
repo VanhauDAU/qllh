@@ -7,7 +7,7 @@ import { mascotMessages } from "./mascot";
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
   vi: {
-    brand: "Lớp nhỏ",
+    brand: "eduVH",
     note: "Không gian dạy và học Việt–Trung.",
     theme: "Giao diện",
     light: "Sáng",
@@ -825,7 +825,7 @@ export const coreMessages = {
     otherSystem: "Hệ điều hành khác",
   },
   en: {
-    brand: "Small Class",
+    brand: "eduVH",
     note: "Vietnamese–Chinese teaching and learning space.",
     theme: "Appearance",
     light: "Light",
@@ -1646,7 +1646,7 @@ export const coreMessages = {
     otherSystem: "Other system",
   },
   "zh-CN": {
-    brand: "小课堂",
+    brand: "eduVH",
     note: "越中教学与学习空间。",
     theme: "外观",
     light: "浅色",

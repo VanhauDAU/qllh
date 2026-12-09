@@ -6,7 +6,7 @@ import { Providers } from "@/components/providers";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Lớp nhỏ · QLLH",
+  title: "eduVH · QLLH",
   description: "Không gian dạy và học Việt–Trung / 越中教学空间",
 };
 export default async function RootLayout({
