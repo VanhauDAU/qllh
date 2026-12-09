@@ -1,4 +1,4 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { ClassesScreen } from "@/features/m02/classrooms/classes-screen";
 import { titleFrom } from "@/lib/page-metadata";
 
@@ -11,10 +11,10 @@ export default async function ClassesPage({
 }) {
   const { courseId } = await searchParams;
   return (
-    <PortalFrame portal="teacher">
+    <PortalGuard portal="teacher">
       <ClassesScreen
         initialCourseId={typeof courseId === "string" ? courseId : ""}
       />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

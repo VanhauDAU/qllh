@@ -1,4 +1,4 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { ClassDetailScreen } from "@/features/m02/classrooms/class-detail-screen";
 import { getClassDetail } from "@qllh/services";
 import { teacherEntityTitle } from "@/lib/teacher-page-title";
@@ -25,8 +25,8 @@ export default async function ClassDetailPage({
 }) {
   const [{ classId }, { tab, muc }] = await Promise.all([params, searchParams]);
   return (
-    <PortalFrame portal="teacher">
+    <PortalGuard portal="teacher">
       <ClassDetailScreen classId={classId} tab={tab} section={muc} />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

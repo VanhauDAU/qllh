@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Languages } from "lucide-react";
-import { locales, type Locale } from "@qllh/domain";
+import { locales, type Locale } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import {
   DropdownMenu,

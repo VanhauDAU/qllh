@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-import { getTeacherActor } from "@qllh/backend/portals/teacher";
+import type { getTeacherActor } from "@qllh/backend/portals/teacher";
+import { getRequestActor } from "@/features/portals/shared/viewer";
 import { joinTitle, translateTitle, type TitleKey } from "./page-metadata";
 
 type TeacherActor = Awaited<ReturnType<typeof getTeacherActor>>;
@@ -15,8 +15,12 @@ export async function teacherEntityTitle(
   loadName: (actor: TeacherActor) => Promise<string>,
 ): Promise<Metadata> {
   const fallback = await translateTitle(fallbackKey);
-  const name = await getTeacherActor(await headers())
-    .then(loadName)
+  // Dùng actor đã cache của request (chung với layout/trang), chỉ nhận giáo viên.
+  const name = await getRequestActor()
+    .then((actor) => {
+      if (actor.role !== "TEACHER") throw new Error("FORBIDDEN");
+      return loadName(actor);
+    })
     .catch(() => null);
   return { title: joinTitle(name, fallback) };
 }

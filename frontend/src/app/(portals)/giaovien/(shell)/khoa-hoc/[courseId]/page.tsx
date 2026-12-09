@@ -1,4 +1,4 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { CourseDetailScreen } from "@/features/m02/classrooms/course-detail-screen";
 import { getCourse } from "@qllh/services";
 import { teacherEntityTitle } from "@/lib/teacher-page-title";
@@ -23,8 +23,8 @@ export default async function CourseDetailPage({
 }) {
   const { courseId } = await params;
   return (
-    <PortalFrame portal="teacher">
+    <PortalGuard portal="teacher">
       <CourseDetailScreen courseId={courseId} />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

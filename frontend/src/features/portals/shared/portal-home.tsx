@@ -1,21 +1,16 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { getLocale, getTranslations } from "next-intl/server";
-import { getM01Actor } from "@qllh/backend/m01";
-import { DomainError } from "@qllh/domain";
-import {
-  getAdminDashboard,
-  getOwnProfile,
-  getTeacherWorkspace,
-} from "@qllh/services";
+import { getAdminDashboard } from "@qllh/services";
 import { formatBytes } from "@/lib/format";
 import { type PortalKey } from "../paths";
 import { Mascot } from "@/features/mascot";
+import { getViewer, getViewerWorkspace } from "./viewer";
 
 export async function PortalHome({ portal }: { portal: PortalKey }) {
   const t = await getTranslations();
   const locale = await getLocale();
-  const actor = await getM01Actor(await headers());
+  // Dùng chung actor/hồ sơ/workspace đã đọc cho khung layout trong cùng request.
+  const { actor, profile } = await getViewer();
   const heading = {
     admin: t("portalAdmin"),
     teacher: t("portalTeacher"),
@@ -49,15 +44,8 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
     );
   }
   if (portal === "teacher") {
-    let workspace;
-    try {
-      workspace = await getTeacherWorkspace(actor);
-    } catch (error) {
-      if (
-        !(error instanceof DomainError) ||
-        error.code !== "WORKSPACE_NOT_FOUND"
-      )
-        throw error;
+    const workspace = await getViewerWorkspace();
+    if (!workspace) {
       return (
         <>
           <header className="portal-page-heading">
@@ -108,7 +96,6 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
       </>
     );
   }
-  const profile = await getOwnProfile(actor);
   return (
     <>
       <header className="portal-page-heading portal-heading-mascot">

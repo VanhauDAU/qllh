@@ -1,4 +1,4 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { StudentClassScreen } from "@/features/m03/student/student-class-screen";
 import { titleFrom } from "@/lib/page-metadata";
 
@@ -13,8 +13,8 @@ export default async function StudentClassPage({
 }) {
   const [{ membershipId }, { tab }] = await Promise.all([params, searchParams]);
   return (
-    <PortalFrame portal="student">
+    <PortalGuard portal="student">
       <StudentClassScreen membershipId={membershipId} tab={tab} />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

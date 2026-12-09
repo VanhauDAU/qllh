@@ -4,7 +4,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { DomainError, studentActivationSchema } from "@qllh/domain";
+import { DomainError } from "@qllh/domain";
+import { studentActivationSchema } from "@qllh/domain/server";
 import {
   acceptInvitation,
   activateStudentFromInvitation,

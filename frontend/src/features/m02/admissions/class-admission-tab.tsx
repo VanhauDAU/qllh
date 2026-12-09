@@ -3,11 +3,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Copy, Plus, Trash2 } from "lucide-react";
-import {
-  M02_LIMITS,
-  optionalApplicationFields,
-  type AdmissionFormConfig,
-} from "@qllh/domain";
+import type { AdmissionFormConfig } from "@qllh/domain";
+import { M02_LIMITS, optionalApplicationFields } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import {
   Field,

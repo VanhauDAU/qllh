@@ -2,13 +2,7 @@
  * Hợp đồng riêng của phần tuyển sinh/lời mời (nhánh feat/m02-admissions).
  */
 import { z } from "zod";
-import {
-  emailSchema,
-  passwordSchema,
-  phoneSchema,
-  personNameSchema,
-  timezoneSchema,
-} from "./m01";
+import { emailSchema } from "./m01";
 import { applicationLevels, M02_LIMITS } from "./m02";
 
 /** Phiên bản văn bản người dùng đồng ý (ghi vào ConsentRecord). */
@@ -145,15 +139,6 @@ export const invitationReissueSchema = z.object({
   email: emailSchema,
   name: optional(M02_LIMITS.applicantNameMax),
   reason: z.string().trim().min(1).max(M02_LIMITS.reasonMax),
-});
-
-export const studentActivationSchema = z.object({
-  token: tokenSchema.shape.token,
-  name: personNameSchema,
-  phoneE164: phoneSchema,
-  password: passwordSchema,
-  locale: z.enum(["vi", "en", "zh-CN"]),
-  timezone: timezoneSchema,
 });
 
 /** Kết quả từng dòng của thao tác hàng loạt (không coi cả lô thành công). */

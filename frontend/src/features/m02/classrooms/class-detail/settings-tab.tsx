@@ -15,7 +15,7 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import { M02_LIMITS } from "@qllh/domain";
+import { M02_LIMITS } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
