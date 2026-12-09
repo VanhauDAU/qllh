@@ -39,3 +39,9 @@
 - PostgreSQL race 15.2 mục 4 (hai save cùng version) và mục 6 (hủy đồng thời save) qua. Mục 5 (hai báo vắng cùng buổi) đang thất bại vì trigger nền `m03_check_links` không thấy `Lesson` dưới RLS `MEMBER`; đã ghi yêu cầu sửa nền ở trên. `pnpm test:integration tests/integration/m03-attendance.test.ts`: 2 qua, 1 thất bại do blocker này.
 - Chưa nghiệm thu đầy đủ ATTENDANCE-001–057: chưa có ghi chú điểm danh nội bộ, rút đối soát, xử lý đối soát gắn chặt với lệnh sửa điểm danh, thống kê toàn workspace nâng cao, kiểm thử luồng học viên gửi báo vắng thực tế sau khi trigger nền được sửa. Giữ PR ở trạng thái nháp cho tới khi bổ sung đủ và chạy lại test.
 - Sau merge `origin/dev` (worker và UI chung): lint, typecheck, format:check, unit, build qua. `pnpm test:integration` toàn repo: 121/123 bài qua; hai bài lỗi là race báo vắng do trigger nền nêu trên và `foundation.test.ts` chờ Mailpit/worker quá 45 giây trong môi trường hiện tại. E2E/a11y 4 bài M03 đã qua trước merge; cần chạy lại sau khi fix nền.
+
+### Sửa lỗi và nâng cấp UI điểm danh (fix/m03-attendance-ux, 10/12/2026)
+
+- **Đã sửa yêu cầu nền gấp:** migration `202612110401_m03_member_link_check` tách phép kiểm tra cặp buổi/membership của `m03_check_links` ra hàm `m03_lesson_member_linked` (`SECURITY DEFINER`, `search_path` cố định, chỉ trả boolean). Học viên gửi báo vắng qua `memberTransaction` không còn bị `M03_LINK_MISMATCH`; race 15.2 mục 5 qua.
+- Trang Điểm danh giáo viên giữ cả buổi đã điểm danh trong 30 ngày (nút “Cập nhật”, số có mặt/tổng), tab Buổi học/Báo vắng/Đối soát, chip lọc trạng thái, nhóm theo ngày. Màn điểm danh buổi: tóm tắt 4 trạng thái + thanh chuyên cần, dòng học viên gọn với bộ chọn một chạm, phím tắt 1–4 và ↑/↓, nhóm “Không tính trong buổi này” thu gọn, thanh lưu dính đáy, hộp xác nhận khi cập nhật bản đã lưu.
+- E2E: học viên gửi báo vắng thật; giáo viên lưu xong buổi vẫn hiện với nút “Cập nhật”.

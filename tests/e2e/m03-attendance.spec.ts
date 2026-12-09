@@ -131,14 +131,24 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       fullPage: true,
     });
     await page.goto(`/giaovien/diem-danh/${lessonId}`);
-    await expect(
-      page.getByRole("heading", { name: new RegExp(label) }),
-    ).toBeVisible();
+    await expect(page.getByRole("radiogroup").first()).toBeVisible();
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-lesson.png`,
       fullPage: true,
     });
+    if (locale === "vi") {
+      // Lưu xong buổi vẫn ở danh sách để cập nhật trong/sau giờ học.
+      await page.getByRole("button", { name: "Lưu điểm danh" }).click();
+      await expect(
+        page.getByText("Đã lưu, chưa có thay đổi mới"),
+      ).toBeVisible();
+      await page.goto("/giaovien/diem-danh");
+      await expect(page.getByRole("link", { name: "Cập nhật" })).toBeVisible();
+      await expect(
+        page.getByText("1/1 có mặt").filter({ visible: true }).first(),
+      ).toBeVisible();
+    }
     await page.goto(`/giaovien/hoc-vien/${studentId}?tab=diem-danh`);
     await expect(
       page.getByRole("heading", { name: /Học viên attendance-ui/ }),
@@ -148,14 +158,20 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-student.png`,
       fullPage: true,
     });
-    await page.goto("/giaovien/diem-danh");
+    await page.goto("/giaovien/diem-danh?tab=bao-vang");
     await page
       .getByRole("button", {
-        name: locale === "vi" ? "Duyệt báo vắng" : "批准请假",
+        name: locale === "vi" ? "Từ chối" : "拒绝",
+        exact: true,
       })
       .first()
       .click();
-    await expect(page.getByRole("dialog")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    // Chờ hiệu ứng mở xong: lúc mờ dần axe báo nhầm tương phản màu.
+    await dialog.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    );
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-review.png`,

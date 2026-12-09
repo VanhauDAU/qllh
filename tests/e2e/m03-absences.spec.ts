@@ -137,6 +137,17 @@ test("học viên xem chuyên cần và báo vắng ở desktop/390 px, Việt/T
   await expect(
     page.getByRole("button", { name: "Đăng nhập", exact: true }),
   ).toHaveCount(0);
+  // Học viên gửi báo vắng thật cho buổi sắp tới (chỉ một lần mỗi dự án).
+  await page.goto(`/hocvien/lop-hoc/${membershipId}?tab=bao-vang`);
+  await page.locator('main input[type="checkbox"]').first().check();
+  await page
+    .getByRole("textbox", { name: "Lý do báo vắng" })
+    .fill("Bận việc gia đình");
+  await page.getByRole("button", { name: /Gửi báo vắng \(1\)/ }).click();
+  await expect(
+    page.getByText("Đã gửi báo vắng. Giáo viên sẽ xem và phản hồi."),
+  ).toBeVisible();
+  await expect(page.getByText("Chờ duyệt").first()).toBeVisible();
   const baseURL = info.project.use.baseURL ?? "http://localhost:3200";
   for (const [locale, theme] of [
     ["vi", "light"],
