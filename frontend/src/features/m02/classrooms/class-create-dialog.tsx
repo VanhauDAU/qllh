@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   ArrowLeft,
@@ -9,6 +10,7 @@ import {
   MapPin,
   Pencil,
   Plus,
+  CalendarRange,
   Sparkles,
   Video,
 } from "lucide-react";
@@ -118,6 +120,9 @@ export function ClassCreateDialog({
   const [showDescription, setShowDescription] = useState(false);
   const [saving, setSaving] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  // Q10 (M03): nút "Lưu và tạo lịch học" gửi form với cờ này.
+  const withScheduleRef = useRef(false);
 
   const effective = withPlannedEnd(draft);
   const errors = validateClassDraft(effective);
@@ -186,7 +191,9 @@ export function ClassCreateDialog({
     }
     setSaving(true);
     const hasTime = Boolean(effective.startTime && effective.endTime);
-    const result = await apiRequest("/api/m02/classes", {
+    const withSchedule = withScheduleRef.current;
+    withScheduleRef.current = false;
+    const result = await apiRequest<{ id: string }>("/api/m02/classes", {
       method: "POST",
       body: {
         courseId,
@@ -217,7 +224,35 @@ export function ClassCreateDialog({
     toast.success(t("m02ClassroomsClassSaved"));
     onOpenChange(false);
     onCreated();
+    if (withSchedule) await createPlannedLessons(result.data.id);
   }
+
+  /**
+   * Q10: sinh buổi nháp từ lịch dự kiến. Lớp đã tạo xong; lỗi DST/giới hạn
+   * không chặn mà đưa giáo viên tới tab Lịch học để xử lý.
+   */
+  async function createPlannedLessons(classId: string) {
+    const result = await apiRequest<
+      | { status: "CREATED"; created: number }
+      | { status: "NEEDS_REVIEW"; reason: string }
+    >(`/api/m03/classes/${classId}/schedule/from-plan`, { body: {} });
+    if (result.ok && result.data.status === "CREATED") {
+      toast.success(
+        t("m03SchedulePlanCreated", { count: result.data.created }),
+      );
+      return;
+    }
+    toast.warning(t("m03SchedulePlanNeedsReview"));
+    router.push(`/giaovien/lop-hoc/${classId}?tab=lich-hoc`);
+  }
+
+  const planComplete = Boolean(
+    effective.weekdays.length &&
+    effective.startTime &&
+    effective.endTime &&
+    effective.expectedStart &&
+    (effective.sessions || effective.expectedEnd),
+  );
 
   const course = active.find((item) => item.id === courseId);
   const fee =
@@ -556,14 +591,30 @@ export function ClassCreateDialog({
                 <ArrowRight aria-hidden />
               </Button>
             ) : (
-              <Button
-                type="submit"
-                className="min-h-11 hover:bg-[var(--primary-hover)]"
-                disabled={saving || !courseId}
-              >
-                <Sparkles aria-hidden />
-                {t("m02ClassroomsCreateClassSubmit")}
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {planComplete ? (
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={saving || !courseId}
+                    onClick={() => {
+                      withScheduleRef.current = true;
+                    }}
+                  >
+                    <CalendarRange aria-hidden />
+                    {t("m03ScheduleSaveAndPlan")}
+                  </Button>
+                ) : null}
+                <Button
+                  type="submit"
+                  className="min-h-11 hover:bg-[var(--primary-hover)]"
+                  disabled={saving || !courseId}
+                >
+                  <Sparkles aria-hidden />
+                  {t("m02ClassroomsCreateClassSubmit")}
+                </Button>
+              </div>
             )}
           </div>
         </form>

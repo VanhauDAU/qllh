@@ -244,6 +244,8 @@ export const m03ErrorCodes = [
   "TAG_LIMIT",
   "STUDENT_NOT_FOUND",
   "INVALID_TIMEZONE",
+  "HOLIDAY_EXISTS",
+  "HOLIDAY_NOT_FOUND",
 ] as const;
 export type M03ErrorCode = (typeof m03ErrorCodes)[number];
 

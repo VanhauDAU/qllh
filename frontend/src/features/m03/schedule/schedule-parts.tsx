@@ -1,0 +1,249 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Badge } from "@qllh/ui/components/badge";
+import { Button } from "@qllh/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@qllh/ui/components/dialog";
+import { toast } from "@qllh/ui/components/sonner";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { type ApiResult, useErrorText } from "@/lib/api-client";
+
+export type LessonStatus = "DRAFT" | "SCHEDULED" | "COMPLETED" | "CANCELLED";
+export type LessonKind = "REGULAR" | "MAKEUP" | "EXTRA";
+
+/** Buổi học như API giáo viên trả về (đã bỏ cipher, có link đầy đủ). */
+export type TeacherLesson = {
+  id: string;
+  classId: string;
+  code: string;
+  title: string | null;
+  kind: LessonKind;
+  status: LessonStatus;
+  startsAt: string;
+  endsAt: string;
+  timezone: string;
+  localOrigin: { localDate: string; startLocal: string; endLocal: string };
+  mode: "ONLINE" | "IN_PERSON";
+  location: string | null;
+  meetingUrl: string | null;
+  plan: string | null;
+  version: number;
+  recurrenceId: string | null;
+  isSeriesException: boolean;
+  makeupForId: string | null;
+  cancelReason: string | null;
+  completedAt: string | null;
+};
+
+const statusTone: Record<LessonStatus, string> = {
+  DRAFT: "bg-muted text-muted-foreground [&>span]:bg-muted-foreground",
+  SCHEDULED:
+    "bg-sky-100 text-sky-900 dark:bg-sky-400/15 dark:text-sky-200 [&>span]:bg-sky-500",
+  COMPLETED: "bg-accent text-accent-foreground [&>span]:bg-primary",
+  CANCELLED: "bg-destructive/10 text-destructive [&>span]:bg-destructive",
+};
+
+const statusLabel = {
+  DRAFT: "m03LessonDraft",
+  SCHEDULED: "m03LessonScheduled",
+  COMPLETED: "m03LessonCompleted",
+  CANCELLED: "m03LessonCancelled",
+} as const;
+
+export function LessonStatusBadge({ status }: { status: LessonStatus }) {
+  const t = useTranslations();
+  return (
+    <Badge
+      variant="secondary"
+      className={cn(
+        "gap-1.5 border-transparent font-medium",
+        statusTone[status],
+      )}
+    >
+      <span aria-hidden className="size-1.5 rounded-full" />
+      {t(statusLabel[status])}
+    </Badge>
+  );
+}
+
+export function LessonKindBadge({ kind }: { kind: LessonKind }) {
+  const t = useTranslations();
+  if (kind === "REGULAR") return null;
+  return (
+    <Badge variant="outline" className="font-normal">
+      {t(kind === "MAKEUP" ? "m03ScheduleKindMakeup" : "m03ScheduleKindExtra")}
+    </Badge>
+  );
+}
+
+/**
+ * Định dạng mốc giờ theo múi giờ của lớp (giờ hiển thị luôn là giờ lớp,
+ * không phải giờ máy người xem — mục 8.2).
+ */
+export function useLessonTime() {
+  const locale = useLocale();
+  return {
+    day: (iso: string, timeZone: string) =>
+      new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone,
+      }).format(new Date(iso)),
+    weekday: (iso: string, timeZone: string) =>
+      new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(
+        new Date(iso),
+      ),
+    time: (iso: string, timeZone: string) =>
+      new Intl.DateTimeFormat(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+        timeZone,
+      }).format(new Date(iso)),
+    localDay: (localDate: string) =>
+      new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${localDate}T00:00:00Z`)),
+  };
+}
+
+/** Khóa ngày địa phương (YYYY-MM-DD) của một mốc trong múi giờ cho trước. */
+export function localDateKey(iso: string | Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone,
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** Gom danh sách buổi theo ngày địa phương, giữ thứ tự. */
+export function groupByDay<T extends { startsAt: string; timezone: string }>(
+  rows: T[],
+) {
+  const groups: Array<{ key: string; first: T; items: T[] }> = [];
+  for (const row of rows) {
+    const key = localDateKey(row.startsAt, row.timezone);
+    const last = groups[groups.length - 1];
+    if (last?.key === key) last.items.push(row);
+    else groups.push({ key, first: row, items: [row] });
+  }
+  return groups;
+}
+
+/**
+ * Hộp thoại xác nhận có ô lý do. Giữ mở khi lỗi; gọi `onDone` khi thành công
+ * để màn hình tự tải lại (không dùng router.refresh vì dữ liệu tải phía client).
+ */
+export function ReasonDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  submitLabel,
+  destructive = false,
+  reasonRequired = true,
+  reasonLabel,
+  successText,
+  children,
+  onSubmit,
+  onDone,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  submitLabel: React.ReactNode;
+  destructive?: boolean;
+  reasonRequired?: boolean;
+  reasonLabel?: React.ReactNode;
+  successText: string;
+  children?: React.ReactNode;
+  onSubmit: (reason: string) => Promise<ApiResult>;
+  onDone: () => void;
+}) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const id = useId();
+  const [pending, setPending] = useState(false);
+  const [reason, setReason] = useState("");
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    const result = await onSubmit(reason.trim());
+    setPending(false);
+    if (!result.ok) {
+      toast.error(errorText(result.code));
+      return;
+    }
+    toast.success(successText);
+    setReason("");
+    onOpenChange(false);
+    onDone();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent closeLabel={t("modalClose")}>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            {description ? (
+              <DialogDescription>{description}</DialogDescription>
+            ) : null}
+          </DialogHeader>
+          {children}
+          <div className="grid gap-1.5">
+            <label htmlFor={id} className="text-sm font-medium">
+              {reasonLabel ?? t("m03ScheduleReason")}
+              {reasonRequired ? null : (
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  ({t("m03ScheduleOptional")})
+                </span>
+              )}
+            </label>
+            <Textarea
+              id={id}
+              value={reason}
+              maxLength={500}
+              required={reasonRequired}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              {t("actionCancel")}
+            </DialogClose>
+            <Button
+              type="submit"
+              variant={destructive ? "destructive" : "default"}
+              disabled={pending || (reasonRequired && !reason.trim())}
+            >
+              {submitLabel}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

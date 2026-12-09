@@ -23,7 +23,13 @@ export const studentNavigation: PortalNavigation = {
       href: "/hocvien",
       mobile: true,
     },
-    { type: "link", label: "navStudySchedule", icon: CalendarDays },
+    {
+      type: "link",
+      label: "navStudySchedule",
+      icon: CalendarDays,
+      href: "/hocvien/lich-hoc",
+      mobile: true,
+    },
     {
       type: "link",
       label: "navMyClasses",

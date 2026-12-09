@@ -36,7 +36,12 @@ export const teacherNavigation: PortalNavigation = {
       icon: LayoutDashboard,
       href: "/giaovien",
     },
-    { type: "link", label: "navSchedule", icon: CalendarDays },
+    {
+      type: "link",
+      label: "navSchedule",
+      icon: CalendarDays,
+      href: "/giaovien/lich-day",
+    },
     {
       type: "group",
       id: "training",
