@@ -9,7 +9,7 @@ import { Input } from "@qllh/ui/components/input";
 import { apiRequest } from "@/lib/api-client";
 import { ActionDialog } from "../shared/action-dialog";
 
-const GIB = 1024n ** 3n;
+const GB = 1000n ** 3n;
 
 /** ADMIN-017/021: sửa một tham số có kiểm soát; server kiểm tra giới hạn an toàn. */
 export function SettingEditAction({
@@ -22,13 +22,13 @@ export function SettingEditAction({
   settingKey: string;
   label: string;
   value: string;
-  unit?: "gib";
+  unit?: "gb";
   version?: number;
 }) {
   const t = useTranslations();
   const inputId = useId();
   const [open, setOpen] = useState(false);
-  const shown = unit === "gib" ? String(BigInt(value) / GIB) : value;
+  const shown = unit === "gb" ? String(BigInt(value) / GB) : value;
   return (
     <>
       <Button
@@ -52,8 +52,8 @@ export function SettingEditAction({
             body: {
               key: settingKey,
               value:
-                unit === "gib" && /^\d+$/.test(raw)
-                  ? (BigInt(raw) * GIB).toString()
+                unit === "gb" && /^\d+$/.test(raw)
+                  ? (BigInt(raw) * GB).toString()
                   : raw,
               reason: form.get("reason"),
               expectedVersion: version,
@@ -64,14 +64,14 @@ export function SettingEditAction({
         <Field>
           <FieldLabel htmlFor={inputId}>
             {t("settingValue")}
-            {unit === "gib" ? " (GiB)" : ""}
+            {unit === "gb" ? " (GB)" : ""}
           </FieldLabel>
           <Input
             id={inputId}
             name="value"
             type="number"
             inputMode="numeric"
-            min={unit === "gib" ? 5 : 1}
+            min={unit === "gb" ? 5 : 1}
             step={1}
             defaultValue={shown}
             className="max-w-40"

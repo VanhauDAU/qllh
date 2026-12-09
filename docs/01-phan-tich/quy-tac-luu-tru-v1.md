@@ -4,6 +4,8 @@ Trạng thái: **bắt buộc khi phát triển QLLH**, ghi nhận ngày 08/12/2
 
 Nguồn: `Quy-tac-luu-tru-QLLH-V1.docx`, phiên bản V1.0, “Quy định triển khai”, do chủ dự án cung cấp. Bản Markdown này lưu đầy đủ các quy tắc và giới hạn để người và AI đọc trực tiếp trong repo. Khi chủ dự án sửa quy định, cập nhật tài liệu này và ADR liên quan cùng nhau. Không tự thay giới hạn theo mặc định của thư viện.
 
+**Đơn vị dung lượng (STORAGE-012):** thập phân, 1 KB = 1.000 byte, 1 MB = 1.000.000 byte, 1 GB = 1.000.000.000 byte. Áp dụng cho mọi giới hạn trong tài liệu này, kiểm tra ở backend và hiển thị trên giao diện (chủ dự án xác nhận 09/12/2026).
+
 ## 1. Nền tảng lưu trữ
 
 - Cloudflare R2 **Standard** lưu tệp; PostgreSQL lưu metadata, thư mục, phiên bản và quyền.

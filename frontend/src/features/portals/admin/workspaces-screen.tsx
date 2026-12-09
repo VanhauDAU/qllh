@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@qllh/ui/components/table";
 import {
-  bytesToGib,
+  bytesToGb,
   formatBytes,
   formatDate,
   formatPercent,
@@ -185,7 +185,7 @@ export async function WorkspacesScreen({ params }: { params: SearchParams }) {
                             name: workspace.name,
                             slug: workspace.slug,
                             limits: {
-                              storageGib: bytesToGib(
+                              storageGb: bytesToGb(
                                 workspace.limits.storageBytes,
                               ),
                               courseLimit: workspace.limits.courseLimit,

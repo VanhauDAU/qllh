@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@qllh/database";
 import { DomainError, type M01Role } from "@qllh/domain";
 
@@ -24,6 +24,51 @@ export function randomOpaqueToken(bytes = 32) {
 
 export function sha256(value: string) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+/**
+ * Email có link một lần. Mã trong link không lưu ở đâu (outbox, job email,
+ * bảng nghiệp vụ): dẫn xuất bằng HMAC từ BETTER_AUTH_SECRET + loại email +
+ * id + phiên bản, DB chỉ giữ `sha256(mã)`. Worker tính lại mã lúc gửi.
+ * Phiên bản mới (gửi lại) cho mã mới; mã cũ hết khớp hash.
+ */
+export const EMAIL_TOKEN_SUBJECT = {
+  "identity.teacher.activation.requested": "provisioningId",
+  "identity.admin.activation.requested": "userId",
+  "identity.role-change.consent.requested": "requestId",
+} as const;
+export type EmailTokenType = keyof typeof EMAIL_TOKEN_SUBJECT;
+
+export function emailToken(
+  type: EmailTokenType,
+  subjectId: string,
+  version: number,
+) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret || secret.length < 32)
+    throw new Error("BETTER_AUTH_SECRET is required to derive email tokens");
+  return createHmac("sha256", secret)
+    .update(`qllh:email-token:v1:${type}:${subjectId}:${version}`)
+    .digest("base64url");
+}
+
+/** Tham chiếu dựng lại mã từ payload outbox; null nếu không phải email có mã. */
+export function emailTokenRef(type: string, payload: unknown) {
+  if (!(type in EMAIL_TOKEN_SUBJECT) || !payload || typeof payload !== "object")
+    return null;
+  const data = payload as Record<string, unknown>;
+  const subjectId = data[EMAIL_TOKEN_SUBJECT[type as EmailTokenType]];
+  const version = data.tokenVersion;
+  if (typeof subjectId !== "string" || !subjectId) return null;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 1)
+    return null;
+  return { type: type as EmailTokenType, subjectId, version };
+}
+
+/** Mã trong link của một sự kiện outbox (worker và kiểm thử dùng chung). */
+export function emailTokenFromOutbox(type: string, payload: unknown) {
+  const ref = emailTokenRef(type, payload);
+  return ref ? emailToken(ref.type, ref.subjectId, ref.version) : null;
 }
 
 export function createId() {

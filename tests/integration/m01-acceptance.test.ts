@@ -8,6 +8,7 @@ import {
   bucket,
   completeAvatarUpload,
   createAvatarUpload,
+  emailTokenFromOutbox,
   ensureBucket,
   getScannerStatus,
   isVirusScanEnabled,
@@ -196,7 +197,14 @@ describe("teacher provisioning (AT-001/002)", () => {
       "identity.teacher.activation.requested",
       email("activate"),
     );
-    const token = String(event.payload.token);
+    // F-01: outbox không giữ mã thô; DB chỉ có sha256(mã).
+    expect(event.payload).not.toHaveProperty("token");
+    const token = String(
+      emailTokenFromOutbox(
+        "identity.teacher.activation.requested",
+        event.payload,
+      ),
+    );
     const activation = {
       token,
       passwordHash: "integration-test-hash",
@@ -245,7 +253,13 @@ describe("role change (AT-004/005)", () => {
       "identity.role-change.consent.requested",
       email("student"),
     );
-    const token = String(event.payload.token);
+    expect(event.payload).not.toHaveProperty("token");
+    const token = String(
+      emailTokenFromOutbox(
+        "identity.role-change.consent.requested",
+        event.payload,
+      ),
+    );
 
     // Một giáo viên khác chiếm slug trước khi học viên đồng ý.
     const blocker = await provisionTeacher(admin(), {

@@ -401,7 +401,7 @@ model WorkspaceLimit {
   classLimit         Int      @default(50)
   studentsPerClass   Int      @default(100)
   activeStudentLimit Int      @default(500)
-  storageBytes       BigInt   @default(5368709120)
+  storageBytes       BigInt   @default(5000000000)
   version            Int      @default(1)
   updatedAt          DateTime @updatedAt @db.Timestamptz
 

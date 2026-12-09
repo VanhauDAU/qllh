@@ -41,6 +41,8 @@ M01 hoàn thành trên hạ tầng local/CI, kèm các ngoại lệ được ch�
 ## Quyết định đã chốt
 
 - 09/12/2026 — giới hạn đăng nhập (AT-003) chỉ đếm lần **sai**: 5 lần/15 phút theo tài khoản (email đã băm, kể cả email không tồn tại để không lộ tài khoản), khóa tăng gấp đôi khi tái phạm (tối đa 24 giờ, không khóa vĩnh viễn), đăng nhập đúng xóa bộ đếm. Theo IP chỉ chặn sau 50 lần sai/15 phút để lớp học dùng chung mạng vẫn đăng nhập được; ngoài ra chặn dội 300 request/15 phút/IP. IP lấy từ `x-forwarded-for` do reverse proxy tin cậy đặt. Mã nguồn: `backend/src/sign-in-throttle.ts`.
+- 09/12/2026 — F-01: mã một lần trong email (kích hoạt giáo viên/Admin, xác nhận đổi vai trò) không còn lưu thô trong outbox hay job email. Mã được dẫn xuất bằng HMAC-SHA256 từ `BETTER_AUTH_SECRET` + loại email + id + `tokenVersion`; DB chỉ giữ `sha256(mã)`, worker dựng link ngay lúc gửi SMTP. Đổi `BETTER_AUTH_SECRET` làm mọi link đang chờ mất hiệu lực (Admin gửi lại lời mời). Migration `202612090002_email_token_hash_only` xóa mã thô còn sót trong `OutboxEvent` và che link trong job email pg-boss đã kết thúc; sự kiện cũ chưa phát sẽ bị bỏ qua và cần gửi lại lời mời. Mã nguồn: `emailToken` trong `backend/services/src/m01/shared.ts`.
+- 09/12/2026 — F-02: chủ dự án chọn đơn vị thập phân theo STORAGE-012. `M01_LIMITS` đổi sang 5 GB = 5.000.000.000 byte (quota) và 5 MB = 5.000.000 byte (avatar, ảnh hỗ trợ); giao diện Admin nhập/hiển thị GB thay cho GiB. Migration `202612090003_storage_decimal_units` đổi hạn mức đã lưu là bội số nguyên của 1024³ sang cùng số GB (5 GiB → 5 GB, giảm khoảng 7%); giá trị lẻ giữ nguyên byte.
 
 ## Bằng chứng local hiện có
 
