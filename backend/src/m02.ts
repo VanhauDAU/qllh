@@ -31,6 +31,25 @@ export async function getStudentActor(
   };
 }
 
+/**
+ * Chủ thông báo M02: giáo viên hoặc học viên (học viên kèm email tài khoản để
+ * kiểm tra lại quyền với lời mời). Admin không có chuông M02.
+ */
+export async function getNotificationActor(
+  headers: Headers,
+  options: { mutation?: boolean } = {},
+) {
+  const actor = await getM01Actor(headers, options);
+  if (actor.role === "TEACHER")
+    return {
+      id: actor.id,
+      role: "TEACHER" as const,
+      requestId: actor.requestId,
+    };
+  if (actor.role === "STUDENT") return getStudentActor(headers, options);
+  throw new DomainError("FORBIDDEN", undefined, 403);
+}
+
 /** Người dùng đăng nhập bất kỳ vai trò (trang lời mời cần biết sai vai trò). */
 export async function getOptionalSessionUser(headers: Headers) {
   const session = await getAuth().api.getSession({ headers });

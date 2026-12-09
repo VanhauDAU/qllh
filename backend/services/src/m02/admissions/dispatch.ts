@@ -15,6 +15,10 @@ import { dbNow } from "../shared/coordinator";
 import { M02_EVENTS } from "../shared/events";
 import { record } from "./common";
 import { expireInvitationBySweeper } from "./invitations";
+import {
+  m02ClassCompletedEmails,
+  m02ClassCompletedNotifications,
+} from "./jobs";
 import { hashToken } from "./security";
 
 export type M02Email = {
@@ -328,9 +332,31 @@ export async function m02EmailForOutbox(
   });
 }
 
-/** Thông báo trong ứng dụng cho giáo viên (đơn mới, lời mời được nhận/từ chối). */
+/**
+ * Mọi email của một sự kiện M02. Phần lớn sự kiện có tối đa một người nhận;
+ * kết thúc lớp gửi một thư cho mỗi người bị hủy lời mời/đơn.
+ */
+export async function m02EmailsForOutbox(
+  event: OutboxLike,
+): Promise<M02Email[]> {
+  if (event.type === M02_EVENTS.classCompleted)
+    return m02ClassCompletedEmails(event);
+  const email = await m02EmailForOutbox(event);
+  return email ? [email] : [];
+}
+
+/** Thông báo tổng hợp hằng ngày gắn với cả workspace (mở ra trang tương ứng). */
+const DIGEST_KINDS: Record<string, string> = {
+  [M02_EVENTS.applicationStaleReminder]: "application_stale",
+  [M02_EVENTS.waitlistStaleReminder]: "waitlist_stale",
+};
+
+/** Thông báo trong ứng dụng (đơn mới, lời mời được nhận/từ chối, nhắc, kết thúc lớp). */
 export async function m02NotificationsForOutbox(event: OutboxLike) {
+  if (event.type === M02_EVENTS.classCompleted)
+    return m02ClassCompletedNotifications(event);
   const kinds: Record<string, string> = {
+    ...DIGEST_KINDS,
     [M02_EVENTS.applicationVerified]: "application_new",
     [M02_EVENTS.invitationAccepted]: "invitation_accepted",
     [M02_EVENTS.invitationDeclined]: "invitation_declined",
@@ -353,8 +379,9 @@ export async function m02NotificationsForOutbox(event: OutboxLike) {
       select: { ownerId: true },
     });
     if (!workspace) return 0;
-    const target =
-      typeof payload.applicationId === "string"
+    const target = DIGEST_KINDS[event.type]
+      ? { targetType: "Workspace", targetId: workspaceId }
+      : typeof payload.applicationId === "string"
         ? { targetType: "Application", targetId: payload.applicationId }
         : typeof payload.invitationId === "string"
           ? { targetType: "Invitation", targetId: payload.invitationId }
@@ -373,6 +400,9 @@ export async function m02NotificationsForOutbox(event: OutboxLike) {
           params: {
             classId:
               typeof payload.classId === "string" ? payload.classId : null,
+            ...(DIGEST_KINDS[event.type]
+              ? { count: Number(payload.count ?? 0) }
+              : {}),
           },
           outboxEventId: event.id,
         },

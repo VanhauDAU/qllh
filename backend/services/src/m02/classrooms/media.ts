@@ -5,9 +5,7 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
   DeleteObjectCommand,
-  S3Client,
 } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
 import { actorTransaction } from "@qllh/database";
 import { avatarUploadSchema, M02_LIMITS, DomainError } from "@qllh/domain";
@@ -17,6 +15,7 @@ import {
   type MediaJobOwner,
 } from "../../m01/media";
 import { writeAudit, writeOutbox } from "../../m01/shared";
+import { createStorageClient, signStorageUrl } from "../../storage-presign";
 import {
   M02_EVENTS,
   m02Error,
@@ -24,15 +23,9 @@ import {
   type M02Actor,
 } from "../shared";
 
-const storage = new S3Client({
-  endpoint: process.env.S3_ENDPOINT ?? "http://localhost:9000",
-  region: process.env.S3_REGION ?? "us-east-1",
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.S3_ACCESS_KEY ?? "",
-    secretAccessKey: process.env.S3_SECRET_KEY ?? "",
-  },
-});
+const storage = createStorageClient(
+  process.env.S3_ENDPOINT ?? "http://localhost:9000",
+);
 const bucket = process.env.S3_BUCKET ?? "qllh-private";
 const purpose = "CLASS_IMAGE" as const;
 
@@ -120,8 +113,7 @@ export async function createClassImageUpload(
       });
     },
   );
-  const uploadUrl = await getSignedUrl(
-    storage,
+  const uploadUrl = await signStorageUrl(
     new PutObjectCommand({
       Bucket: bucket,
       Key: asset.objectKey,
@@ -129,7 +121,7 @@ export async function createClassImageUpload(
       ContentLength: input.bytes,
       Metadata: { purpose: "class-image", owner: actor.id },
     }),
-    { expiresIn: 300 },
+    300,
   );
   return { id, uploadUrl, expiresInSeconds: 300 };
 }
