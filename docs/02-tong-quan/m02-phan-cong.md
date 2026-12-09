@@ -147,3 +147,50 @@ Trong lúc `feat/m02-classrooms-ui` chưa vào `dev`, Codex **không sửa** cá
 - Chuông thông báo nằm ở khung cổng dùng chung (`features/portals/shared/*`); Claude sửa phần đó, Codex không đụng.
 
 Thứ tự merge đề xuất: nhánh nào xong trước thì mở PR trước; nhánh sau merge `dev` vào nhánh mình (không rebase) và chạy lại toàn bộ kiểm tra trước khi đẩy.
+
+## 9. Giai đoạn 3 — hoàn tất phần còn thiếu để đóng M02
+
+Bắt đầu 09/12/2026, sau PR #15 (`00935d0`). Danh sách việc lấy từ [trạng thái triển khai M02](m02-trang-thai-trien-khai.md), mục “Còn mở trước khi đóng M02”. **Codex làm cả ba việc**, mỗi việc một nhánh tạo từ `dev` mới nhất, một PR riêng vào `dev`, làm theo thứ tự 9.1 → 9.2 → 9.3 (việc sau tạo nhánh từ `dev` sau khi PR trước đã merge). Quy ước mục 5 và cách ghi nhật ký mục 7 giữ nguyên; Codex ghi nhật ký giai đoạn 3 vào `docs/02-tong-quan/m02-nhat-ky-classrooms.md` (mục mới “Giai đoạn 3”).
+
+Quyền sở hữu file trong giai đoạn 3: Codex được sửa các file liệt kê ở từng việc dưới đây, kể cả file trước đây thuộc phần tuyển sinh. Ngoài danh sách đó vẫn theo mục 3. Cần đổi schema/migration/RLS, `m02/shared/*`, `M02_EVENTS`, `m02ErrorCodes` hoặc `tests/support/*`: **dừng phần đó**, ghi vào mục “Yêu cầu” của nhật ký, chờ chủ dự án/Claude duyệt.
+
+Không thuộc giai đoạn 3 (chờ chủ dự án quyết định, Codex không làm): Y1 cách giữ `studentCount`; mở rộng phạm vi quét đối soát cho workspace chưa từng tuyển sinh; backfill audit lớp cũ thiếu `courseId`.
+
+### 9.1 Màn Tuyển sinh: tab Tổng quan và Lịch sử xử lý (ADMISSION-041, ADMISSION-045)
+
+Nhánh `feat/m02-admissions-overview-history`. Thiết kế mục 12.1: Tuyển sinh có 7 tab — Tổng quan; Tất cả đơn; Chờ duyệt; Danh sách chờ; Lời mời; Lịch sử xử lý; Cài đặt form. Hiện `/giaovien/tuyen-sinh` chỉ có danh sách đơn lọc theo trạng thái; Danh sách chờ/Lời mời ở `/giaovien/loi-moi`; Cài đặt form ở tab Tuyển sinh của chi tiết lớp.
+
+- Trên `/giaovien/tuyen-sinh` dùng `SectionTabs` theo `?tab=`: **Tổng quan** (mặc định), **Tất cả đơn** (danh sách hiện có), **Chờ duyệt** (danh sách hiện có lọc sẵn `PENDING`), **Danh sách chờ** và **Lời mời** (liên kết sang `/giaovien/loi-moi?tab=waitlist|invitations`, không nhân đôi màn), **Lịch sử xử lý**, **Cài đặt form** (chọn lớp → đi tới `/giaovien/lop-hoc/[classId]?tab=tuyen-sinh`). Giữ nguyên URL cũ đang dùng (`?status=`, `?id=`).
+- **Tổng quan (ADMISSION-041):** lọc theo lớp (tùy chọn) và khoảng ngày; số đơn theo trạng thái, tính theo **đơn duy nhất** (mỗi `Application` một lần, không đếm theo revision/sự kiện); đơn chưa xác minh không tính là đơn chờ duyệt. Thêm số lời mời đang chờ, số giữ chỗ còn hạn, số người chờ `WAITING`, tỉ lệ đơn → vào lớp. Trạng thái rỗng khi chưa có đơn.
+- **Lịch sử xử lý:** dòng thời gian các thao tác xử lý đơn/lời mời/danh sách chờ trong workspace (duyệt, từ chối, chuyển chờ, khôi phục, thu hồi, phát hành lại, đổi thứ tự, nhận/từ chối lời mời, hết hạn), lọc theo lớp, loại thao tác, khoảng ngày; cursor `(createdAt, id)`, `limit` theo `M02_LIMITS`.
+  - Nguồn đề xuất: `AuditEvent` với `action` thuộc `M02_EVENTS` tương ứng. **Lưu ý bảo mật:** `AuditEvent` không có RLS (chỉ `GRANT SELECT, INSERT`), nên service bắt buộc lọc `workspaceId` bằng workspace của actor lấy từ `teacherTransaction`, không nhận `workspaceId` từ client, và có integration test giáo viên B không thấy lịch sử của A.
+  - DTO chỉ gồm trường đã whitelist: thời điểm, người thao tác (tên hiển thị), loại thao tác, mã đơn/lời mời, tên lớp, lý do do giáo viên nhập. **Không** trả `before`/`after` thô, `ipHash`, `userAgent`, ghi chú riêng, token hay email người nộp đầy đủ.
+  - Nếu thấy `AuditEvent` không đủ dữ liệu hoặc cần index/policy mới: dừng, ghi “Yêu cầu”.
+- File được sửa: `backend/services/src/m02/admissions/**` (service mới, ví dụ `overview.ts`, `history.ts`), `backend/domain/src/m02-admissions.ts`, `frontend/src/app/api/m02/admissions/**` (route mới), `frontend/src/app/(portals)/giaovien/tuyen-sinh/**`, `frontend/src/features/m02/admissions/teacher/**`, `frontend/i18n/src/m02-admissions.ts` (khóa `m02Admissions*`, đủ vi/en/zh-CN), `tests/{unit,integration,e2e}/m02-admissions-*`.
+- Test: unit cho cách đếm đơn duy nhất; integration cho số liệu Tổng quan, cô lập workspace của Lịch sử, DTO không lộ trường cấm; E2E giáo viên mở từng tab trên desktop + mobile 390 px, có kiểm tra axe.
+
+### 9.2 Thông báo cho học viên của lớp khi lớp kết thúc (thiết kế mục 8.8)
+
+Nhánh `feat/m02-class-completed-student-notice`. Hiện `m02.class.completed` chỉ báo người bị thu hồi lời mời/hủy đơn (`m02ClassCompletedEmails`, `m02ClassCompletedNotifications`, `completionAudience` trong `backend/services/src/m02/admissions/jobs.ts`). Bổ sung báo cho **học viên đang học** của lớp (membership chuyển `COMPLETED` đúng lần kết thúc này):
+
+- Thông báo web `kind: "class_completed"` trỏ tới `/hocvien/lop-hoc` (học viên vẫn đọc được lớp qua membership); email ba locale theo locale hồ sơ nếu đọc được, không thì cả vi/en/zh-CN như phần đang có. Nội dung trung tính: lớp đã kết thúc, không kèm link họp/ghi chú riêng.
+- Khớp đúng lần kết thúc hiện tại bằng mốc thời gian như phần thu hồi/hủy (`completedAt` = `lock.now`); mở lại rồi kết thúc lần nữa thì báo lần mới, chạy lại outbox thì không báo trùng (dedupe `(outboxEventId, userId, kind)` và `EmailDelivery`).
+- Người vừa là học viên vừa có lời mời/đơn bị hủy chỉ nhận **một** thư.
+- File được sửa: `backend/services/src/m02/admissions/jobs.ts`, `dispatch.ts`, `frontend/i18n/src/m02-admissions.ts` (`m02AdmissionsNotify_class_completed`), `tests/integration/m02-admissions-acceptance.test.ts` hoặc file test mới `m02-admissions-completed-*.test.ts`.
+- Test integration: học viên ACTIVE nhận một thông báo + một thư đúng locale; học viên đã rời lớp trước đó không nhận; dedupe khi chạy lại; mở lại + kết thúc lần hai báo lần mới.
+
+### 9.3 Rà a11y và mobile màn khóa học/lớp học
+
+Nhánh `chore/m02-classrooms-a11y`. Sau đợt thiết kế lại (PR #11, #12) chưa có lượt rà này (nhật ký classrooms, giai đoạn 2).
+
+- Phạm vi: `/giaovien/khoa-hoc` (danh sách, chi tiết, dialog), `/giaovien/lop-hoc` (thẻ + bảng, popup tạo lớp 4 bước, chi tiết lớp và các tab đang mở, dialog kết thúc/mở lại/xóa), trên desktop và mobile 390 px, ba chế độ Sáng/Tối/Theo thiết bị, ba ngôn ngữ.
+- Tiêu chí: axe không có vi phạm `serious`/`critical`; dùng được hoàn toàn bằng bàn phím (thứ tự focus, focus trap trong dialog, Esc đóng); nhãn cho ô nhập/nút chỉ có icon; tương phản đạt WCAG AA ở cả Sáng/Tối; không cuộn ngang ở 390 px; vùng chạm ≥ 44 px cho thao tác chính.
+- File được sửa: `frontend/src/features/m02/classrooms/**`, `frontend/src/app/(portals)/giaovien/{khoa-hoc,lop-hoc}/**`, `frontend/i18n/src/m02-classrooms.ts`, `tests/e2e/m02-classrooms*.spec.ts`. Lỗi nằm ở component dùng chung (`features/portals/shared/*`, `@qllh/ui`): ghi “Yêu cầu”, không sửa.
+- Ghi bảng kết quả (màn, vấn đề, cách sửa) vào nhật ký.
+
+### 9.4 Lưu ý môi trường local
+
+- Worker pg-boss chạy trong Docker (`qllh-worker-1`) bằng mã của thư mục gốc; không chạy thêm worker thứ hai. Dev web của Codex dùng cổng 3100.
+- `backend/.env` của chủ dự án hiện trỏ `S3_BUCKET=qllh-dev` (chuẩn bị R2) trong khi RustFS local chỉ có `qllh-private`/`qllh-ci`: chạy integration/E2E có tải ảnh với `S3_BUCKET=qllh-private` trong lệnh, **không sửa `.env`**.
+- SMTP local đang trỏ Gmail nên smoke Mailpit (`foundation.test.ts`) và các bước đọc email qua Mailpit có thể lỗi vì môi trường; ghi rõ trong PR, CI là nơi kiểm chứng.
+- Trước khi mở PR: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test`, `pnpm build`, `pnpm test:integration`, và E2E của phần mình; ghi rõ test chưa chạy. Cập nhật mục tương ứng trong [trạng thái triển khai M02](m02-trang-thai-trien-khai.md) khi việc xong.
