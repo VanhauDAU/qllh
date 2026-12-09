@@ -13,6 +13,7 @@ import {
   requireAdmin,
   requireTeacher,
   type M01Actor,
+  uniqueViolation,
   writeAudit,
 } from "./shared";
 
@@ -130,15 +131,6 @@ export async function updateWorkspaceTheme(
   });
 }
 
-function isUniqueViolation(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "P2002"
-  );
-}
-
 export async function changeWorkspaceSlug(
   actor: M01Actor,
   workspaceId: string,
@@ -176,7 +168,7 @@ export async function changeWorkspaceSlug(
         data: { slug, slugChangedAt: now },
       })
       .catch((error: unknown) => {
-        if (isUniqueViolation(error))
+        if (uniqueViolation(error))
           throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
         throw error;
       });
@@ -189,7 +181,7 @@ export async function changeWorkspaceSlug(
         },
       })
       .catch((error: unknown) => {
-        if (isUniqueViolation(error))
+        if (uniqueViolation(error))
           throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
         throw error;
       });

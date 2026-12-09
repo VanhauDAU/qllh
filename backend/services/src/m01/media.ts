@@ -365,12 +365,14 @@ export async function processAvatarAsset(
     role: asset.ownerUser.role,
     requestId: `media-${asset.id}`,
   };
-  await actorTransaction(actor, (tx) =>
-    tx.mediaAsset.update({
-      where: { id: asset.id },
+  // Nhận việc nguyên tử: job lặp hoặc hai worker không xử lý cùng một ảnh.
+  const claimed = await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.updateMany({
+      where: { id: asset.id, status: "UPLOADED" },
       data: { status: "SCANNING" },
     }),
   );
+  if (claimed.count === 0) return;
   try {
     const object = await mediaStorage.send(
       new GetObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),
@@ -480,12 +482,14 @@ export async function processSupportAsset(
     role: asset.ownerUser.role,
     requestId: `media-support-${asset.id}`,
   };
-  await actorTransaction(actor, (tx) =>
-    tx.mediaAsset.update({
-      where: { id: asset.id },
+  // Nhận việc nguyên tử: job lặp hoặc hai worker không xử lý cùng một ảnh.
+  const claimed = await actorTransaction(actor, (tx) =>
+    tx.mediaAsset.updateMany({
+      where: { id: asset.id, status: "UPLOADED" },
       data: { status: "SCANNING" },
     }),
   );
+  if (claimed.count === 0) return;
   try {
     const object = await mediaStorage.send(
       new GetObjectCommand({ Bucket: mediaBucket, Key: asset.objectKey }),

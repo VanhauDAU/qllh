@@ -38,8 +38,11 @@ export async function apiRequest<T = unknown>(
 /** Trả về câu thông báo lỗi đã dịch theo mã lỗi của API. */
 export function useErrorText() {
   const t = useTranslations();
-  return (code: string) => {
-    const key = `err_${code}`;
+  return (code: string | undefined, status?: number) => {
+    // Better Auth trả 429 không kèm mã riêng khi giới hạn tần suất.
+    const normalized =
+      status === 429 || code === "HTTP_429" ? "RATE_LIMITED" : (code ?? "");
+    const key = `err_${normalized}`;
     return t.has(key) ? t(key) : t("error");
   };
 }

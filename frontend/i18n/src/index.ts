@@ -302,8 +302,8 @@ export const messages = {
     avatarChange: "Đổi ảnh đại diện",
     avatarHint: "JPG, PNG hoặc WebP, tối đa 5 MB.",
     avatarProcessing:
-      "Đã tải lên. Ảnh đang được quét virus và sẽ hiện sau ít phút.",
-    avatarScanning: "Đang quét…",
+      "Đã tải lên. Ảnh đang được kiểm tra an toàn và sẽ hiện sau ít giây.",
+    avatarScanning: "Đang kiểm tra ảnh…",
     avatarUpdated: "Đã cập nhật ảnh đại diện.",
     avatarUploading: "Đang tải lên…",
     createdAt: "Ngày tạo",
@@ -457,14 +457,14 @@ export const messages = {
     studentLookupResult: "Kết quả",
     supportAttachmentN: "Ảnh {n}",
     supportDescription:
-      "Gửi câu hỏi hoặc báo lỗi tới quản trị viên. Ảnh đính kèm được quét virus trước khi gửi.",
+      "Gửi câu hỏi hoặc báo lỗi tới quản trị viên. Ảnh đính kèm được kiểm tra an toàn trước khi gửi.",
     supportImageAdd: "Thêm ảnh",
     supportImageAdded: "Đã thêm ảnh.",
-    supportImageProcessing: "đang quét",
+    supportImageProcessing: "đang kiểm tra",
     supportImageRemove: "Bỏ ảnh {name}",
     supportImages: "Ảnh đính kèm",
     supportImagesHint:
-      "Tối đa 5 ảnh JPG/PNG/WebP, mỗi ảnh ≤ 5 MB. Ảnh chưa quét xong sẽ không được gửi.",
+      "Tối đa 5 ảnh JPG/PNG/WebP, mỗi ảnh ≤ 5 MB. Ảnh chưa kiểm tra xong sẽ không được gửi.",
     supportInboxDescription:
       "Yêu cầu do giáo viên và học viên gửi. Chỉ hiện nội dung và ảnh họ đã gửi cho Admin.",
     supportInboxEmpty: "Không có yêu cầu hỗ trợ nào.",
@@ -544,7 +544,7 @@ export const messages = {
     status_CHECKED: "Đã kiểm tra",
     status_PROCESSING: "Đang xử lý",
     status_COMPLETED: "Hoàn tất",
-    status_SCANNING: "Đang quét",
+    status_SCANNING: "Đang kiểm tra",
     status_UPLOADED: "Đã tải lên",
     err_ACCOUNT_NOT_ACTIVE: "Tài khoản chưa hoạt động hoặc đã bị khóa.",
     err_ADMIN_ALREADY_EXISTS: "Hệ thống đã có quản trị viên.",
@@ -596,7 +596,7 @@ export const messages = {
     err_SLUG_CHANGE_COOLDOWN: "Chỉ đổi đường dẫn tối đa 1 lần mỗi 30 ngày.",
     err_STALE_VERSION:
       "Dữ liệu vừa được người khác thay đổi. Hãy tải lại trang.",
-    err_SUPPORT_ATTACHMENT_NOT_READY: "Ảnh đính kèm chưa quét xong.",
+    err_SUPPORT_ATTACHMENT_NOT_READY: "Ảnh đính kèm chưa kiểm tra xong.",
     err_SUPPORT_REQUEST_NOT_FOUND: "Không tìm thấy yêu cầu hỗ trợ.",
     err_TOKEN_INVALID_OR_EXPIRED: "Link không hợp lệ hoặc đã hết hạn.",
     err_TOTP_SETUP_REQUIRED: "Cần bật xác thực 2 lớp trước.",
@@ -764,6 +764,54 @@ export const messages = {
     scanner_not_configured: "Chưa cấu hình",
     scannerDownHint:
       "Quét đang bật nhưng máy quét không phản hồi: ảnh mới sẽ chờ quét.",
+    emailResend: "Gửi lại",
+    emailResendTitle: "Gửi lại email",
+    emailResendDesc:
+      "Email “{template}” tới {recipient} sẽ được đưa lại vào hàng đợi gửi. Trạng thái sẽ cập nhật trong bảng sau ít giây.",
+    emailResendNeedsNewLink: "Cần tạo link mới",
+    auditAction_email_delivery_resent: "Gửi lại email",
+    err_EMAIL_RESEND_NEEDS_NEW_LINK:
+      "Email này chứa link dùng một lần nên không gửi lại được. Hãy tạo link mới, ví dụ “Gửi lại lời mời” ở màn Giáo viên.",
+    err_EMAIL_NOT_RESENDABLE:
+      "Chỉ gửi lại được email đang lỗi. Email này có thể đã được gửi lại rồi.",
+    err_EMAIL_SOURCE_MISSING:
+      "Không tìm thấy dữ liệu gốc của email này nên không gửi lại được.",
+    err_NOT_FOUND: "Không tìm thấy dữ liệu.",
+    err_INVALID_EMAIL_OR_PASSWORD: "Email hoặc mật khẩu không đúng.",
+    err_EMAIL_NOT_VERIFIED:
+      "Email chưa được xác minh. Hãy kiểm tra hộp thư của bạn.",
+    err_BAD_REQUEST: "Yêu cầu không hợp lệ.",
+    err_ANNOUNCEMENT_TRANSLATION_REQUIRED:
+      "Thông báo cần đủ nội dung tiếng Việt và tiếng Trung.",
+    err_BIRTH_DATE_IN_FUTURE: "Ngày sinh không được ở tương lai.",
+    err_FILE_EXTENSION_MISMATCH: "Đuôi tệp không khớp với loại tệp.",
+    err_MIME_EXTENSION_MISMATCH: "Loại tệp không khớp với đuôi tệp.",
+    err_MIME_SIGNATURE_MISMATCH:
+      "Nội dung tệp không đúng định dạng ảnh đã khai báo.",
+    err_INVALID_IMAGE_SIGNATURE:
+      "Tệp không phải ảnh JPG, PNG hoặc WebP hợp lệ.",
+    err_MALWARE_DETECTED: "Tệp có dấu hiệu chứa mã độc nên đã bị từ chối.",
+    err_SCAN_FAILED: "Không kiểm tra được tệp. Hãy thử lại.",
+    err_SCAN_UNAVAILABLE:
+      "Hệ thống kiểm tra tệp đang bận. Ảnh sẽ được xử lý khi sẵn sàng.",
+    err_INVALID_IANA_TIMEZONE: "Múi giờ không hợp lệ.",
+    err_NAME_CONTROL_CHARACTER: "Tên chứa ký tự không hợp lệ.",
+    err_PASSWORD_CONTAINS_EMAIL: "Mật khẩu không được chứa email.",
+    err_PASSWORD_CONTAINS_NAME: "Mật khẩu không được chứa tên của bạn.",
+    err_PASSWORD_TOO_COMMON: "Mật khẩu quá phổ biến. Hãy chọn mật khẩu khác.",
+    err_PASSWORD_TOO_WEAK:
+      "Mật khẩu quá yếu. Hãy dùng cụm từ dài, khó đoán hơn.",
+    err_PROVISIONING_REQUIRED:
+      "Tài khoản giáo viên chỉ được tạo qua lời mời của quản trị viên.",
+    err_ROLE_UNCHANGED: "Vai trò mới phải khác vai trò hiện tại.",
+    err_SLUG_RESERVED:
+      "Đường dẫn này đã được dành riêng. Hãy chọn đường dẫn khác.",
+    err_WORKSPACE_DETAILS_REQUIRED: "Cần nhập tên và đường dẫn workspace mới.",
+    err_WORKSPACE_NOT_ARCHIVED:
+      "Cần đóng và lưu trữ workspace trước khi đổi vai trò.",
+    totpSetupKey:
+      "Khóa thiết lập (dán vào ứng dụng xác thực nếu không quét được)",
+    notifications: "Thông báo",
   },
   en: {
     brand: "Small Class",
@@ -1064,8 +1112,8 @@ export const messages = {
     avatarChange: "Change photo",
     avatarHint: "JPG, PNG or WebP, up to 5 MB.",
     avatarProcessing:
-      "Uploaded. The image is being scanned and will appear shortly.",
-    avatarScanning: "Scanning…",
+      "Uploaded. The image is being checked and will appear in a few seconds.",
+    avatarScanning: "Checking image…",
     avatarUpdated: "Profile photo updated.",
     avatarUploading: "Uploading…",
     createdAt: "Created",
@@ -1220,14 +1268,14 @@ export const messages = {
     studentLookupResult: "Result",
     supportAttachmentN: "Image {n}",
     supportDescription:
-      "Send a question or report a problem to the admins. Attached images are virus-scanned first.",
+      "Send a question or report a problem to the administrator. Attached images are checked before sending.",
     supportImageAdd: "Add image",
     supportImageAdded: "Image added.",
-    supportImageProcessing: "scanning",
+    supportImageProcessing: "checking",
     supportImageRemove: "Remove {name}",
     supportImages: "Attachments",
     supportImagesHint:
-      "Up to 5 JPG/PNG/WebP images, each ≤ 5 MB. Images still being scanned are not sent.",
+      "Up to 5 JPG/PNG/WebP images, 5 MB each. Images still being checked are not sent.",
     supportInboxDescription:
       "Requests from teachers and students. Only what they sent to admins is shown.",
     supportInboxEmpty: "No support requests.",
@@ -1306,7 +1354,7 @@ export const messages = {
     status_CHECKED: "Checked",
     status_PROCESSING: "Processing",
     status_COMPLETED: "Completed",
-    status_SCANNING: "Scanning",
+    status_SCANNING: "Checking",
     status_UPLOADED: "Uploaded",
     err_ACCOUNT_NOT_ACTIVE: "The account is not active or is locked.",
     err_ADMIN_ALREADY_EXISTS: "An administrator already exists.",
@@ -1359,7 +1407,8 @@ export const messages = {
     err_SLUG_ALREADY_EXISTS: "This link is already taken.",
     err_SLUG_CHANGE_COOLDOWN: "You can change the link once every 30 days.",
     err_STALE_VERSION: "Someone else just changed this. Reload the page.",
-    err_SUPPORT_ATTACHMENT_NOT_READY: "An attachment is still being scanned.",
+    err_SUPPORT_ATTACHMENT_NOT_READY:
+      "An attached image is still being checked.",
     err_SUPPORT_REQUEST_NOT_FOUND: "Support request not found.",
     err_TOKEN_INVALID_OR_EXPIRED: "The link is invalid or has expired.",
     err_TOTP_SETUP_REQUIRED: "Set up two-factor authentication first.",
@@ -1527,6 +1576,57 @@ export const messages = {
     scanner_not_configured: "Not configured",
     scannerDownHint:
       "Scanning is on but the scanner is not responding: new images will wait.",
+    emailResend: "Resend",
+    emailResendTitle: "Resend email",
+    emailResendDesc:
+      "The “{template}” email to {recipient} will be queued again. Its status updates in the table within a few seconds.",
+    emailResendNeedsNewLink: "Needs a new link",
+    auditAction_email_delivery_resent: "Email resent",
+    err_EMAIL_RESEND_NEEDS_NEW_LINK:
+      "This email has a one-time link and cannot be resent. Create a new link instead, e.g. “Resend invitation” on the Teachers screen.",
+    err_EMAIL_NOT_RESENDABLE:
+      "Only failed emails can be resent. This one may already have been resent.",
+    err_EMAIL_SOURCE_MISSING:
+      "The source of this email no longer exists, so it cannot be resent.",
+    err_NOT_FOUND: "Not found.",
+    err_INVALID_EMAIL_OR_PASSWORD: "Incorrect email or password.",
+    err_EMAIL_NOT_VERIFIED:
+      "Your email is not verified yet. Please check your inbox.",
+    err_BAD_REQUEST: "The request is not valid.",
+    err_ANNOUNCEMENT_TRANSLATION_REQUIRED:
+      "The announcement needs both Vietnamese and Chinese text.",
+    err_BIRTH_DATE_IN_FUTURE: "Date of birth cannot be in the future.",
+    err_FILE_EXTENSION_MISMATCH:
+      "The file extension does not match the file type.",
+    err_MIME_EXTENSION_MISMATCH: "The file type does not match its extension.",
+    err_MIME_SIGNATURE_MISMATCH:
+      "The file content does not match the declared image format.",
+    err_INVALID_IMAGE_SIGNATURE:
+      "The file is not a valid JPG, PNG or WebP image.",
+    err_MALWARE_DETECTED:
+      "The file was rejected because it may contain malware.",
+    err_SCAN_FAILED: "The file could not be checked. Please try again.",
+    err_SCAN_UNAVAILABLE:
+      "File checking is temporarily unavailable. The image will be processed when it is back.",
+    err_INVALID_IANA_TIMEZONE: "The time zone is not valid.",
+    err_NAME_CONTROL_CHARACTER: "The name contains invalid characters.",
+    err_PASSWORD_CONTAINS_EMAIL: "The password must not contain your email.",
+    err_PASSWORD_CONTAINS_NAME: "The password must not contain your name.",
+    err_PASSWORD_TOO_COMMON:
+      "This password is too common. Please choose another.",
+    err_PASSWORD_TOO_WEAK:
+      "The password is too weak. Use a longer, less predictable phrase.",
+    err_PROVISIONING_REQUIRED:
+      "Teacher accounts can only be created through an administrator invitation.",
+    err_ROLE_UNCHANGED: "The new role must differ from the current one.",
+    err_SLUG_RESERVED: "This link is reserved. Please choose another.",
+    err_WORKSPACE_DETAILS_REQUIRED:
+      "Enter a name and link for the new workspace.",
+    err_WORKSPACE_NOT_ARCHIVED:
+      "The workspace must be closed and archived before changing role.",
+    totpSetupKey:
+      "Setup key (paste into your authenticator app if you cannot scan)",
+    notifications: "Notifications",
   },
   "zh-CN": {
     brand: "小课堂",
@@ -1811,8 +1911,8 @@ export const messages = {
     auditTime: "时间",
     avatarChange: "更换头像",
     avatarHint: "JPG、PNG 或 WebP，最大 5 MB。",
-    avatarProcessing: "已上传。图片正在进行病毒扫描，稍后显示。",
-    avatarScanning: "扫描中…",
+    avatarProcessing: "已上传。图片正在检查，几秒后显示。",
+    avatarScanning: "正在检查图片…",
     avatarUpdated: "头像已更新。",
     avatarUploading: "上传中…",
     createdAt: "创建日期",
@@ -1951,14 +2051,14 @@ export const messages = {
     studentLookupEmpty: "输入邮箱和原因进行查询。",
     studentLookupResult: "查询结果",
     supportAttachmentN: "图片 {n}",
-    supportDescription: "向管理员提问或反馈问题。附件图片会先进行病毒扫描。",
+    supportDescription: "向管理员提问或报告问题。附件图片在发送前会经过检查。",
     supportImageAdd: "添加图片",
     supportImageAdded: "已添加图片。",
-    supportImageProcessing: "扫描中",
+    supportImageProcessing: "检查中",
     supportImageRemove: "移除 {name}",
     supportImages: "附件图片",
     supportImagesHint:
-      "最多 5 张 JPG/PNG/WebP 图片，每张 ≤ 5 MB。未扫描完成的图片不会发送。",
+      "最多 5 张 JPG/PNG/WebP 图片，每张 ≤ 5 MB。尚未检查完的图片不会发送。",
     supportInboxDescription:
       "教师和学员提交的请求，仅显示他们发送给管理员的内容和图片。",
     supportInboxEmpty: "暂无支持请求。",
@@ -2033,7 +2133,7 @@ export const messages = {
     status_CHECKED: "已检查",
     status_PROCESSING: "处理中",
     status_COMPLETED: "已完成",
-    status_SCANNING: "扫描中",
+    status_SCANNING: "检查中",
     status_UPLOADED: "已上传",
     err_ACCOUNT_NOT_ACTIVE: "账号未启用或已被锁定。",
     err_ADMIN_ALREADY_EXISTS: "系统已有管理员。",
@@ -2078,7 +2178,7 @@ export const messages = {
     err_SLUG_ALREADY_EXISTS: "该链接已被占用。",
     err_SLUG_CHANGE_COOLDOWN: "每 30 天只能修改一次链接。",
     err_STALE_VERSION: "数据刚被他人修改，请刷新页面。",
-    err_SUPPORT_ATTACHMENT_NOT_READY: "附件图片尚未扫描完成。",
+    err_SUPPORT_ATTACHMENT_NOT_READY: "附件图片尚未检查完成。",
     err_SUPPORT_REQUEST_NOT_FOUND: "找不到支持请求。",
     err_TOKEN_INVALID_OR_EXPIRED: "链接无效或已过期。",
     err_TOTP_SETUP_REQUIRED: "请先启用双重验证。",
@@ -2232,6 +2332,42 @@ export const messages = {
     scanner_unreachable: "无法连接",
     scanner_not_configured: "未配置",
     scannerDownHint: "扫描已开启但扫描器无响应：新图片将等待扫描。",
+    emailResend: "重新发送",
+    emailResendTitle: "重新发送邮件",
+    emailResendDesc:
+      "发送给 {recipient} 的“{template}”邮件将重新排队，状态会在几秒内更新。",
+    emailResendNeedsNewLink: "需要生成新链接",
+    auditAction_email_delivery_resent: "重新发送邮件",
+    err_EMAIL_RESEND_NEEDS_NEW_LINK:
+      "此邮件包含一次性链接，无法重新发送。请生成新链接，例如在教师页面“重新发送邀请”。",
+    err_EMAIL_NOT_RESENDABLE: "只能重新发送失败的邮件，此邮件可能已重新发送。",
+    err_EMAIL_SOURCE_MISSING: "找不到此邮件的原始数据，无法重新发送。",
+    err_NOT_FOUND: "未找到数据。",
+    err_INVALID_EMAIL_OR_PASSWORD: "邮箱或密码不正确。",
+    err_EMAIL_NOT_VERIFIED: "邮箱尚未验证，请查看收件箱。",
+    err_BAD_REQUEST: "请求无效。",
+    err_ANNOUNCEMENT_TRANSLATION_REQUIRED: "公告需要同时填写越南语和中文内容。",
+    err_BIRTH_DATE_IN_FUTURE: "出生日期不能晚于今天。",
+    err_FILE_EXTENSION_MISMATCH: "文件扩展名与文件类型不符。",
+    err_MIME_EXTENSION_MISMATCH: "文件类型与扩展名不符。",
+    err_MIME_SIGNATURE_MISMATCH: "文件内容与声明的图片格式不符。",
+    err_INVALID_IMAGE_SIGNATURE: "文件不是有效的 JPG、PNG 或 WebP 图片。",
+    err_MALWARE_DETECTED: "文件可能含有恶意代码，已被拒绝。",
+    err_SCAN_FAILED: "无法检查文件，请重试。",
+    err_SCAN_UNAVAILABLE: "文件检查暂不可用，恢复后将处理图片。",
+    err_INVALID_IANA_TIMEZONE: "时区无效。",
+    err_NAME_CONTROL_CHARACTER: "名称包含无效字符。",
+    err_PASSWORD_CONTAINS_EMAIL: "密码不能包含邮箱。",
+    err_PASSWORD_CONTAINS_NAME: "密码不能包含您的姓名。",
+    err_PASSWORD_TOO_COMMON: "密码过于常见，请换一个。",
+    err_PASSWORD_TOO_WEAK: "密码太弱，请使用更长、更难猜的短语。",
+    err_PROVISIONING_REQUIRED: "教师账号只能通过管理员邀请创建。",
+    err_ROLE_UNCHANGED: "新角色必须与当前角色不同。",
+    err_SLUG_RESERVED: "此链接已被保留，请选择其他链接。",
+    err_WORKSPACE_DETAILS_REQUIRED: "请填写新工作区的名称和链接。",
+    err_WORKSPACE_NOT_ARCHIVED: "更改角色前需先关闭并归档工作区。",
+    totpSetupKey: "设置密钥（无法扫码时粘贴到身份验证应用）",
+    notifications: "通知",
   },
 } as const;
 

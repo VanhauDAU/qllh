@@ -11,6 +11,7 @@ export const AUDIT_ACTIONS = [
   "admin.student.emergency-lookup",
   "avatar.updated",
   "avatar.upload.reserved",
+  "email.delivery.resent",
   "profile.identity.updated",
   "role-change.executed",
   "role-change.requested",

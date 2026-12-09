@@ -13,7 +13,8 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import type { ApiResult } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
-import { FormStatusAlert, useFormSubmit } from "./form-status";
+import { toast } from "@qllh/ui/components/sonner";
+import { useFormSubmit } from "./form-status";
 
 type LinkedAccount = { id: string; providerId: string; accountId: string };
 
@@ -32,7 +33,7 @@ function fromAuth(result: {
 export function PasswordForm() {
   const t = useTranslations();
   const id = useId();
-  const { pending, status, setStatus, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   return (
     <form
       onSubmit={(event) => {
@@ -41,7 +42,7 @@ export function PasswordForm() {
         const form = new FormData(element);
         const newPassword = String(form.get("newPassword") ?? "");
         if (newPassword !== String(form.get("confirmPassword") ?? "")) {
-          setStatus({ ok: false, text: t("passwordMismatch") });
+          toast.error(t("passwordMismatch"));
           return;
         }
         void run(
@@ -100,7 +101,6 @@ export function PasswordForm() {
             required
           />
         </Field>
-        <FormStatusAlert status={status} />
         <div className="flex justify-end">
           <Button type="submit" disabled={pending}>
             {t("securityChangePassword")}
@@ -115,7 +115,7 @@ export function PasswordForm() {
 export function EmailForm() {
   const t = useTranslations();
   const id = useId();
-  const { pending, status, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   return (
     <form
       onSubmit={(event) => {
@@ -147,7 +147,6 @@ export function EmailForm() {
           />
           <FieldDescription>{t("securityEmailHint")}</FieldDescription>
         </Field>
-        <FormStatusAlert status={status} />
         <div className="flex justify-end">
           <Button type="submit" variant="outline" disabled={pending}>
             {t("securityChangeEmail")}
@@ -162,7 +161,7 @@ export function EmailForm() {
 export function LinkedAccounts() {
   const t = useTranslations();
   const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
-  const { pending, status, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   const load = useCallback(async () => {
     const result = await authClient.listAccounts();
     setAccounts(result.data ?? []);
@@ -238,7 +237,6 @@ export function LinkedAccounts() {
           </Button>
         </div>
       ) : null}
-      <FormStatusAlert status={status} />
     </div>
   );
 }

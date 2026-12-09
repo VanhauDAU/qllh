@@ -5,7 +5,7 @@ import { LogOut, Monitor, Smartphone, Tablet } from "lucide-react";
 import { Badge } from "@qllh/ui/components/badge";
 import { Button } from "@qllh/ui/components/button";
 import { apiRequest } from "@/lib/api-client";
-import { FormStatusAlert, useFormSubmit } from "./form-status";
+import { useFormSubmit } from "./form-status";
 
 export type SessionRow = {
   id: string;
@@ -21,7 +21,7 @@ const icons = { Mobile: Smartphone, Tablet, Desktop: Monitor } as const;
 /** Tối đa 5 phiên; người dùng thu hồi thiết bị lạ ngay tại đây. */
 export function SessionsList({ sessions }: { sessions: SessionRow[] }) {
   const t = useTranslations();
-  const { pending, status, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   return (
     <div className="grid gap-3 p-4">
       {sessions.length ? (
@@ -76,7 +76,6 @@ export function SessionsList({ sessions }: { sessions: SessionRow[] }) {
       ) : (
         <p className="text-sm text-muted-foreground">{t("accountNoDevices")}</p>
       )}
-      <FormStatusAlert status={status} />
     </div>
   );
 }

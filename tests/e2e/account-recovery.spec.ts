@@ -16,10 +16,11 @@ test("forgot password is reachable from login and never reveals accounts", async
   await page.getByRole("button", { name: "Gửi link đặt lại" }).click();
   // Cùng một thông báo dù email có tồn tại hay không; khi gửi dồn dập
   // thì bị giới hạn tần suất (cũng không tiết lộ gì về tài khoản).
+  // (thông báo giới hạn hiện bằng toast nên tìm trên toàn trang).
   await expect(
     page
-      .locator("main")
-      .getByText(/Nếu email có trong hệ thống|Bạn thao tác quá nhanh/),
+      .getByText(/Nếu email có trong hệ thống|Bạn thao tác quá nhanh/)
+      .first(),
   ).toBeVisible();
   const result = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
@@ -53,7 +54,11 @@ test("reset and role-change links explain an invalid token in every language", a
     page.getByRole("heading", { name: "Xác nhận đổi vai trò" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Tôi đồng ý đổi vai trò" }).click();
-  await expect(page.locator("main").getByRole("alert")).toHaveText(
-    "Link không hợp lệ hoặc đã hết hạn.",
+  // Lỗi hiện bằng toast ở góc trên bên phải, không chèn vào form.
+  const toaster = page.locator(
+    '[data-sonner-toaster][data-y-position="top"][data-x-position="right"]',
+  );
+  await expect(toaster.locator("[data-sonner-toast]")).toHaveText(
+    /Link không hợp lệ hoặc đã hết hạn\./,
   );
 });

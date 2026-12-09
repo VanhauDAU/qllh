@@ -20,6 +20,7 @@ import {
   requireTeacher,
   sha256,
   type M01Actor,
+  uniqueViolation,
   writeAudit,
   writeOutbox,
 } from "./shared";
@@ -294,6 +295,17 @@ export async function provisionTeacher(
     });
 
     return { userId, workspaceId, provisioningId };
+  }).catch((error: unknown) => {
+    // Hai lời mời đồng thời vượt qua bước kiểm tra: ràng buộc unique quyết định.
+    const duplicate = uniqueViolation(error);
+    if (duplicate === null) throw error;
+    throw new DomainError(
+      duplicate.includes("workspace_slug_key")
+        ? "SLUG_ALREADY_EXISTS"
+        : "EMAIL_ALREADY_EXISTS",
+      undefined,
+      409,
+    );
   });
 
   return result;
@@ -1010,91 +1022,98 @@ export async function executeRoleChangeByToken(
   now = new Date(),
 ) {
   const tokenHash = sha256(token);
-  return db.$transaction(async (tx) => {
-    const request = await tx.roleChangeRequest.findFirst({
-      where: {
-        consentTokenHash: tokenHash,
-        status: "AWAITING_USER_CONSENT",
-        expiresAt: { gt: now },
-      },
-      include: { user: { include: { workspaces: true } } },
-    });
-    if (!request)
-      throw new DomainError("TOKEN_INVALID_OR_EXPIRED", undefined, 400);
-    const checks = (request.checks ?? {}) as Record<string, unknown>;
-    await tx.$executeRaw`SELECT
+  return db
+    .$transaction(async (tx) => {
+      const request = await tx.roleChangeRequest.findFirst({
+        where: {
+          consentTokenHash: tokenHash,
+          status: "AWAITING_USER_CONSENT",
+          expiresAt: { gt: now },
+        },
+        include: { user: { include: { workspaces: true } } },
+      });
+      if (!request)
+        throw new DomainError("TOKEN_INVALID_OR_EXPIRED", undefined, 400);
+      const checks = (request.checks ?? {}) as Record<string, unknown>;
+      await tx.$executeRaw`SELECT
       set_config('app.user_id', ${request.userId}, true),
       set_config('app.actor_role', 'ADMIN', true),
       set_config('app.workspace_id', ${String(checks.workspaceId ?? "")}, true),
       set_config('app.request_id', ${requestId}, true)`;
-    if (request.fromRole === "TEACHER") {
-      const workspace = request.user.workspaces[0];
-      if (!workspace || workspace.status !== "ARCHIVED")
-        throw new DomainError("ROLE_CHANGE_BLOCKED", undefined, 409, {
-          blockers: ["WORKSPACE_NOT_ARCHIVED"],
+      if (request.fromRole === "TEACHER") {
+        const workspace = request.user.workspaces[0];
+        if (!workspace || workspace.status !== "ARCHIVED")
+          throw new DomainError("ROLE_CHANGE_BLOCKED", undefined, 409, {
+            blockers: ["WORKSPACE_NOT_ARCHIVED"],
+          });
+      } else {
+        const workspaceName = String(checks.workspaceName ?? "");
+        const workspaceSlug = String(checks.workspaceSlug ?? "");
+        const defaults = await workspaceDefaults(tx);
+        if (
+          (await tx.workspace.findUnique({ where: { slug: workspaceSlug } })) ||
+          (await tx.workspaceSlugHistory.findFirst({
+            where: { slug: workspaceSlug, validUntil: { gt: now } },
+          }))
+        )
+          throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
+        const workspaceId = createId();
+        await tx.workspace.create({
+          data: {
+            id: workspaceId,
+            ownerId: request.userId,
+            name: workspaceName,
+            slug: workspaceSlug,
+          },
         });
-    } else {
-      const workspaceName = String(checks.workspaceName ?? "");
-      const workspaceSlug = String(checks.workspaceSlug ?? "");
-      const defaults = await workspaceDefaults(tx);
-      if (
-        (await tx.workspace.findUnique({ where: { slug: workspaceSlug } })) ||
-        (await tx.workspaceSlugHistory.findFirst({
-          where: { slug: workspaceSlug, validUntil: { gt: now } },
-        }))
-      )
+        await tx.workspaceLimit.create({ data: { workspaceId, ...defaults } });
+        await tx.workspaceUsage.create({ data: { workspaceId } });
+        // Workspace của giáo viên được resolve qua provisioning trước khi vào
+        // tenant RLS; tạo bản ghi đã kích hoạt để vai trò mới dùng được ngay.
+        await tx.teacherProvisioning.create({
+          data: {
+            userId: request.userId,
+            workspaceId,
+            status: "ACTIVATED",
+            tokenHash: sha256(randomOpaqueToken()),
+            expiresAt: now,
+            activatedAt: now,
+            createdById: request.createdById,
+          },
+        });
+      }
+      await tx.user.update({
+        where: { id: request.userId },
+        data: { role: request.toRole, credentialVersion: { increment: 1 } },
+      });
+      await tx.session.deleteMany({ where: { userId: request.userId } });
+      await tx.roleChangeRequest.update({
+        where: { id: request.id },
+        data: {
+          status: "EXECUTED",
+          consentedAt: now,
+          executedAt: now,
+          consentTokenHash: null,
+        },
+      });
+      await writeAudit(tx, {
+        actorId: request.userId,
+        action: "role-change.executed",
+        targetType: "RoleChangeRequest",
+        targetId: request.id,
+        before: { role: request.fromRole },
+        after: { role: request.toRole },
+        reason: request.reason,
+        requestId,
+      });
+      return { userId: request.userId, role: request.toRole };
+    })
+    .catch((error: unknown) => {
+      // Slug bị một workspace khác chiếm đồng thời: toàn bộ giao dịch đã rollback.
+      if (uniqueViolation(error)?.includes("workspace_slug_key"))
         throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
-      const workspaceId = createId();
-      await tx.workspace.create({
-        data: {
-          id: workspaceId,
-          ownerId: request.userId,
-          name: workspaceName,
-          slug: workspaceSlug,
-        },
-      });
-      await tx.workspaceLimit.create({ data: { workspaceId, ...defaults } });
-      await tx.workspaceUsage.create({ data: { workspaceId } });
-      // Workspace của giáo viên được resolve qua provisioning trước khi vào
-      // tenant RLS; tạo bản ghi đã kích hoạt để vai trò mới dùng được ngay.
-      await tx.teacherProvisioning.create({
-        data: {
-          userId: request.userId,
-          workspaceId,
-          status: "ACTIVATED",
-          tokenHash: sha256(randomOpaqueToken()),
-          expiresAt: now,
-          activatedAt: now,
-          createdById: request.createdById,
-        },
-      });
-    }
-    await tx.user.update({
-      where: { id: request.userId },
-      data: { role: request.toRole, credentialVersion: { increment: 1 } },
+      throw error;
     });
-    await tx.session.deleteMany({ where: { userId: request.userId } });
-    await tx.roleChangeRequest.update({
-      where: { id: request.id },
-      data: {
-        status: "EXECUTED",
-        consentedAt: now,
-        executedAt: now,
-        consentTokenHash: null,
-      },
-    });
-    await writeAudit(tx, {
-      actorId: request.userId,
-      action: "role-change.executed",
-      targetType: "RoleChangeRequest",
-      targetId: request.id,
-      before: { role: request.fromRole },
-      after: { role: request.toRole },
-      reason: request.reason,
-      requestId,
-    });
-    return { userId: request.userId, role: request.toRole };
-  });
 }
 
 export async function runM01LifecycleSweep(now = new Date()) {

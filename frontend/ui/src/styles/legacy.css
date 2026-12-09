@@ -394,9 +394,20 @@ html[lang="zh-CN"] h3 {
     radial-gradient(circle at 88% 16%, #302720 0, transparent 30%), #131a17;
 }
 
+/* Thanh header dạng kính mờ: tách khỏi nền gradient, dính khi cuộn. */
 .auth-shell-login .auth-header {
-  border-bottom-color: transparent;
-  background: transparent;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom-color: var(--border);
+  background: color-mix(in oklab, var(--surface) 80%, transparent);
+  box-shadow: 0 6px 24px -18px rgba(31, 50, 37, 0.35);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+
+:root.dark .auth-shell-login .auth-header {
+  box-shadow: 0 6px 24px -18px rgba(0, 0, 0, 0.8);
 }
 
 .auth-shell-login .auth-main {

@@ -16,7 +16,7 @@ import {
   isBrandColor,
   type BrandTokens,
 } from "@/lib/brand-theme";
-import { FormStatusAlert, useFormSubmit } from "../account/form-status";
+import { useFormSubmit } from "../account/form-status";
 
 const PREVIEW_ID = "workspace-theme-preview";
 
@@ -103,7 +103,7 @@ export function ThemePicker({
   const saved = (brandColor ?? DEFAULT_BRAND_COLOR).toLowerCase();
   const [color, setColor] = useState(saved);
   const [hexDraft, setHexDraft] = useState(saved);
-  const { pending, status, run } = useFormSubmit();
+  const { pending, run } = useFormSubmit();
   usePagePreview(color, saved);
   const tokens = brandTokens(color);
   const isPreset = BRAND_PRESETS.some((preset) => preset.color === color);
@@ -198,8 +198,6 @@ export function ThemePicker({
             {t("themeCustomHint")}
           </p>
         </div>
-
-        <FormStatusAlert status={status} />
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"

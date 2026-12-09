@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "@qllh/ui/components/sonner";
 import { Button } from "@qllh/ui";
 
 export function HealthScreen() {
   const t = useTranslations();
   const [checks, setChecks] = useState<Record<string, string> | null>(null);
-  const [message, setMessage] = useState("");
   const load = useCallback(async () => {
     const response = await fetch("/api/m01/admin/health", {
       cache: "no-store",
     });
     const body = await response.json();
     setChecks(body.data ?? null);
-    setMessage(response.ok ? "" : t("error"));
+    if (!response.ok) toast.error(t("error"));
   }, [t]);
   useEffect(() => {
     void load();
@@ -27,11 +27,6 @@ export function HealthScreen() {
       <Button variant="secondary" onClick={() => void load()}>
         {t("retry")}
       </Button>
-      {message ? (
-        <p className="alert" role="status">
-          {message}
-        </p>
-      ) : null}
       <section className="portal-panel">
         {checks ? (
           <ul className="portal-list">

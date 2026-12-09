@@ -31,6 +31,7 @@ export default async function TwoFactorSetupPage() {
           setup: t("totpSetup"),
           code: t("totpCode"),
           verify: t("verify"),
+          setupKey: t("totpSetupKey"),
           recovery: t("recoveryCodes"),
           error: t("error"),
         }}

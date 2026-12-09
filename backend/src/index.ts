@@ -126,7 +126,8 @@ await boss.work("outbox-dispatch", async () => {
         await boss.send(
           "email",
           { ...email, outboxEventId: event.id, templateKey: event.type },
-          { singletonKey: event.id },
+          // Admin gửi lại (ADMIN-023) đặt lại publishedAt: lượt phát mới có khóa mới.
+          { singletonKey: `${event.id}:${event.attempts}` },
         );
       await db.outboxEvent.updateMany({
         where: { id: event.id, publishedAt: null },

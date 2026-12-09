@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { toast } from "@qllh/ui/components/sonner";
 import { Button } from "@qllh/ui";
+import { submitForm } from "@/lib/form-submit";
 
 type Draft = {
   introduction: string | null;
@@ -17,7 +19,6 @@ export function DraftScreen() {
   const t = useTranslations();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
   const load = useCallback(async () => {
     const response = await fetch("/api/m01/public-profile-draft");
     if (response.ok)
@@ -31,7 +32,7 @@ export function DraftScreen() {
           publicContact: { email: false, phone: false, social: false },
         },
       );
-    else setMessage(t("error"));
+    else toast.error(t("error"));
   }, [t]);
   useEffect(() => {
     void load();
@@ -49,8 +50,10 @@ export function DraftScreen() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(next),
     });
-    setMessage(response.ok ? t("profileSaved") : t("error"));
-    if (response.ok) setDraft(next);
+    if (response.ok) {
+      toast.success(t("profileSaved"));
+      setDraft(next);
+    } else toast.error(t("error"));
     setPending(false);
   }
   return (
@@ -62,7 +65,7 @@ export function DraftScreen() {
       {draft ? (
         <div className="portal-stack">
           <section className="portal-panel portal-form">
-            <form className="form" action={save}>
+            <form className="form" onSubmit={submitForm(save)}>
               <label className="field">
                 <span>{t("draftIntro")}</span>
                 <textarea
@@ -86,11 +89,6 @@ export function DraftScreen() {
               <Button type="submit" disabled={pending}>
                 {pending ? t("formSaving") : t("draftSave")}
               </Button>
-              {message ? (
-                <p className="alert" role="status">
-                  {message}
-                </p>
-              ) : null}
             </form>
           </section>
           <section className="portal-panel portal-form">
