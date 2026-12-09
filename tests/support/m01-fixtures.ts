@@ -2,6 +2,7 @@ import { loadEnvFile } from "node:process";
 import { signInThrottleKeys } from "@qllh/backend/sign-in-throttle";
 import { createDatabaseClient } from "@qllh/database";
 import { emailTokenFromOutbox, sha256 } from "@qllh/services";
+import { cleanupM02 } from "./m02-fixtures";
 
 /*
  * Dữ liệu tạm cho E2E: mọi email/id chứa `suffix` và được dọn sau khi chạy.
@@ -20,26 +21,65 @@ export function fixtureIds(suffix: string) {
   };
 }
 
-/** Admin hiện có, hoặc một Admin tạm (chỉ khi database chưa có Admin). */
-export async function fixtureAdmin(suffix: string) {
-  const existing = await owner.user.findFirst({
+/** Admin tạm dùng chung khi database chưa có Admin thật (database CI mới). */
+export const SHARED_ADMIN_ID = "e2e-admin-shared";
+
+const findAdmin = () =>
+  owner.user.findFirst({
     where: { role: "ADMIN", status: { not: "DELETED" } },
     select: { id: true },
   });
+
+/**
+ * Admin thật nếu database có; nếu không, một Admin tạm dùng chung cho mọi
+ * test (database chỉ cho phép một Admin hoạt động). Dọn từng test không xóa
+ * Admin này vì test chạy song song còn tham chiếu; `removeSharedAdmin` xóa nó
+ * sau khi toàn bộ test kết thúc (global teardown của Vitest và Playwright).
+ */
+export async function fixtureAdmin(suffix: string) {
+  void suffix; // Giữ tham số cho các test hiện có; Admin không gắn với test nào.
+  const existing = await findAdmin();
   if (existing) return existing.id;
-  const id = `e2e-admin-${suffix}`;
-  await owner.user.create({
-    data: {
-      id,
-      name: "E2E Admin",
-      email: fixtureIds(suffix).email("admin"),
-      role: "ADMIN",
-      status: "ACTIVE",
-      emailVerified: true,
-      phoneE164: `+8490${String(Date.now()).slice(-7)}`,
-    },
+  try {
+    await owner.user.create({
+      data: {
+        id: SHARED_ADMIN_ID,
+        name: "E2E Admin",
+        email: `${SHARED_ADMIN_ID}@example.invalid`,
+        role: "ADMIN",
+        status: "ACTIVE",
+        emailVerified: true,
+        phoneE164: "+84900000009",
+      },
+    });
+    return SHARED_ADMIN_ID;
+  } catch (error) {
+    // Worker khác vừa tạo cùng lúc (khóa chính hoặc ràng buộc một Admin).
+    const created = await findAdmin();
+    if (!created) throw error;
+    return created.id;
+  }
+}
+
+/** Xóa Admin tạm dùng chung và mọi bản ghi còn tham chiếu tới nó. */
+export async function removeSharedAdmin() {
+  const id = SHARED_ADMIN_ID;
+  const exists = await owner.user.findUnique({
+    where: { id },
+    select: { id: true },
   });
-  return id;
+  if (!exists) return;
+  const refs = await owner.$queryRaw<{ tableName: string; column: string }[]>`
+    SELECT c.conrelid::regclass::text AS "tableName", a.attname AS "column"
+    FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+    WHERE c.contype = 'f' AND c.confrelid = '"User"'::regclass`;
+  for (const ref of refs)
+    await owner.$executeRawUnsafe(
+      `DELETE FROM ${ref.tableName} WHERE "${ref.column}" = $1`,
+      id,
+    );
+  await owner.user.delete({ where: { id } });
 }
 
 /** Lấy payload outbox mới nhất khớp `match`, rồi đánh dấu đã phát. */
@@ -115,6 +155,7 @@ export async function cleanupFixtures(suffix: string) {
   await owner.teacherProvisioning.deleteMany({
     where: { userId: { in: userIds } },
   });
+  await cleanupM02(owner, workspaceIds, userIds);
   await owner.workspaceProfile.deleteMany({
     where: { workspaceId: { in: workspaceIds } },
   });

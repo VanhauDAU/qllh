@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { actorTransaction } from "@qllh/database";
-import { DomainError, M01_LIMITS, supportRequestSchema } from "@qllh/domain";
+import {
+  DomainError,
+  M01_LIMITS,
+  M02_SETTING_BOUNDS,
+  M02_SETTING_DEFAULTS,
+  supportRequestSchema,
+} from "@qllh/domain";
 import {
   assertExpectedVersion,
   requireAdmin,
@@ -8,6 +14,11 @@ import {
   writeAudit,
   writeOutbox,
 } from "./shared";
+
+function m02Bounded(key: keyof typeof M02_SETTING_BOUNDS) {
+  const [min, max] = M02_SETTING_BOUNDS[key];
+  return z.coerce.number().int().min(min).max(max);
+}
 
 const settingRegistry = {
   "workspace.default_storage_bytes": z.coerce
@@ -24,6 +35,22 @@ const settingRegistry = {
     z.boolean(),
     z.enum(["true", "false"]).transform((value) => value === "true"),
   ]),
+  // M02 (thiết kế M02 mục 5.8; biên ở M02_SETTING_BOUNDS).
+  "admission.invitation_hold_hours": m02Bounded(
+    "admission.invitation_hold_hours",
+  ),
+  "admission.waitlist_max": m02Bounded("admission.waitlist_max"),
+  "admission.applications_per_email_24h": m02Bounded(
+    "admission.applications_per_email_24h",
+  ),
+  "admission.applications_per_ip_hour": m02Bounded(
+    "admission.applications_per_ip_hour",
+  ),
+  "admission.applications_per_workspace_24h": m02Bounded(
+    "admission.applications_per_workspace_24h",
+  ),
+  "admission.reject_reapply_days": m02Bounded("admission.reject_reapply_days"),
+  "protection.minor_policy_version": z.string().trim().max(50),
 } as const;
 
 export type SettingKey = keyof typeof settingRegistry;
@@ -38,6 +65,7 @@ export const settingDefaults: Record<SettingKey, string | number | boolean> = {
   "ui.default_page_size": 20,
   "auth.activation_hours": 72,
   "media.virus_scan_enabled": true,
+  ...M02_SETTING_DEFAULTS,
 };
 
 export async function getAdminDashboard(actor: M01Actor) {

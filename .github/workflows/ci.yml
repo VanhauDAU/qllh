@@ -1,10 +1,21 @@
 name: Foundation checks
-on: [push, pull_request]
+# Nhánh tính năng chỉ chạy qua PR; push trực tiếp chỉ kiểm tra main/dev.
+# Trước đây chạy cả push lẫn pull_request nên mỗi commit của PR tốn hai lượt.
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+# Commit mới trên cùng PR/nhánh hủy lượt cũ đang chạy.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  # Kiểm tra tĩnh, không cần hạ tầng.
   quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -15,21 +26,101 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Prepare local infrastructure env
+      - name: Prepare env
         run: |
           cp frontend/.env.example frontend/.env
           cp backend/.env.example backend/.env
-      - run: bash scripts/compose.sh up -d db storage mailpit
-      - run: bash scripts/compose.sh run --build --rm migrate
-      - run: bash scripts/compose.sh up -d worker
-      - run: pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build
+      - run: pnpm lint && pnpm typecheck && pnpm format:check && pnpm test
+
+  # PostgreSQL/RustFS/Mailpit/ClamAV bằng Docker; migrate, worker và web chạy
+  # thẳng trên runner (đã có node_modules) thay vì dựng image development.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.22.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare env
+        run: |
+          cp frontend/.env.example frontend/.env
+          cp backend/.env.example backend/.env
+      - name: Start infrastructure
+        run: |
+          bash scripts/compose.sh up -d scanner
+          bash scripts/compose.sh up -d --wait db storage mailpit
+      - name: Migrate and init queues/bucket
+        run: |
+          DB_PASSWORD=$(grep -E '^DB_PASSWORD=' backend/.env | cut -d= -f2-)
+          DB_PORT=$(grep -E '^DB_PORT=' backend/.env | cut -d= -f2-)
+          export DATABASE_URL="postgresql://qllh:${DB_PASSWORD}@localhost:${DB_PORT}/qllh"
+          pnpm db:generate
+          pnpm db:migrate
+          pnpm infra:init
+      - name: Start worker
+        run: |
+          nohup pnpm --filter @qllh/backend start > worker.log 2>&1 &
+          for _ in $(seq 1 60); do
+            grep -q "QLLH worker ready" worker.log && exit 0
+            sleep 1
+          done
+          cat worker.log
+          exit 1
       - run: pnpm test:integration
+      # E2E chạy trên bản build (next start): không biên dịch trang lúc test,
+      # nhanh hơn và không lệch thời gian như next dev.
+      - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
         env:
           BETTER_AUTH_SECRET: ci_only_secret_at_least_thirty_two_characters
-      - run: docker build --target web -t qllh-web:ci .
-      - run: docker build --target worker -t qllh-worker:ci .
-      - name: Show infrastructure logs on failure
+          E2E_USE_BUILD: "1"
+      - name: Show logs on failure
         if: failure()
-        run: bash scripts/compose.sh logs --tail=100
+        run: |
+          cat worker.log || true
+          bash scripts/compose.sh logs --tail=100
+
+  # Image triển khai, dùng cache GitHub Actions cho các tầng Docker.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: web
+          tags: qllh-web:ci
+          cache-from: |
+            type=gha,scope=web
+            type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=web
+      - name: Build worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: worker
+          tags: qllh-worker:ci
+          cache-from: |
+            type=gha,scope=worker
+            type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=worker
+      # Image development dùng cho docker compose local.
+      - name: Build development image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: development
+          cache-from: |
+            type=gha,scope=development
+            type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=development

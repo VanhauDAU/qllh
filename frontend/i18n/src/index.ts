@@ -1,6 +1,10 @@
 import type { Locale } from "@qllh/domain";
+import { m02Admissions } from "./m02-admissions";
+import { m02Classrooms } from "./m02-classrooms";
+import { m02Shared } from "./m02-shared";
 
-export const messages = {
+/** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
+export const coreMessages = {
   vi: {
     brand: "Lớp nhỏ",
     note: "Không gian dạy và học Việt–Trung.",
@@ -2381,6 +2385,29 @@ export const messages = {
     otherBrowser: "其他浏览器",
     otherSystem: "其他系统",
   },
+} as const;
+
+function compose<L extends Locale>(locale: L) {
+  return {
+    ...coreMessages[locale],
+    ...m02Shared[locale],
+    ...m02Classrooms[locale],
+    ...m02Admissions[locale],
+  };
+}
+
+/** Các phần chuỗi theo module, để test kiểm tra không trùng khóa. */
+export const messageParts = {
+  core: coreMessages,
+  m02Shared,
+  m02Classrooms,
+  m02Admissions,
+} as const;
+
+export const messages = {
+  vi: compose("vi"),
+  en: compose("en"),
+  "zh-CN": compose("zh-CN"),
 } as const;
 
 export type MessageKey = keyof typeof messages.vi;
