@@ -1,16 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import {
-  CalendarOff,
-  ChevronLeft,
-  ChevronRight,
-  MapPin,
-  Trash2,
-  Video,
-} from "lucide-react";
+import { AlertTriangle, CalendarOff, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -25,7 +18,6 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
-import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
@@ -33,19 +25,33 @@ import { MascotLoader, MascotNotice } from "@/features/mascot";
 import {
   LessonKindBadge,
   LessonStatusBadge,
-  groupByDay,
   useLessonTime,
   type TeacherLesson,
 } from "./schedule-parts";
+import {
+  NextLessonCard,
+  WeekCalendar,
+  WeekToolbar,
+  useWeek,
+  type CalendarItem,
+} from "./schedule-week";
 
 type CalendarLesson = TeacherLesson & {
   classCode: string | null;
   className: string | null;
 };
+type CalendarClass = {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  timezone: string;
+  course: { id: string; name: string };
+};
 type TeacherCalendar = {
   now: string;
   overdue: number;
-  classes: Array<{ id: string; code: string; name: string; status: string }>;
+  classes: CalendarClass[];
   lessons: CalendarLesson[];
 };
 type Holiday = {
@@ -56,36 +62,33 @@ type Holiday = {
 };
 
 const DAY = 86_400_000;
-
-/** Đầu tuần (thứ Hai, 00:00 giờ máy) chứa `date`. */
-function mondayOf(date: Date) {
-  const start = new Date(date);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return start;
-}
+const STATUSES = ["SCHEDULED", "COMPLETED", "DRAFT", "CANCELLED"] as const;
 
 /**
- * Lịch dạy (SCHEDULE-053): mọi buổi của workspace theo tuần, lọc theo lớp,
- * nhắc buổi đã qua chưa đánh dấu hoàn thành; quản lý ngày nghỉ của workspace.
+ * Lịch dạy (SCHEDULE-053): lịch tuần mọi lớp của workspace, buổi tiếp theo,
+ * lọc Khóa học → Lớp → Trạng thái (lọc ngay trên trình duyệt, kèm số buổi),
+ * nhắc buổi đã qua chưa hoàn thành; quản lý ngày nghỉ của workspace.
  * Thao tác trên từng buổi làm tại tab Lịch học của lớp.
  */
 export function TeacherScheduleScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const [weekStart, setWeekStart] = useState(() => mondayOf(new Date()));
+  const week = useWeek();
+  const ids = { course: useId(), klass: useId(), status: useId() };
+  const [courseId, setCourseId] = useState("");
   const [classId, setClassId] = useState("");
+  const [status, setStatus] = useState("");
   const [data, setData] = useState<TeacherCalendar | null>(null);
+  const [next, setNext] = useState<CalendarLesson | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({
-      from: weekStart.toISOString(),
-      to: new Date(weekStart.getTime() + 7 * DAY).toISOString(),
+      from: week.range.from.toISOString(),
+      to: week.range.to.toISOString(),
     });
-    if (classId) params.set("classId", classId);
     const result = await apiRequest<TeacherCalendar>(
       `/api/m03/lessons?${params}`,
     );
@@ -93,16 +96,105 @@ export function TeacherScheduleScreen() {
       setData(result.data);
       setError(null);
     } else setError(errorText(result.code));
-  }, [weekStart, classId, errorText]);
+  }, [week.range, errorText]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const shift = (weeks: number) =>
-    setWeekStart((current) => new Date(current.getTime() + weeks * 7 * DAY));
-  const thisWeek = mondayOf(new Date()).getTime() === weekStart.getTime();
+  // Buổi tiếp theo (có thể ngoài tuần đang xem): tìm trong 30 ngày tới.
+  useEffect(() => {
+    const from = new Date(Date.now() - 6 * 3_600_000);
+    void apiRequest<TeacherCalendar>(
+      `/api/m03/lessons?${new URLSearchParams({
+        from: from.toISOString(),
+        to: new Date(from.getTime() + 30 * DAY).toISOString(),
+        status: "SCHEDULED",
+      })}`,
+    ).then((result) => {
+      if (!result.ok) return;
+      const now = Date.now();
+      setNext(
+        result.data.lessons.find(
+          (row) => new Date(row.endsAt).getTime() > now,
+        ) ?? null,
+      );
+    });
+  }, []);
+
+  const classes = useMemo(() => data?.classes ?? [], [data]);
+  const tone = useMemo(
+    () => new Map(classes.map((item, index) => [item.id, index])),
+    [classes],
+  );
+  const courseOf = useMemo(
+    () => new Map(classes.map((item) => [item.id, item.course.id])),
+    [classes],
+  );
+  const lessons = data?.lessons ?? [];
+  const count = (pred: (row: CalendarLesson) => boolean) =>
+    lessons.filter(pred).length;
+  const courses = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of classes) map.set(item.course.id, item.course.name);
+    return [...map].map(([id, name]) => ({ id, name }));
+  }, [classes]);
+  const classOptions = classes.filter(
+    (item) => !courseId || item.course.id === courseId,
+  );
+  const visible = lessons.filter(
+    (row) =>
+      (!courseId || courseOf.get(row.classId) === courseId) &&
+      (!classId || row.classId === classId) &&
+      (!status || row.status === status),
+  );
+  const filtered = Boolean(courseId || classId || status);
+  const minutes = visible
+    .filter((row) => row.status !== "CANCELLED")
+    .reduce(
+      (sum, row) =>
+        sum +
+        (new Date(row.endsAt).getTime() - new Date(row.startsAt).getTime()) /
+          60_000,
+      0,
+    );
+
+  const toItem = (row: CalendarLesson): CalendarItem => ({
+    id: row.id,
+    dateKey: row.localOrigin.localDate,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    timeLabel: `${time.time(row.startsAt, row.timezone)}–${time.time(row.endsAt, row.timezone)}`,
+    title: row.className ?? row.code,
+    subtitle: [row.classCode, row.title || row.code]
+      .filter(Boolean)
+      .join(" · "),
+    mode: row.mode,
+    place:
+      row.mode === "ONLINE"
+        ? row.meetingUrl
+          ? t("m03ScheduleOnline")
+          : t("m03ScheduleNoLink")
+        : row.location || t("m03ScheduleInPerson"),
+    tone: tone.get(row.classId) ?? 0,
+    cancelled: row.status === "CANCELLED",
+    draft: row.status === "DRAFT",
+    href: `/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`,
+    badge:
+      row.status !== "SCHEDULED" || row.kind !== "REGULAR" ? (
+        <>
+          {row.status !== "SCHEDULED" ? (
+            <LessonStatusBadge status={row.status} />
+          ) : null}
+          <LessonKindBadge kind={row.kind} />
+        </>
+      ) : undefined,
+  });
+
+  const nextItem = next ? toItem(next) : null;
+  const roomOpen =
+    next?.meetingUrl &&
+    Date.now() >= new Date(next.startsAt).getTime() - 30 * 60_000;
 
   return (
     <>
@@ -116,63 +208,105 @@ export function TeacherScheduleScreen() {
           </Button>
         }
       />
+      <NextLessonCard
+        item={nextItem}
+        action={
+          next ? (
+            roomOpen ? (
+              <a
+                href={next.meetingUrl!}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants()}
+              >
+                <Video aria-hidden />
+                {t("m03ScheduleOpenRoom")}
+              </a>
+            ) : (
+              <Link
+                href={`/giaovien/lop-hoc/${next.classId}?tab=lich-hoc`}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                {t("m03ScheduleViewClass")}
+              </Link>
+            )
+          ) : null
+        }
+      />
       {data && data.overdue > 0 ? (
-        <p className="mb-4 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+        <p className="mb-4 flex items-start gap-2 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+          <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t("m03ScheduleOverdue", { count: data.overdue })}
         </p>
       ) : null}
-      <DataPanel
-        title={t("m03ScheduleWeekOf", {
-          from: time.day(weekStart.toISOString(), viewerTz),
-          to: time.day(
-            new Date(weekStart.getTime() + 6 * DAY).toISOString(),
-            viewerTz,
-          ),
-        })}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <NativeSelect
+      <DataPanel>
+        <WeekToolbar week={week}>
+          <FilterSelect
+            id={ids.course}
+            label={t("m03ScheduleCourse")}
+            value={courseId}
+            onChange={(value) => {
+              setCourseId(value);
+              if (classId && value && courseOf.get(classId) !== value)
+                setClassId("");
+            }}
+            options={[
+              { value: "", label: t("m03ScheduleAllCourses") },
+              ...courses.map((course) => ({
+                value: course.id,
+                label: `${course.name} (${count((row) => courseOf.get(row.classId) === course.id)})`,
+              })),
+            ]}
+          />
+          <FilterSelect
+            id={ids.klass}
+            label={t("m03ScheduleClass")}
+            value={classId}
+            onChange={setClassId}
+            options={[
+              { value: "", label: t("m03ScheduleAllClasses") },
+              ...classOptions.map((item) => ({
+                value: item.id,
+                label: `${item.code} · ${item.name} (${count((row) => row.classId === item.id)})`,
+              })),
+            ]}
+          />
+          <FilterSelect
+            id={ids.status}
+            label={t("m03ScheduleStatus")}
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "", label: t("m03ScheduleAllStatuses") },
+              ...STATUSES.map((value) => ({
+                value,
+                label: `${t(statusKey[value])} (${count((row) => row.status === value)})`,
+              })),
+            ]}
+          />
+          {filtered ? (
+            <Button
+              variant="ghost"
               size="sm"
-              aria-label={t("m03ScheduleFilterClass")}
-              value={classId}
-              onChange={(event) => setClassId(event.target.value)}
+              onClick={() => {
+                setCourseId("");
+                setClassId("");
+                setStatus("");
+              }}
             >
-              <NativeSelectOption value="">
-                {t("m03ScheduleAllClasses")}
-              </NativeSelectOption>
-              {data?.classes.map((item) => (
-                <NativeSelectOption key={item.id} value={item.id}>
-                  {item.code} · {item.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label={t("m03SchedulePrevWeek")}
-              onClick={() => shift(-1)}
-            >
-              <ChevronLeft aria-hidden />
+              <X aria-hidden />
+              {t("m03ScheduleClearFilters")}
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={thisWeek}
-              onClick={() => setWeekStart(mondayOf(new Date()))}
-            >
-              {t("m03ScheduleThisWeek")}
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label={t("m03ScheduleNextWeek")}
-              onClick={() => shift(1)}
-            >
-              <ChevronRight aria-hidden />
-            </Button>
-          </div>
-        }
-      >
+          ) : null}
+        </WeekToolbar>
+        {data && !error ? (
+          <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+            {t("m03ScheduleWeekSummary", {
+              count: visible.length,
+              hours: Math.round((minutes / 60) * 10) / 10,
+            })}
+          </p>
+        ) : null}
         {error ? (
           <div className="p-4">
             <MascotNotice
@@ -184,87 +318,71 @@ export function TeacherScheduleScreen() {
           </div>
         ) : !data ? (
           <MascotLoader active layout="block" />
-        ) : data.lessons.length === 0 ? (
-          <div className="p-4">
-            <MascotNotice
-              variant="empty"
-              density="compact"
-              title={t("m03ScheduleWeekEmpty")}
-              description={t("m03ScheduleWeekEmptyHint")}
-            />
-          </div>
         ) : (
-          <ol className="divide-y">
-            {groupByDay(data.lessons).map((group) => (
-              <li key={group.key} className="grid gap-2 px-4 py-3">
-                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {time.day(group.first.startsAt, group.first.timezone)}
-                </h3>
-                <ul className="grid gap-2">
-                  {group.items.map((lesson) => {
-                    const Icon = lesson.mode === "ONLINE" ? Video : MapPin;
-                    return (
-                      <li
-                        key={lesson.id}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2"
-                      >
-                        <span className="w-24 text-sm font-medium tabular-nums">
-                          {time.time(lesson.startsAt, lesson.timezone)}–
-                          {time.time(lesson.endsAt, lesson.timezone)}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2 text-sm">
-                            <Link
-                              href={`/giaovien/lop-hoc/${lesson.classId}?tab=lich-hoc`}
-                              className="font-medium hover:underline"
-                            >
-                              {lesson.classCode} · {lesson.className}
-                            </Link>
-                            <span
-                              className={cn(
-                                "text-muted-foreground",
-                                lesson.status === "CANCELLED" && "line-through",
-                              )}
-                            >
-                              {lesson.code}
-                              {lesson.title ? ` · ${lesson.title}` : ""}
-                            </span>
-                            <LessonKindBadge kind={lesson.kind} />
-                          </span>
-                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <Icon aria-hidden className="size-3" />
-                            {lesson.mode === "ONLINE"
-                              ? lesson.meetingUrl
-                                ? t("m03ScheduleOnline")
-                                : t("m03ScheduleNoLink")
-                              : lesson.location || t("m03ScheduleInPerson")}
-                          </span>
-                        </span>
-                        <LessonStatusBadge status={lesson.status} />
-                        {lesson.status === "SCHEDULED" && lesson.meetingUrl ? (
-                          <a
-                            href={lesson.meetingUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={buttonVariants({
-                              variant: "outline",
-                              size: "sm",
-                            })}
-                          >
-                            {t("m03ScheduleOpenRoom")}
-                          </a>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ol>
+          <WeekCalendar
+            week={week}
+            items={visible.map(toItem)}
+            empty={
+              <MascotNotice
+                variant={filtered ? "thinking" : "empty"}
+                density="compact"
+                title={
+                  filtered ? t("m03ScheduleNoMatch") : t("m03ScheduleWeekEmpty")
+                }
+                description={
+                  filtered
+                    ? t("m03ScheduleNoMatchHint")
+                    : t("m03ScheduleWeekEmptyHint")
+                }
+              />
+            }
+          />
         )}
       </DataPanel>
       <HolidaysDialog open={holidaysOpen} onOpenChange={setHolidaysOpen} />
     </>
+  );
+}
+
+const statusKey = {
+  DRAFT: "m03LessonDraft",
+  SCHEDULED: "m03LessonScheduled",
+  COMPLETED: "m03LessonCompleted",
+  CANCELLED: "m03LessonCancelled",
+} as const;
+
+export function FilterSelect({
+  id,
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
+        {label}
+      </label>
+      <NativeSelect
+        id={id}
+        size="sm"
+        className="w-full min-w-40 sm:w-auto"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {options.map((option) => (
+          <NativeSelectOption key={option.value} value={option.value}>
+            {option.label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
   );
 }
 
