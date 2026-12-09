@@ -1,6 +1,6 @@
 # ADR 0006 — Lịch học, điểm danh và quyền học viên theo lịch sử M03
 
-Trạng thái: Proposed, 10/12/2026 — chờ chủ dự án phê duyệt cùng [thiết kế chi tiết M03](../02-tong-quan/m03-thiet-ke-chi-tiet.md).
+Trạng thái: Accepted, 10/12/2026. Chủ dự án duyệt cùng [thiết kế chi tiết M03](../02-tong-quan/m03-thiet-ke-chi-tiet.md) và các quyết định Q01–Q13 của thiết kế.
 
 ## Bối cảnh
 
@@ -14,7 +14,7 @@ M03 mở vận hành lớp (SRS nhóm 10–12, `AT-014`–`AT-018`): trạng th�
 4. Mọi thay đổi trạng thái membership đi qua coordinator `withCapacityLock` của M02 và ghi `MembershipChange`; quyền học viên và đủ điều kiện điểm danh được tính từ lịch sử trạng thái tại thời điểm liên quan (giờ bắt đầu buổi), không từ trạng thái hiện tại. Không có job tự kích hoạt lại membership.
 5. Học viên không có quyền đọc trực tiếp bảng `Lesson`. Lịch và link học chỉ đi qua hàm projection `SECURITY DEFINER` có `search_path` cố định, áp dụng quy tắc quyền theo trạng thái và cửa sổ tham gia bằng giờ database.
 6. Học viên ghi dữ liệu (báo vắng, yêu cầu tạm nghỉ/quay lại/thôi học, đối soát, click tham gia) bằng ngữ cảnh RLS hẹp mới `MEMBER`, gắn với một `app.membership_id` đã được service xác minh thuộc tài khoản; không cấp quyền ghi chung cho vai trò `STUDENT`.
-7. Link họp chỉ được giải mã trong lệnh tham gia đã qua kiểm tra và trả về bằng redirect `303` không cache; không bao giờ nằm trong email, `.ics`, export, thông báo, revision hay log. Click tham gia được ghi nhận nhưng không dùng làm điểm danh.
+7. Với học viên, link họp chỉ được giải mã trong lệnh tham gia đã qua kiểm tra và trả về bằng redirect `303` không cache. Giáo viên chủ workspace thấy link đầy đủ trong cổng giáo viên (Q13). Ở mọi trường hợp link không bao giờ nằm trong email, `.ics`, export, thông báo, revision hay log. Click tham gia được ghi nhận nhưng không dùng làm điểm danh.
 8. Điểm danh chỉ được tạo khi giáo viên lưu toàn danh sách; lưu dùng optimistic concurrency cấp buổi, xung đột trả lỗi thay vì ghi đè. Nháp, báo vắng và đối soát là thực thể riêng, không tự sinh hay tự sửa kết quả điểm danh.
 9. Nhắc lịch và nhắc điểm danh được sinh bởi sweeper đọc dữ liệu thật trong database, chống trùng bằng bảng `ReminderDispatch` gắn `lessonVersion`; không dựa vào timer trong bộ nhớ hay job hẹn giờ cố định, để đổi lịch và khôi phục backup không gửi nhắc sai.
 10. M03 đăng ký hiệu ứng kết thúc lớp vào completion registry M02 (hủy buổi tương lai, hủy báo vắng/yêu cầu đang mở); mở lại lớp không khôi phục chúng.
