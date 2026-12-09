@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Menu } from "lucide-react";
 import { useSidebar } from "@qllh/ui/components/sidebar";
 import { cn } from "@qllh/ui/lib/utils";
+import type { PortalKey } from "../paths";
 import { isActiveHref, mobileTabs, portalNavigation } from "../navigation";
 
 const tabClass =
@@ -13,16 +14,28 @@ const tabClass =
 const iconClass =
   "flex h-7 w-12 items-center justify-center rounded-full transition-colors [&_svg]:size-5";
 
-/** Thanh điều hướng dưới cùng cho học viên trên điện thoại (mobile-first). */
-export function StudentTabBar() {
+const tabBarLabel = {
+  teacher: "portalTeacherLong",
+  student: "portalStudentLong",
+} as const;
+
+/**
+ * Thanh điều hướng dưới cùng trên điện thoại: các trang dùng hằng ngày một chạm
+ * là tới, phần còn lại nằm trong "Thêm" (mở menu đầy đủ).
+ */
+export function PortalTabBar({
+  portal,
+}: {
+  portal: Exclude<PortalKey, "admin">;
+}) {
   const t = useTranslations();
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
-  const tabs = mobileTabs(portalNavigation.student);
+  const tabs = mobileTabs(portalNavigation[portal]);
 
   return (
     <nav
-      aria-label={t("portalStudentLong")}
+      aria-label={t(tabBarLabel[portal])}
       className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       <ul

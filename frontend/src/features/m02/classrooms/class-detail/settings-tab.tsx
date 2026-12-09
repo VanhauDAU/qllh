@@ -555,7 +555,7 @@ export function SettingsTab({
           <div
             role="region"
             aria-label={t("m02ClassroomsUnsavedChanges")}
-            className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur"
+            className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4"
           >
             <span className="text-sm font-medium">
               {t("m02ClassroomsUnsavedChanges")}
