@@ -54,3 +54,9 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 
 - **9.1 — đã duyệt 09/12/2026:** E2E cũ mở `/giaovien/tuyen-sinh` không có `?tab=`, rồi tìm đơn ngay; trang mặc định mới là Tổng quan. Chủ dự án cho phép sửa thêm `tests/e2e/m02-admissions.spec.ts`; đã đổi sang `?tab=all`.
 - **9.2 — đã duyệt 09/12/2026:** Chuông thông báo ở `frontend/src/features/portals/layout/notification-bell.tsx` dùng `KNOWN_KINDS` cố định. Chủ dự án cho phép sửa thêm file này để `kind: "class_completed"` hiện bản dịch mới.
+
+### 9.2 — `feat/m02-class-completed-student-notice`
+
+- Tạo từ `origin/dev` `01bcf6b` sau PR #18 trong worktree riêng. Mở rộng audience kết thúc lớp cho membership chuyển `COMPLETED` đúng `completedAt`; đối chiếu phiên bản audit của sự kiện kết thúc gần nhất để loại outbox cũ sau khi mở lại. Học viên đang học nhận thông báo `class_completed` mở `/hocvien/lop-hoc` và email trung tính; cùng email có đơn bị hủy chỉ nhận một thư.
+- Locale học viên đọc dưới quyền tài khoản của chính học viên; khi hồ sơ không đọc được, email gồm vi/en/zh-CN. Email đã ghi `EmailDelivery.SENT` không được dựng lại; thông báo dedupe theo `(outboxEventId,userId,kind)`.
+- Integration mới kiểm tra học viên ACTIVE, học viên đã rời lớp, locale và dự phòng ba ngôn ngữ, trùng với đơn bị hủy, phát lại outbox, mở lại và kết thúc lần hai. `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (90 PASS), `pnpm build` PASS. `S3_BUCKET=qllh-private pnpm test:integration`: 85 PASS, 1 FAIL ở Mailpit smoke `foundation.test.ts` do SMTP local trỏ Gmail; integration của 9.2 PASS. E2E thông báo chưa chạy tại local vì luồng thư Mailpit. Không sửa nội dung `.env`.

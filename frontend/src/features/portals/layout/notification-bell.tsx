@@ -37,6 +37,7 @@ const KNOWN_KINDS = new Set([
   "application_new",
   "application_stale",
   "class_completed_cancelled",
+  "class_completed",
   "invitation_accepted",
   "invitation_declined",
   "invitation_expired",

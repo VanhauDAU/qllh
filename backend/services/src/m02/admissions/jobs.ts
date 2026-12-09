@@ -9,9 +9,13 @@
  * dùng các policy SELECT `*_system_scan` (Application, Invitation,
  * WorkspaceUsage).
  */
-import { m02ContextTransaction, type Prisma } from "@qllh/database";
+import {
+  actorTransaction,
+  m02ContextTransaction,
+  type Prisma,
+} from "@qllh/database";
 import { M02_LIMITS } from "@qllh/domain";
-import { addSeconds } from "../../m01/shared";
+import { addSeconds, sha256 } from "../../m01/shared";
 import { processClassImageAsset } from "../classrooms/media";
 import { classroomUsageCounts } from "../classrooms/reconcile";
 import { withCapacityLock } from "../shared/coordinator";
@@ -114,7 +118,11 @@ type Recipient = {
   email: string;
   locale: Locale | null;
   userId: string | null;
-  target: { targetType: "Invitation" | "Application"; targetId: string };
+  kind: "class_completed" | "class_completed_cancelled";
+  target: {
+    targetType: "Invitation" | "Application" | "Classroom";
+    targetId: string;
+  };
 };
 
 /**
@@ -127,6 +135,8 @@ async function completionAudience(
   tx: Prisma.TransactionClient,
   workspaceId: string,
   classId: string,
+  version: number,
+  requestId: string,
 ) {
   const classroom = await tx.classroom.findFirst({
     where: { id: classId, workspaceId },
@@ -137,8 +147,22 @@ async function completionAudience(
     (classroom.status !== "COMPLETED" && classroom.status !== "ARCHIVED")
   )
     return null;
+  // Bản lưu trữ có thể tăng version sau kết thúc; audit kết thúc gần nhất
+  // xác định outbox này thuộc đúng lần kết thúc hiện tại.
+  const latest = await tx.auditEvent.findFirst({
+    where: {
+      workspaceId,
+      action: M02_EVENTS.classCompleted,
+      targetType: "Classroom",
+      targetId: classId,
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { after: true },
+  });
+  const latestVersion = (latest?.after ?? {}) as { version?: unknown };
+  if (latestVersion.version !== version) return null;
   const at = classroom.completedAt;
-  const [invitations, applications] = await Promise.all([
+  const [invitations, applications, memberships] = await Promise.all([
     tx.invitation.findMany({
       where: {
         workspaceId,
@@ -172,13 +196,66 @@ async function completionAudience(
       },
       orderBy: { id: "asc" },
     }),
+    tx.membership.findMany({
+      where: {
+        workspaceId,
+        classId,
+        status: "COMPLETED",
+        endedAt: at,
+        changes: {
+          some: {
+            source: "CLASS_COMPLETION",
+            toStatus: "COMPLETED",
+            effectiveAt: at,
+          },
+        },
+      },
+      select: {
+        id: true,
+        student: { select: { userId: true } },
+        invitation: { select: { emailNormalized: true } },
+      },
+      orderBy: { id: "asc" },
+    }),
   ]);
   const byEmail = new Map<string, Recipient>();
+  const byUser = new Set<string>();
+  // Học viên đã học nhận nội dung trung tính, ưu tiên hơn đơn/lời mời cũ.
+  for (const membership of memberships) {
+    const userId = membership.student.userId;
+    if (!userId || byUser.has(userId)) continue;
+    const profile = await actorTransaction(
+      { id: userId, role: "STUDENT", requestId },
+      async (ownTx) => ({
+        user: await ownTx.user.findFirst({
+          where: { id: userId },
+          select: { email: true },
+        }),
+        profile: await ownTx.userProfile.findUnique({
+          where: { userId },
+          select: { locale: true },
+        }),
+      }),
+    );
+    const email = profile.user?.email ?? membership.invitation?.emailNormalized;
+    if (!email) continue;
+    byUser.add(userId);
+    byEmail.set(email.toLowerCase(), {
+      email,
+      locale: asLocale(profile.profile?.locale),
+      userId,
+      kind: "class_completed",
+      target: { targetType: "Classroom", targetId: classId },
+    });
+  }
   const appLocale = new Map(applications.map((row) => [row.id, row.locale]));
   // Lời mời trước: người vừa có đơn vừa có lời mời chỉ nhận một email.
   for (const invitation of invitations)
-    if (!byEmail.has(invitation.emailNormalized))
-      byEmail.set(invitation.emailNormalized, {
+    if (
+      !byEmail.has(invitation.emailNormalized.toLowerCase()) &&
+      (!invitation.userId || !byUser.has(invitation.userId))
+    )
+      byEmail.set(invitation.emailNormalized.toLowerCase(), {
         email: invitation.emailNormalized,
         // Locale người nộp chọn trên đơn; lời mời trực tiếp không có locale.
         locale: asLocale(
@@ -187,14 +264,19 @@ async function completionAudience(
             : null,
         ),
         userId: invitation.userId,
+        kind: "class_completed_cancelled",
         target: { targetType: "Invitation", targetId: invitation.id },
       });
   for (const application of applications)
-    if (!byEmail.has(application.emailNormalized))
-      byEmail.set(application.emailNormalized, {
+    if (
+      !byEmail.has(application.emailNormalized.toLowerCase()) &&
+      (!application.userId || !byUser.has(application.userId))
+    )
+      byEmail.set(application.emailNormalized.toLowerCase(), {
         email: application.emailNormalized,
         locale: asLocale(application.locale),
         userId: application.userId,
+        kind: "class_completed_cancelled",
         target: { targetType: "Application", targetId: application.id },
       });
   return { className: classroom.name, recipients: [...byEmail.values()] };
@@ -221,6 +303,23 @@ const completedCopy: Record<
   },
 };
 
+const completedStudentCopy: typeof completedCopy = {
+  vi: {
+    subject: (name) => `Lớp ${name} đã kết thúc`,
+    body: (name) =>
+      `Lớp ${name} đã kết thúc. Bạn vẫn có thể xem thông tin lớp trong Lớp của tôi.`,
+  },
+  en: {
+    subject: (name) => `Class ${name} has ended`,
+    body: (name) =>
+      `Class ${name} has ended. You can still view the class in My classes.`,
+  },
+  "zh-CN": {
+    subject: (name) => `班级 ${name} 已结课`,
+    body: (name) => `班级 ${name} 已结课。您仍可在“我的班级”中查看班级信息。`,
+  },
+};
+
 /** Email (một thư mỗi người, theo locale người nhận) cho `m02.class.completed`. */
 export async function m02ClassCompletedEmails(
   event: OutboxLike,
@@ -229,20 +328,49 @@ export async function m02ClassCompletedEmails(
   const payload = (event.payload ?? {}) as Record<string, unknown>;
   const workspaceId = text(payload.workspaceId);
   const classId = text(payload.classId);
-  if (!workspaceId || !classId) return [];
-  const audience = await system(workspaceId, `outbox:${event.id}`, (tx) =>
-    completionAudience(tx, workspaceId, classId),
+  const version = Number(payload.version);
+  if (!workspaceId || !classId || !Number.isInteger(version)) return [];
+  const { audience, sent } = await system(
+    workspaceId,
+    `outbox:${event.id}`,
+    async (tx) => ({
+      audience: await completionAudience(
+        tx,
+        workspaceId,
+        classId,
+        version,
+        `outbox:${event.id}`,
+      ),
+      sent: new Set(
+        (
+          await tx.emailDelivery.findMany({
+            where: {
+              outboxEventId: event.id,
+              templateKey: event.type,
+              status: "SENT",
+            },
+            select: { recipientHash: true },
+          })
+        ).map((row) => row.recipientHash),
+      ),
+    }),
   );
   if (!audience) return [];
-  return audience.recipients.map((recipient) => {
-    const locales = recipient.locale ? [recipient.locale] : LOCALES;
-    const name = audience.className;
-    return {
-      to: recipient.email,
-      subject: `QLLH · ${locales.map((l) => completedCopy[l].subject(name)).join(" / ")}`,
-      text: locales.map((l) => completedCopy[l].body(name)).join("\n\n"),
-    };
-  });
+  return audience.recipients
+    .filter((recipient) => !sent.has(sha256(recipient.email)))
+    .map((recipient) => {
+      const locales = recipient.locale ? [recipient.locale] : LOCALES;
+      const name = audience.className;
+      const copy =
+        recipient.kind === "class_completed"
+          ? completedStudentCopy
+          : completedCopy;
+      return {
+        to: recipient.email,
+        subject: `QLLH · ${locales.map((l) => copy[l].subject(name)).join(" / ")}`,
+        text: locales.map((l) => copy[l].body(name)).join("\n\n"),
+      };
+    });
 }
 
 /** Thông báo web cho người có tài khoản; dedupe `(outboxEventId, userId, kind)`. */
@@ -251,16 +379,24 @@ export async function m02ClassCompletedNotifications(event: OutboxLike) {
   const payload = (event.payload ?? {}) as Record<string, unknown>;
   const workspaceId = text(payload.workspaceId);
   const classId = text(payload.classId);
-  if (!workspaceId || !classId) return 0;
+  const version = Number(payload.version);
+  if (!workspaceId || !classId || !Number.isInteger(version)) return 0;
   return system(workspaceId, `outbox:${event.id}`, async (tx) => {
-    const audience = await completionAudience(tx, workspaceId, classId);
+    const audience = await completionAudience(
+      tx,
+      workspaceId,
+      classId,
+      version,
+      `outbox:${event.id}`,
+    );
     const data = (audience?.recipients ?? [])
       .filter((recipient) => recipient.userId)
       .map((recipient) => ({
         userId: recipient.userId!,
         workspaceId,
-        category: "ADMISSION",
-        kind: "class_completed_cancelled",
+        category:
+          recipient.kind === "class_completed" ? "CLASSROOM" : "ADMISSION",
+        kind: recipient.kind,
         ...recipient.target,
         params: { classId },
         outboxEventId: event.id,
