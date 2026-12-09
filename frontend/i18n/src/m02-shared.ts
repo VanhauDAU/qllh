@@ -56,6 +56,8 @@ export const m02Shared = {
       "Cần ghi lý do khi mời người không đứng đầu danh sách chờ.",
     err_WORKSPACE_LOCKED: "Workspace đang bị khóa, không thể thay đổi dữ liệu.",
     err_CLASS_NOT_FOUND: "Không tìm thấy lớp học.",
+    err_COURSE_NOT_FOUND: "Không tìm thấy khóa học.",
+    err_INVALID_CURSOR: "Trang dữ liệu không hợp lệ. Hãy tải lại danh sách.",
   },
   en: {
     m02CourseActive: "Active",
@@ -114,6 +116,8 @@ export const m02Shared = {
       "A reason is required when inviting someone out of waitlist order.",
     err_WORKSPACE_LOCKED: "The workspace is locked and cannot be changed.",
     err_CLASS_NOT_FOUND: "Class not found.",
+    err_COURSE_NOT_FOUND: "Course not found.",
+    err_INVALID_CURSOR: "Invalid page. Please reload the list.",
   },
   "zh-CN": {
     m02CourseActive: "使用中",
@@ -162,5 +166,7 @@ export const m02Shared = {
     err_WAITLIST_BYPASS_REASON_REQUIRED: "未按候补顺序邀请时需填写原因。",
     err_WORKSPACE_LOCKED: "工作区已锁定，无法修改数据。",
     err_CLASS_NOT_FOUND: "未找到班级。",
+    err_COURSE_NOT_FOUND: "未找到课程。",
+    err_INVALID_CURSOR: "分页无效，请刷新列表。",
   },
 } as const;

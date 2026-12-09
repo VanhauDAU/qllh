@@ -206,6 +206,9 @@ export const m02ErrorCodes = [
   "RESEND_TOO_SOON",
   "WAITLIST_BYPASS_REASON_REQUIRED",
   "WORKSPACE_LOCKED",
+  "CLASS_NOT_FOUND",
+  "COURSE_NOT_FOUND",
+  "INVALID_CURSOR",
 ] as const;
 export type M02ErrorCode = (typeof m02ErrorCodes)[number];
 
