@@ -10,4 +10,4 @@ Database runtime dùng role không sở hữu bảng. Migration dùng role quả
 
 Milestone nền tảng: [thiết kế chi tiết M01](m01-thiet-ke-chi-tiet.md), [sơ đồ tuần tự](m01-so-do-tuan-tu.md) và [trạng thái triển khai](m01-trang-thai-trien-khai.md). M01 đã hoàn thành ngày 09/12/2026 (Accepted with evidence, kèm ngoại lệ ghi trong trạng thái triển khai). Milestone tiếp theo: M02.
 
-Milestone khóa học/lớp/tuyển sinh: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md) (**Accepted** 09/12/2026, ADR 0004), đang triển khai song song theo [phân công và quy ước chung M02](m02-phan-cong.md).
+Milestone khóa học/lớp/tuyển sinh: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md) (**Accepted** 09/12/2026, ADR 0004), đã vào `dev` (PR #8–#12), đang nghiệm thu — xem [trạng thái triển khai M02](m02-trang-thai-trien-khai.md) và [phân công M02](m02-phan-cong.md).

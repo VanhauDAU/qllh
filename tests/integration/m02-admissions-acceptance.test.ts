@@ -42,6 +42,8 @@ import {
   updateAdmissionSettings,
   verifyApplication,
   publishFormVersion,
+  reconcileClassroomUsage,
+  type M02UsageDrift,
 } from "@qllh/services";
 import { defaultAdmissionFormConfig } from "@qllh/domain";
 import {
@@ -551,19 +553,18 @@ describe("M02 worker", () => {
     });
     // studentCount chỉ được làm mới khi nhận lời (thiết kế 8.7), nên giữ chỗ
     // phát sinh sau đó đã có thể làm lệch: lấy số thật từ lần đối soát đầu.
+    const studentDrift = (drift: M02UsageDrift) =>
+      drift.workspaceId === a.workspaceId && drift.field === "studentCount";
     const before = await runM02UsageReconciliation();
     const actual =
-      before.drifts.find((drift) => drift.workspaceId === a.workspaceId)
-        ?.actual ?? usage.studentCount;
+      before.drifts.find(studentDrift)?.actual ?? usage.studentCount;
     try {
       await owner.workspaceUsage.update({
         where: { workspaceId: a.workspaceId },
         data: { studentCount: actual },
       });
       expect(
-        (await runM02UsageReconciliation()).drifts.filter(
-          (drift) => drift.workspaceId === a.workspaceId,
-        ),
+        (await runM02UsageReconciliation()).drifts.filter(studentDrift),
       ).toEqual([]);
       await owner.workspaceUsage.update({
         where: { workspaceId: a.workspaceId },
@@ -571,9 +572,7 @@ describe("M02 worker", () => {
       });
       const after = await runM02UsageReconciliation();
       expect(after.checked).toBeGreaterThanOrEqual(1);
-      expect(
-        after.drifts.find((drift) => drift.workspaceId === a.workspaceId),
-      ).toEqual({
+      expect(after.drifts.find(studentDrift)).toEqual({
         workspaceId: a.workspaceId,
         field: "studentCount",
         recorded: actual + 7,
@@ -591,6 +590,65 @@ describe("M02 worker", () => {
       await owner.workspaceUsage.update({
         where: { workspaceId: a.workspaceId },
         data: { studentCount: usage.studentCount },
+      });
+    }
+  });
+
+  it("reports courseCount/classCount drift via reconcileClassroomUsage without changing usage", async () => {
+    const usage = await owner.workspaceUsage.findUniqueOrThrow({
+      where: { workspaceId: a.workspaceId },
+    });
+    const real = await reconcileClassroomUsage(a.workspaceId);
+    const classroomDrifts = (drifts: M02UsageDrift[]) =>
+      drifts.filter(
+        (drift) =>
+          drift.workspaceId === a.workspaceId &&
+          (drift.field === "courseCount" || drift.field === "classCount"),
+      );
+    try {
+      await owner.workspaceUsage.update({
+        where: { workspaceId: a.workspaceId },
+        data: {
+          courseCount: real.courseCount.actual,
+          classCount: real.classCount.actual,
+        },
+      });
+      expect(
+        classroomDrifts((await runM02UsageReconciliation()).drifts),
+      ).toEqual([]);
+      await owner.workspaceUsage.update({
+        where: { workspaceId: a.workspaceId },
+        data: {
+          courseCount: real.courseCount.actual + 2,
+          classCount: real.classCount.actual + 3,
+        },
+      });
+      expect(
+        classroomDrifts((await runM02UsageReconciliation()).drifts),
+      ).toEqual([
+        {
+          workspaceId: a.workspaceId,
+          field: "courseCount",
+          recorded: real.courseCount.actual + 2,
+          actual: real.courseCount.actual,
+        },
+        {
+          workspaceId: a.workspaceId,
+          field: "classCount",
+          recorded: real.classCount.actual + 3,
+          actual: real.classCount.actual,
+        },
+      ]);
+      // Chỉ cảnh báo: không tự sửa số liệu.
+      const after = await owner.workspaceUsage.findUniqueOrThrow({
+        where: { workspaceId: a.workspaceId },
+      });
+      expect(after.courseCount).toBe(real.courseCount.actual + 2);
+      expect(after.classCount).toBe(real.classCount.actual + 3);
+    } finally {
+      await owner.workspaceUsage.update({
+        where: { workspaceId: a.workspaceId },
+        data: { courseCount: usage.courseCount, classCount: usage.classCount },
       });
     }
   });
