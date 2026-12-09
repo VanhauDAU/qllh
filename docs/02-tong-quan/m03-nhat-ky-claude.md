@@ -22,7 +22,7 @@ Theo [phân công M03](m03-phan-cong.md) mục 7. Codex đọc mục “Nền đ
 | UI                         | `frontend/src/features/m03/` (xem README trong thư mục); tab Điểm danh của lớp đã bỏ “Sắp có”                                                                                                                                                                                                                             |
 | Test                       | `tests/support/m03-fixtures.ts` (`m03Class`, `m03Student`, `m03Membership`, `m03Lesson`, `cleanupM03`), `tests/support/m03-eligibility-cases.ts`, `tests/unit/m03.test.ts`, `tests/integration/m03-foundation.test.ts`                                                                                                    |
 
-### Chỗ lệch so với tài liệu phân công (sẽ sửa m03-phan-cong.md sau khi PR #34 merge)
+### Chỗ lệch so với bản đầu của tài liệu phân công (đã sửa m03-phan-cong.md cùng PR này)
 
 - Trang chi tiết lớp của học viên là `/hocvien/lop-hoc/[membershipId]` (không phải `[classId]`): học viên có thể có nhiều membership cùng lớp qua các lần tham gia, và mọi lệnh ghi của học viên đi theo membership. Props của các mục vẫn là `{ classId, membershipId }`.
 - Completion effect và lesson hook đăng ký ngay trong module service của mỗi phần (giống `m02/classrooms/lifecycle.ts`), không qua `backend/src/modules/m03/`. Module được nạp vì `services/src/m03/index.ts` export nó.
