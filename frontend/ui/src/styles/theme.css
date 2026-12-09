@@ -160,3 +160,16 @@
     font-family: "Noto Sans SC", "Noto Sans", system-ui, sans-serif;
   }
 }
+
+/*
+ * Toast `richColors` của Sonner ở theme Sáng dùng chữ chỉ đạt 3,1–4,4:1 trên
+ * nền nhạt (dưới WCAG AA 4,5:1). Làm đậm màu chữ, giữ nguyên nền/viền; theme
+ * Tối của Sonner đã đạt. Đặt ngoài @layer và thêm `html` để thắng CSS Sonner
+ * chèn lúc chạy (không thuộc layer nào).
+ */
+html [data-sonner-toaster][data-sonner-theme="light"] {
+  --success-text: hsl(140, 100%, 22%);
+  --info-text: hsl(210, 92%, 38%);
+  --warning-text: hsl(31, 92%, 30%);
+  --error-text: hsl(360, 100%, 38%);
+}
