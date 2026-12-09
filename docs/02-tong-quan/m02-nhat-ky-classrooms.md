@@ -11,21 +11,22 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 
 ## Đã thực hiện
 
-- Khóa học: tạo, sửa, tìm theo tên/mã, phân trang cursor, lưu trữ và khôi phục; kiểm tra hạn mức, tên trùng, version, RLS, audit và outbox.
-- Lớp học: tạo, danh sách tìm/lọc/sắp xếp, chi tiết, sửa, kích hoạt, đổi sức chứa/khóa, nhân bản, xóa lớp nháp, ghi chú riêng và link mã hóa. Ảnh lớp còn chờ pipeline worker (mục Yêu cầu).
-- Đã chuẩn bị bộ sinh CSV UTF-8 BOM/CRLF, escape công thức và unit test; chưa nối endpoint vì thiếu sự kiện audit theo hợp đồng.
+- Khóa học: tạo, sửa, tìm theo tên/mã, phân trang cursor, lưu trữ, khôi phục và xóa; kiểm tra hạn mức, tên trùng, version, RLS, audit và outbox. Xóa kiểm tra lịch sử `classCreated`/`classCloned` để không xóa khóa đã từng có lớp nháp rồi bị xóa.
+- Lớp học: tạo, danh sách tìm/lọc/sắp xếp, chi tiết, sửa, kích hoạt, đổi sức chứa/khóa, nhân bản, xóa lớp nháp, ghi chú riêng và link mã hóa.
+- Ảnh lớp: upload có signed URL vào private quarantine, giới hạn 5 MB thập phân, allowlist extension/MIME, quota backend, quét ClamAV theo công tắc, kiểm tra chữ ký ảnh, chuyển WebP bỏ metadata, chỉ gắn khi READY; service export `processClassImageAsset`. Outbox dùng đúng payload đã thống nhất. Worker được Claude nối ở bước hợp nhất.
+- CSV học viên: UTF-8 BOM/CRLF, escape công thức, endpoint tải và audit/outbox `classStudentsExported`.
 - Vòng đời: preview, kết thúc, mở lại, lưu trữ, khôi phục; effect `m02.membership-snapshot`; thống kê lớp và danh sách học viên đọc.
 - Giao diện giáo viên: menu, khóa học, lớp học và chi tiết 11 tab, trong đó tab Tuyển sinh dùng điểm ghép `ClassAdmissionTab`.
-- Kiểm thử đã chạy: `pnpm lint` PASS; `pnpm typecheck` PASS; `pnpm test` PASS (38 bài); `pnpm build` PASS; `pnpm test:integration` riêng classrooms PASS (7 bài, có race giảm sức chứa/giữ chỗ, RLS hai workspace, snapshot/mở lại); E2E `BETTER_AUTH_URL=http://localhost:3100 E2E_PORT=3100 pnpm test:e2e tests/e2e/m02-classrooms.spec.ts` PASS desktop/mobile (2 bài, gồm tạo khóa/lớp, 11 tab, kích hoạt/kết thúc/lưu trữ/khôi phục). `pnpm exec prettier --check` trên mọi file của nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` do chủ dự án cung cấp là file untracked, ngoài quyền sở hữu của nhánh; giữ nguyên file đó.
+- Sau rebase `680935f`: `pnpm lint`, `pnpm typecheck`, `pnpm test` (38 bài), `pnpm build` PASS; integration classrooms (14 bài) PASS, gồm xóa khóa, CSV, ảnh READY/ảnh giả/thay ảnh/quota và race quota. E2E desktop/mobile (2 bài) PASS, gồm xóa khóa, tải CSV và upload ảnh. Prettier check trên toàn bộ file nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` được cung cấp sẵn, untracked, ngoài quyền sửa của nhánh.
 
 ## Chưa làm
 
-- Xóa khóa học, ảnh lớp và xuất CSV học viên đang chờ tên sự kiện/điểm xử lý nền theo mục Yêu cầu.
-- UI cần tiếp tục kiểm tra luồng thao tác thực tế và kiểm thử responsive/a11y.
+- Worker `m02.class.image_uploaded` chưa nối trong nhánh này; Claude sẽ nối ở `feat/m02-acceptance` theo hợp đồng đã thống nhất.
+- Quota mặc định trong schema M01 là 5 GiB (F-02); đường ảnh lớp áp trần 5 GB thập phân khi limit còn ở giá trị mặc định/chưa chỉnh, giữ limit đã được Admin cấu hình.
+- CORS RustFS local đã được cấu hình cho cả origin cổng 3000 và 3100 để kiểm tra upload trình duyệt; cấu hình này chỉ ở hạ tầng local, không commit env.
+- Audit lớp tạo trước commit này không có `courseId` trong `after`. Nếu lớp đó đã bị xóa, service chặn xóa mọi khóa cùng workspace một cách thận trọng để không vi phạm điều kiện “chưa từng có lớp”; cần migration/backfill nếu gặp trường hợp thật.
 
 ## Yêu cầu
 
-- Cần bổ sung `M02_EVENTS.courseDeleted` vào file nền `backend/services/src/m02/shared/events.ts` để xóa khóa học vẫn có audit và outbox đúng tên sự kiện. Không sửa file nền tại nhánh này.
-- Cần mã lỗi `COURSE_NOT_FOUND`, `CLASS_NOT_FOUND`, `INVALID_CURSOR` trong `m02ErrorCodes` và i18n nền để trả lỗi chính xác. Trong lúc chờ, các đường mới dùng mã lỗi M01 `NOT_FOUND` hoặc mã M02 gần nhất.
-- Pipeline ảnh `CLASS_IMAGE` cần worker nhận sự kiện xử lý media và tên sự kiện M02 cho upload/gắn ảnh. `backend/src/index.ts` thuộc phần admissions, `m02/shared/events.ts` thuộc nền. Đề nghị Claude bổ sung điểm xử lý worker hoặc thống nhất tên sự kiện trước khi nối upload ảnh lớp.
-- Cần tên `M02_EVENTS.classStudentsExported` cho audit xuất CSV theo yêu cầu thiết kế. Không dùng tên sự kiện viết rời.
+- Các sự kiện `courseDeleted`, `classStudentsExported`, `classImageUploaded` và mã lỗi `CLASS_NOT_FOUND`, `COURSE_NOT_FOUND`, `INVALID_CURSOR` đã được nền `680935f` bổ sung; nhánh này đã rebase và sử dụng.
+- Claude nối worker xử lý `m02.class.image_uploaded` ở `feat/m02-acceptance` với payload `{ assetId, ownerUserId, ownerRole: "TEACHER", workspaceId, classId }`, gọi `processClassImageAsset(assetId, owner)`.

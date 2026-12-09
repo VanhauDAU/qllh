@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { DomainError } from "@qllh/domain";
+import { writeAudit, writeOutbox } from "../../m01/shared";
 import {
   classOccupancy,
   dbNow,
+  M02_EVENTS,
+  m02Error,
   teacherTransaction,
   type M02Actor,
 } from "../shared";
@@ -17,7 +19,7 @@ async function ensureClass(
   const row = await tx.classroom.findFirst({
     where: { workspaceId, id: classId },
   });
-  if (!row) throw new DomainError("NOT_FOUND", undefined, 404);
+  if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
   return row;
 }
 
@@ -113,4 +115,45 @@ export function classStudentsCsv(
     ),
   ];
   return `\uFEFF${lines.join("\r\n")}\r\n`;
+}
+
+export async function exportClassStudentsCsv(actor: M02Actor, classId: string) {
+  idSchema.parse(classId);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      await ensureClass(tx, workspaceId, classId);
+      const members = await tx.membership.findMany({
+        where: { workspaceId, classId },
+        orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
+        include: { student: { include: { user: true } } },
+      });
+      const csv = classStudentsCsv(
+        members.map((row) => ({
+          code: row.student.code,
+          name: row.alias ?? row.student.user?.name ?? "",
+          status: row.status,
+          joinedAt: row.joinedAt,
+          endedAt: row.endedAt,
+        })),
+      );
+      const event = M02_EVENTS.classStudentsExported;
+      await writeAudit(tx, {
+        actorId: actor.id,
+        action: event,
+        targetType: "Classroom",
+        targetId: classId,
+        workspaceId,
+        after: { rows: members.length },
+        requestId: actor.requestId,
+      });
+      await writeOutbox(tx, {
+        type: event,
+        dedupeKey: `${event}:${classId}:${actor.requestId}`,
+        payload: { workspaceId, classId, rows: members.length },
+      });
+      return csv;
+    },
+  );
 }

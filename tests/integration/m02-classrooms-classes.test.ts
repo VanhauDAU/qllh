@@ -12,7 +12,10 @@ import {
   completionPreview,
   createClass,
   createCourse,
+  deleteCourse,
+  deleteDraftClass,
   getClassDetail,
+  exportClassStudentsCsv,
   listClasses,
   nextCode,
   provisionTeacher,
@@ -103,7 +106,20 @@ describe("M02 classrooms classes", () => {
     );
     await expect(
       getClassDetail(foreignActor, rows[0]!.id),
-    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    ).rejects.toMatchObject({ code: "CLASS_NOT_FOUND" });
+  });
+  it("keeps course history after deleting its draft class", async () => {
+    const course = await createCourse(actor(), { name: `Lịch sử ${suffix}` });
+    const draft = await createClass(actor(), {
+      ...classInput(`Nháp ${suffix}`),
+      courseId: course.id,
+    });
+    await deleteDraftClass(actor(), draft.id, {
+      expectedVersion: draft.version,
+    });
+    await expect(
+      deleteCourse(actor(), course.id, { expectedVersion: course.version }),
+    ).rejects.toMatchObject({ code: "COURSE_HAS_CLASSES" });
   });
 
   it("activates, changes capacity and clones without copying link", async () => {
@@ -293,6 +309,17 @@ describe("M02 classrooms classes", () => {
     expect(listed.find((row) => row.id === member.id)?.name).toBe(
       `Học viên ${suffix}`,
     );
+    const csv = await exportClassStudentsCsv(actor(), created.id);
+    expect(csv).toContain(`HV${suffix}`);
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(
+      await owner.outboxEvent.count({
+        where: {
+          type: "m02.class.students_exported",
+          dedupeKey: `m02.class.students_exported:${created.id}:${ids.requestId}`,
+        },
+      }),
+    ).toBe(1);
     const completed = await completeClass(actor(), created.id, {
       expectedVersion: active.version,
       completionMode: "MATERIALS_AND_RESULTS",

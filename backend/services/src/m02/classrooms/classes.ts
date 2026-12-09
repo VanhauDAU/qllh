@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  DomainError,
   classCapacitySchema,
   classChangeCourseSchema,
   classInputSchema,
@@ -35,7 +34,7 @@ const idSchema = z.string().min(1);
 const countable = ["DRAFT", "ACTIVE"] as const;
 
 function notFound(): never {
-  throw new DomainError("NOT_FOUND", undefined, 404);
+  throw m02Error("CLASS_NOT_FOUND", undefined, 404);
 }
 function publicClass<
   T extends {
@@ -70,7 +69,13 @@ async function emit(
   actor: M02Actor,
   workspaceId: string,
   event: (typeof M02_EVENTS)[keyof typeof M02_EVENTS],
-  row: { id: string; code: string; version: number; status: string },
+  row: {
+    id: string;
+    code: string;
+    version: number;
+    status: string;
+    courseId?: string;
+  },
 ) {
   await writeAudit(tx, {
     actorId: actor.id,
@@ -78,13 +83,23 @@ async function emit(
     targetType: "Classroom",
     targetId: row.id,
     workspaceId,
-    after: { code: row.code, status: row.status, version: row.version },
+    after: {
+      code: row.code,
+      status: row.status,
+      version: row.version,
+      ...(row.courseId ? { courseId: row.courseId } : {}),
+    },
     requestId: actor.requestId,
   });
   await writeOutbox(tx, {
     type: event,
     dedupeKey: `${event}:${row.id}:${row.version}`,
-    payload: { workspaceId, classId: row.id, version: row.version },
+    payload: {
+      workspaceId,
+      classId: row.id,
+      version: row.version,
+      ...(row.courseId ? { courseId: row.courseId } : {}),
+    },
   });
 }
 async function getClass(
@@ -223,7 +238,7 @@ export async function listClasses(actor: M02Actor, rawInput: unknown) {
                   ),
                 );
             } catch {
-              throw m02Error("CLASS_STATE_INVALID", undefined, 400);
+              throw m02Error("INVALID_CURSOR", undefined, 400);
             }
           })()
         : null;
@@ -319,7 +334,7 @@ export async function listClasses(actor: M02Actor, rawInput: unknown) {
           cursor[0] &&
           Number.isNaN(new Date(cursor[0]).getTime())
         )
-          throw m02Error("CLASS_STATE_INVALID", undefined, 400);
+          throw m02Error("INVALID_CURSOR", undefined, 400);
         let after: Prisma.ClassroomWhereInput;
         if (sort === "expectedStart") {
           const value = cursor[0] ? new Date(cursor[0]) : null;
@@ -341,7 +356,7 @@ export async function listClasses(actor: M02Actor, rawInput: unknown) {
                   ],
                 };
         } else {
-          if (!cursor[0]) throw m02Error("CLASS_STATE_INVALID", undefined, 400);
+          if (!cursor[0]) throw m02Error("INVALID_CURSOR", undefined, 400);
           const value = sort === "name" ? cursor[0] : new Date(cursor[0]);
           after = {
             OR: [

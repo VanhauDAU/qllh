@@ -41,6 +41,7 @@ export function CoursesScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Course | "new" | null>(null);
   const [confirming, setConfirming] = useState<Course | null>(null);
+  const [deleting, setDeleting] = useState<Course | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
@@ -189,6 +190,14 @@ export function CoursesScreen() {
                       ? t("m02ClassroomsArchive")
                       : t("m02ClassroomsRestore")}
                   </Button>
+                  {course.classCount === 0 && (
+                    <Button
+                      variant="destructive"
+                      onClick={() => setDeleting(course)}
+                    >
+                      {t("m02ClassroomsDeleteCourse")}
+                    </Button>
+                  )}
                 </div>
               </article>
             ))}
@@ -282,6 +291,26 @@ export function CoursesScreen() {
             `/api/m02/courses/${confirming.id}/${confirming.status === "ACTIVE" ? "archive" : "restore"}`,
             { method: "POST", body: { expectedVersion: confirming.version } },
           );
+          if (result.ok) void load();
+          return result;
+        }}
+      />
+      <ActionDialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={t("m02ClassroomsDeleteCourse")}
+        description={t("m02ClassroomsDeleteCourseConfirm")}
+        submitLabel={t("m02ClassroomsDeleteCourse")}
+        destructive
+        reason={false}
+        onSubmit={async () => {
+          if (!deleting) return { ok: false, code: "BAD_REQUEST" };
+          const result = await apiRequest(`/api/m02/courses/${deleting.id}`, {
+            method: "DELETE",
+            body: { expectedVersion: deleting.version },
+          });
           if (result.ok) void load();
           return result;
         }}

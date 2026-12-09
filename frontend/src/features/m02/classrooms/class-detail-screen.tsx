@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button } from "@qllh/ui/components/button";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
@@ -13,6 +13,7 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { MediaLink } from "@/features/portals/shared/media-link";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
 
 type Detail = {
@@ -31,6 +32,7 @@ type Detail = {
   baseFee: string;
   timezone: string;
   course: { id: string; code: string; name: string };
+  imageAssetId: string | null;
   note: { body: string; version: number } | null;
 };
 type Stats = {
@@ -119,6 +121,10 @@ export function ClassDetailScreen({
   const [expectedEnd, setExpectedEnd] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [imageStatus, setImageStatus] = useState<
+    "UPLOADED" | "SCANNING" | "READY" | "REJECTED" | null
+  >(null);
+  const [imageAssetId, setImageAssetId] = useState<string | null>(null);
   const tabs = tabIds.map((id, index) => ({ id, label: t(tabKeys[index]!) }));
   const active = pickTab(tabs, tab);
 
@@ -251,6 +257,82 @@ export function ClassDetailScreen({
     toast.success(t("m02ClassroomsSaved"));
     void load();
   }
+  async function uploadImage(file: File | undefined) {
+    if (!file) return;
+    const extension = file.name.split(".").at(-1)?.toLowerCase();
+    if (
+      !extension ||
+      !["jpg", "jpeg", "png", "webp"].includes(extension) ||
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+    ) {
+      toast.error(errorText("UNSUPPORTED_IMAGE"));
+      return;
+    }
+    if (file.size <= 0 || file.size > 5_000_000) {
+      toast.error(errorText("INVALID_SIZE"));
+      return;
+    }
+    setSaving(true);
+    const url = `/api/m02/classes/${encodeURIComponent(classId)}/image-uploads`;
+    const reserved = await apiRequest<{ id: string; uploadUrl: string }>(url, {
+      method: "POST",
+      body: {
+        originalName: file.name,
+        extension,
+        declaredMime: file.type,
+        bytes: file.size,
+      },
+    });
+    if (!reserved.ok) {
+      setSaving(false);
+      toast.error(errorText(reserved.code));
+      return;
+    }
+    try {
+      const put = await fetch(reserved.data.uploadUrl, {
+        method: "PUT",
+        headers: { "content-type": file.type },
+        body: file,
+      });
+      if (!put.ok) throw new Error("UPLOAD_FAILED");
+    } catch {
+      setSaving(false);
+      toast.error(errorText("UPLOAD_FAILED"));
+      return;
+    }
+    const completed = await apiRequest(url, {
+      method: "PATCH",
+      body: { assetId: reserved.data.id },
+    });
+    setSaving(false);
+    if (!completed.ok) {
+      toast.error(
+        completed.details?.quota
+          ? t("m02ClassroomsQuotaExceeded")
+          : errorText(completed.code),
+      );
+      return;
+    }
+    setImageAssetId(reserved.data.id);
+    setImageStatus("UPLOADED");
+  }
+  useEffect(() => {
+    if (!imageAssetId || imageStatus === "READY" || imageStatus === "REJECTED")
+      return;
+    const timer = window.setInterval(() => {
+      void apiRequest<{
+        status: "UPLOADED" | "SCANNING" | "READY" | "REJECTED";
+      }>(
+        `/api/m02/classes/${encodeURIComponent(classId)}/image-uploads?assetId=${encodeURIComponent(imageAssetId)}`,
+      ).then((result) => {
+        if (result.ok) {
+          setImageStatus(result.data.status);
+          if (result.data.status === "READY") void load();
+        }
+      });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [classId, imageAssetId, imageStatus, load]);
   async function clone() {
     if (!detail) return;
     const result = await apiRequest<{ id: string }>(
@@ -339,7 +421,18 @@ export function ClassDetailScreen({
             />
           )}
           {active === "hoc-vien" && (
-            <DataPanel title={t("m02ClassroomsTabStudents")}>
+            <DataPanel
+              title={t("m02ClassroomsTabStudents")}
+              actions={
+                <a
+                  href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
+                  className={buttonVariants({ variant: "outline" })}
+                  download
+                >
+                  {t("m02ClassroomsExportStudents")}
+                </a>
+              }
+            >
               {students.length ? (
                 <div className="divide-y">
                   {students.map((student) => (
@@ -562,6 +655,38 @@ export function ClassDetailScreen({
                   >
                     {t("m02ClassroomsNoteSave")}
                   </Button>
+                </div>
+              </DataPanel>
+              <DataPanel title={t("m02ClassroomsImage")}>
+                <div className="grid gap-3 p-4">
+                  {detail.imageAssetId && (
+                    <MediaLink
+                      assetId={detail.imageAssetId}
+                      label={t("m02ClassroomsImageView")}
+                    />
+                  )}
+                  <label className="grid gap-1 text-sm">
+                    {t("m02ClassroomsImageUpload")}
+                    <Input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={saving}
+                      onChange={(event) =>
+                        void uploadImage(event.target.files?.[0])
+                      }
+                    />
+                  </label>
+                  {(imageStatus === "UPLOADED" ||
+                    imageStatus === "SCANNING") && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {t("m02ClassroomsImageProcessing")}
+                    </p>
+                  )}
+                  {imageStatus === "REJECTED" && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t("m02ClassroomsImageRejected")}
+                    </p>
+                  )}
                 </div>
               </DataPanel>
               <DataPanel>

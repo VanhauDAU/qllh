@@ -4,6 +4,7 @@ import { db } from "@qllh/database";
 import {
   archiveCourse,
   createCourse,
+  deleteCourse,
   listCourses,
   provisionTeacher,
   restoreCourse,
@@ -104,5 +105,21 @@ describe("M02 classrooms courses", () => {
     });
     const second = await createCourse(actor(teacher), { name: `${name} 2` });
     expect(Number(second.code.slice(2))).toBe(Number(first.code.slice(2)) + 1);
+  });
+  it("deletes a course that has never had a class", async () => {
+    const row = await createCourse(actor(teacher), { name: `Xóa ${suffix}` });
+    const deleted = await deleteCourse(actor(teacher), row.id, {
+      expectedVersion: row.version,
+    });
+    expect(deleted.id).toBe(row.id);
+    expect(await owner.course.findUnique({ where: { id: row.id } })).toBeNull();
+    expect(
+      await owner.outboxEvent.count({
+        where: {
+          type: "m02.course.deleted",
+          dedupeKey: `m02.course.deleted:${row.id}:1`,
+        },
+      }),
+    ).toBe(1);
   });
 });

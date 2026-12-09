@@ -1,6 +1,5 @@
 import { z } from "zod";
 import {
-  DomainError,
   courseInputSchema,
   courseUpdateSchema,
   M02_LIMITS,
@@ -19,6 +18,7 @@ import {
   m02Error,
   nextCode,
   teacherTransaction,
+  withCapacityLock,
   type M02Actor,
 } from "../shared";
 
@@ -41,7 +41,7 @@ function safeCursor(cursor: string | undefined) {
       throw new Error("INVALID_CURSOR");
     return parsed;
   } catch {
-    throw m02Error("CLASS_STATE_INVALID", undefined, 400);
+    throw m02Error("INVALID_CURSOR", undefined, 400);
   }
 }
 
@@ -179,7 +179,7 @@ export async function updateCourse(
         const current = await tx.course.findFirst({
           where: { id: courseId, workspaceId },
         });
-        if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+        if (!current) throw m02Error("COURSE_NOT_FOUND", undefined, 404);
         assertExpectedVersion(current.version, input.expectedVersion);
         if (current.status !== "ACTIVE") throw m02Error("COURSE_ARCHIVED");
         const result = await tx.course.updateMany({
@@ -225,7 +225,7 @@ export async function archiveCourse(
       const current = await tx.course.findFirst({
         where: { id: courseId, workspaceId },
       });
-      if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!current) throw m02Error("COURSE_NOT_FOUND", undefined, 404);
       assertExpectedVersion(current.version, input.expectedVersion);
       if (current.status !== "ACTIVE") throw m02Error("COURSE_ARCHIVED");
       const open = await tx.classroom.count({
@@ -271,7 +271,7 @@ export async function restoreCourse(
         const current = await tx.course.findFirst({
           where: { id: courseId, workspaceId },
         });
-        if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+        if (!current) throw m02Error("COURSE_NOT_FOUND", undefined, 404);
         assertExpectedVersion(current.version, input.expectedVersion);
         if (current.status !== "ARCHIVED")
           throw m02Error("CLASS_STATE_INVALID");
@@ -307,4 +307,67 @@ export async function restoreCourse(
   } catch (error) {
     throw mapM02UniqueViolation(error) ?? error;
   }
+}
+
+/** Xóa chỉ khi khóa chưa từng có lớp; lịch sử audit giữ bất biến sau khi xóa lớp nháp. */
+export async function deleteCourse(
+  actor: M02Actor,
+  courseId: string,
+  rawInput: unknown,
+) {
+  idSchema.parse(courseId);
+  const input = commandSchema.parse(rawInput);
+  return teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+    withCapacityLock(tx, { workspaceId, classIds: [] }, async () => {
+      const current = await tx.course.findFirst({
+        where: { workspaceId, id: courseId },
+      });
+      if (!current) throw m02Error("COURSE_NOT_FOUND", undefined, 404);
+      assertExpectedVersion(current.version, input.expectedVersion);
+      if (await tx.classroom.count({ where: { workspaceId, courseId } }))
+        throw m02Error("COURSE_HAS_CLASSES");
+      const history = await tx.auditEvent.findMany({
+        where: {
+          workspaceId,
+          targetType: "Classroom",
+          action: { in: [M02_EVENTS.classCreated, M02_EVENTS.classCloned] },
+        },
+        select: { targetId: true, after: true },
+      });
+      const legacyIds: string[] = [];
+      for (const record of history) {
+        const after =
+          record.after &&
+          typeof record.after === "object" &&
+          !Array.isArray(record.after)
+            ? (record.after as Record<string, unknown>)
+            : {};
+        if (after.courseId === courseId) throw m02Error("COURSE_HAS_CLASSES");
+        if (!after.courseId && record.targetId) legacyIds.push(record.targetId);
+      }
+      if (legacyIds.length) {
+        const existing = await tx.classroom.findMany({
+          where: { workspaceId, id: { in: legacyIds } },
+          select: { id: true },
+        });
+        const present = new Set(existing.map((row) => row.id));
+        if (legacyIds.some((id) => !present.has(id)))
+          throw m02Error("COURSE_HAS_CLASSES");
+      }
+      const result = await tx.course.deleteMany({
+        where: { workspaceId, id: courseId, version: current.version },
+      });
+      if (!result.count) throw m02Error("CLASS_STATE_INVALID");
+      if (current.status === "ACTIVE")
+        await tx.workspaceUsage.update({
+          where: { workspaceId },
+          data: { courseCount: { decrement: 1 } },
+        });
+      await auditCourse(tx, actor, workspaceId, M02_EVENTS.courseDeleted, {
+        ...current,
+        version: current.version + 1,
+      });
+      return { id: courseId };
+    }),
+  );
 }

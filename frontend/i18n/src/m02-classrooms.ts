@@ -5,6 +5,17 @@
  */
 export const m02Classrooms = {
   vi: {
+    m02ClassroomsQuotaExceeded: "Không gian lưu trữ đã đạt giới hạn.",
+    m02ClassroomsImage: "Ảnh lớp",
+    m02ClassroomsImageUpload: "Tải ảnh lớp",
+    m02ClassroomsImageProcessing:
+      "Ảnh đang được kiểm tra. Hãy tải lại để xem kết quả.",
+    m02ClassroomsImageRejected: "Ảnh không được chấp nhận.",
+    m02ClassroomsImageView: "Xem ảnh lớp",
+    m02ClassroomsExportStudents: "Xuất CSV học viên",
+    m02ClassroomsDeleteCourse: "Xóa khóa học",
+    m02ClassroomsDeleteCourseConfirm:
+      "Chỉ xóa được khóa học chưa từng có lớp. Thao tác này không thể hoàn tác.",
     m02ClassroomsInvitations: "Lời mời",
     m02ClassroomsNotOpen: "Chưa mở",
     m02ClassroomsAdmission: "Tuyển sinh",
@@ -101,6 +112,17 @@ export const m02Classrooms = {
     m02ClassroomsSaved: "Đã lưu khóa học.",
   },
   en: {
+    m02ClassroomsQuotaExceeded: "Workspace storage is full.",
+    m02ClassroomsImage: "Class image",
+    m02ClassroomsImageUpload: "Upload class image",
+    m02ClassroomsImageProcessing:
+      "The image is being checked. Reload to see the result.",
+    m02ClassroomsImageRejected: "The image was rejected.",
+    m02ClassroomsImageView: "View class image",
+    m02ClassroomsExportStudents: "Export students CSV",
+    m02ClassroomsDeleteCourse: "Delete course",
+    m02ClassroomsDeleteCourseConfirm:
+      "Only a course that has never had a class can be deleted. This cannot be undone.",
     m02ClassroomsInvitations: "Invitations",
     m02ClassroomsNotOpen: "Not open",
     m02ClassroomsAdmission: "Admissions",
@@ -196,6 +218,16 @@ export const m02Classrooms = {
     m02ClassroomsSaved: "Course saved.",
   },
   "zh-CN": {
+    m02ClassroomsQuotaExceeded: "工作区存储空间已满。",
+    m02ClassroomsImage: "班级图片",
+    m02ClassroomsImageUpload: "上传班级图片",
+    m02ClassroomsImageProcessing: "正在检查图片。请刷新查看结果。",
+    m02ClassroomsImageRejected: "图片未通过检查。",
+    m02ClassroomsImageView: "查看班级图片",
+    m02ClassroomsExportStudents: "导出学员 CSV",
+    m02ClassroomsDeleteCourse: "删除课程",
+    m02ClassroomsDeleteCourseConfirm:
+      "只能删除从未有过班级的课程。此操作无法撤销。",
     m02ClassroomsInvitations: "邀请",
     m02ClassroomsNotOpen: "未开放",
     m02ClassroomsAdmission: "招生",

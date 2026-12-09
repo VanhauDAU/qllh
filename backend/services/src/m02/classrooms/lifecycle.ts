@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  DomainError,
-  classCompleteSchema,
-  classReopenSchema,
-} from "@qllh/domain";
+import { classCompleteSchema, classReopenSchema } from "@qllh/domain";
 import {
   assertExpectedVersion,
   writeAudit,
@@ -118,7 +114,7 @@ export async function completionPreview(actor: M02Actor, classId: string) {
       const row = await tx.classroom.findFirst({
         where: { workspaceId, id: classId },
       });
-      if (!row) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       const [applications, invitations, holds, memberships] = await Promise.all(
         [
           tx.application.count({
@@ -170,7 +166,7 @@ export async function completeClass(
       const current = await tx.classroom.findFirst({
         where: { workspaceId, id: classId },
       });
-      if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!current) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       assertExpectedVersion(current.version, input.expectedVersion);
       if (current.status !== "ACTIVE") throw m02Error("CLASS_STATE_INVALID");
       await tx.invitation.updateMany({
@@ -251,7 +247,7 @@ export async function reopenClass(
       const current = await tx.classroom.findFirst({
         where: { workspaceId, id: classId },
       });
-      if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!current) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       assertExpectedVersion(current.version, input.expectedVersion);
       if (current.status !== "COMPLETED") throw m02Error("CLASS_STATE_INVALID");
       const limit = await tx.workspaceLimit.findUnique({
@@ -342,7 +338,7 @@ export async function archiveClass(
       const current = await tx.classroom.findFirst({
         where: { workspaceId, id: classId },
       });
-      if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!current) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       assertExpectedVersion(current.version, input.expectedVersion);
       if (current.status !== "COMPLETED") throw m02Error("CLASS_STATE_INVALID");
       const row = await tx.classroom.update({
@@ -378,7 +374,7 @@ export async function restoreClass(
       const current = await tx.classroom.findFirst({
         where: { workspaceId, id: classId },
       });
-      if (!current) throw new DomainError("NOT_FOUND", undefined, 404);
+      if (!current) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       assertExpectedVersion(current.version, input.expectedVersion);
       if (current.status !== "ARCHIVED") throw m02Error("CLASS_STATE_INVALID");
       const row = await tx.classroom.update({

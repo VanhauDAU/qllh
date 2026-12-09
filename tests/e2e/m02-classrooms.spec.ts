@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { provisionTeacher } from "@qllh/services";
 import {
@@ -14,6 +15,27 @@ const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
 const password = `Bac-ha-${suffix}-Lake!`;
 let token = "";
+function png() {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(1, 0);
+  header.writeUInt32BE(1, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.from([0, 30, 120, 190]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(row)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 test.beforeAll(async () => {
   await resetLoopbackSignInLimit();
@@ -70,6 +92,20 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .fill(`Khóa E2E ${suffix}`);
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
   await expect(page.getByText(`Khóa E2E ${suffix}`)).toBeVisible();
+  await page.getByRole("button", { name: "Tạo khóa học" }).click();
+  await page
+    .getByRole("textbox", { name: "Tên khóa học" })
+    .fill(`Khóa xóa ${suffix}`);
+  await page.getByRole("button", { name: "Lưu", exact: true }).click();
+  const disposable = page
+    .locator("article")
+    .filter({ hasText: `Khóa xóa ${suffix}` });
+  await disposable.getByRole("button", { name: "Xóa khóa học" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Xóa khóa học" })
+    .click();
+  await expect(disposable).toHaveCount(0);
   await page.goto("/giaovien/lop-hoc");
   await page.getByRole("button", { name: "Tạo lớp học" }).click();
   await page
@@ -83,9 +119,22 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
   ).toHaveCount(11);
   await page
     .getByRole("navigation", { name: "Lớp học" })
+    .getByRole("link", { name: "Học viên" })
+    .click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Xuất CSV học viên" }).click();
+  expect((await downloadPromise).suggestedFilename()).toMatch(/students\.csv$/);
+  await page
+    .getByRole("navigation", { name: "Lớp học" })
     .getByRole("link", { name: "Cài đặt lớp" })
     .click();
   await expect(page).toHaveURL(/tab=cai-dat/);
+  await page
+    .getByLabel("Tải ảnh lớp")
+    .setInputFiles({ name: "class.png", mimeType: "image/png", buffer: png() });
+  await expect(
+    page.getByRole("status").filter({ hasText: "Ảnh đang được kiểm tra" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Kích hoạt" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
   await expect(
