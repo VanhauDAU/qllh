@@ -1,0 +1,432 @@
+/**
+ * Job nền M02 ngoài email lời mời (thiết kế mục 14):
+ * - nối outbox `m02.class.image_uploaded` sang queue xử lý ảnh lớp;
+ * - email + thông báo khi lớp kết thúc làm hủy lời mời/đơn;
+ * - nhắc hằng ngày: đơn chờ > 48 giờ, danh sách chờ > 30 ngày;
+ * - đối soát `WorkspaceUsage.studentCount` (chỉ cảnh báo, không tự sửa).
+ *
+ * Mọi đọc/ghi đi qua ngữ cảnh SYSTEM có workspace; quét xuyên workspace chỉ
+ * dùng các policy SELECT `*_system_scan` (Application, Invitation).
+ */
+import { m02ContextTransaction, type Prisma } from "@qllh/database";
+import { M02_LIMITS } from "@qllh/domain";
+import { addSeconds } from "../../m01/shared";
+import { processClassImageAsset } from "../classrooms/media";
+import { M02_EVENTS } from "../shared/events";
+import { workspacePersonCount } from "../shared/occupancy";
+import type { M02Email } from "./dispatch";
+
+/** Tên queue pg-boss (tạo trong `backend/scripts/init.ts`). */
+export const M02_QUEUES = {
+  classImage: "m02-class-image",
+  daily: "m02-daily",
+} as const;
+
+type OutboxLike = { id: string; type: string; payload: unknown };
+
+function system<T>(
+  workspaceId: string,
+  requestId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return m02ContextTransaction(
+    { role: "SYSTEM", workspaceId, requestId },
+    work,
+  );
+}
+
+function scan<T>(
+  requestId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return system("", requestId, work);
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+// ---------------------------------------------------------------------------
+// Ảnh lớp: outbox → queue m02-class-image → processClassImageAsset
+// ---------------------------------------------------------------------------
+
+export type M02ClassImageJob = {
+  assetId: string;
+  ownerUserId: string;
+  ownerRole: "TEACHER";
+  workspaceId: string;
+  classId: string;
+};
+
+/** Dữ liệu job từ sự kiện outbox; null nếu sự kiện thiếu chủ sở hữu/đối tượng. */
+export function m02ClassImageJob(event: OutboxLike): M02ClassImageJob | null {
+  if (event.type !== M02_EVENTS.classImageUploaded) return null;
+  return readClassImageJob(event.payload);
+}
+
+function readClassImageJob(data: unknown): M02ClassImageJob | null {
+  const payload = (data ?? {}) as Record<string, unknown>;
+  const job = {
+    assetId: text(payload.assetId),
+    ownerUserId: text(payload.ownerUserId),
+    ownerRole: text(payload.ownerRole),
+    workspaceId: text(payload.workspaceId),
+    classId: text(payload.classId),
+  };
+  if (
+    !job.assetId ||
+    !job.ownerUserId ||
+    job.ownerRole !== "TEACHER" ||
+    !job.workspaceId ||
+    !job.classId
+  )
+    return null;
+  return { ...job, ownerRole: "TEACHER" };
+}
+
+/**
+ * Chạy một job ảnh lớp. Ảnh bị từ chối thì hàm xử lý đã chuyển REJECTED trước
+ * khi ném lỗi; lần retry sau gặp trạng thái khác UPLOADED nên không làm gì.
+ */
+export async function runM02ClassImageJob(data: unknown) {
+  const job = readClassImageJob(data);
+  if (!job) return false;
+  await processClassImageAsset(job.assetId, {
+    ownerUserId: job.ownerUserId,
+    ownerRole: job.ownerRole,
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Lớp kết thúc: báo người có lời mời bị thu hồi / đơn bị hủy (thiết kế 8.8)
+// ---------------------------------------------------------------------------
+
+type Locale = "vi" | "en" | "zh-CN";
+const LOCALES: Locale[] = ["vi", "en", "zh-CN"];
+/** null = chưa biết locale (hồ sơ người dùng nằm ngoài quyền SYSTEM): gửi cả ba. */
+const asLocale = (value: string | null | undefined): Locale | null =>
+  value === "vi" || value === "en" || value === "zh-CN" ? value : null;
+
+type Recipient = {
+  email: string;
+  locale: Locale | null;
+  userId: string | null;
+  target: { targetType: "Invitation" | "Application"; targetId: string };
+};
+
+/**
+ * Người bị ảnh hưởng bởi lần kết thúc lớp hiện tại. Kết thúc lớp ghi cùng một
+ * mốc `lock.now` cho `completedAt`, `Invitation.endedAt` và
+ * `Application.reviewedAt`, nên khớp mốc đó là đúng lần kết thúc này. Đơn chưa
+ * xác minh không được email (địa chỉ chưa được chủ sở hữu xác nhận).
+ */
+async function completionAudience(
+  tx: Prisma.TransactionClient,
+  workspaceId: string,
+  classId: string,
+) {
+  const classroom = await tx.classroom.findFirst({
+    where: { id: classId, workspaceId },
+    select: { name: true, status: true, completedAt: true },
+  });
+  if (
+    !classroom?.completedAt ||
+    (classroom.status !== "COMPLETED" && classroom.status !== "ARCHIVED")
+  )
+    return null;
+  const at = classroom.completedAt;
+  const [invitations, applications] = await Promise.all([
+    tx.invitation.findMany({
+      where: {
+        workspaceId,
+        classId,
+        status: "REVOKED",
+        endReason: "CLASS_COMPLETED",
+        endedAt: at,
+      },
+      select: {
+        id: true,
+        emailNormalized: true,
+        userId: true,
+        applicationId: true,
+      },
+      orderBy: { id: "asc" },
+    }),
+    tx.application.findMany({
+      where: {
+        workspaceId,
+        classId,
+        status: "CANCELLED",
+        publicReason: "CLASS_COMPLETED",
+        reviewedAt: at,
+        verifiedAt: { not: null },
+      },
+      select: {
+        id: true,
+        emailNormalized: true,
+        userId: true,
+        locale: true,
+      },
+      orderBy: { id: "asc" },
+    }),
+  ]);
+  const byEmail = new Map<string, Recipient>();
+  const appLocale = new Map(applications.map((row) => [row.id, row.locale]));
+  // Lời mời trước: người vừa có đơn vừa có lời mời chỉ nhận một email.
+  for (const invitation of invitations)
+    if (!byEmail.has(invitation.emailNormalized))
+      byEmail.set(invitation.emailNormalized, {
+        email: invitation.emailNormalized,
+        // Locale người nộp chọn trên đơn; lời mời trực tiếp không có locale.
+        locale: asLocale(
+          invitation.applicationId
+            ? appLocale.get(invitation.applicationId)
+            : null,
+        ),
+        userId: invitation.userId,
+        target: { targetType: "Invitation", targetId: invitation.id },
+      });
+  for (const application of applications)
+    if (!byEmail.has(application.emailNormalized))
+      byEmail.set(application.emailNormalized, {
+        email: application.emailNormalized,
+        locale: asLocale(application.locale),
+        userId: application.userId,
+        target: { targetType: "Application", targetId: application.id },
+      });
+  return { className: classroom.name, recipients: [...byEmail.values()] };
+}
+
+const completedCopy: Record<
+  Locale,
+  { subject: (name: string) => string; body: (name: string) => string }
+> = {
+  vi: {
+    subject: (name) => `Lớp ${name} đã kết thúc`,
+    body: (name) =>
+      `Lớp ${name} đã kết thúc nên lời mời hoặc đơn đăng ký của bạn cho lớp này đã được hủy. Bạn không cần làm gì thêm.`,
+  },
+  en: {
+    subject: (name) => `Class ${name} has ended`,
+    body: (name) =>
+      `Class ${name} has ended, so your invitation or application for it has been cancelled. No action is needed.`,
+  },
+  "zh-CN": {
+    subject: (name) => `班级 ${name} 已结课`,
+    body: (name) =>
+      `班级 ${name} 已结课，您对该班级的邀请或报名已取消，无需进一步操作。`,
+  },
+};
+
+/** Email (một thư mỗi người, theo locale người nhận) cho `m02.class.completed`. */
+export async function m02ClassCompletedEmails(
+  event: OutboxLike,
+): Promise<M02Email[]> {
+  if (event.type !== M02_EVENTS.classCompleted) return [];
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const workspaceId = text(payload.workspaceId);
+  const classId = text(payload.classId);
+  if (!workspaceId || !classId) return [];
+  const audience = await system(workspaceId, `outbox:${event.id}`, (tx) =>
+    completionAudience(tx, workspaceId, classId),
+  );
+  if (!audience) return [];
+  return audience.recipients.map((recipient) => {
+    const locales = recipient.locale ? [recipient.locale] : LOCALES;
+    const name = audience.className;
+    return {
+      to: recipient.email,
+      subject: `QLLH · ${locales.map((l) => completedCopy[l].subject(name)).join(" / ")}`,
+      text: locales.map((l) => completedCopy[l].body(name)).join("\n\n"),
+    };
+  });
+}
+
+/** Thông báo web cho người có tài khoản; dedupe `(outboxEventId, userId, kind)`. */
+export async function m02ClassCompletedNotifications(event: OutboxLike) {
+  if (event.type !== M02_EVENTS.classCompleted) return 0;
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const workspaceId = text(payload.workspaceId);
+  const classId = text(payload.classId);
+  if (!workspaceId || !classId) return 0;
+  return system(workspaceId, `outbox:${event.id}`, async (tx) => {
+    const audience = await completionAudience(tx, workspaceId, classId);
+    const data = (audience?.recipients ?? [])
+      .filter((recipient) => recipient.userId)
+      .map((recipient) => ({
+        userId: recipient.userId!,
+        workspaceId,
+        category: "ADMISSION",
+        kind: "class_completed_cancelled",
+        ...recipient.target,
+        params: { classId },
+        outboxEventId: event.id,
+      }));
+    if (!data.length) return 0;
+    const created = await tx.notification.createMany({
+      data,
+      skipDuplicates: true,
+    });
+    return created.count;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Job hằng ngày: nhắc đơn/danh sách chờ treo, đối soát usage
+// ---------------------------------------------------------------------------
+
+/** Ngày lịch UTC `YYYY-MM-DD` dùng trong khóa dedupe. */
+export const m02DailyKey = (now: Date) => now.toISOString().slice(0, 10);
+
+async function enqueueDigest(
+  workspaceId: string,
+  requestId: string,
+  input: { event: string; prefix: string; date: string; count: number },
+) {
+  return system(workspaceId, requestId, async (tx) => {
+    // Khóa dedupe theo workspace + ngày: chạy lại trong ngày không tạo thêm.
+    const created = await tx.outboxEvent.createMany({
+      data: [
+        {
+          type: input.event,
+          dedupeKey: `${input.prefix}:${workspaceId}:${input.date}`,
+          payload: { workspaceId, count: input.count, date: input.date },
+        },
+      ],
+      skipDuplicates: true,
+    });
+    return created.count;
+  });
+}
+
+function countBy(rows: { workspaceId: string }[]) {
+  const counts = new Map<string, number>();
+  for (const row of rows)
+    counts.set(row.workspaceId, (counts.get(row.workspaceId) ?? 0) + 1);
+  return counts;
+}
+
+/** ADMISSION-036: một thông báo tổng hợp/workspace/ngày cho đơn PENDING > 48 giờ. */
+export async function runM02StaleApplicationReminders(now = new Date()) {
+  const requestId = `m02-daily:${now.toISOString()}`;
+  const cutoff = addSeconds(now, -M02_LIMITS.staleApplicationSeconds);
+  const stale = await scan(requestId, (tx) =>
+    tx.application.findMany({
+      where: {
+        status: "PENDING",
+        OR: [
+          { verifiedAt: { lt: cutoff } },
+          { verifiedAt: null, submittedAt: { lt: cutoff } },
+        ],
+      },
+      select: { workspaceId: true },
+    }),
+  );
+  let created = 0;
+  for (const [workspaceId, count] of countBy(stale))
+    created += await enqueueDigest(workspaceId, requestId, {
+      event: M02_EVENTS.applicationStaleReminder,
+      prefix: "application-stale",
+      date: m02DailyKey(now),
+      count,
+    });
+  return created;
+}
+
+/** INVITATION-041: thông báo tổng hợp cho người chờ > 30 ngày. */
+export async function runM02StaleWaitlistReminders(now = new Date()) {
+  const requestId = `m02-daily:${now.toISOString()}`;
+  const cutoff = addSeconds(now, -M02_LIMITS.staleWaitlistDays * 86400);
+  // WaitlistEntry không có policy quét chung: tìm workspace qua đơn WAITLISTED.
+  const waiting = await scan(requestId, (tx) =>
+    tx.application.findMany({
+      where: { status: "WAITLISTED" },
+      select: { workspaceId: true },
+      distinct: ["workspaceId"],
+    }),
+  );
+  let created = 0;
+  for (const { workspaceId } of waiting) {
+    const count = await system(workspaceId, requestId, (tx) =>
+      tx.waitlistEntry.count({
+        where: { workspaceId, status: "WAITING", joinedAt: { lt: cutoff } },
+      }),
+    );
+    if (count)
+      created += await enqueueDigest(workspaceId, requestId, {
+        event: M02_EVENTS.waitlistStaleReminder,
+        prefix: "waitlist-stale",
+        date: m02DailyKey(now),
+        count,
+      });
+  }
+  return created;
+}
+
+export type M02UsageDrift = {
+  workspaceId: string;
+  field: "studentCount";
+  recorded: number;
+  actual: number;
+};
+
+/**
+ * Đối soát hạn mức người (C21): so `WorkspaceUsage.studentCount` với số người
+ * tính lại từ membership + hold. Chỉ trả danh sách lệch để worker log cảnh báo.
+ *
+ * Workspace được tìm qua lời mời/đơn (policy quét chung): mọi người chiếm hạn
+ * mức đều đi vào qua lời mời, nên workspace chưa từng có lời mời/đơn có số
+ * người thật bằng 0.
+ *
+ * TODO(M02 classrooms): `courseCount/classCount` do nhánh
+ * `feat/m02-classrooms-acceptance` đối soát bằng `reconcileClassroomUsage(workspaceId)`;
+ * gọi hàm đó tại đây khi đã có trên `dev` (chưa có lúc viết job này).
+ */
+export async function runM02UsageReconciliation(now = new Date()) {
+  const requestId = `m02-usage:${now.toISOString()}`;
+  const [fromInvitations, fromApplications] = await scan(requestId, (tx) =>
+    Promise.all([
+      tx.invitation.findMany({
+        select: { workspaceId: true },
+        distinct: ["workspaceId"],
+      }),
+      tx.application.findMany({
+        select: { workspaceId: true },
+        distinct: ["workspaceId"],
+      }),
+    ]),
+  );
+  const workspaceIds = [
+    ...new Set(
+      [...fromInvitations, ...fromApplications].map((row) => row.workspaceId),
+    ),
+  ];
+  const drifts: M02UsageDrift[] = [];
+  for (const workspaceId of workspaceIds) {
+    const drift = await system(workspaceId, requestId, async (tx) => {
+      const usage = await tx.workspaceUsage.findUnique({
+        where: { workspaceId },
+        select: { studentCount: true },
+      });
+      if (!usage) return null;
+      const persons = await workspacePersonCount(tx, workspaceId, now);
+      return usage.studentCount === persons.count
+        ? null
+        : {
+            workspaceId,
+            field: "studentCount" as const,
+            recorded: usage.studentCount,
+            actual: persons.count,
+          };
+    });
+    if (drift) drifts.push(drift);
+  }
+  return { checked: workspaceIds.length, drifts };
+}
+
+/** Job `m02-daily`: nhắc tổng hợp + đối soát; worker log kết quả. */
+export async function runM02DailyJobs(now = new Date()) {
+  const applicationReminders = await runM02StaleApplicationReminders(now);
+  const waitlistReminders = await runM02StaleWaitlistReminders(now);
+  const usage = await runM02UsageReconciliation(now);
+  return { applicationReminders, waitlistReminders, usage };
+}

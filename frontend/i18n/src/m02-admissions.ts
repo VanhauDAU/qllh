@@ -276,6 +276,33 @@ export const m02Admissions = {
     m02AdmissionsWorkspaceSlugHint:
       "Phần sau dấu / trong liên kết tuyển sinh, ví dụ “lop-co-lan”.",
     m02AdmissionsYes: "Có",
+    m02AdmissionsNotifyBell: "Thông báo",
+    m02AdmissionsNotifyBellUnread: "Thông báo, {count} chưa đọc",
+    m02AdmissionsNotifyEmpty: "Chưa có thông báo.",
+    m02AdmissionsNotifyGeneric: "Có cập nhật mới về tuyển sinh.",
+    m02AdmissionsNotifyLoadError: "Không tải được thông báo. Vui lòng thử lại.",
+    m02AdmissionsNotifyLoading: "Đang tải thông báo…",
+    m02AdmissionsNotifyMarkAll: "Đánh dấu đã đọc tất cả",
+    m02AdmissionsNotifyNoAccess: "Bạn không còn quyền xem mục này.",
+    m02AdmissionsNotifyTitle: "Thông báo",
+    m02AdmissionsNotifyUnknownClass: "một lớp",
+    m02AdmissionsNotifyUnread: "(chưa đọc)",
+    m02AdmissionsNotify_application_new:
+      "Có đơn đăng ký mới vào lớp {className}.",
+    m02AdmissionsNotify_application_stale:
+      "{count} đơn đăng ký đang chờ xét quá 48 giờ.",
+    m02AdmissionsNotify_class_completed_cancelled:
+      "Lớp {className} đã kết thúc; lời mời hoặc đơn của bạn đã được hủy.",
+    m02AdmissionsNotify_invitation_accepted:
+      "Một học viên đã nhận lời mời vào lớp {className}.",
+    m02AdmissionsNotify_invitation_declined:
+      "Một người đã từ chối lời mời vào lớp {className}.",
+    m02AdmissionsNotify_invitation_expired:
+      "Một lời mời vào lớp {className} đã hết hạn.",
+    m02AdmissionsNotify_waitlist_seat_available:
+      "Lớp {className} có chỗ trống và đang có người chờ.",
+    m02AdmissionsNotify_waitlist_stale:
+      "{count} người trong danh sách chờ đã chờ quá 30 ngày.",
   },
   en: {
     m02AdmissionsAccept: "Accept",
@@ -554,6 +581,34 @@ export const m02Admissions = {
     m02AdmissionsWorkspaceSlugHint:
       "The part after / in the admission link, e.g. “lop-co-lan”.",
     m02AdmissionsYes: "Yes",
+    m02AdmissionsNotifyBell: "Notifications",
+    m02AdmissionsNotifyBellUnread: "Notifications, {count} unread",
+    m02AdmissionsNotifyEmpty: "No notifications yet.",
+    m02AdmissionsNotifyGeneric: "There is a new admissions update.",
+    m02AdmissionsNotifyLoadError:
+      "Could not load notifications. Please try again.",
+    m02AdmissionsNotifyLoading: "Loading notifications…",
+    m02AdmissionsNotifyMarkAll: "Mark all as read",
+    m02AdmissionsNotifyNoAccess: "You no longer have access to this item.",
+    m02AdmissionsNotifyTitle: "Notifications",
+    m02AdmissionsNotifyUnknownClass: "a class",
+    m02AdmissionsNotifyUnread: "(unread)",
+    m02AdmissionsNotify_application_new:
+      "New application for class {className}.",
+    m02AdmissionsNotify_application_stale:
+      "{count} applications have been waiting for review for over 48 hours.",
+    m02AdmissionsNotify_class_completed_cancelled:
+      "Class {className} has ended; your invitation or application was cancelled.",
+    m02AdmissionsNotify_invitation_accepted:
+      "A student accepted the invitation to class {className}.",
+    m02AdmissionsNotify_invitation_declined:
+      "Someone declined the invitation to class {className}.",
+    m02AdmissionsNotify_invitation_expired:
+      "An invitation to class {className} has expired.",
+    m02AdmissionsNotify_waitlist_seat_available:
+      "Class {className} has a free seat and people waiting.",
+    m02AdmissionsNotify_waitlist_stale:
+      "{count} people have been on the waitlist for over 30 days.",
   },
   "zh-CN": {
     m02AdmissionsAccept: "接受",
@@ -806,5 +861,31 @@ export const m02Admissions = {
     m02AdmissionsWorkspaceSlugHint:
       "报名链接中 / 之后的部分，例如“lop-co-lan”。",
     m02AdmissionsYes: "是",
+    m02AdmissionsNotifyBell: "通知",
+    m02AdmissionsNotifyBellUnread: "通知，{count} 条未读",
+    m02AdmissionsNotifyEmpty: "暂无通知。",
+    m02AdmissionsNotifyGeneric: "招生有新的动态。",
+    m02AdmissionsNotifyLoadError: "无法加载通知，请重试。",
+    m02AdmissionsNotifyLoading: "正在加载通知…",
+    m02AdmissionsNotifyMarkAll: "全部标为已读",
+    m02AdmissionsNotifyNoAccess: "您已无权查看此项。",
+    m02AdmissionsNotifyTitle: "通知",
+    m02AdmissionsNotifyUnknownClass: "某班级",
+    m02AdmissionsNotifyUnread: "（未读）",
+    m02AdmissionsNotify_application_new: "班级 {className} 有新的报名。",
+    m02AdmissionsNotify_application_stale:
+      "有 {count} 份报名等待审核已超过 48 小时。",
+    m02AdmissionsNotify_class_completed_cancelled:
+      "班级 {className} 已结课，您的邀请或报名已取消。",
+    m02AdmissionsNotify_invitation_accepted:
+      "有学员接受了班级 {className} 的邀请。",
+    m02AdmissionsNotify_invitation_declined:
+      "有人拒绝了班级 {className} 的邀请。",
+    m02AdmissionsNotify_invitation_expired:
+      "班级 {className} 的一份邀请已过期。",
+    m02AdmissionsNotify_waitlist_seat_available:
+      "班级 {className} 有空位且有人在候补。",
+    m02AdmissionsNotify_waitlist_stale:
+      "有 {count} 人在候补名单中已超过 30 天。",
   },
 } as const;

@@ -124,6 +124,7 @@ export const M02_LIMITS = {
   classNoteMax: 5000,
   classImageBytes: 5_000_000, // STORAGE-012: MB thập phân
   feeMaxDigits: 15,
+  plannedSessionsMax: 500,
   applicantNameMin: 2,
   applicantNameMax: 100,
   chineseNameMax: 50,
@@ -362,6 +363,10 @@ export const httpsUrlSchema = z
   .refine((value) => value.startsWith("https://"), "HTTPS_REQUIRED");
 
 export const calendarDateSchema = z.string().date();
+/** Giờ trong ngày "HH:MM" (24 giờ) theo múi giờ của lớp. */
+export const timeOfDaySchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "INVALID_TIME");
 export const expectedVersionSchema = z.number().int().min(0);
 export const reasonSchema = text(1, M02_LIMITS.reasonMax);
 
@@ -385,6 +390,20 @@ const classFields = {
   expectedEnd: calendarDateSchema.nullable().optional(),
   baseFee: vndAmountSchema,
   timezone: timezoneSchema,
+  plannedWeekdays: z
+    .array(z.number().int().min(0).max(6))
+    .max(7)
+    .default([])
+    .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
+  plannedStartTime: timeOfDaySchema.nullable().optional(),
+  plannedEndTime: timeOfDaySchema.nullable().optional(),
+  plannedSessions: z
+    .number()
+    .int()
+    .min(1)
+    .max(M02_LIMITS.plannedSessionsMax)
+    .nullable()
+    .optional(),
 };
 
 function refineClass(
@@ -393,9 +412,29 @@ function refineClass(
     meetingUrl?: string | null;
     expectedStart?: string | null;
     expectedEnd?: string | null;
+    plannedWeekdays: number[];
+    plannedStartTime?: string | null;
+    plannedEndTime?: string | null;
+    plannedSessions?: number | null;
   },
   ctx: z.RefinementCtx,
 ) {
+  if (Boolean(value.plannedStartTime) !== Boolean(value.plannedEndTime))
+    ctx.addIssue({
+      code: "custom",
+      path: [value.plannedStartTime ? "plannedEndTime" : "plannedStartTime"],
+      message: "PLANNED_TIME_PAIR",
+    });
+  if (
+    value.plannedStartTime &&
+    value.plannedEndTime &&
+    value.plannedEndTime <= value.plannedStartTime
+  )
+    ctx.addIssue({
+      code: "custom",
+      path: ["plannedEndTime"],
+      message: "END_BEFORE_START",
+    });
   if (value.mode === "IN_PERSON" && value.meetingUrl)
     ctx.addIssue({
       code: "custom",

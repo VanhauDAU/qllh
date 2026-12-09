@@ -103,6 +103,9 @@ afterAll(async () => {
 });
 
 describe("M02 classrooms image", () => {
+  it.todo(
+    "xử lý READY, REJECTED và thay ảnh qua queue m02-class-image sau khi worker được nối",
+  );
   it("enforces the decimal 5 MB limit", async () => {
     await expect(
       createClassImageUpload(actor(), classId, {

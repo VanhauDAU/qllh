@@ -1,5 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
+import { NavigationTracker } from "../shared/back-navigation";
+
 import {
   AnnouncementBanner,
   type PortalAnnouncement,
@@ -17,6 +20,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import type { PortalKey } from "../paths";
 import { HeaderClock } from "./header-clock";
 import { LocaleSwitcher } from "./locale-switcher";
+import { NotificationBell } from "./notification-bell";
 import { PageTitle } from "./page-title";
 import { PortalSidebar } from "./portal-sidebar";
 import { StudentTabBar } from "./student-tab-bar";
@@ -69,6 +73,8 @@ export function PortalShell({
               <PageTitle portal={portal} />
               <div className="ml-auto flex shrink-0 items-center gap-1">
                 <HeaderClock timezone={timezone} className="hidden xl:flex" />
+                {/* Thông báo M02 (Q07): giáo viên và học viên; Admin không có. */}
+                {portal === "admin" ? null : <NotificationBell />}
                 <LocaleSwitcher />
                 <ThemeSwitcher initialTheme={initialTheme} />
                 <Separator
@@ -88,6 +94,9 @@ export function PortalShell({
               portal === "student" && "pb-28 md:pb-12",
             )}
           >
+            <Suspense fallback={null}>
+              <NavigationTracker />
+            </Suspense>
             <AnnouncementBanner announcements={announcements} />
             {children}
           </div>

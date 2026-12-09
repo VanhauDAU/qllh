@@ -44,9 +44,12 @@ const toneClass: Record<Tone, string> = {
 /** Nhãn trạng thái thống nhất; nhãn chữ lấy từ khóa dịch `status_<MÃ>`. */
 export function StatusBadge({
   status,
+  label,
   className,
 }: {
   status: string;
+  /** Nhãn riêng khi trạng thái không có bản dịch `status_*` chung. */
+  label?: string;
   className?: string;
 }) {
   const t = useTranslations();
@@ -61,7 +64,7 @@ export function StatusBadge({
       )}
     >
       <span aria-hidden className="size-1.5 rounded-full" />
-      {t.has(key) ? t(key) : status}
+      {label ?? (t.has(key) ? t(key) : status)}
     </Badge>
   );
 }

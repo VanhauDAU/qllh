@@ -157,6 +157,10 @@ function classData(
       : null,
     baseFee: BigInt(input.baseFee),
     timezone: input.timezone,
+    plannedWeekdays: input.plannedWeekdays,
+    plannedStartTime: input.plannedStartTime ?? null,
+    plannedEndTime: input.plannedEndTime ?? null,
+    plannedSessions: input.plannedSessions ?? null,
   };
 }
 
@@ -587,6 +591,10 @@ export async function cloneClass(
               expectedEnd: current.expectedEnd,
               baseFee: current.baseFee,
               timezone: current.timezone,
+              plannedWeekdays: current.plannedWeekdays,
+              plannedStartTime: current.plannedStartTime,
+              plannedEndTime: current.plannedEndTime,
+              plannedSessions: current.plannedSessions,
               createdById: actor.id,
             },
           });

@@ -100,23 +100,47 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("textbox", { name: "Tên khóa học" })
     .fill(`Khóa xóa ${suffix}`);
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
-  const disposable = page
-    .locator("article")
-    .filter({ hasText: `Khóa xóa ${suffix}` });
-  await disposable.getByRole("button", { name: "Xóa khóa học" }).click();
+  await page
+    .getByRole("button", { name: `Thêm thao tác cho Khóa xóa ${suffix}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Xóa khóa học" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Xóa khóa học" })
     .click();
-  await expect(disposable).toHaveCount(0);
+  await expect(page.getByText(`Khóa xóa ${suffix}`)).toHaveCount(0);
   await page.goto("/giaovien/lop-hoc");
   await page.getByRole("button", { name: "Tạo lớp học" }).click();
-  await page
+  const createDialog = page.getByRole("dialog");
+  // Bước 1 bắt lỗi ngay, không cho đi tiếp khi thiếu tên lớp.
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(createDialog.getByText("Bước 1/4")).toBeVisible();
+  await createDialog
     .getByRole("textbox", { name: "Tên lớp" })
     .fill(`Lớp E2E ${suffix}`);
-  await page.getByRole("button", { name: "Lưu", exact: true }).click();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(createDialog.getByText("Bước 2/4")).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  // Bước 3: lịch dự kiến — thứ học, giờ học, số buổi, ngày kết thúc tự tính.
+  await createDialog.getByRole("button", { name: "Thứ Hai" }).click();
+  await createDialog.getByRole("button", { name: "Thứ Tư" }).click();
+  await createDialog.getByLabel("Giờ bắt đầu").fill("18:30");
+  await createDialog.getByLabel("Giờ kết thúc").fill("20:00");
+  await createDialog.getByLabel("Ngày bắt đầu dự kiến").fill("2027-03-01");
+  await createDialog.getByLabel("Số buổi dự kiến").fill("4");
+  await expect(createDialog.getByLabel(/Ngày kết thúc/)).toHaveValue(
+    "2027-03-10",
+  );
+  await expect(
+    createDialog.getByText("90 phút", { exact: false }),
+  ).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(
+    createDialog.getByText("4 buổi", { exact: false }),
+  ).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tạo lớp" }).click();
   await expect(page.getByText(`Lớp E2E ${suffix}`)).toBeVisible();
-  await page.getByRole("link", { name: "Chi tiết" }).click();
+  await page.getByRole("link", { name: `Mở lớp Lớp E2E ${suffix}` }).click();
   await expect(
     page.getByRole("navigation", { name: "Lớp học" }).getByRole("link"),
   ).toHaveCount(11);
@@ -132,21 +156,64 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("link", { name: "Cài đặt lớp" })
     .click();
   await expect(page).toHaveURL(/tab=cai-dat/);
+  // Cài đặt chia mục: chỉ hiện mục đang chọn ở menu bên trái.
+  const sections = page.getByRole("navigation", { name: "Các mục cài đặt" });
+  await expect(page.getByLabel("Giờ bắt đầu")).toHaveCount(0);
+  await sections.getByRole("link", { name: "Lịch dự kiến" }).click();
+  await expect(page).toHaveURL(/muc=lich-hoc/);
+  // Lịch dự kiến (kể cả tổng số buổi) được lưu cùng lớp.
+  await expect(page.getByLabel("Giờ bắt đầu")).toHaveValue("18:30");
+  await expect(page.getByLabel("Số buổi dự kiến")).toHaveValue("4");
+  await expect(page.getByRole("button", { name: "Thứ Hai" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await sections.getByRole("link", { name: "Ảnh lớp" }).click();
   await page
     .getByLabel("Tải ảnh lớp")
     .setInputFiles({ name: "class.png", mimeType: "image/png", buffer: png() });
   await expect(
     page.getByRole("status").filter({ hasText: "Ảnh đang được kiểm tra" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Kích hoạt" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
-  await expect(
-    page.getByRole("button", { name: "Kết thúc lớp" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Kết thúc lớp" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  // Cài đặt: một thanh "Lưu thay đổi" chung, chỉ hiện khi có thay đổi.
+  const unsaved = page.getByRole("region", {
+    name: "Bạn có thay đổi chưa lưu",
+  });
+  await expect(unsaved).toHaveCount(0);
+  await sections.getByRole("link", { name: "Hình thức & học phí" }).click();
+  await page.getByRole("spinbutton", { name: "Sức chứa" }).fill("25");
+  await expect(unsaved).toBeVisible();
+  await unsaved.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(page.getByRole("spinbutton", { name: "Sức chứa" })).toHaveValue(
+    "25",
+  );
+  // Vòng đời: một hành động chính ở đầu trang, còn lại trong menu "⋯";
+  // hộp xác nhận có nút mang tên hành động.
+  const more = page.getByRole("button", {
+    name: `Thêm thao tác cho Lớp E2E ${suffix}`,
+  });
+  await page.getByRole("button", { name: "Kích hoạt", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Kích hoạt", exact: true })
+    .click();
+  await expect(page.getByText("Đang hoạt động").first()).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Kết thúc lớp" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Kết thúc lớp" })
+    .click();
   await expect(page.getByRole("button", { name: "Mở lại lớp" })).toBeVisible();
-  await page.getByRole("button", { name: "Lưu trữ" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Lưu trữ" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lưu trữ" })
+    .click();
   await expect(page.getByRole("button", { name: "Khôi phục" })).toBeVisible();
+  // Đã chuyển qua nhiều tab, nút Quay lại vẫn về danh sách lớp.
+  await page.getByRole("link", { name: "Quay lại Lớp học" }).click();
+  await expect(page).toHaveURL(/\/giaovien\/lop-hoc(\?.*)?$/);
 });

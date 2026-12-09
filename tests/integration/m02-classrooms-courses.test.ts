@@ -5,6 +5,7 @@ import {
   archiveCourse,
   createCourse,
   deleteCourse,
+  getCourse,
   listCourses,
   provisionTeacher,
   restoreCourse,
@@ -121,5 +122,24 @@ describe("M02 classrooms courses", () => {
         },
       }),
     ).toBe(1);
+  });
+  it("reads one course with class counts and hides it from other workspaces", async () => {
+    const row = await createCourse(actor(teacher), {
+      name: `Chi tiết ${suffix}`,
+      description: "Mô tả",
+    });
+    const detail = await getCourse(actor(teacher), row.id);
+    expect(detail).toMatchObject({
+      id: row.id,
+      code: row.code,
+      description: "Mô tả",
+      classCount: 0,
+      classesByStatus: { DRAFT: 0, ACTIVE: 0, COMPLETED: 0, ARCHIVED: 0 },
+    });
+    expect(detail).not.toHaveProperty("workspaceId");
+    await expect(getCourse(actor(other), row.id)).rejects.toMatchObject({
+      code: "COURSE_NOT_FOUND",
+      status: 404,
+    });
   });
 });

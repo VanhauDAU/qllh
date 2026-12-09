@@ -1,6 +1,7 @@
 # Hướng dẫn phát triển
 
 Quy trình nhánh, commit và PR: [Quy ước Git](quy-uoc-git.md).
+Kho ảnh trên Cloudflare R2 và gửi thư thật qua Gmail khi chạy Docker: [R2 và Gmail](r2-va-gmail.md).
 
 1. Cài Docker, Node 24+ và pnpm 11.22.0.
 2. Sao chép `frontend/.env.example` và `backend/.env.example` sang `.env` cùng thư mục.

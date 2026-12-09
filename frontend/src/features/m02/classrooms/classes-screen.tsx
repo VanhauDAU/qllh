@@ -3,33 +3,42 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@qllh/ui/components/dialog";
+  BookOpen,
+  Info,
+  Plus,
+  School,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
-import { Textarea } from "@qllh/ui/components/textarea";
-import { toast } from "@qllh/ui/components/sonner";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
+import { ClassCreateDialog } from "./class-create-dialog";
+import { ClassCollection, type ClassListItem } from "./class-list";
+import {
+  CursorPager,
+  ListSkeleton,
+  LoadError,
+  SearchField,
+} from "./list-parts";
+import { ViewModeToggle, useViewMode } from "./view-mode";
 
 type Course = { id: string; code: string; name: string; status: string };
-type Classroom = {
-  id: string;
-  code: string;
-  name: string;
-  status: string;
-  capacity: number;
-  mode: string;
-  course: Course;
-};
+type Classroom = ClassListItem;
 type Page<T> = { items: T[]; nextCursor: string | null };
 
-export function ClassesScreen() {
+export function ClassesScreen({
+  initialCourseId = "",
+}: {
+  initialCourseId?: string;
+}) {
   const t = useTranslations();
   const errorText = useErrorText();
   const [rows, setRows] = useState<Classroom[]>([]);
@@ -41,24 +50,15 @@ export function ClassesScreen() {
   const [status, setStatus] = useState("");
   const [admission, setAdmission] = useState("");
   const [filterMode, setFilterMode] = useState("");
-  const [filterCourse, setFilterCourse] = useState("");
+  const [filterCourse, setFilterCourse] = useState(initialCourseId);
+  const [showFilters, setShowFilters] = useState(Boolean(initialCourseId));
+  const [view, setView] = useViewMode("classes");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [sort, setSort] = useState("createdAt");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [courseId, setCourseId] = useState("");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [capacity, setCapacity] = useState(20);
-  const [mode, setMode] = useState<"ONLINE" | "IN_PERSON">("ONLINE");
-  const [location, setLocation] = useState("");
-  const [meetingUrl, setMeetingUrl] = useState("");
-  const [baseFee, setBaseFee] = useState("0");
-  const [expectedStart, setExpectedStart] = useState("");
-  const [expectedEnd, setExpectedEnd] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -88,379 +88,246 @@ export function ClassesScreen() {
   useEffect(() => {
     void apiRequest<Page<Course>>("/api/m02/courses?limit=100").then(
       (result) => {
-        if (result.ok) {
-          setCourses(result.data.items);
-          setCourseId(
-            (current) =>
-              current ||
-              result.data.items.find((item) => item.status === "ACTIVE")?.id ||
-              "",
-          );
-        }
+        if (result.ok) setCourses(result.data.items);
       },
     );
   }, []);
 
-  async function create(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    const result = await apiRequest("/api/m02/classes", {
-      method: "POST",
-      body: {
-        courseId,
-        name,
-        description,
-        capacity,
-        mode,
-        location,
-        meetingUrl: mode === "ONLINE" && meetingUrl ? meetingUrl : null,
-        expectedStart: expectedStart || null,
-        expectedEnd: expectedEnd || null,
-        baseFee,
-        timezone: "Asia/Ho_Chi_Minh",
-      },
-    });
-    setSaving(false);
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
-    }
-    toast.success(t("m02ClassroomsSaved"));
-    setOpen(false);
-    void load();
-  }
-
+  const hasActiveCourse = courses.some((course) => course.status === "ACTIVE");
+  const advancedCount = [admission, filterMode, filterCourse, from, to].filter(
+    Boolean,
+  ).length;
+  const reset = (apply: () => void) => {
+    setCursor(null);
+    apply();
+  };
   return (
     <div>
       <PageHeader
         title={t("m02ClassroomsClassesTitle")}
         description={t("m02ClassroomsClassesDescription")}
         actions={
-          <Button
-            onClick={() => setOpen(true)}
-            disabled={!courses.some((course) => course.status === "ACTIVE")}
-          >
+          <Button onClick={() => setOpen(true)} disabled={!hasActiveCourse}>
+            <Plus aria-hidden />
             {t("m02ClassroomsClassCreate")}
           </Button>
         }
       />
-      {!courses.some((course) => course.status === "ACTIVE") && (
-        <p className="mb-4 text-sm text-muted-foreground">
-          {t("m02ClassroomsNoCourses")}
-        </p>
+      {!hasActiveCourse && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-muted/30 p-4 text-sm">
+          <span className="flex items-center gap-2 text-muted-foreground">
+            <Info aria-hidden className="size-4" />
+            {t("m02ClassroomsNoCourses")}
+          </span>
+          <Link
+            href="/giaovien/khoa-hoc"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            <BookOpen aria-hidden />
+            {t("m02ClassroomsCoursesTitle")}
+          </Link>
+        </div>
       )}
-      <DataPanel>
-        <form
-          className="flex flex-wrap gap-2 border-b p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setCursor(null);
-            setQ(qDraft);
-          }}
-        >
-          <Input
-            aria-label={t("m02ClassroomsSearchPlaceholder")}
-            placeholder={t("m02ClassroomsSearchPlaceholder")}
+      <div className="mb-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchField
             value={qDraft}
-            onChange={(event) => setQDraft(event.target.value)}
-            className="min-w-48 flex-1"
+            onChange={setQDraft}
+            onSubmit={() => reset(() => setQ(qDraft))}
           />
-          <select
+          <NativeSelect
             aria-label={t("m02ClassroomsFilterStatus")}
             value={status}
-            onChange={(event) => {
-              setCursor(null);
-              setStatus(event.target.value);
-            }}
-            className="rounded-md border bg-background px-3 text-sm"
+            onChange={(event) => reset(() => setStatus(event.target.value))}
           >
-            <option value="">{t("m02ClassroomsAll")}</option>
-            <option value="DRAFT">{t("m02ClassroomsDraft")}</option>
-            <option value="ACTIVE">{t("m02ClassroomsActive")}</option>
-            <option value="COMPLETED">{t("m02ClassroomsCompleted")}</option>
-            <option value="ARCHIVED">{t("m02ClassroomsArchived")}</option>
-          </select>
-          <select
-            aria-label={t("m02ClassroomsAdmission")}
-            value={admission}
-            onChange={(event) => {
-              setCursor(null);
-              setAdmission(event.target.value);
-            }}
-            className="rounded-md border bg-background px-3 text-sm"
-          >
-            <option value="">{t("m02ClassroomsAdmission")}</option>
-            <option value="NOT_OPEN">{t("m02ClassroomsNotOpen")}</option>
-            <option value="SCHEDULED">{t("m02ClassroomsScheduled")}</option>
-            <option value="OPEN">{t("m02ClassroomsOpen")}</option>
-            <option value="CLOSED">{t("m02ClassroomsClosed")}</option>
-          </select>
-          <select
-            aria-label={t("m02ClassroomsMode")}
-            value={filterMode}
-            onChange={(event) => {
-              setCursor(null);
-              setFilterMode(event.target.value);
-            }}
-            className="rounded-md border bg-background px-3 text-sm"
-          >
-            <option value="">{t("m02ClassroomsMode")}</option>
-            <option value="ONLINE">{t("m02ClassroomsOnline")}</option>
-            <option value="IN_PERSON">{t("m02ClassroomsInPerson")}</option>
-          </select>
-          <select
-            aria-label={t("m02ClassroomsCourse")}
-            value={filterCourse}
-            onChange={(event) => {
-              setCursor(null);
-              setFilterCourse(event.target.value);
-            }}
-            className="rounded-md border bg-background px-3 text-sm"
-          >
-            <option value="">{t("m02ClassroomsCourse")}</option>
-            {courses.map((course) => (
-              <option key={course.id} value={course.id}>
-                {course.name}
-              </option>
-            ))}
-          </select>
-          <label className="flex items-center gap-1 text-sm">
-            {t("m02ClassroomsFrom")}
-            <Input
-              type="date"
-              value={from}
-              onChange={(event) => {
-                setCursor(null);
-                setFrom(event.target.value);
-              }}
-            />
-          </label>
-          <label className="flex items-center gap-1 text-sm">
-            {t("m02ClassroomsTo")}
-            <Input
-              type="date"
-              value={to}
-              onChange={(event) => {
-                setCursor(null);
-                setTo(event.target.value);
-              }}
-            />
-          </label>
-          <select
-            aria-label={t("m02ClassroomsSortNewest")}
+            <NativeSelectOption value="">
+              {t("m02ClassroomsAll")}
+            </NativeSelectOption>
+            <NativeSelectOption value="DRAFT">
+              {t("m02ClassroomsDraft")}
+            </NativeSelectOption>
+            <NativeSelectOption value="ACTIVE">
+              {t("m02ClassroomsActive")}
+            </NativeSelectOption>
+            <NativeSelectOption value="COMPLETED">
+              {t("m02ClassroomsCompleted")}
+            </NativeSelectOption>
+            <NativeSelectOption value="ARCHIVED">
+              {t("m02ClassroomsArchived")}
+            </NativeSelectOption>
+          </NativeSelect>
+          <NativeSelect
+            aria-label={t("m02ClassroomsSort")}
             value={sort}
-            onChange={(event) => {
-              setCursor(null);
-              setSort(event.target.value);
-            }}
-            className="rounded-md border bg-background px-3 text-sm"
+            onChange={(event) => reset(() => setSort(event.target.value))}
           >
-            <option value="createdAt">{t("m02ClassroomsSortNewest")}</option>
-            <option value="name">{t("m02ClassroomsSortName")}</option>
-            <option value="expectedStart">{t("m02ClassroomsSortStart")}</option>
-            <option value="updatedAt">{t("m02ClassroomsSortUpdated")}</option>
-          </select>
-          <Button type="submit" variant="outline">
-            {t("m02ClassroomsSearch")}
+            <NativeSelectOption value="createdAt">
+              {t("m02ClassroomsSortNewest")}
+            </NativeSelectOption>
+            <NativeSelectOption value="name">
+              {t("m02ClassroomsSortName")}
+            </NativeSelectOption>
+            <NativeSelectOption value="expectedStart">
+              {t("m02ClassroomsSortStart")}
+            </NativeSelectOption>
+            <NativeSelectOption value="updatedAt">
+              {t("m02ClassroomsSortUpdated")}
+            </NativeSelectOption>
+          </NativeSelect>
+          <Button
+            variant={showFilters || advancedCount ? "secondary" : "outline"}
+            aria-expanded={showFilters}
+            aria-controls="class-filters"
+            onClick={() => setShowFilters((value) => !value)}
+          >
+            <SlidersHorizontal aria-hidden />
+            {t("m02ClassroomsFilters")}
+            {advancedCount > 0 && (
+              <span className="ml-0.5 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[0.7rem] font-semibold text-primary-foreground tabular-nums">
+                {advancedCount}
+              </span>
+            )}
           </Button>
-        </form>
-        {loading ? (
-          <p className="p-6 text-sm text-muted-foreground">
-            {t("m02ClassroomsLoading")}
-          </p>
-        ) : error ? (
-          <div className="p-6">
-            <p role="alert">{errorText(error)}</p>
-            <Button onClick={() => void load()}>
-              {t("m02ClassroomsRetry")}
-            </Button>
-          </div>
-        ) : rows.length === 0 ? (
-          <EmptyState title={t("m02ClassroomsEmpty")} />
-        ) : (
-          <div className="divide-y">
-            {rows.map((row) => (
-              <article
-                key={row.id}
-                className="flex flex-wrap items-center justify-between gap-3 p-4"
-              >
-                <div>
-                  <p className="font-medium">
-                    {row.name}{" "}
-                    <span className="text-sm text-muted-foreground">
-                      {row.code}
-                    </span>
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {row.course.name} ·{" "}
-                    {row.status === "DRAFT"
-                      ? t("m02ClassroomsDraft")
-                      : row.status === "ACTIVE"
-                        ? t("m02ClassroomsActive")
-                        : row.status === "COMPLETED"
-                          ? t("m02ClassroomsCompleted")
-                          : t("m02ClassroomsArchived")}{" "}
-                    · {t("m02ClassroomsCapacity")}: {row.capacity}
-                  </p>
-                </div>
-                <Link
-                  href={`/giaovien/lop-hoc/${row.id}`}
-                  className={buttonVariants({ variant: "outline" })}
-                >
-                  {t("m02ClassroomsDetails")}
-                </Link>
-              </article>
-            ))}
-          </div>
-        )}
-        {nextCursor && (
-          <div className="border-t p-4">
-            <Button variant="outline" onClick={() => setCursor(nextCursor)}>
-              {t("m02ClassroomsNext")}
-            </Button>
-          </div>
-        )}
-      </DataPanel>
-      {open && (
-        <Dialog
-          open
-          onOpenChange={(value) => {
-            if (!value) setOpen(false);
-          }}
-        >
-          <DialogContent
-            closeLabel={t("modalClose")}
-            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+          <ViewModeToggle mode={view} onChange={setView} />
+        </div>
+        {showFilters && (
+          <div
+            id="class-filters"
+            className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5"
           >
-            <form onSubmit={create} className="grid gap-3">
-              <DialogHeader>
-                <DialogTitle>{t("m02ClassroomsClassCreate")}</DialogTitle>
-              </DialogHeader>
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsCourse")}
-                <select
-                  required
-                  value={courseId}
-                  onChange={(event) => setCourseId(event.target.value)}
-                  className="rounded-md border bg-background p-2"
-                >
-                  {courses
-                    .filter((course) => course.status === "ACTIVE")
-                    .map((course) => (
-                      <option key={course.id} value={course.id}>
-                        {course.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsClassName")}
-                <Input
-                  required
-                  minLength={2}
-                  maxLength={150}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsDescription")}
-                <Textarea
-                  maxLength={5000}
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsCapacity")}
-                  <Input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={capacity}
-                    onChange={(event) =>
-                      setCapacity(Number(event.target.value))
-                    }
-                  />
-                </label>
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsFee")}
-                  <Input
-                    inputMode="numeric"
-                    pattern="[0-9]+"
-                    value={baseFee}
-                    onChange={(event) => setBaseFee(event.target.value)}
-                  />
-                </label>
-              </div>
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsMode")}
-                <select
-                  value={mode}
-                  onChange={(event) =>
-                    setMode(event.target.value as typeof mode)
-                  }
-                  className="rounded-md border bg-background p-2"
-                >
-                  <option value="ONLINE">{t("m02ClassroomsOnline")}</option>
-                  <option value="IN_PERSON">
-                    {t("m02ClassroomsInPerson")}
-                  </option>
-                </select>
-              </label>
-              {mode === "ONLINE" ? (
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsMeetingUrl")}
-                  <Input
-                    type="url"
-                    value={meetingUrl}
-                    onChange={(event) => setMeetingUrl(event.target.value)}
-                  />
-                </label>
-              ) : (
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsLocation")}
-                  <Input
-                    maxLength={300}
-                    value={location}
-                    onChange={(event) => setLocation(event.target.value)}
-                  />
-                </label>
-              )}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsStart")}
-                  <Input
-                    type="date"
-                    value={expectedStart}
-                    onChange={(event) => setExpectedStart(event.target.value)}
-                  />
-                </label>
-                <label className="grid gap-1 text-sm">
-                  {t("m02ClassroomsEnd")}
-                  <Input
-                    type="date"
-                    value={expectedEnd}
-                    onChange={(event) => setExpectedEnd(event.target.value)}
-                  />
-                </label>
-              </div>
-              <div className="flex justify-end gap-2">
+            <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+              {t("m02ClassroomsAdmission")}
+              <NativeSelect
+                className="w-full"
+                value={admission}
+                onChange={(event) =>
+                  reset(() => setAdmission(event.target.value))
+                }
+              >
+                <NativeSelectOption value="">
+                  {t("m02ClassroomsAllAdmission")}
+                </NativeSelectOption>
+                <NativeSelectOption value="NOT_OPEN">
+                  {t("m02ClassroomsNotOpen")}
+                </NativeSelectOption>
+                <NativeSelectOption value="SCHEDULED">
+                  {t("m02ClassroomsScheduled")}
+                </NativeSelectOption>
+                <NativeSelectOption value="OPEN">
+                  {t("m02ClassroomsOpen")}
+                </NativeSelectOption>
+                <NativeSelectOption value="CLOSED">
+                  {t("m02ClassroomsClosed")}
+                </NativeSelectOption>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+              {t("m02ClassroomsMode")}
+              <NativeSelect
+                className="w-full"
+                value={filterMode}
+                onChange={(event) =>
+                  reset(() => setFilterMode(event.target.value))
+                }
+              >
+                <NativeSelectOption value="">
+                  {t("m02ClassroomsAllModes")}
+                </NativeSelectOption>
+                <NativeSelectOption value="ONLINE">
+                  {t("m02ClassroomsOnline")}
+                </NativeSelectOption>
+                <NativeSelectOption value="IN_PERSON">
+                  {t("m02ClassroomsInPerson")}
+                </NativeSelectOption>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+              {t("m02ClassroomsCourse")}
+              <NativeSelect
+                className="w-full"
+                value={filterCourse}
+                onChange={(event) =>
+                  reset(() => setFilterCourse(event.target.value))
+                }
+              >
+                <NativeSelectOption value="">
+                  {t("m02ClassroomsAllCourses")}
+                </NativeSelectOption>
+                {courses.map((course) => (
+                  <NativeSelectOption key={course.id} value={course.id}>
+                    {course.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+              {t("m02ClassroomsFrom")}
+              <Input
+                type="date"
+                value={from}
+                onChange={(event) => reset(() => setFrom(event.target.value))}
+              />
+            </label>
+            <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
+              {t("m02ClassroomsTo")}
+              <Input
+                type="date"
+                value={to}
+                onChange={(event) => reset(() => setTo(event.target.value))}
+              />
+            </label>
+            {advancedCount > 0 && (
+              <div className="sm:col-span-2 lg:col-span-5">
                 <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setOpen(false)}
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    reset(() => {
+                      setAdmission("");
+                      setFilterMode("");
+                      setFilterCourse("");
+                      setFrom("");
+                      setTo("");
+                    })
+                  }
                 >
-                  {t("m02ClassroomsCancel")}
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {t("m02ClassroomsSave")}
+                  <X aria-hidden />
+                  {t("m02ClassroomsClearFilters")}
                 </Button>
               </div>
-            </form>
-          </DialogContent>
-        </Dialog>
+            )}
+          </div>
+        )}
+      </div>
+      {loading ? (
+        <ListSkeleton mode={view} label={t("m02ClassroomsLoadingClasses")} />
+      ) : error ? (
+        <LoadError message={errorText(error)} onRetry={() => void load()} />
+      ) : rows.length === 0 ? (
+        <DataPanel>
+          <EmptyState
+            icon={School}
+            title={t("m02ClassroomsClassesEmpty")}
+            description={t("m02ClassroomsClassesEmptyHint")}
+          />
+        </DataPanel>
+      ) : (
+        <ClassCollection rows={rows} view={view} />
+      )}
+      <CursorPager
+        hasPrevious={cursor !== null}
+        nextCursor={nextCursor}
+        onFirst={() => setCursor(null)}
+        onNext={setCursor}
+      />
+      {open && (
+        <ClassCreateDialog
+          open
+          onOpenChange={setOpen}
+          courses={courses}
+          defaultCourseId={filterCourse}
+          onCreated={() => void load()}
+        />
       )}
     </div>
   );
