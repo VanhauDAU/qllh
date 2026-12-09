@@ -187,28 +187,43 @@ it("round-trips a private S3 object", async () => {
     await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 });
-it("delivers a queued email through the worker to Mailpit", async () => {
-  const boss = await queue();
-  const subject = `QLLH smoke ${suffix}`;
-  const id = await boss.send("email", {
-    to: "smoke@example.invalid",
-    subject,
-    text: "Infrastructure test only",
-  });
-  expect(id).toBeTruthy();
-  try {
-    await expect
-      .poll(
-        async () => {
-          const r = await fetch("http://localhost:8025/api/v1/messages");
-          const data = (await r.json()) as { messages: { Subject: string }[] };
-          return data.messages.some((m) => m.Subject === subject);
-        },
-        { timeout: 20000 },
-      )
-      .toBe(true);
-  } finally {
-    await boss.stop();
-  }
-  logger.info("integration mail verified");
-});
+it(
+  "delivers a queued email through the worker to Mailpit",
+  { timeout: 60_000 },
+  async () => {
+    const boss = await queue();
+    const subject = `QLLH smoke ${suffix}`;
+    // Các file M02 chạy trước đẩy nhiều thư outbox vào cùng queue; ưu tiên thư
+    // kiểm tra để không phải xếp sau cả hàng đợi (worker lấy job theo priority).
+    const id = await boss.send(
+      "email",
+      {
+        to: "smoke@example.invalid",
+        subject,
+        text: "Infrastructure test only",
+      },
+      { priority: 10 },
+    );
+    expect(id).toBeTruthy();
+    try {
+      await expect
+        .poll(
+          async () => {
+            // Tìm theo tiêu đề: danh sách mặc định chỉ có 50 thư mới nhất.
+            const r = await fetch(
+              `http://localhost:8025/api/v1/search?query=${encodeURIComponent(`subject:"${subject}"`)}`,
+            );
+            const data = (await r.json()) as {
+              messages: { Subject: string }[];
+            };
+            return data.messages.some((m) => m.Subject === subject);
+          },
+          { timeout: 45_000 },
+        )
+        .toBe(true);
+    } finally {
+      await boss.stop();
+    }
+    logger.info("integration mail verified");
+  },
+);
