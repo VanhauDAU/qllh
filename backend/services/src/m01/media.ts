@@ -9,7 +9,11 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
-import { actorTransaction, db } from "@qllh/database";
+import {
+  actorTransaction,
+  type Prisma,
+  systemTransaction,
+} from "@qllh/database";
 import { avatarUploadSchema, DomainError, M01_LIMITS } from "@qllh/domain";
 import { type M01Actor, writeAudit, writeOutbox } from "./shared";
 
@@ -510,46 +514,56 @@ export async function processSupportAsset(
   }
 }
 
-export async function cleanupOrphanMedia(now = new Date()) {
+/** Điều kiện ảnh được dọn: tải dở > 24 giờ, ảnh thay thế > 7 ngày, ảnh hỗ trợ không gắn > 7 ngày. */
+function orphanWhere(now: Date): Prisma.MediaAssetWhereInput {
   const pendingCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const orphanCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const assets = await db.mediaAsset.findMany({
-    where: {
-      OR: [
-        { status: "PENDING", updatedAt: { lt: pendingCutoff } },
-        { status: "ORPHANED", updatedAt: { lt: orphanCutoff } },
-        {
-          purpose: "SUPPORT_ATTACHMENT",
-          status: "READY",
-          updatedAt: { lt: orphanCutoff },
-          supportLinks: { none: {} },
-        },
-      ],
-    },
-    include: { ownerUser: { select: { role: true } } },
-    take: 100,
-  });
+  return {
+    OR: [
+      { status: "PENDING", updatedAt: { lt: pendingCutoff } },
+      { status: "ORPHANED", updatedAt: { lt: orphanCutoff } },
+      {
+        purpose: "SUPPORT_ATTACHMENT",
+        status: "READY",
+        updatedAt: { lt: orphanCutoff },
+        supportLinks: { none: {} },
+      },
+    ],
+  };
+}
+
+/**
+ * Dọn ảnh không còn dùng. Chạy trong ngữ cảnh SYSTEM (RLS chỉ cho đọc và đánh
+ * dấu DELETED). Đánh dấu trước với đúng điều kiện để không đụng ảnh vừa được
+ * dùng lại, rồi mới xóa object trong kho.
+ */
+export async function cleanupOrphanMedia(now = new Date()) {
+  const requestId = `media-cleanup-${now.toISOString()}`;
+  const candidates = await systemTransaction(requestId, (tx) =>
+    tx.mediaAsset.findMany({
+      where: orphanWhere(now),
+      select: { id: true, objectKey: true, derivedObjectKey: true },
+      orderBy: { updatedAt: "asc" },
+      take: 100,
+    }),
+  );
   let deleted = 0;
-  for (const asset of assets) {
-    if (!asset.ownerUserId || !asset.ownerUser) continue;
+  // Object không xóa được (kho lỗi tạm thời) được trả về để worker ghi log.
+  const failedKeys: string[] = [];
+  for (const asset of candidates) {
+    const marked = await systemTransaction(requestId, (tx) =>
+      tx.mediaAsset.updateMany({
+        where: { AND: [{ id: asset.id }, orphanWhere(now)] },
+        data: { status: "DELETED" },
+      }),
+    );
+    if (marked.count === 0) continue;
+    deleted += 1;
     for (const key of [asset.objectKey, asset.derivedObjectKey])
       if (key)
-        await mediaStorage.send(
-          new DeleteObjectCommand({ Bucket: mediaBucket, Key: key }),
-        );
-    await actorTransaction(
-      {
-        id: asset.ownerUserId,
-        role: asset.ownerUser.role,
-        requestId: `media-cleanup-${asset.id}`,
-      },
-      (tx) =>
-        tx.mediaAsset.update({
-          where: { id: asset.id },
-          data: { status: "DELETED" },
-        }),
-    );
-    deleted += 1;
+        await mediaStorage
+          .send(new DeleteObjectCommand({ Bucket: mediaBucket, Key: key }))
+          .catch(() => failedKeys.push(key));
   }
-  return { deleted };
+  return { deleted, failedKeys };
 }

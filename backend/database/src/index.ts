@@ -51,3 +51,22 @@ export async function tenantTransaction<T>(
     return work(tx);
   });
 }
+
+/**
+ * Ngữ cảnh cho tác vụ nền của hệ thống (worker), không gắn với người dùng.
+ * RLS chỉ cấp cho 'SYSTEM' các quyền hẹp khai báo trong migration
+ * `202612090001_media_system_maintenance`. Không dùng trong request web.
+ */
+export async function systemTransaction<T>(
+  requestId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('app.user_id', '', true),
+      set_config('app.actor_role', 'SYSTEM', true),
+      set_config('app.workspace_id', '', true),
+      set_config('app.request_id', ${requestId}, true)`;
+    return work(tx);
+  });
+}
