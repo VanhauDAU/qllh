@@ -2,6 +2,7 @@ import { loadEnvFile } from "node:process";
 import { signInThrottleKeys } from "@qllh/backend/sign-in-throttle";
 import { createDatabaseClient } from "@qllh/database";
 import { sha256 } from "@qllh/services";
+import { cleanupM02 } from "./m02-fixtures";
 
 /*
  * Dữ liệu tạm cho E2E: mọi email/id chứa `suffix` và được dọn sau khi chạy.
@@ -115,6 +116,7 @@ export async function cleanupFixtures(suffix: string) {
   await owner.teacherProvisioning.deleteMany({
     where: { userId: { in: userIds } },
   });
+  await cleanupM02(owner, workspaceIds, userIds);
   await owner.workspaceProfile.deleteMany({
     where: { workspaceId: { in: workspaceIds } },
   });

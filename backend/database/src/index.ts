@@ -70,3 +70,56 @@ export async function systemTransaction<T>(
     return work(tx);
   });
 }
+
+/**
+ * Ngữ cảnh RLS hẹp của M02 (ADR 0004, thiết kế M02 mục 6.3). Chỉ service đặt
+ * sau khi đã xác thực/resolve: workspaceId không bao giờ lấy từ client.
+ * - PUBLIC_ADMISSION: khách gửi đơn vào workspace resolve từ slug công khai.
+ * - APPLICANT: người nộp đã mở liên kết email, gắn đúng một applicationId.
+ * - INVITATION_ACCEPT: coordinator nhận lời mời (userId + email của tài khoản).
+ * - SYSTEM: worker xử lý trong một workspace (khác systemTransaction quét chung).
+ */
+export type M02Context =
+  | { role: "PUBLIC_ADMISSION"; workspaceId: string; requestId: string }
+  | {
+      role: "APPLICANT";
+      workspaceId: string;
+      applicationId: string;
+      requestId: string;
+    }
+  | {
+      role: "INVITATION_ACCEPT";
+      workspaceId: string;
+      userId: string;
+      userEmail: string;
+      requestId: string;
+    }
+  | { role: "SYSTEM"; workspaceId: string; requestId: string };
+
+export async function m02ContextTransaction<T>(
+  context: M02Context,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('app.user_id', ${"userId" in context ? context.userId : ""}, true),
+      set_config('app.user_email', ${"userEmail" in context ? context.userEmail : ""}, true),
+      set_config('app.actor_role', ${context.role}, true),
+      set_config('app.workspace_id', ${context.workspaceId}, true),
+      set_config('app.application_id', ${"applicationId" in context ? context.applicationId : ""}, true),
+      set_config('app.request_id', ${context.requestId}, true)`;
+    return work(tx);
+  });
+}
+
+/** Học viên đọc dữ liệu của chính mình (lời mời theo email tài khoản). */
+export async function studentTransaction<T>(
+  actor: Actor & { email: string },
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await setActorContext(tx, actor);
+    await tx.$executeRaw`SELECT set_config('app.user_email', ${actor.email.trim().toLowerCase()}, true)`;
+    return work(tx);
+  });
+}
