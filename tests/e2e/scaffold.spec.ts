@@ -47,13 +47,13 @@ test("all three portals are accessible in both themes", async ({ page }) => {
     await page.getByRole("combobox", { name: "Giao diện" }).selectOption(theme);
     await expect(page.getByRole("button", { name: "Đăng nhập" })).toHaveCSS(
       "background-color",
-      theme === "dark" ? "rgb(130, 201, 171)" : "rgb(44, 91, 78)",
+      theme === "dark" ? "rgb(111, 211, 174)" : "rgb(14, 124, 94)",
     );
     await expect(
       page.getByRole("button", { name: "Tiếp tục với Google" }),
     ).toHaveCSS(
       "background-color",
-      theme === "dark" ? "rgb(24, 32, 29)" : "rgb(255, 255, 255)",
+      theme === "dark" ? "rgb(22, 30, 27)" : "rgb(255, 255, 255)",
     );
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

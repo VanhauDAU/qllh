@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPortalAccess } from "@qllh/backend/portals/access";
 import { PortalLoginPage } from "@/features/portals/shared/portal-login-page";
-import { PortalFrame } from "./portal-frame";
+import { PortalFrame } from "../layout/portal-frame";
 import { PortalHome } from "./portal-home";
 import {
   portalPathForRole,

@@ -1,0 +1,162 @@
+/*
+ * QLLH design tokens — tông "Bạc hà" (mint).
+ * Token theo quy ước shadcn/ui; Tailwind đọc qua @theme inline.
+ * Màu chữ trên nền đều đạt WCAG AA (4.5:1) ở cả hai chế độ.
+ */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: light;
+  --radius: 0.75rem;
+
+  --background: #f4f8f6;
+  --foreground: #1a2622;
+  --card: #ffffff;
+  --card-foreground: #1a2622;
+  --popover: #ffffff;
+  --popover-foreground: #1a2622;
+  --primary: #0e7c5e;
+  --primary-foreground: #ffffff;
+  --secondary: #e7f4ee;
+  --secondary-foreground: #134e3d;
+  --muted: #eef3f0;
+  --muted-foreground: #5a6963;
+  --accent: #e3f4ec;
+  --accent-foreground: #0f5b45;
+  --destructive: #c43030;
+  --border: #e1e9e5;
+  --input: #d6e0db;
+  --ring: #34b38a;
+
+  --chart-1: #1d9e75;
+  --chart-2: #5dcaa5;
+  --chart-3: #378add;
+  --chart-4: #ef9f27;
+  --chart-5: #7f77dd;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #33433d;
+  --sidebar-primary: #0e7c5e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e3f4ec;
+  --sidebar-accent-foreground: #0f5b45;
+  --sidebar-border: #e1e9e5;
+  --sidebar-ring: #34b38a;
+
+  /* Token tương thích cho CSS cũ (legacy.css). */
+  --surface: var(--card);
+  --surface-subtle: var(--muted);
+  --primary-hover: #0b6a50;
+  --primary-soft: var(--accent);
+  --border-strong: #c9d6d0;
+  --danger: var(--destructive);
+  --danger-soft: #fdf1f1;
+  --danger-border: #f8cfcf;
+  --info: var(--accent-foreground);
+  --info-soft: var(--accent);
+  --info-border: #bfe6d6;
+  --shadow-card:
+    0 1px 2px rgb(26 38 34 / 4%), 0 12px 32px -16px rgb(26 38 34 / 10%);
+}
+
+:root.dark {
+  color-scheme: dark;
+
+  --background: #0f1513;
+  --foreground: #e8f0ec;
+  --card: #161e1b;
+  --card-foreground: #e8f0ec;
+  --popover: #1b2420;
+  --popover-foreground: #e8f0ec;
+  --primary: #6fd3ae;
+  --primary-foreground: #062b20;
+  --secondary: #1f2c27;
+  --secondary-foreground: #d7e9e1;
+  --muted: #1c2622;
+  --muted-foreground: #9db0a8;
+  --accent: #1e3a31;
+  --accent-foreground: #a6e8cf;
+  --destructive: #f87171;
+  --border: #26322d;
+  --input: #2e3b36;
+  --ring: #4fbf97;
+
+  --chart-1: #5dcaa5;
+  --chart-2: #1d9e75;
+  --chart-3: #85b7eb;
+  --chart-4: #fac775;
+  --chart-5: #afa9ec;
+
+  --sidebar: #161e1b;
+  --sidebar-foreground: #c9d8d1;
+  --sidebar-primary: #6fd3ae;
+  --sidebar-primary-foreground: #062b20;
+  --sidebar-accent: #1e3a31;
+  --sidebar-accent-foreground: #a6e8cf;
+  --sidebar-border: #26322d;
+  --sidebar-ring: #4fbf97;
+
+  --primary-hover: #8fdfc0;
+  --border-strong: #37463f;
+  --danger-soft: #2c1a1a;
+  --danger-border: #5c2b2b;
+  --info-border: #2b4a41;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 25%), 0 16px 40px -16px rgb(0 0 0 / 50%);
+}
+
+@theme inline {
+  --font-sans: "Noto Sans", "Noto Sans SC", system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply bg-background;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  html[lang="zh-CN"] body {
+    font-family: "Noto Sans SC", "Noto Sans", system-ui, sans-serif;
+  }
+}

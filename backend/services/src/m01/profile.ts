@@ -19,6 +19,7 @@ export async function getOwnProfile(actor: M01Actor) {
         role: true,
         status: true,
         image: true,
+        createdAt: true,
         profile: true,
       },
     }),

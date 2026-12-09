@@ -4,7 +4,11 @@
   "type": "module",
   "exports": {
     ".": "./src/index.tsx",
-    "./styles.css": "./src/styles.css"
+    "./components/*": "./src/components/*.tsx",
+    "./hooks/*": "./src/hooks/*.ts",
+    "./lib/*": "./src/lib/*.ts",
+    "./theme.css": "./src/styles/theme.css",
+    "./legacy.css": "./src/styles/legacy.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -1,6 +1,7 @@
 import { getM01Actor, m01ErrorResponse } from "@qllh/backend/m01";
 import {
   createSystemAnnouncement,
+  expireSystemAnnouncement,
   listActiveAnnouncements,
 } from "@qllh/services";
 import { jsonResponse, readJson } from "@/lib/m01-route";
@@ -34,6 +35,22 @@ export async function POST(request: Request) {
       },
       { status: 201 },
     );
+  } catch (error) {
+    return m01ErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await getM01Actor(request.headers, {
+      admin: true,
+      requireAdminTwoFactor: true,
+      freshMinutes: 10,
+    });
+    const body = (await readJson(request)) as Record<string, unknown>;
+    return jsonResponse({
+      data: await expireSystemAnnouncement(actor, String(body.id ?? "")),
+    });
   } catch (error) {
     return m01ErrorResponse(error);
   }

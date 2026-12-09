@@ -3,8 +3,20 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Button, Input, Modal } from "@qllh/ui";
 import { Plus } from "lucide-react";
+import { Alert, AlertDescription } from "@qllh/ui/components/alert";
+import { Button } from "@qllh/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@qllh/ui/components/dialog";
+import { Field, FieldGroup, FieldLabel } from "@qllh/ui/components/field";
+import { Input } from "@qllh/ui/components/input";
+
+type Status = { ok: boolean; text: string } | null;
 
 export function TeacherRequestForm({
   mode,
@@ -16,10 +28,12 @@ export function TeacherRequestForm({
   const t = useTranslations();
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState("");
+  const [status, setStatus] = useState<Status>(null);
+  const idPrefix = `teacher-${mode}`;
+
   async function submit(formData: FormData) {
     setPending(true);
-    setMessage("");
+    setStatus(null);
     const body: Record<string, string> = {
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
@@ -36,55 +50,86 @@ export function TeacherRequestForm({
         body: JSON.stringify(body),
       },
     );
-    setMessage(response.ok ? t("teacherCreated") : t("error"));
+    setStatus({
+      ok: response.ok,
+      text: response.ok ? t("teacherCreated") : t("error"),
+    });
     setPending(false);
     if (response.ok) router.refresh();
   }
+
+  const field = (
+    name: string,
+    label: string,
+    input: React.ComponentProps<typeof Input>,
+  ) => (
+    <Field>
+      <FieldLabel htmlFor={`${idPrefix}-${name}`}>{label}</FieldLabel>
+      <Input id={`${idPrefix}-${name}`} name={name} required {...input} />
+    </Field>
+  );
+
+  const form = (
+    <form action={submit}>
+      <FieldGroup className="gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("name", t("name"), {
+            minLength: 2,
+            maxLength: 100,
+            placeholder: t("namePlaceholder"),
+          })}
+          {field("email", t("email"), {
+            type: "email",
+            placeholder: t("emailPlaceholder"),
+          })}
+          {field("phoneE164", t("phone"), {
+            type: "tel",
+            placeholder: t("phonePlaceholder"),
+          })}
+          {field("workspaceName", t("workspaceName"), {
+            minLength: 2,
+            maxLength: 100,
+          })}
+          {mode === "provision"
+            ? field("workspaceSlug", t("workspaceSlug"), {
+                minLength: 3,
+                maxLength: 50,
+              })
+            : null}
+        </div>
+        {status ? (
+          <Alert
+            role="status"
+            variant={status.ok ? "default" : "destructive"}
+            className={status.ok ? "border-primary/30 bg-accent" : undefined}
+          >
+            <AlertDescription
+              className={status.ok ? "text-accent-foreground" : undefined}
+            >
+              {status.text}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        <Field orientation="horizontal" className="justify-end">
+          <Button type="submit" disabled={pending}>
+            {pending
+              ? t("formSaving")
+              : mode === "provision"
+                ? t("teacherProvision")
+                : t("teacherRefer")}
+          </Button>
+        </Field>
+      </FieldGroup>
+    </form>
+  );
+
+  if (embedded) return form;
   return (
-    <section
-      className={embedded ? "portal-form-embedded" : "portal-panel portal-form"}
-    >
-      {!embedded ? (
-        <h2>
-          {mode === "provision" ? t("teacherProvision") : t("teacherRefer")}
-        </h2>
-      ) : null}
-      <form className="form" action={submit}>
-        <label className="field">
-          <span>{t("name")}</span>
-          <Input name="name" minLength={2} maxLength={100} required />
-        </label>
-        <label className="field">
-          <span>{t("email")}</span>
-          <Input name="email" type="email" required />
-        </label>
-        <label className="field">
-          <span>{t("phone")}</span>
-          <Input name="phoneE164" type="tel" required />
-        </label>
-        <label className="field">
-          <span>{t("workspaceName")}</span>
-          <Input name="workspaceName" minLength={2} maxLength={100} required />
-        </label>
-        {mode === "provision" ? (
-          <label className="field">
-            <span>{t("workspaceSlug")}</span>
-            <Input name="workspaceSlug" minLength={3} maxLength={50} required />
-          </label>
-        ) : null}
-        <Button type="submit" disabled={pending}>
-          {pending
-            ? t("formSaving")
-            : mode === "provision"
-              ? t("teacherProvision")
-              : t("teacherRefer")}
-        </Button>
-        {message ? (
-          <p className="alert" role="status">
-            {message}
-          </p>
-        ) : null}
-      </form>
+    <section className="portal-panel portal-form">
+      <h2>
+        {mode === "provision" ? t("teacherProvision") : t("teacherRefer")}
+      </h2>
+      {form}
     </section>
   );
 }
@@ -92,17 +137,20 @@ export function TeacherRequestForm({
 export function TeacherCreateDialog() {
   const t = useTranslations();
   return (
-    <Modal
-      title={t("teacherProvision")}
-      closeLabel={t("modalClose")}
-      trigger={
-        <Button type="button">
-          <Plus size={18} aria-hidden />
-          {t("teacherCreate")}
-        </Button>
-      }
-    >
-      <TeacherRequestForm mode="provision" embedded />
-    </Modal>
+    <Dialog>
+      <DialogTrigger render={<Button />}>
+        <Plus />
+        {t("teacherCreate")}
+      </DialogTrigger>
+      <DialogContent
+        closeLabel={t("modalClose")}
+        className="max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-xl"
+      >
+        <DialogHeader>
+          <DialogTitle>{t("teacherProvision")}</DialogTitle>
+        </DialogHeader>
+        <TeacherRequestForm mode="provision" embedded />
+      </DialogContent>
+    </Dialog>
   );
 }

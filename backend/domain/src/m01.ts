@@ -217,6 +217,10 @@ export const accountLockSchema = z.object({
 export const quotaChangeSchema = z.object({
   workspaceId: z.string().min(1),
   storageBytes: z.coerce.bigint().min(0n),
+  courseLimit: z.coerce.number().int().min(1).max(1000).optional(),
+  classLimit: z.coerce.number().int().min(1).max(500).optional(),
+  studentsPerClass: z.coerce.number().int().min(1).max(1000).optional(),
+  activeStudentLimit: z.coerce.number().int().min(1).max(5000).optional(),
   expectedVersion: z.coerce.number().int().positive(),
   reason: z.string().trim().min(3).max(1000),
 });
@@ -236,6 +240,15 @@ export const workspaceProfileSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional()
+    .nullable(),
+});
+
+/** Màu chủ đạo của cổng giáo viên; null = dùng tông Bạc hà mặc định. */
+export const workspaceThemeSchema = z.object({
+  brandColor: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .transform((value) => value.toLowerCase())
     .nullable(),
 });
 

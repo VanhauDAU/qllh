@@ -122,7 +122,12 @@ export async function completeAvatarUpload(actor: M01Actor, assetId: string) {
     await writeOutbox(tx, {
       type: "media.avatar.uploaded",
       dedupeKey: `avatar-uploaded:${asset.id}`,
-      payload: { assetId: asset.id },
+      // Worker không có phiên người dùng: chuyển chủ sở hữu để đọc ảnh dưới RLS.
+      payload: {
+        assetId: asset.id,
+        ownerUserId: actor.id,
+        ownerRole: actor.role,
+      },
     });
     return updated;
   });
@@ -194,7 +199,12 @@ export async function completeSupportAttachmentUpload(
     await writeOutbox(tx, {
       type: "media.support.uploaded",
       dedupeKey: `support-uploaded:${asset.id}`,
-      payload: { assetId: asset.id },
+      // Worker không có phiên người dùng: chuyển chủ sở hữu để đọc ảnh dưới RLS.
+      payload: {
+        assetId: asset.id,
+        ownerUserId: actor.id,
+        ownerRole: actor.role,
+      },
     });
     return updated;
   });
@@ -275,11 +285,32 @@ async function scanWithClamAv(buffer: Buffer) {
   });
 }
 
-export async function processAvatarAsset(assetId: string) {
-  const asset = await db.mediaAsset.findUnique({
-    where: { id: assetId },
-    include: { ownerUser: { select: { role: true } } },
-  });
+/** Chủ sở hữu ảnh do sự kiện outbox chuyển sang; worker đọc ảnh dưới quyền người này. */
+export type MediaJobOwner = {
+  ownerUserId: string;
+  ownerRole: M01Actor["role"];
+};
+
+async function findOwnedAsset(assetId: string, owner: MediaJobOwner) {
+  return actorTransaction(
+    {
+      id: owner.ownerUserId,
+      role: owner.ownerRole,
+      requestId: `media-${assetId}`,
+    },
+    (tx) =>
+      tx.mediaAsset.findFirst({
+        where: { id: assetId, ownerUserId: owner.ownerUserId },
+        include: { ownerUser: { select: { role: true } } },
+      }),
+  );
+}
+
+export async function processAvatarAsset(
+  assetId: string,
+  owner: MediaJobOwner,
+) {
+  const asset = await findOwnedAsset(assetId, owner);
   if (!asset || asset.purpose !== "AVATAR" || asset.status !== "UPLOADED")
     return;
   if (!asset.ownerUserId || !asset.ownerUser)
@@ -386,11 +417,11 @@ export async function processAvatarAsset(assetId: string) {
   }
 }
 
-export async function processSupportAsset(assetId: string) {
-  const asset = await db.mediaAsset.findUnique({
-    where: { id: assetId },
-    include: { ownerUser: { select: { role: true } } },
-  });
+export async function processSupportAsset(
+  assetId: string,
+  owner: MediaJobOwner,
+) {
+  const asset = await findOwnedAsset(assetId, owner);
   if (
     !asset ||
     asset.purpose !== "SUPPORT_ATTACHMENT" ||

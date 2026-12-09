@@ -443,11 +443,20 @@ export async function listOwnTeacherReferrals(actor: M01Actor) {
   );
 }
 
-export async function listAdminTeacherReferrals(actor: M01Actor) {
+export async function listAdminTeacherReferrals(
+  actor: M01Actor,
+  input: { status?: string } = {},
+) {
   requireAdmin(actor);
+  const status = (
+    ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const
+  ).find((value) => value === input.status);
   return actorTransaction(actor, (tx) =>
     tx.teacherReferral.findMany({
+      where: status ? { status } : undefined,
       select: {
+        reviewedAt: true,
+        referrer: { select: { name: true, email: true } },
         id: true,
         name: true,
         email: true,
@@ -457,7 +466,7 @@ export async function listAdminTeacherReferrals(actor: M01Actor) {
         reason: true,
         createdAt: true,
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
       take: 100,
     }),
   );
@@ -1046,6 +1055,19 @@ export async function executeRoleChangeByToken(
       });
       await tx.workspaceLimit.create({ data: { workspaceId, ...defaults } });
       await tx.workspaceUsage.create({ data: { workspaceId } });
+      // Workspace của giáo viên được resolve qua provisioning trước khi vào
+      // tenant RLS; tạo bản ghi đã kích hoạt để vai trò mới dùng được ngay.
+      await tx.teacherProvisioning.create({
+        data: {
+          userId: request.userId,
+          workspaceId,
+          status: "ACTIVATED",
+          tokenHash: sha256(randomOpaqueToken()),
+          expiresAt: now,
+          activatedAt: now,
+          createdById: request.createdById,
+        },
+      });
     }
     await tx.user.update({
       where: { id: request.userId },

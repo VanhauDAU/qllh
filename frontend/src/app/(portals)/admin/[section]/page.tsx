@@ -1,16 +1,16 @@
+import { flattenSearchParams } from "@/features/portals/admin/types";
 import { PortalSection } from "@/features/portals/shared/portal-section";
+
 export default async function AdminSectionPage({
   params,
   searchParams,
 }: {
   params: Promise<{ section: string }>;
-  searchParams: Promise<{ q?: string; status?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  return (
-    <PortalSection
-      portal="admin"
-      section={(await params).section}
-      query={await searchParams}
-    />
-  );
+  const [{ section }, query] = await Promise.all([
+    params,
+    flattenSearchParams(searchParams),
+  ]);
+  return <PortalSection portal="admin" section={section} query={query} />;
 }

@@ -11,8 +11,8 @@
   },
   "aliases": {
     "components": "@/components",
-    "utils": "@qllh/ui",
-    "ui": "@qllh/ui",
+    "utils": "@qllh/ui/lib/utils",
+    "ui": "@qllh/ui/components",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },

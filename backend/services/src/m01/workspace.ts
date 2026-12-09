@@ -4,6 +4,7 @@ import {
   M01_LIMITS,
   quotaChangeSchema,
   workspaceProfileSchema,
+  workspaceThemeSchema,
   workspaceSlugSchema,
 } from "@qllh/domain";
 import {
@@ -94,6 +95,50 @@ export async function updateWorkspaceProfile(
   });
 }
 
+/** WS-019: giáo viên chọn màu chủ đạo; chỉ nhận mã hex, không nhận CSS tùy ý. */
+export async function updateWorkspaceTheme(
+  actor: M01Actor,
+  workspaceId: string,
+  rawInput: unknown,
+) {
+  requireTeacher(actor);
+  const input = workspaceThemeSchema.parse(rawInput);
+  return tenantTransaction(actor, workspaceId, async (tx) => {
+    const workspace = await tx.workspace.findFirst({
+      where: { id: workspaceId, ownerId: actor.id },
+      include: { profile: { select: { brandColor: true } } },
+    });
+    if (!workspace)
+      throw new DomainError("WORKSPACE_NOT_FOUND", undefined, 404);
+    const profile = await tx.workspaceProfile.upsert({
+      where: { workspaceId },
+      create: { workspaceId, brandColor: input.brandColor },
+      update: { brandColor: input.brandColor },
+      select: { brandColor: true },
+    });
+    await writeAudit(tx, {
+      actorId: actor.id,
+      action: "workspace.theme.updated",
+      targetType: "Workspace",
+      targetId: workspaceId,
+      workspaceId,
+      before: { brandColor: workspace.profile?.brandColor ?? null },
+      after: { brandColor: profile.brandColor },
+      requestId: actor.requestId,
+    });
+    return profile;
+  });
+}
+
+function isUniqueViolation(error: unknown) {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "P2002"
+  );
+}
+
 export async function changeWorkspaceSlug(
   actor: M01Actor,
   workspaceId: string,
@@ -123,17 +168,31 @@ export async function changeWorkspaceSlug(
     });
     if (conflict || (reserved && reserved.validUntil > now))
       throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
-    await tx.workspaceSlugHistory.create({
-      data: {
-        workspaceId,
-        slug: workspace.slug,
-        validUntil: addDays(now, M01_LIMITS.slugRedirectDays),
-      },
-    });
-    const updated = await tx.workspace.update({
-      where: { id: workspaceId },
-      data: { slug, slugChangedAt: now },
-    });
+    // RLS ẩn workspace của giáo viên khác nên kiểm tra trên chưa thấy hết;
+    // ràng buộc unique ở database là chốt chặn cuối cùng.
+    const updated = await tx.workspace
+      .update({
+        where: { id: workspaceId },
+        data: { slug, slugChangedAt: now },
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error))
+          throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
+        throw error;
+      });
+    await tx.workspaceSlugHistory
+      .create({
+        data: {
+          workspaceId,
+          slug: workspace.slug,
+          validUntil: addDays(now, M01_LIMITS.slugRedirectDays),
+        },
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error))
+          throw new DomainError("SLUG_ALREADY_EXISTS", undefined, 409);
+        throw error;
+      });
     await writeAudit(tx, {
       actorId: actor.id,
       action: "workspace.slug.changed",
@@ -159,7 +218,14 @@ export async function updateWorkspaceQuota(actor: M01Actor, rawInput: unknown) {
     assertExpectedVersion(current.version, input.expectedVersion);
     const updated = await tx.workspaceLimit.update({
       where: { workspaceId: input.workspaceId },
-      data: { storageBytes: input.storageBytes, version: { increment: 1 } },
+      data: {
+        storageBytes: input.storageBytes,
+        courseLimit: input.courseLimit,
+        classLimit: input.classLimit,
+        studentsPerClass: input.studentsPerClass,
+        activeStudentLimit: input.activeStudentLimit,
+        version: { increment: 1 },
+      },
     });
     const usage = await tx.workspaceUsage.findUnique({
       where: { workspaceId: input.workspaceId },
@@ -172,10 +238,18 @@ export async function updateWorkspaceQuota(actor: M01Actor, rawInput: unknown) {
       workspaceId: input.workspaceId,
       before: {
         storageBytes: current.storageBytes.toString(),
+        courseLimit: current.courseLimit,
+        classLimit: current.classLimit,
+        studentsPerClass: current.studentsPerClass,
+        activeStudentLimit: current.activeStudentLimit,
         version: current.version,
       },
       after: {
         storageBytes: updated.storageBytes.toString(),
+        courseLimit: updated.courseLimit,
+        classLimit: updated.classLimit,
+        studentsPerClass: updated.studentsPerClass,
+        activeStudentLimit: updated.activeStudentLimit,
         version: updated.version,
       },
       reason: input.reason,

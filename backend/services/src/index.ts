@@ -6,6 +6,7 @@ import {
   S3Client,
   HeadBucketCommand,
   CreateBucketCommand,
+  PutBucketCorsCommand,
 } from "@aws-sdk/client-s3";
 export * from "./m01/index";
 export const logger = pino({
@@ -77,6 +78,48 @@ export async function ensureBucket() {
       throw err;
     await storage.send(new CreateBucketCommand({ Bucket: bucket }));
   }
+  await ensureBucketCors();
+}
+
+/**
+ * Trình duyệt PUT ảnh thẳng vào kho bằng signed URL (5 phút) nên kho phải cho
+ * phép đúng origin của ứng dụng. Bucket vẫn private: CORS không cấp quyền đọc,
+ * chỉ cho trình duyệt gửi request đã ký. Origin lấy từ STORAGE_CORS_ORIGINS
+ * (phân tách dấu phẩy), mặc định là BETTER_AUTH_URL.
+ */
+export function storageCorsOrigins() {
+  const raw =
+    process.env.STORAGE_CORS_ORIGINS ??
+    process.env.BETTER_AUTH_URL ??
+    "http://localhost:3000";
+  return [
+    ...new Set(
+      raw
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean)
+        .map((value) => new URL(value).origin),
+    ),
+  ];
+}
+
+async function ensureBucketCors() {
+  await storage.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedOrigins: storageCorsOrigins(),
+            AllowedMethods: ["PUT", "GET", "HEAD"],
+            AllowedHeaders: ["content-type"],
+            ExposeHeaders: ["etag"],
+            MaxAgeSeconds: 600,
+          },
+        ],
+      },
+    }),
+  );
 }
 export async function storageReady() {
   await storage.send(new HeadBucketCommand({ Bucket: bucket }));

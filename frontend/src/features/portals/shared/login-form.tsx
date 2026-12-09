@@ -22,6 +22,7 @@ export type PortalLoginLabels = {
   devices: string;
   revoke: string;
   unknownDevice: string;
+  forgotPassword?: string;
   footerPrompt?: string;
   footerLinkText?: string;
   footerLinkHref?: string;
@@ -166,6 +167,14 @@ export function LoginForm({
             maxLength={24}
             required
           />
+          {labels.forgotPassword ? (
+            <Link
+              className="text-link self-end text-sm"
+              href={`/forgot-password?portal=${portal}`}
+            >
+              {labels.forgotPassword}
+            </Link>
+          ) : null}
         </label>
 
         <label className="check-field">

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { ZodError } from "zod";
 import { db } from "@qllh/database";
 import {
   DomainError,
@@ -121,6 +122,21 @@ export async function activateAdmin(input: {
 }
 
 export function m01ErrorResponse(error: unknown) {
+  if (error instanceof ZodError)
+    return Response.json(
+      {
+        error: {
+          code: "VALIDATION_FAILED",
+          messageKey: "error.VALIDATION_FAILED",
+          details: {
+            fields: [
+              ...new Set(error.issues.map((issue) => issue.path.join("."))),
+            ],
+          },
+        },
+      },
+      { status: 400 },
+    );
   if (error instanceof DomainError)
     return Response.json(
       {

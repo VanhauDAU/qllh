@@ -3,6 +3,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveLocale } from "@/lib/actions";
+import { applyTheme } from "@/lib/theme-client";
 import type { Theme } from "@qllh/domain";
 export function Preferences({ initialTheme }: { initialTheme: Theme }) {
   const t = useTranslations();
@@ -10,14 +11,7 @@ export function Preferences({ initialTheme }: { initialTheme: Theme }) {
   const router = useRouter();
   const [theme, setTheme] = useState(initialTheme);
   function changeTheme(value: Theme) {
-    document.cookie = `theme=${value};path=/;max-age=31536000;samesite=lax`;
-    document.documentElement.dataset.theme = value;
-    document.documentElement.classList.toggle(
-      "dark",
-      value === "dark" ||
-        (value === "system" &&
-          matchMedia("(prefers-color-scheme: dark)").matches),
-    );
+    applyTheme(value);
     setTheme(value);
   }
   return (

@@ -18,6 +18,32 @@ boss.on("error", (err) => logger.error({ err }, "worker queue error"));
 await boss.start();
 await ensureBucket();
 
+const mediaRoles = ["ADMIN", "TEACHER", "STUDENT"] as const;
+
+/** Dữ liệu job xử lý ảnh: id ảnh và chủ sở hữu (để đọc dưới RLS). */
+function mediaJob(payload: Record<string, unknown>) {
+  return {
+    assetId: String(payload.assetId ?? ""),
+    ownerUserId: String(payload.ownerUserId ?? ""),
+    ownerRole: String(payload.ownerRole ?? ""),
+  };
+}
+
+function readMediaJob(data: unknown) {
+  const job = mediaJob((data ?? {}) as Record<string, unknown>);
+  const role = mediaRoles.find((value) => value === job.ownerRole);
+  if (!job.assetId || !job.ownerUserId || !role) {
+    // Sự kiện cũ không có chủ sở hữu: không đọc được dưới RLS, người dùng tải lại.
+    logger.warn({ assetId: job.assetId }, "media job without owner skipped");
+    return null;
+  }
+  return {
+    assetId: job.assetId,
+    ownerUserId: job.ownerUserId,
+    ownerRole: role,
+  };
+}
+
 function emailForOutbox(event: { type: string; payload: unknown }) {
   const payload = event.payload as Record<string, unknown>;
   const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
@@ -86,19 +112,15 @@ await boss.work("outbox-dispatch", async () => {
     delete safePayload.token;
     try {
       if (event.type === "media.avatar.uploaded") {
-        const payload = event.payload as { assetId?: unknown };
-        await boss.send(
-          "media-process-avatar",
-          { assetId: String(payload.assetId ?? "") },
-          { singletonKey: event.id },
-        );
+        const payload = event.payload as Record<string, unknown>;
+        await boss.send("media-process-avatar", mediaJob(payload), {
+          singletonKey: event.id,
+        });
       } else if (event.type === "media.support.uploaded") {
-        const payload = event.payload as { assetId?: unknown };
-        await boss.send(
-          "media-process-support",
-          { assetId: String(payload.assetId ?? "") },
-          { singletonKey: event.id },
-        );
+        const payload = event.payload as Record<string, unknown>;
+        await boss.send("media-process-support", mediaJob(payload), {
+          singletonKey: event.id,
+        });
       } else if (email)
         await boss.send(
           "email",
@@ -130,15 +152,15 @@ await boss.work("outbox-dispatch", async () => {
 
 await boss.work("media-process-avatar", async (jobs) => {
   for (const job of jobs) {
-    const assetId = String((job.data as { assetId?: unknown }).assetId ?? "");
-    if (assetId) await processAvatarAsset(assetId);
+    const data = readMediaJob(job.data);
+    if (data) await processAvatarAsset(data.assetId, data);
   }
 });
 
 await boss.work("media-process-support", async (jobs) => {
   for (const job of jobs) {
-    const assetId = String((job.data as { assetId?: unknown }).assetId ?? "");
-    if (assetId) await processSupportAsset(assetId);
+    const data = readMediaJob(job.data);
+    if (data) await processSupportAsset(data.assetId, data);
   }
 });
 
