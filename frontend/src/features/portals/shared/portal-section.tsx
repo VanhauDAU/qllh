@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { MessageKey } from "@qllh/i18n";
 import type { PortalKey } from "../paths";
-import { PortalFrame } from "../layout/portal-frame";
+import { PortalGuard } from "../layout/portal-frame";
 import { AdminSection } from "../admin/admin-section";
 import type { SearchParams } from "../admin/types";
 import { TeacherReferralsScreen } from "../teacher/referrals-screen";
@@ -17,6 +17,7 @@ const sectionKeys = {
     accounts: "navAccounts",
     workspaces: "navWorkspaces",
     settings: "navSettings",
+    holidays: "navHolidays",
     storage: "navStorage",
     email: "navEmail",
     audit: "navAudit",
@@ -53,7 +54,7 @@ export async function PortalSection({
 }) {
   if (!portalSectionTitleKey(portal, section)) notFound();
   return (
-    <PortalFrame portal={portal}>
+    <PortalGuard portal={portal}>
       {section === "account" ? (
         <AccountScreen tab={query.tab} />
       ) : portal === "admin" ? (
@@ -69,6 +70,6 @@ export async function PortalSection({
       ) : (
         notFound()
       )}
-    </PortalFrame>
+    </PortalGuard>
   );
 }

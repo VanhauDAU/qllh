@@ -1,4 +1,4 @@
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { LessonLobby } from "@/features/m03/schedule/lesson-lobby";
 import { titleFrom } from "@/lib/page-metadata";
 
@@ -11,8 +11,8 @@ export default async function LessonLobbyPage({
 }) {
   const { lessonId } = await params;
   return (
-    <PortalFrame portal="student">
+    <PortalGuard portal="student">
       <LessonLobby lessonId={lessonId} />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

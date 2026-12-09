@@ -6,6 +6,11 @@
  */
 import { z } from "zod";
 import {
+  applicationLevels,
+  M02_LIMITS,
+  optionalApplicationFields,
+} from "./constants";
+import {
   emailSchema,
   personNameSchema,
   phoneSchema,
@@ -41,20 +46,7 @@ export const applicationStatuses = [
   "EXPIRED",
   "CANCELLED",
 ] as const;
-export const applicationLevels = [
-  "BEGINNER",
-  "BASIC",
-  "HSK1",
-  "HSK2",
-  "HSK3",
-  "HSK4",
-  "HSK5",
-  "HSK6",
-  "ADVANCED",
-  "HSK7_9",
-  "UNKNOWN",
-  "OTHER",
-] as const;
+export { applicationLevels } from "./constants";
 export const waitlistStatuses = [
   "WAITING",
   "INVITED",
@@ -116,44 +108,7 @@ export type CodeSeries = (typeof codeSeries)[number];
 // Giới hạn cố định theo SRS (không cấu hình được) — đơn vị byte thập phân
 // ---------------------------------------------------------------------------
 
-export const M02_LIMITS = {
-  nameMin: 2,
-  nameMax: 150,
-  descriptionMax: 5000,
-  locationMax: 300,
-  urlMax: 2048,
-  classNoteMax: 5000,
-  classImageBytes: 5_000_000, // STORAGE-012: MB thập phân
-  feeMaxDigits: 15,
-  plannedSessionsMax: 500,
-  applicantNameMin: 2,
-  applicantNameMax: 100,
-  chineseNameMax: 50,
-  longAnswerMax: 1000,
-  availabilityMax: 500,
-  customQuestionsMax: 5,
-  customQuestionMax: 200,
-  /** Lời nhắn của giáo viên hiện ở đầu form đăng ký (ví dụ kênh liên hệ thêm). */
-  formNoteMax: 500,
-  customAnswerMax: 1000,
-  applicationNoteMax: 2000,
-  reasonMax: 1000,
-  declineReasonMax: 500,
-  invitationMessageMax: 1000,
-  bulkInviteMax: 20,
-  resendCooldownSeconds: 60,
-  manualResendMax: 3,
-  verifyTokenSeconds: 24 * 60 * 60,
-  accessLinkSeconds: 60 * 60,
-  applicantSessionSeconds: 30 * 60,
-  unverifiedRetentionDays: 7,
-  reminderBeforeSeconds: 12 * 60 * 60,
-  staleApplicationSeconds: 48 * 60 * 60,
-  staleWaitlistDays: 30,
-  waitlistPositionGap: 1024n,
-  pageSizeDefault: 20,
-  pageSizeMax: 100,
-} as const;
+export { M02_LIMITS } from "./constants";
 
 /** Khóa cấu hình Admin mới của M02 (registry M01-D07) và giá trị mặc định. */
 export const M02_SETTING_DEFAULTS = {
@@ -229,19 +184,7 @@ export function normalizeName(value: string) {
     .toLocaleLowerCase("vi");
 }
 
-/** Chuỗi tìm kiếm có/không dấu (LOCALE-003): bỏ dấu tổ hợp, đ → d. */
-export function toSearchText(...parts: Array<string | null | undefined>) {
-  return parts
-    .filter((part): part is string => Boolean(part))
-    .join(" ")
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/đ/gi, "d")
-    .normalize("NFC")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLocaleLowerCase("vi");
-}
+export { toSearchText } from "./constants";
 
 /** KH001…KH999, KH1000… — đệm tối thiểu 3 chữ số, tự mở rộng. */
 export function formatCode(series: CodeSeries, value: number) {
@@ -528,15 +471,7 @@ export const admissionSettingsSchema = z
     },
   );
 
-export const optionalApplicationFields = [
-  "chineseName",
-  "birthDate",
-  "level",
-  "goals",
-  "experience",
-  "availability",
-  "questions",
-] as const;
+export { optionalApplicationFields } from "./constants";
 export type OptionalApplicationField =
   (typeof optionalApplicationFields)[number];
 

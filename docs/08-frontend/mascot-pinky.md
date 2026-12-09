@@ -73,15 +73,15 @@ import { Mascot, MascotLoader, MascotEmptyState, MascotFeedback } from "@/featur
 
 ### Thành phần dựng sẵn — chọn theo tình huống
 
-| Tình huống                                        | Dùng                                                                             |
-| ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Đầu trang chi tiết (thay ảnh đại diện)            | `<MascotStage state={mascotStateForStatus(x.status)} cheerKey={x.status} />`     |
-| Cả trang/vùng chính đang tải lần đầu              | `<MascotLoader active layout="page" message={t("…")} />`                         |
-| Vùng nhỏ đang tải (tab, danh sách con)            | `<MascotLoader active size="md" message={t("…")} />`                             |
-| Lỗi tải có nút thử lại                            | `<MascotNotice variant="error" title={…} action={<Button …/>} />`                |
-| Tính năng sắp ra mắt / rỗng (văn bản đã dịch sẵn) | `<MascotNotice variant="coming" \| "empty" \| "thinking" density="compact" … />` |
-| Rỗng với key i18n `mascot.*`                      | `<MascotEmptyState messageKey="mascot.empty.classes" />`                         |
-| Chuyển trang trong portal                         | Tự động: `src/app/(portals)/loading.tsx`                                         |
+| Tình huống                                        | Dùng                                                                                                |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Đầu trang chi tiết (thay ảnh đại diện)            | `<MascotStage state={mascotStateForStatus(x.status)} cheerKey={x.status} />`                        |
+| Cả trang/vùng chính đang tải lần đầu              | `<MascotLoader active layout="page" message={t("…")} />`                                            |
+| Vùng nhỏ đang tải (tab, danh sách con)            | `<MascotLoader active size="md" message={t("…")} />`                                                |
+| Lỗi tải có nút thử lại                            | `<MascotNotice variant="error" title={…} action={<Button …/>} />`                                   |
+| Tính năng sắp ra mắt / rỗng (văn bản đã dịch sẵn) | `<MascotNotice variant="coming" \| "empty" \| "thinking" density="compact" … />`                    |
+| Rỗng với key i18n `mascot.*`                      | `<MascotEmptyState messageKey="mascot.empty.classes" />`                                            |
+| Chuyển trang trong portal                         | Tự động: `(portals)/<cổng>/(shell)/loading.tsx` (trong khung), `(portals)/loading.tsx` khi vào cổng |
 
 `mascotStateForStatus`: DRAFT/PENDING → thinking · ACTIVE/OPEN → idle · COMPLETED → celebrate · ARCHIVED/CLOSED → sleeping · CANCELLED → empty. `MascotStage` vẫy chào một lần khi vào trang, ăn mừng (`success`) khi `cheerKey` đổi (vd. vừa kích hoạt lớp). Đặt `data-mascot-area` trên khối cha để Pinky nhìn theo con trỏ trong cả khối. Bảng/danh sách dài vẫn dùng skeleton.
 

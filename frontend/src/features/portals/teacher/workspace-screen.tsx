@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { M01_LIMITS } from "@qllh/domain";
+import { M01_LIMITS } from "@qllh/domain/client";
 import { notFound } from "next/navigation";
 import { Gauge, Link2, Palette, Store } from "lucide-react";
 import { formatBytes, formatDate, formatPercent, toNumber } from "@/lib/format";

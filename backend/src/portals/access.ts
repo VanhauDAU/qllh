@@ -1,10 +1,20 @@
 import { DomainError, type Role } from "@qllh/domain";
 import { getM01Actor } from "../m01";
 
-export async function getPortalAccess(headers: Headers, expectedRole: Role) {
+type Actor = Awaited<ReturnType<typeof getM01Actor>>;
+
+/**
+ * Phân loại quyền vào cổng từ một hàm đọc actor. Frontend truyền hàm đã bọc
+ * `cache` của React để layout, trang và metadata chỉ đọc phiên một lần mỗi
+ * request.
+ */
+export async function resolvePortalAccess(
+  loadActor: () => Promise<Actor>,
+  expectedRole: Role,
+) {
   let actor;
   try {
-    actor = await getM01Actor(headers);
+    actor = await loadActor();
   } catch (error) {
     if (
       error instanceof DomainError &&
@@ -19,4 +29,8 @@ export async function getPortalAccess(headers: Headers, expectedRole: Role) {
   if (expectedRole === "ADMIN" && !actor.twoFactorEnabled)
     return { kind: "two-factor-setup" } as const;
   return { kind: "ready" } as const;
+}
+
+export async function getPortalAccess(headers: Headers, expectedRole: Role) {
+  return resolvePortalAccess(() => getM01Actor(headers), expectedRole);
 }

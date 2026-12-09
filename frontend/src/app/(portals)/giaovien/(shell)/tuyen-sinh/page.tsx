@@ -1,5 +1,5 @@
 import { flattenSearchParams } from "@/features/portals/admin/types";
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
+import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { AdmissionsDashboard } from "@/features/m02/admissions/teacher/admissions-dashboard";
 import { titleFrom } from "@/lib/page-metadata";
 
@@ -12,8 +12,8 @@ export default async function TeacherApplicationsPage({
 }) {
   const query = await flattenSearchParams(searchParams);
   return (
-    <PortalFrame portal="teacher">
+    <PortalGuard portal="teacher">
       <AdmissionsDashboard query={query} />
-    </PortalFrame>
+    </PortalGuard>
   );
 }

@@ -8,7 +8,8 @@ import {
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 import { db } from "@qllh/database";
-import { M01_LIMITS, normalizeEmail, passwordWeakReason } from "@qllh/domain";
+import { M01_LIMITS, normalizeEmail } from "@qllh/domain";
+import { passwordWeakReason } from "@qllh/domain/server";
 import { enqueueMail } from "@qllh/services";
 import {
   checkSignInAllowed,

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Mail, Plus, UserPlus, Users, X } from "lucide-react";
-import { M02_LIMITS } from "@qllh/domain";
+import { M02_LIMITS } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";

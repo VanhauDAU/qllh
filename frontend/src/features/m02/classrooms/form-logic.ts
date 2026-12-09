@@ -1,4 +1,4 @@
-import { M02_LIMITS } from "@qllh/domain";
+import { M02_LIMITS } from "@qllh/domain/client";
 
 /** Thứ trong tuần theo `Date#getUTCDay`: 0 = Chủ nhật … 6 = Thứ bảy. Hiển thị bắt đầu từ Thứ hai. */
 export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;

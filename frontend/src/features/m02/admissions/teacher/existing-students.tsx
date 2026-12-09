@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Search, Users } from "lucide-react";
-import { M02_LIMITS, toSearchText } from "@qllh/domain";
+import { M02_LIMITS, toSearchText } from "@qllh/domain/client";
 import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { apiRequest } from "@/lib/api-client";

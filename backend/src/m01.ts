@@ -6,10 +6,10 @@ import {
   DomainError,
   localePreferenceSchema,
   normalizeEmail,
-  passwordSchema,
   phoneSchema,
   timezoneSchema,
 } from "@qllh/domain";
+import { passwordSchema } from "@qllh/domain/server";
 import {
   activateAdminWithHash,
   activateProvisionedTeacher,

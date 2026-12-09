@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { applicationLevels, type AdmissionFormConfig } from "@qllh/domain";
+import type { AdmissionFormConfig } from "@qllh/domain";
+import { applicationLevels } from "@qllh/domain/client";
 import { Field, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
 import {
