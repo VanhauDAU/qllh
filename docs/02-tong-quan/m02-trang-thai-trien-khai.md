@@ -20,13 +20,14 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 
 ## Bằng chứng nghiệm thu
 
-| Mã             | Bằng chứng                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| AT-009         | `tests/integration/m02-classrooms-acceptance*.test.ts`                                                                                    |
-| AT-010–AT-013  | `tests/integration/m02-admissions.test.ts`, `tests/integration/m02-admissions-acceptance.test.ts`; E2E `tests/e2e/m02-admissions.spec.ts` |
-| AT-004 (M02)   | Integration hai nhánh; E2E `tests/e2e/m02-classrooms-acceptance.spec.ts` (lớp và khóa học của giáo viên khác → 404 không payload)         |
-| AT-005, AT-035 | `tests/integration/m02-admissions-acceptance.test.ts`                                                                                     |
-| AT-036         | Integration hai nhánh (HTML giữ như dữ liệu, CSV injection được escape); E2E màn khóa/lớp                                                 |
+| Mã              | Bằng chứng                                                                                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| AT-009          | `tests/integration/m02-classrooms-acceptance*.test.ts`                                                                                    |
+| AT-010–AT-013   | `tests/integration/m02-admissions.test.ts`, `tests/integration/m02-admissions-acceptance.test.ts`; E2E `tests/e2e/m02-admissions.spec.ts` |
+| AT-004 (M02)    | Integration hai nhánh; E2E `tests/e2e/m02-classrooms-acceptance.spec.ts` (lớp và khóa học của giáo viên khác → 404 không payload)         |
+| AT-005, AT-035  | `tests/integration/m02-admissions-acceptance.test.ts`                                                                                     |
+| AT-036          | Integration hai nhánh (HTML giữ như dữ liệu, CSV injection được escape); E2E màn khóa/lớp                                                 |
+| A11y/mobile M02 | `tests/e2e/m02-classrooms-a11y.spec.ts` (desktop/mobile 390 px, ba locale, ba theme); CI đầy đủ PASS sau PR #25                           |
 
 Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục “Kiểm thử lần đóng” bên dưới.
 
