@@ -249,7 +249,7 @@ export function ReasonDialog({
           </div>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>
-              {t("actionCancel")}
+              {t(destructive ? "modalClose" : "actionCancel")}
             </DialogClose>
             <Button
               type="submit"

@@ -70,6 +70,13 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} tuần trước",
     m03ScheduleJumpTo: "Chọn ngày để chuyển tuần",
     m03ScheduleToday: "Hôm nay",
+    m03ScheduleLessonDetail: "Chi tiết buổi",
+    m03ScheduleMinutes: "{count} phút",
+    m03ScheduleCancelledBecause: "Đã hủy: {reason}",
+    m03ScheduleCancelExplain:
+      "Hủy buổi = tạm ngưng buổi này: học viên được báo, buổi vẫn giữ trong lịch. Sau đó có thể khôi phục hoặc tạo buổi bù.",
+    m03ScheduleDeleteExplain:
+      "Buổi nháp chưa công bố, xóa sẽ không báo học viên.",
     m03SchedulePeriodMorning: "Sáng",
     m03SchedulePeriodAfternoon: "Chiều",
     m03SchedulePeriodEvening: "Tối",
@@ -90,7 +97,6 @@ export const m03Schedule = {
       "{count, plural, =0 {Không có buổi nào} other {# buổi}} · {hours} giờ học trong tuần",
     m03ScheduleNoMatch: "Không có buổi phù hợp bộ lọc",
     m03ScheduleNoMatchHint: "Thử chọn khóa, lớp hoặc trạng thái khác.",
-    m03ScheduleViewClass: "Xem lớp",
     m03ScheduleJoinOpensAt: "Nút vào lớp mở trước giờ học {minutes} phút.",
     m03ScheduleRepeat: "Lặp lại",
     m03ScheduleEveryWeeks:
@@ -163,7 +169,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "Lớp đã được tạo. Lịch học cần bạn xem lại trước khi tạo buổi.",
     m03ScheduleTeacherHint:
-      "Mọi buổi dạy trong tuần của các lớp. Thao tác trên từng buổi tại tab Lịch học của lớp.",
+      "Mọi buổi dạy trong tuần của các lớp. Bấm vào một buổi để xem chi tiết, sửa, đánh dấu đã dạy hoặc hủy buổi.",
     m03ScheduleWeekOf: "Tuần {from} – {to}",
     m03SchedulePrevWeek: "Tuần trước",
     m03ScheduleNextWeek: "Tuần sau",
@@ -275,6 +281,13 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} weeks ago",
     m03ScheduleJumpTo: "Pick a date to jump to its week",
     m03ScheduleToday: "Today",
+    m03ScheduleLessonDetail: "Lesson details",
+    m03ScheduleMinutes: "{count} min",
+    m03ScheduleCancelledBecause: "Cancelled: {reason}",
+    m03ScheduleCancelExplain:
+      "Cancelling suspends this lesson: students are notified and it stays on the calendar. You can restore it or add a make-up lesson later.",
+    m03ScheduleDeleteExplain:
+      "This draft was never published; deleting it won't notify students.",
     m03SchedulePeriodMorning: "Morning",
     m03SchedulePeriodAfternoon: "Afternoon",
     m03SchedulePeriodEvening: "Evening",
@@ -295,7 +308,6 @@ export const m03Schedule = {
       "{count, plural, =0 {No lessons} one {# lesson} other {# lessons}} · {hours} hours this week",
     m03ScheduleNoMatch: "No lessons match the filters",
     m03ScheduleNoMatchHint: "Try another course, class or status.",
-    m03ScheduleViewClass: "View class",
     m03ScheduleJoinOpensAt:
       "The join button opens {minutes} minutes before class.",
     m03ScheduleRepeat: "Repeat",
@@ -369,7 +381,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "The class was created. Please review the schedule before lessons are created.",
     m03ScheduleTeacherHint:
-      "All lessons of your classes this week. Manage each lesson in the class Schedule tab.",
+      "All lessons across your classes this week. Click a lesson to view, edit, mark as taught or cancel it.",
     m03ScheduleWeekOf: "Week {from} – {to}",
     m03SchedulePrevWeek: "Previous week",
     m03ScheduleNextWeek: "Next week",
@@ -477,6 +489,12 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} 周前",
     m03ScheduleJumpTo: "选择日期跳转到该周",
     m03ScheduleToday: "今天",
+    m03ScheduleLessonDetail: "课次详情",
+    m03ScheduleMinutes: "{count} 分钟",
+    m03ScheduleCancelledBecause: "已取消：{reason}",
+    m03ScheduleCancelExplain:
+      "取消即暂停本节课：学员会收到通知，课次仍保留在课表中，之后可以恢复或安排补课。",
+    m03ScheduleDeleteExplain: "草稿尚未发布，删除不会通知学员。",
     m03SchedulePeriodMorning: "上午",
     m03SchedulePeriodAfternoon: "下午",
     m03SchedulePeriodEvening: "晚上",
@@ -497,7 +515,6 @@ export const m03Schedule = {
       "{count, plural, =0 {没有课次} other {# 节课}} · 本周 {hours} 小时",
     m03ScheduleNoMatch: "没有符合筛选条件的课次",
     m03ScheduleNoMatchHint: "试试其他课程、班级或状态。",
-    m03ScheduleViewClass: "查看班级",
     m03ScheduleJoinOpensAt: "上课前 {minutes} 分钟开放进入按钮。",
     m03ScheduleRepeat: "重复",
     m03ScheduleEveryWeeks: "{count, plural, =1 {每周} other {每 # 周一次}}",
@@ -559,7 +576,7 @@ export const m03Schedule = {
       "{count, plural, other {已按计划课表创建 # 节草稿课。}}",
     m03SchedulePlanNeedsReview: "班级已创建。请先检查课表再创建课次。",
     m03ScheduleTeacherHint:
-      "本周所有班级的课次。请在班级的“课表”标签中管理每节课。",
+      "本周所有班级的课次。点击课次可查看详情、修改、标记已上或取消。",
     m03ScheduleWeekOf: "{from} – {to} 周",
     m03SchedulePrevWeek: "上一周",
     m03ScheduleNextWeek: "下一周",

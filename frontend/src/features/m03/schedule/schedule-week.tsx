@@ -249,6 +249,8 @@ export type CalendarItem = {
   draft: boolean;
   badge?: React.ReactNode;
   href?: string;
+  /** Bấm thẻ để mở chi tiết tại chỗ (ưu tiên hơn `href`). */
+  onSelect?: () => void;
   action?: React.ReactNode;
 };
 
@@ -375,10 +377,19 @@ export function WeekCalendar({
           item.draft && "border-dashed",
           (item.cancelled || past) && "opacity-60",
           live && "ring-2 ring-primary/60",
-          item.href && "hover:shadow-md",
+          (item.href || item.onSelect) &&
+            "cursor-pointer hover:shadow-md hover:brightness-[0.98] dark:hover:brightness-110",
         )}
       >
-        {item.href ? (
+        {item.onSelect ? (
+          <button
+            type="button"
+            onClick={item.onSelect}
+            className="grid gap-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            {body}
+          </button>
+        ) : item.href ? (
           <a href={item.href} className="grid gap-1 outline-none">
             {body}
           </a>
