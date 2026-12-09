@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@qllh/ui/lib/utils";
+import { TabScroller } from "./tab-scroller";
 
 export type SectionTab = {
   id: string;
@@ -36,44 +37,45 @@ export function SectionTabs({
 }) {
   if (variant === "pills")
     return (
-      <nav
-        aria-label={label}
-        className="relative mb-6 overflow-x-auto rounded-2xl border bg-card p-1.5 shadow-xs"
-      >
-        <ul className="flex min-w-max gap-1">
-          {tabs.map((tab, index) => {
-            const current = tab.id === active;
-            const Icon = tab.icon;
-            return (
-              <li key={tab.id}>
-                <Link
-                  href={index === 0 ? "?" : `?tab=${tab.id}`}
-                  scroll={false}
-                  aria-current={current ? "page" : undefined}
-                  title={tab.badge ? `${tab.label} · ${tab.badge}` : undefined}
-                  className={cn(
-                    "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                    current
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : tab.badge
-                        ? "text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {Icon ? <Icon className="size-4" aria-hidden /> : null}
-                  {tab.label}
-                  {tab.badge ? (
-                    <span className="sr-only">{tab.badge}</span>
-                  ) : null}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <div className="mb-6 rounded-2xl border bg-card p-1.5 shadow-xs">
+        <TabScroller label={label} navClassName="rounded-xl">
+          <ul className="flex min-w-max gap-1">
+            {tabs.map((tab, index) => {
+              const current = tab.id === active;
+              const Icon = tab.icon;
+              return (
+                <li key={tab.id}>
+                  <Link
+                    href={index === 0 ? "?" : `?tab=${tab.id}`}
+                    scroll={false}
+                    aria-current={current ? "page" : undefined}
+                    title={
+                      tab.badge ? `${tab.label} · ${tab.badge}` : undefined
+                    }
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      current
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : tab.badge
+                          ? "text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    {Icon ? <Icon className="size-4" aria-hidden /> : null}
+                    {tab.label}
+                    {tab.badge ? (
+                      <span className="sr-only">{tab.badge}</span>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </TabScroller>
+      </div>
     );
   return (
-    <nav aria-label={label} className="-mx-1 mb-6 overflow-x-auto px-1">
+    <TabScroller label={label} className="-mx-1 mb-6" navClassName="px-1">
       <ul className="flex min-w-max gap-1 border-b">
         {tabs.map((tab, index) => {
           const current = tab.id === active;
@@ -102,6 +104,6 @@ export function SectionTabs({
           );
         })}
       </ul>
-    </nav>
+    </TabScroller>
   );
 }
