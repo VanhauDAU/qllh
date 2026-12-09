@@ -9,9 +9,9 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
-import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
@@ -161,27 +161,28 @@ export function ClassDetailScreen({
   );
   if (loading)
     return (
-      <div aria-busy="true" aria-label={t("m02ClassroomsLoadingClass")}>
+      <div>
         {back}
-        <Skeleton className="mb-6 h-52 rounded-2xl" />
-        <Skeleton className="mb-6 h-10" />
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Skeleton className="h-48 rounded-2xl lg:col-span-2" />
-          <Skeleton className="h-48 rounded-2xl" />
-        </div>
+        <MascotLoader
+          active
+          layout="page"
+          message={t("m02ClassroomsLoadingClass")}
+        />
       </div>
     );
   if (error || !detail)
     return (
       <div>
         {back}
-        <div
-          role="alert"
-          className="grid justify-items-center gap-3 rounded-2xl border p-10 text-center"
-        >
-          <p>{errorText(error ?? "NOT_FOUND")}</p>
-          <Button onClick={() => void load()}>{t("m02ClassroomsRetry")}</Button>
-        </div>
+        <MascotNotice
+          variant="error"
+          title={errorText(error ?? "NOT_FOUND")}
+          action={
+            <Button onClick={() => void load()}>
+              {t("m02ClassroomsRetry")}
+            </Button>
+          }
+        />
       </div>
     );
 

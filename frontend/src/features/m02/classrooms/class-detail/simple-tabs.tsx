@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { Construction, Download, Pencil, UserPlus } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
 import {
   Table,
@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@qllh/ui/components/table";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
+import { Mascot, MascotLoader, MascotNotice } from "@/features/mascot";
 import { ScheduleSummary } from "../schedule-fields";
 import { Card } from "./overview-tab";
 import { tabHref, type ClassDetail, type ClassStudent } from "./types";
@@ -63,14 +64,13 @@ export function StudentsTab({
       }
     >
       {students === null ? (
-        <p className="text-sm text-muted-foreground">
-          {t("m02ClassroomsLoading")}
-        </p>
+        <MascotLoader active message={t("m02ClassroomsLoading")} size="md" />
       ) : students.length === 0 ? (
-        <div className="grid justify-items-center gap-2 py-8 text-center">
-          <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-            <UserPlus aria-hidden className="size-6 text-muted-foreground" />
-          </span>
+        <div
+          data-mascot-area=""
+          className="grid justify-items-center gap-2 py-8 text-center"
+        >
+          <Mascot state="empty" size="md" interactive />
           <p className="font-medium">{t("m02ClassroomsStudentsEmpty")}</p>
           <p className="max-w-sm text-sm text-muted-foreground">
             {t("m02ClassroomsStudentsEmptyHint")}
@@ -188,18 +188,11 @@ export function ComingTab({
 }) {
   const t = useTranslations();
   return (
-    <section
-      className={
-        compact
-          ? "grid content-center justify-items-center gap-2 rounded-2xl border border-dashed p-6 text-center"
-          : "grid justify-items-center gap-2 rounded-2xl border border-dashed px-6 py-14 text-center"
-      }
-    >
-      <span className="flex size-12 items-center justify-center rounded-full bg-muted">
-        <Construction aria-hidden className="size-6 text-muted-foreground" />
-      </span>
-      <h2 className="font-semibold">{t("m02ClassroomsComingTitle")}</h2>
-      <p className="max-w-md text-sm text-muted-foreground">{description}</p>
-    </section>
+    <MascotNotice
+      variant="coming"
+      density={compact ? "compact" : "page"}
+      title={t("m02ClassroomsComingTitle")}
+      description={description}
+    />
   );
 }

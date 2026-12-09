@@ -1,11 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { AlertCircle, ChevronRight, RotateCcw, Search } from "lucide-react";
+import { ChevronRight, RotateCcw, Search } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
+import { MascotNotice } from "@/features/mascot";
 import type { ViewMode } from "./view-mode";
 
 /** Ô tìm kiếm có biểu tượng; gửi khi nhấn Enter. */
@@ -99,17 +100,17 @@ export function LoadError({
 }) {
   const t = useTranslations();
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-8 text-center"
-    >
-      <AlertCircle aria-hidden className="size-6 text-destructive" />
-      <p className="text-sm">{message}</p>
-      <Button variant="outline" onClick={onRetry}>
-        <RotateCcw aria-hidden />
-        {t("m02ClassroomsRetry")}
-      </Button>
-    </div>
+    <MascotNotice
+      variant="error"
+      density="compact"
+      title={message}
+      action={
+        <Button variant="outline" onClick={onRetry}>
+          <RotateCcw aria-hidden />
+          {t("m02ClassroomsRetry")}
+        </Button>
+      }
+    />
   );
 }
 

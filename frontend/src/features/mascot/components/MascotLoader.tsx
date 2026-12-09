@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { useDelayedLoading } from "../hooks/useDelayedLoading";
 import type { MascotSize } from "../types";
@@ -9,12 +10,15 @@ export interface MascotLoaderProps {
   active: boolean;
   /** Key i18n, ví dụ "mascot.loading.schedule". */
   messageKey?: string;
+  /** Văn bản đã dịch sẵn, ưu tiên hơn `messageKey`. */
+  message?: ReactNode;
   size?: MascotSize | number;
   delayMs?: number;
   longAfterMs?: number;
   /** Chỉ truyền khi nghiệp vụ cho phép hủy. */
   onCancel?: () => void;
-  layout?: "block" | "inline";
+  /** "page": chiếm vùng nội dung chính khi cả trang đang tải lần đầu. */
+  layout?: "block" | "inline" | "page";
   className?: string;
 }
 
@@ -25,6 +29,7 @@ export interface MascotLoaderProps {
 export function MascotLoader({
   active,
   messageKey = "mascot.loading.default",
+  message,
   size = "lg",
   delayMs = 200,
   longAfterMs = 10_000,
@@ -49,7 +54,7 @@ export function MascotLoader({
         <>
           <Mascot state="loading" size={size} />
           <div className="mascot-copy">
-            <p className="mascot-message">{t(messageKey)}</p>
+            <p className="mascot-message">{message ?? t(messageKey)}</p>
             {phase === "long" && (
               <p className="mascot-hint muted">{t("mascot.loading.long")}</p>
             )}

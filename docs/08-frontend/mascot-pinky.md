@@ -71,6 +71,20 @@ import { Mascot, MascotLoader, MascotEmptyState, MascotFeedback } from "@/featur
 <MascotFeedback status="success" messageKey="mascot.success.attendance" eventId={mutation.submittedAt} />
 ```
 
+### Thành phần dựng sẵn — chọn theo tình huống
+
+| Tình huống                                        | Dùng                                                                             |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Đầu trang chi tiết (thay ảnh đại diện)            | `<MascotStage state={mascotStateForStatus(x.status)} cheerKey={x.status} />`     |
+| Cả trang/vùng chính đang tải lần đầu              | `<MascotLoader active layout="page" message={t("…")} />`                         |
+| Vùng nhỏ đang tải (tab, danh sách con)            | `<MascotLoader active size="md" message={t("…")} />`                             |
+| Lỗi tải có nút thử lại                            | `<MascotNotice variant="error" title={…} action={<Button …/>} />`                |
+| Tính năng sắp ra mắt / rỗng (văn bản đã dịch sẵn) | `<MascotNotice variant="coming" \| "empty" \| "thinking" density="compact" … />` |
+| Rỗng với key i18n `mascot.*`                      | `<MascotEmptyState messageKey="mascot.empty.classes" />`                         |
+| Chuyển trang trong portal                         | Tự động: `src/app/(portals)/loading.tsx`                                         |
+
+`mascotStateForStatus`: DRAFT/PENDING → thinking · ACTIVE/OPEN → idle · COMPLETED → celebrate · ARCHIVED/CLOSED → sleeping · CANCELLED → empty. `MascotStage` vẫy chào một lần khi vào trang, ăn mừng (`success`) khi `cheerKey` đổi (vd. vừa kích hoạt lớp). Đặt `data-mascot-area` trên khối cha để Pinky nhìn theo con trỏ trong cả khối. Bảng/danh sách dài vẫn dùng skeleton.
+
 Nhiều phản hồi cạnh tranh trong một nghiệp vụ: dùng controller theo scope.
 
 ```tsx
@@ -113,6 +127,7 @@ Dừng khi `prefers-reduced-motion`, `motion="none"`, ngoài viewport (Intersect
 - Trang đăng nhập các portal (`AuthShell login`): welcome một lần đầu thẻ. `AuthShell` nhận thêm prop `mascot`.
 - Dashboard giáo viên và học viên: idle cỡ `md` cạnh tiêu đề, nhìn theo con trỏ.
 - `EmptyState` (data-panel) nhận prop `mascot`: danh sách khóa học, lớp học của giáo viên (`empty` khi dữ liệu rỗng thật, `thinking` khi đang lọc/tìm), lớp của học viên. Chỉ hiện sau khi tải thành công; lỗi vẫn dùng `LoadError`.
+- Trang chi tiết lớp: `MascotStage` thay ảnh lớp ở header (trạng thái theo vòng đời lớp), loader trang, lỗi tải, tab sắp ra mắt, tab học viên (đang tải/rỗng). `LoadError` dùng chung của M02 chuyển sang `MascotNotice`. Trang chi tiết khóa học dùng loader trang.
 - 404: thinking; `error.tsx`: error + nút thử lại.
 - `/preview/mascot`: bảng QA mọi state, action, kích thước, loader, feedback (bản xem trước).
 

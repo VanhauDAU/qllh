@@ -15,7 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
-import { Skeleton } from "@qllh/ui/components/skeleton";
+import { MascotLoader } from "@/features/mascot";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { BackButton } from "@/features/portals/shared/back-navigation";
@@ -128,15 +128,9 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
 
   if (!course)
     return (
-      <div aria-busy="true">
+      <div>
         {back}
-        <Skeleton className="mb-6 h-44 rounded-2xl" />
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }, (_, index) => (
-            <Skeleton key={index} className="h-20 rounded-xl" />
-          ))}
-        </div>
-        <ListSkeleton mode={view} label={t("m02ClassroomsLoadingClasses")} />
+        <MascotLoader active layout="page" />
       </div>
     );
 

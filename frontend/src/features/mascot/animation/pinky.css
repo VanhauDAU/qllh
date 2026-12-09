@@ -725,6 +725,111 @@
   }
 }
 
+/* ---------- MascotStage: Pinky thay ảnh đại diện ở đầu trang chi tiết ---------- */
+.mascot-stage {
+  --pk-glow: #ff8fbf;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 24px;
+  background:
+    radial-gradient(
+      circle at 50% 42%,
+      color-mix(in srgb, var(--pk-glow) 30%, transparent) 0%,
+      color-mix(in srgb, var(--pk-glow) 10%, transparent) 55%,
+      transparent 72%
+    ),
+    color-mix(in srgb, var(--card, #fff) 70%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+.mascot-stage::after {
+  /* Bóng sàn: neo Pinky xuống "mặt đất", co giãn theo nhịp thở. */
+  content: "";
+  position: absolute;
+  bottom: 9%;
+  left: 50%;
+  width: 46%;
+  height: 7%;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  filter: blur(2px);
+  animation: pk-floor 3000ms var(--pk-ease-io, ease-in-out) infinite;
+  z-index: 0;
+}
+.mascot-stage > .pinky {
+  position: relative;
+  z-index: 1;
+}
+@keyframes pk-floor {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  50% {
+    scale: 0.92 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-stage::after {
+    animation: none;
+  }
+}
+
+/* ---------- MascotNotice: lỗi tải, sắp ra mắt, rỗng ---------- */
+.mascot-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px;
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  color: var(--foreground);
+  text-align: center;
+}
+.mascot-notice[data-density="compact"] {
+  padding: 20px 16px;
+  gap: 4px;
+}
+.mascot-notice[data-variant="error"] {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+  background: color-mix(in srgb, var(--danger) 5%, transparent);
+}
+.mascot-notice .mascot-title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.mascot-notice .mascot-desc {
+  margin: 0;
+  max-width: 460px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+/* ---------- MascotLoader layout="page": giữ chỗ cả khi chưa hiện ---------- */
+.mascot-loader.mascot-page {
+  display: flex;
+  min-height: min(60vh, 520px);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: var(--foreground);
+}
+.mascot-page .mascot-copy {
+  justify-items: center;
+}
+.mascot-page .mascot-message {
+  color: var(--muted-foreground);
+}
+
 /* ---------- Trang xem trước /preview/mascot ---------- */
 .mascot-gallery-page {
   max-width: 1180px;

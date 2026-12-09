@@ -9,7 +9,10 @@ import {
   Mascot,
   MascotFeedback,
   MascotLoader,
+  MascotNotice,
+  MascotStage,
   STATE_ANIMATIONS,
+  mascotStateForStatus,
   type MascotHandle,
   type MascotSize,
 } from "@/features/mascot";
@@ -17,6 +20,7 @@ import {
 // Bảng QA: không gọi API, không lưu dữ liệu. Tác vụ "4 giây" chỉ để quan sát loader.
 export function MascotGallery() {
   const t = useTranslations("mascot.preview");
+  const tm = useTranslations("mascot");
   const [still, setStill] = useState(false);
   const [plays, setPlays] = useState<Record<string, number>>({});
   const [pending, setPending] = useState(false);
@@ -147,6 +151,31 @@ export function MascotGallery() {
           eventId={feedback}
           onRetry={() => setFeedback((n) => n + 1)}
         />
+      </div>
+
+      <h2>{t("presets")}</h2>
+      <Card className="mascot-gallery-row" data-mascot-area="">
+        {(["DRAFT", "ACTIVE", "COMPLETED", "ARCHIVED"] as const).map(
+          (status) => (
+            <div key={status} className="mascot-gallery-size">
+              <MascotStage state={mascotStateForStatus(status)} />
+              <code>{status}</code>
+            </div>
+          ),
+        )}
+      </Card>
+      <div className="mascot-gallery-grid">
+        <MascotNotice
+          variant="error"
+          density="compact"
+          title={tm("error.generic")}
+        />
+        <MascotNotice
+          variant="coming"
+          density="compact"
+          title={tm("empty.search")}
+        />
+        <MascotLoader active size="md" />
       </div>
     </div>
   );
