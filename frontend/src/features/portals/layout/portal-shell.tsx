@@ -1,5 +1,8 @@
 "use client";
 
+import { Suspense } from "react";
+import { NavigationTracker } from "../shared/back-navigation";
+
 import {
   AnnouncementBanner,
   type PortalAnnouncement,
@@ -88,6 +91,9 @@ export function PortalShell({
               portal === "student" && "pb-28 md:pb-12",
             )}
           >
+            <Suspense fallback={null}>
+              <NavigationTracker />
+            </Suspense>
             <AnnouncementBanner announcements={announcements} />
             {children}
           </div>

@@ -119,6 +119,49 @@ export async function listCourses(actor: M02Actor, rawInput: unknown) {
   );
 }
 
+/** Chi tiết một khóa học trong workspace hiện tại, kèm số lớp theo trạng thái. */
+export async function getCourse(actor: M02Actor, courseId: string) {
+  idSchema.parse(courseId);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.course.findFirst({
+        where: { workspaceId, id: courseId },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          status: true,
+          version: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      if (!row) throw m02Error("COURSE_NOT_FOUND", undefined, 404);
+      const groups = await tx.classroom.groupBy({
+        by: ["status"],
+        where: { workspaceId, courseId },
+        _count: { _all: true },
+      });
+      const classesByStatus = {
+        DRAFT: 0,
+        ACTIVE: 0,
+        COMPLETED: 0,
+        ARCHIVED: 0,
+      };
+      for (const group of groups)
+        classesByStatus[group.status] = group._count._all;
+      return {
+        ...row,
+        classCount: groups.reduce((sum, group) => sum + group._count._all, 0),
+        classesByStatus,
+      };
+    },
+  );
+}
+
 export async function createCourse(actor: M02Actor, rawInput: unknown) {
   const input = courseInputSchema.parse(rawInput);
   try {

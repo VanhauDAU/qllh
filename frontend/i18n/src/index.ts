@@ -202,6 +202,8 @@ export const coreMessages = {
     accountSignedInSubtitle:
       "Giao diện chi tiết bên trong các cổng sẽ được thiết kế ở giai đoạn tiếp theo.",
     logout: "Đăng xuất",
+    navBack: "Quay lại",
+    navBackTo: "Quay lại {label}",
     backToLogin: "Quay lại đăng nhập",
     backHome: "Về trang chủ",
     notFoundTitle: "Không tìm thấy trang",
@@ -1016,6 +1018,8 @@ export const coreMessages = {
     accountSignedInSubtitle:
       "Detailed portal screens will be designed in the next stage.",
     logout: "Sign out",
+    navBack: "Back",
+    navBackTo: "Back to {label}",
     backToLogin: "Back to sign in",
     backHome: "Back to home",
     notFoundTitle: "Page not found",
@@ -1830,6 +1834,8 @@ export const coreMessages = {
     accountSignedInTitle: "已登录",
     accountSignedInSubtitle: "各入口的内部详细界面将在下一阶段设计。",
     logout: "退出登录",
+    navBack: "返回",
+    navBackTo: "返回{label}",
     backToLogin: "返回登录",
     backHome: "返回首页",
     notFoundTitle: "页面未找到",

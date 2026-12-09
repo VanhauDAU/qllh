@@ -838,6 +838,11 @@ model Classroom {
   expectedEnd       DateTime?       @db.Date
   baseFee           BigInt          @default(0)
   timezone          String          @db.VarChar(64)
+  /// Lịch dự kiến (gợi ý cho tuyển sinh; lịch buổi học thật thuộc M03): 0 = Chủ nhật … 6 = Thứ bảy.
+  plannedWeekdays   Int[]           @default([])
+  plannedStartTime  String?         @db.VarChar(5)
+  plannedEndTime    String?         @db.VarChar(5)
+  plannedSessions   Int?
   status            ClassStatus     @default(DRAFT)
   admissionStatus   AdmissionStatus @default(NOT_OPEN)
   admissionOpensAt  DateTime?       @db.Timestamptz

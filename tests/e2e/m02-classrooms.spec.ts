@@ -100,23 +100,47 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("textbox", { name: "Tên khóa học" })
     .fill(`Khóa xóa ${suffix}`);
   await page.getByRole("button", { name: "Lưu", exact: true }).click();
-  const disposable = page
-    .locator("article")
-    .filter({ hasText: `Khóa xóa ${suffix}` });
-  await disposable.getByRole("button", { name: "Xóa khóa học" }).click();
+  await page
+    .getByRole("button", { name: `Thêm thao tác cho Khóa xóa ${suffix}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Xóa khóa học" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Xóa khóa học" })
     .click();
-  await expect(disposable).toHaveCount(0);
+  await expect(page.getByText(`Khóa xóa ${suffix}`)).toHaveCount(0);
   await page.goto("/giaovien/lop-hoc");
   await page.getByRole("button", { name: "Tạo lớp học" }).click();
-  await page
+  const createDialog = page.getByRole("dialog");
+  // Bước 1 bắt lỗi ngay, không cho đi tiếp khi thiếu tên lớp.
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(createDialog.getByText("Bước 1/4")).toBeVisible();
+  await createDialog
     .getByRole("textbox", { name: "Tên lớp" })
     .fill(`Lớp E2E ${suffix}`);
-  await page.getByRole("button", { name: "Lưu", exact: true }).click();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(createDialog.getByText("Bước 2/4")).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  // Bước 3: lịch dự kiến — thứ học, giờ học, số buổi, ngày kết thúc tự tính.
+  await createDialog.getByRole("button", { name: "Thứ Hai" }).click();
+  await createDialog.getByRole("button", { name: "Thứ Tư" }).click();
+  await createDialog.getByLabel("Giờ bắt đầu").fill("18:30");
+  await createDialog.getByLabel("Giờ kết thúc").fill("20:00");
+  await createDialog.getByLabel("Ngày bắt đầu dự kiến").fill("2027-03-01");
+  await createDialog.getByLabel("Số buổi dự kiến").fill("4");
+  await expect(createDialog.getByLabel(/Ngày kết thúc/)).toHaveValue(
+    "2027-03-10",
+  );
+  await expect(
+    createDialog.getByText("90 phút", { exact: false }),
+  ).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tiếp tục" }).click();
+  await expect(
+    createDialog.getByText("4 buổi", { exact: false }),
+  ).toBeVisible();
+  await createDialog.getByRole("button", { name: "Tạo lớp" }).click();
   await expect(page.getByText(`Lớp E2E ${suffix}`)).toBeVisible();
-  await page.getByRole("link", { name: "Chi tiết" }).click();
+  await page.getByRole("link", { name: `Mở lớp Lớp E2E ${suffix}` }).click();
   await expect(
     page.getByRole("navigation", { name: "Lớp học" }).getByRole("link"),
   ).toHaveCount(11);
@@ -132,6 +156,13 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("link", { name: "Cài đặt lớp" })
     .click();
   await expect(page).toHaveURL(/tab=cai-dat/);
+  // Lịch dự kiến (kể cả tổng số buổi) được lưu cùng lớp.
+  await expect(page.getByLabel("Giờ bắt đầu")).toHaveValue("18:30");
+  await expect(page.getByLabel("Số buổi dự kiến")).toHaveValue("4");
+  await expect(page.getByRole("button", { name: "Thứ Hai" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page
     .getByLabel("Tải ảnh lớp")
     .setInputFiles({ name: "class.png", mimeType: "image/png", buffer: png() });

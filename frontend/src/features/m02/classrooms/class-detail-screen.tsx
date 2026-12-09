@@ -1,11 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
+import { M02_LIMITS } from "@qllh/domain";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
@@ -14,7 +18,21 @@ import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { MediaLink } from "@/features/portals/shared/media-link";
+import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
+import { FormField, MoneyInput, UrlInput } from "./form-fields";
+import {
+  ScheduleFields,
+  withPlannedEnd,
+  type ScheduleDraft,
+} from "./schedule-fields";
+import {
+  capacityError,
+  formatMoney,
+  normalizeUrl,
+  urlHost,
+  validateClassDraft,
+} from "./form-logic";
 
 type Detail = {
   id: string;
@@ -31,6 +49,10 @@ type Detail = {
   expectedEnd: string | null;
   baseFee: string;
   timezone: string;
+  plannedWeekdays: number[];
+  plannedStartTime: string | null;
+  plannedEndTime: string | null;
+  plannedSessions: number | null;
   course: { id: string; code: string; name: string };
   imageAssetId: string | null;
   note: { body: string; version: number } | null;
@@ -117,8 +139,36 @@ export function ClassDetailScreen({
   const [location, setLocation] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [baseFee, setBaseFee] = useState("0");
-  const [expectedStart, setExpectedStart] = useState("");
-  const [expectedEnd, setExpectedEnd] = useState("");
+  const [schedule, setSchedule] = useState<ScheduleDraft>({
+    expectedStart: "",
+    expectedEnd: "",
+    sessions: "",
+    weekdays: [],
+    startTime: "",
+    endTime: "",
+    timezone: "Asia/Ho_Chi_Minh",
+    autoEnd: true,
+  });
+  const effectiveSchedule = withPlannedEnd(schedule);
+  const locale = useLocale();
+  const [settingsTouched, setSettingsTouched] = useState<Set<string>>(
+    new Set(),
+  );
+  const [settingsSubmitted, setSettingsSubmitted] = useState(false);
+  const touch = (field: string) =>
+    setSettingsTouched((current) => new Set(current).add(field));
+  const showSetting = (field: string) =>
+    settingsSubmitted || settingsTouched.has(field);
+  const settingsErrors = validateClassDraft({
+    name,
+    description,
+    capacity: "1",
+    baseFee,
+    mode,
+    location,
+    meetingUrl,
+    ...effectiveSchedule,
+  });
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [imageStatus, setImageStatus] = useState<
@@ -142,8 +192,19 @@ export function ClassDetailScreen({
       setLocation(result.data.location ?? "");
       setMeetingUrl(result.data.meetingUrl ?? "");
       setBaseFee(result.data.baseFee);
-      setExpectedStart(result.data.expectedStart?.slice(0, 10) ?? "");
-      setExpectedEnd(result.data.expectedEnd?.slice(0, 10) ?? "");
+      setSchedule({
+        expectedStart: result.data.expectedStart?.slice(0, 10) ?? "",
+        expectedEnd: result.data.expectedEnd?.slice(0, 10) ?? "",
+        sessions: result.data.plannedSessions
+          ? String(result.data.plannedSessions)
+          : "",
+        weekdays: result.data.plannedWeekdays,
+        startTime: result.data.plannedStartTime ?? "",
+        endTime: result.data.plannedEndTime ?? "",
+        timezone: result.data.timezone,
+        // Giữ ngày kết thúc đã lưu; giáo viên bấm "Tự tính lại" nếu muốn theo số buổi.
+        autoEnd: false,
+      });
       setError(null);
     } else setError(result.code);
     setLoading(false);
@@ -218,6 +279,11 @@ export function ClassDetailScreen({
   async function saveSettings(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail) return;
+    setSettingsSubmitted(true);
+    if (Object.keys(settingsErrors).length > 0) {
+      toast.error(t("m02ClassroomsFixErrors"));
+      return;
+    }
     setSaving(true);
     const result = await apiRequest(`/api/m02/classes/${classId}`, {
       method: "PATCH",
@@ -226,11 +292,24 @@ export function ClassDetailScreen({
         description,
         mode,
         location,
-        meetingUrl: mode === "ONLINE" && meetingUrl ? meetingUrl : null,
-        expectedStart: expectedStart || null,
-        expectedEnd: expectedEnd || null,
-        baseFee,
-        timezone: detail.timezone,
+        meetingUrl:
+          mode === "ONLINE" && meetingUrl ? normalizeUrl(meetingUrl) : null,
+        expectedStart: effectiveSchedule.expectedStart || null,
+        expectedEnd: effectiveSchedule.expectedEnd || null,
+        baseFee: baseFee || "0",
+        timezone: effectiveSchedule.timezone,
+        plannedWeekdays: effectiveSchedule.weekdays,
+        plannedStartTime:
+          effectiveSchedule.startTime && effectiveSchedule.endTime
+            ? effectiveSchedule.startTime
+            : null,
+        plannedEndTime:
+          effectiveSchedule.startTime && effectiveSchedule.endTime
+            ? effectiveSchedule.endTime
+            : null,
+        plannedSessions: effectiveSchedule.sessions
+          ? Number(effectiveSchedule.sessions)
+          : null,
         expectedVersion: detail.version,
       },
     });
@@ -366,12 +445,10 @@ export function ClassDetailScreen({
 
   return (
     <div>
-      <Link
-        href="/giaovien/lop-hoc"
-        className="mb-3 inline-block text-sm text-primary hover:underline"
-      >
-        {t("m02ClassroomsBack")}
-      </Link>
+      <BackButton
+        fallbackHref="/giaovien/lop-hoc"
+        fallbackLabel={t("m02ClassroomsClassesTitle")}
+      />
       {loading ? (
         <p>{t("m02ClassroomsLoading")}</p>
       ) : error ? (
@@ -457,94 +534,146 @@ export function ClassDetailScreen({
           {active === "cai-dat" && (
             <div className="grid gap-4">
               {(detail.status === "DRAFT" || detail.status === "ACTIVE") && (
-                <DataPanel title={t("m02ClassroomsEdit")}>
+                <DataPanel title={t("m02ClassroomsClassEdit")}>
                   <form
+                    noValidate
                     onSubmit={saveSettings}
-                    className="grid gap-3 p-4 sm:grid-cols-2"
+                    className="grid gap-4 p-4 sm:grid-cols-2"
                   >
-                    <label className="grid gap-1 text-sm">
-                      {t("m02ClassroomsClassName")}
-                      <Input
-                        required
-                        minLength={2}
-                        maxLength={150}
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                      />
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                      {t("m02ClassroomsMode")}
-                      <select
-                        value={mode}
-                        onChange={(event) =>
-                          setMode(event.target.value as typeof mode)
-                        }
-                        className="rounded-md border bg-background p-2"
-                      >
-                        <option value="ONLINE">
-                          {t("m02ClassroomsOnline")}
-                        </option>
-                        <option value="IN_PERSON">
-                          {t("m02ClassroomsInPerson")}
-                        </option>
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm sm:col-span-2">
-                      {t("m02ClassroomsDescription")}
-                      <Textarea
-                        maxLength={5000}
-                        value={description}
-                        onChange={(event) => setDescription(event.target.value)}
-                      />
-                    </label>
-                    {mode === "ONLINE" ? (
-                      <label className="grid gap-1 text-sm">
-                        {t("m02ClassroomsMeetingUrl")}
+                    <FormField
+                      label={t("m02ClassroomsClassName")}
+                      error={settingsErrors.name}
+                      show={showSetting("name")}
+                      counter={{
+                        value: name.trim().length,
+                        max: M02_LIMITS.nameMax,
+                      }}
+                    >
+                      {(props) => (
                         <Input
-                          type="url"
-                          value={meetingUrl}
+                          {...props}
+                          value={name}
+                          onChange={(event) => {
+                            touch("name");
+                            setName(event.target.value);
+                          }}
+                        />
+                      )}
+                    </FormField>
+                    <FormField label={t("m02ClassroomsMode")}>
+                      {(props) => (
+                        <NativeSelect
+                          {...props}
+                          className="w-full"
+                          value={mode}
                           onChange={(event) =>
-                            setMeetingUrl(event.target.value)
+                            setMode(event.target.value as typeof mode)
                           }
+                        >
+                          <NativeSelectOption value="ONLINE">
+                            {t("m02ClassroomsOnline")}
+                          </NativeSelectOption>
+                          <NativeSelectOption value="IN_PERSON">
+                            {t("m02ClassroomsInPerson")}
+                          </NativeSelectOption>
+                        </NativeSelect>
+                      )}
+                    </FormField>
+                    <FormField
+                      className="sm:col-span-2"
+                      label={t("m02ClassroomsDescription")}
+                      error={settingsErrors.description}
+                      show={showSetting("description")}
+                      counter={{
+                        value: description.trim().length,
+                        max: M02_LIMITS.descriptionMax,
+                      }}
+                    >
+                      {(props) => (
+                        <Textarea
+                          {...props}
+                          value={description}
+                          onChange={(event) => {
+                            touch("description");
+                            setDescription(event.target.value);
+                          }}
                         />
-                      </label>
+                      )}
+                    </FormField>
+                    {mode === "ONLINE" ? (
+                      <FormField
+                        label={t("m02ClassroomsMeetingUrl")}
+                        error={settingsErrors.meetingUrl}
+                        show={showSetting("meetingUrl")}
+                      >
+                        {(props) => (
+                          <UrlInput
+                            {...props}
+                            value={meetingUrl}
+                            valid={!settingsErrors.meetingUrl}
+                            onChange={(value) => {
+                              touch("meetingUrl");
+                              setMeetingUrl(value);
+                            }}
+                          />
+                        )}
+                      </FormField>
                     ) : (
-                      <label className="grid gap-1 text-sm">
-                        {t("m02ClassroomsLocation")}
-                        <Input
-                          maxLength={300}
-                          value={location}
-                          onChange={(event) => setLocation(event.target.value)}
-                        />
-                      </label>
+                      <FormField
+                        label={t("m02ClassroomsLocation")}
+                        error={settingsErrors.location}
+                        show={showSetting("location")}
+                        counter={{
+                          value: location.trim().length,
+                          max: M02_LIMITS.locationMax,
+                        }}
+                      >
+                        {(props) => (
+                          <Input
+                            {...props}
+                            value={location}
+                            onChange={(event) => {
+                              touch("location");
+                              setLocation(event.target.value);
+                            }}
+                          />
+                        )}
+                      </FormField>
                     )}
-                    <label className="grid gap-1 text-sm">
-                      {t("m02ClassroomsFee")}
-                      <Input
-                        inputMode="numeric"
-                        pattern="[0-9]+"
-                        value={baseFee}
-                        onChange={(event) => setBaseFee(event.target.value)}
+                    <FormField
+                      label={t("m02ClassroomsFee")}
+                      hint={t("m02ClassroomsFeeHint")}
+                      error={settingsErrors.baseFee}
+                      show={showSetting("baseFee")}
+                    >
+                      {(props) => (
+                        <MoneyInput
+                          {...props}
+                          value={baseFee}
+                          onChange={(value) => {
+                            touch("baseFee");
+                            setBaseFee(value);
+                          }}
+                        />
+                      )}
+                    </FormField>
+                    <fieldset className="grid gap-3 rounded-xl border p-4 sm:col-span-2">
+                      <legend className="px-1 text-sm font-semibold">
+                        {t("m02ClassroomsPlannedSchedule")}
+                      </legend>
+                      <ScheduleFields
+                        value={schedule}
+                        errors={settingsErrors}
+                        show={showSetting}
+                        onChange={(values, field) => {
+                          touch(field);
+                          setSchedule((current) => ({
+                            ...current,
+                            ...values,
+                          }));
+                        }}
                       />
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                      {t("m02ClassroomsStart")}
-                      <Input
-                        type="date"
-                        value={expectedStart}
-                        onChange={(event) =>
-                          setExpectedStart(event.target.value)
-                        }
-                      />
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                      {t("m02ClassroomsEnd")}
-                      <Input
-                        type="date"
-                        value={expectedEnd}
-                        onChange={(event) => setExpectedEnd(event.target.value)}
-                      />
-                    </label>
+                    </fieldset>
                     <Button
                       type="submit"
                       disabled={saving}
@@ -605,7 +734,11 @@ export function ClassDetailScreen({
                     <p className="text-sm text-muted-foreground">
                       {t("m02ClassroomsFee")}
                     </p>
-                    <p>{detail.baseFee}</p>
+                    <p className="tabular-nums">
+                      {detail.baseFee === "0"
+                        ? t("m02ClassroomsFree")
+                        : `${formatMoney(detail.baseFee, locale)} ₫`}
+                    </p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground">
@@ -617,28 +750,51 @@ export function ClassDetailScreen({
                     <p className="text-sm text-muted-foreground">
                       {t("m02ClassroomsMeetingUrl")}
                     </p>
-                    <p>{detail.meetingUrl || t("m02ClassroomsNoData")}</p>
-                  </div>
-                  <label className="grid gap-1 text-sm">
-                    {t("m02ClassroomsCapacity")}
-                    <div className="flex gap-2">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={capacity}
-                        onChange={(event) =>
-                          setCapacity(Number(event.target.value))
-                        }
-                      />
-                      <Button
-                        onClick={() => void saveCapacity()}
-                        disabled={saving}
+                    {detail.meetingUrl ? (
+                      <a
+                        href={detail.meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="break-all text-primary hover:underline"
                       >
-                        {t("m02ClassroomsSave")}
-                      </Button>
-                    </div>
-                  </label>
+                        {urlHost(detail.meetingUrl) ?? detail.meetingUrl}
+                      </a>
+                    ) : (
+                      <p>{t("m02ClassroomsNoData")}</p>
+                    )}
+                  </div>
+                  <FormField
+                    label={t("m02ClassroomsCapacity")}
+                    error={capacityError(String(capacity))}
+                  >
+                    {(props) => (
+                      <div className="flex gap-2">
+                        <Input
+                          {...props}
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={100}
+                          value={Number.isNaN(capacity) ? "" : capacity}
+                          onChange={(event) =>
+                            setCapacity(
+                              event.target.value === ""
+                                ? Number.NaN
+                                : Number(event.target.value),
+                            )
+                          }
+                        />
+                        <Button
+                          onClick={() => void saveCapacity()}
+                          disabled={
+                            saving || Boolean(capacityError(String(capacity)))
+                          }
+                        >
+                          {t("m02ClassroomsSave")}
+                        </Button>
+                      </div>
+                    )}
+                  </FormField>
                 </div>
               </DataPanel>
               <DataPanel title={t("m02ClassroomsNote")}>

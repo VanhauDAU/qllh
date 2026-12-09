@@ -126,6 +126,10 @@ describe("M02 classrooms classes", () => {
     const created = await createClass(actor(), {
       ...classInput(`Riêng ${suffix}`),
       meetingUrl: "https://example.com/meeting",
+      plannedWeekdays: [1, 3, 5],
+      plannedStartTime: "18:30",
+      plannedEndTime: "20:00",
+      plannedSessions: 24,
     });
     const detail = await getClassDetail(actor(), created.id);
     expect(detail.meetingUrl).toBe("https://example.com/meeting");
@@ -144,6 +148,13 @@ describe("M02 classrooms classes", () => {
     expect(clone.status).toBe("DRAFT");
     expect(clone.meetingUrl).toBeNull();
     expect(clone.imageAssetId).toBeNull();
+    // Lịch dự kiến được nhân bản cùng lớp.
+    expect(clone).toMatchObject({
+      plannedWeekdays: [1, 3, 5],
+      plannedStartTime: "18:30",
+      plannedEndTime: "20:00",
+      plannedSessions: 24,
+    });
     const secondClone = await cloneClass(actor(), created.id, {
       expectedVersion: resized.version,
     });

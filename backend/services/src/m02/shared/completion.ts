@@ -31,7 +31,10 @@ export type CompletionEffect = {
 const effects = new Map<string, CompletionEffect>();
 
 export function registerCompletionEffect(effect: CompletionEffect) {
-  if (effects.has(effect.key))
+  // Khi chạy dev, HMR có thể nạp lại module đăng ký trong khi registry vẫn giữ
+  // bản cũ: ghi đè bản mới. Production nạp module đúng một lần nên trùng khóa
+  // nghĩa là hai milestone dùng chung key — chặn ngay.
+  if (effects.has(effect.key) && process.env.NODE_ENV === "production")
     throw new Error(`DUPLICATE_COMPLETION_EFFECT:${effect.key}`);
   effects.set(effect.key, effect);
 }

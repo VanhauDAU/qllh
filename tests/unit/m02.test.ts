@@ -124,6 +124,29 @@ describe("M02 domain", () => {
         expectedEnd: "2027-01-01",
       }).success,
     ).toBe(false);
+    const planned = classInputSchema.parse({
+      ...valid,
+      plannedWeekdays: [5, 1, 3, 1],
+      plannedStartTime: "18:30",
+      plannedEndTime: "20:00",
+      plannedSessions: 24,
+    });
+    expect(planned.plannedWeekdays).toEqual([1, 3, 5]);
+    expect(classInputSchema.parse(valid).plannedWeekdays).toEqual([]);
+    // Tổng số buổi dự kiến được lưu cả khi chưa chốt thứ học.
+    expect(
+      classInputSchema.safeParse({ ...valid, plannedSessions: 24 }).success,
+    ).toBe(true);
+    for (const bad of [
+      { plannedStartTime: "18:30" },
+      { plannedStartTime: "20:00", plannedEndTime: "18:30" },
+      { plannedStartTime: "24:00", plannedEndTime: "24:30" },
+      { plannedWeekdays: [7] },
+      { plannedWeekdays: [1], plannedSessions: 501 },
+    ])
+      expect(classInputSchema.safeParse({ ...valid, ...bad }).success).toBe(
+        false,
+      );
   });
 
   it("accepts the default admission form and caps custom questions", () => {
