@@ -9,6 +9,8 @@ for (const queueName of [
   "media-process-avatar",
   "media-process-support",
   "m01-lifecycle-sweep",
+  // M02: hết hạn/nhắc lời mời, dọn đơn chưa xác minh (thiết kế 8.9).
+  "m02-admission-sweep",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,
