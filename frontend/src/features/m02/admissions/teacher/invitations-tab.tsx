@@ -2,16 +2,8 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ListOrdered, MailPlus } from "lucide-react";
 import { invitationListQuerySchema } from "@qllh/domain";
-import {
-  getWaitlist,
-  listAdmissionClasses,
-  listInvitations,
-} from "@qllh/services";
-import { Button, buttonVariants } from "@qllh/ui/components/button";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@qllh/ui/components/native-select";
+import { getWaitlist, listInvitations } from "@qllh/services";
+import { buttonVariants } from "@qllh/ui/components/button";
 import {
   Table,
   TableBody,
@@ -24,12 +16,10 @@ import { formatDateTime } from "@/lib/format";
 import type { SearchParams } from "@/features/portals/admin/types";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { FilterBar } from "@/features/portals/shared/filter-bar";
-import { PageHeader } from "@/features/portals/shared/page-header";
-import { pickTab, SectionTabs } from "@/features/portals/shared/section-tabs";
 import { getViewer } from "@/features/portals/shared/viewer";
 import { AdmissionBadge, formatFee } from "../admission-badge";
 import { InvitationActions } from "./invitation-actions";
-import { InviteDialog } from "./invite-dialog";
+import { ADMISSIONS_PATH, admissionsHref } from "./routes";
 import { WaitlistPanel } from "./waitlist-panel";
 
 const statuses = [
@@ -40,61 +30,16 @@ const statuses = [
   "REVOKED",
 ] as const;
 
-/** M02-06 (INVITATION-001→047): lời mời và danh sách chờ của giáo viên. */
-export async function InvitationsScreen({ query }: { query: SearchParams }) {
-  const t = await getTranslations();
-  const { actor, locale, timeZone } = await getViewer();
-  const tabs = [
-    { id: "invitations", label: t("m02AdmissionsInvitations"), icon: MailPlus },
-    { id: "waitlist", label: t("m02AdmissionsWaitlist"), icon: ListOrdered },
-  ] as const;
-  const tab = pickTab(tabs, query.tab);
-  const classes = await listAdmissionClasses(actor);
-  const classOptions = classes.map((row) => ({
-    id: row.id,
-    label: `${row.code} · ${row.name}`,
-    active: row.status === "ACTIVE",
-    fee: formatFee(row.baseFee, locale),
-  }));
-  return (
-    <>
-      <PageHeader
-        title={t("navClassInvites")}
-        description={t("m02AdmissionsInvitationsDescription")}
-        actions={
-          <InviteDialog classes={classOptions.filter((row) => row.active)} />
-        }
-      />
-      <SectionTabs tabs={tabs} active={tab} label={t("navClassInvites")} />
-      {tab === "waitlist" ? (
-        <WaitlistTab classId={query.classId} classes={classOptions} />
-      ) : (
-        <InvitationsTab
-          query={query}
-          classes={classOptions}
-          actor={actor}
-          locale={locale}
-          timeZone={timeZone}
-        />
-      )}
-    </>
-  );
-}
-
-async function InvitationsTab({
+/** M02-06 (INVITATION-001→047): tab Lời mời của trang Tuyển sinh. */
+export async function InvitationsTab({
   query,
   classes,
-  actor,
-  locale,
-  timeZone,
 }: {
   query: SearchParams;
-  classes: { id: string; label: string }[];
-  actor: Awaited<ReturnType<typeof getViewer>>["actor"];
-  locale: string;
-  timeZone: string;
+  classes: { value: string; label: string }[];
 }) {
   const t = await getTranslations();
+  const { actor, locale, timeZone } = await getViewer();
   const parsed = invitationListQuerySchema.safeParse({
     classId: query.classId || undefined,
     status: query.status || undefined,
@@ -105,20 +50,11 @@ async function InvitationsTab({
     ? parsed.data
     : invitationListQuerySchema.parse({});
   const list = await listInvitations(actor, filters);
-  const more = new URLSearchParams(
-    Object.entries({
-      ...filters,
-      cursor: list.nextCursor ?? undefined,
-      limit: undefined,
-    }).filter(
-      (entry): entry is [string, string] =>
-        typeof entry[1] === "string" && entry[1] !== "",
-    ),
-  ).toString();
   return (
     <DataPanel>
       <FilterBar
-        basePath="/giaovien/loi-moi"
+        basePath={ADMISSIONS_PATH}
+        hidden={{ tab: "invitations" }}
         fields={[
           {
             type: "search",
@@ -133,7 +69,7 @@ async function InvitationsTab({
             value: filters.classId,
             options: [
               { value: "", label: t("m02AdmissionsAllClasses") },
-              ...classes.map((row) => ({ value: row.id, label: row.label })),
+              ...classes,
             ],
           },
           {
@@ -214,13 +150,22 @@ async function InvitationsTab({
           </TableBody>
         </Table>
       ) : (
-        <EmptyState icon={MailPlus} title={t("m02AdmissionsNoInvitations")} />
+        <EmptyState
+          icon={MailPlus}
+          title={t("m02AdmissionsNoInvitations")}
+          description={t("m02AdmissionsNoInvitationsHint")}
+        />
       )}
       {list.nextCursor ? (
         <div className="border-t p-3 text-center">
           <Link
             className={buttonVariants({ variant: "ghost" })}
-            href={`/giaovien/loi-moi?${more}`}
+            href={admissionsHref("invitations", {
+              classId: filters.classId,
+              status: filters.status,
+              q: filters.q,
+              cursor: list.nextCursor,
+            })}
           >
             {t("m02AdmissionsLoadMore")}
           </Link>
@@ -230,52 +175,37 @@ async function InvitationsTab({
   );
 }
 
-async function WaitlistTab({
+/** Tab Danh sách chờ: xem và sắp thứ tự người chờ theo từng lớp. */
+export async function WaitlistTab({
   classId,
   classes,
 }: {
   classId?: string;
-  classes: { id: string; label: string }[];
+  classes: { value: string; label: string }[];
 }) {
   const t = await getTranslations();
   const { actor, locale, timeZone } = await getViewer();
-  const selected = classes.find((row) => row.id === classId) ?? classes[0];
-  const entries = selected ? await getWaitlist(actor, selected.id) : [];
+  const selected = classes.find((row) => row.value === classId) ?? classes[0];
+  const entries = selected ? await getWaitlist(actor, selected.value) : [];
   return (
     <DataPanel>
-      <form
-        action="/giaovien/loi-moi"
-        method="GET"
-        className="flex flex-wrap items-end gap-2 border-b p-3"
-      >
-        <input type="hidden" name="tab" value="waitlist" />
-        <div className="grid gap-1">
-          <label
-            htmlFor="waitlist-class"
-            className="text-xs text-muted-foreground"
-          >
-            {t("m02AdmissionsClass")}
-          </label>
-          <NativeSelect
-            id="waitlist-class"
-            name="classId"
-            defaultValue={selected?.id}
-            className="min-w-56"
-          >
-            {classes.map((row) => (
-              <NativeSelectOption key={row.id} value={row.id}>
-                {row.label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </div>
-        <Button type="submit" variant="outline">
-          {t("m02AdmissionsView")}
-        </Button>
-      </form>
+      <FilterBar
+        basePath={ADMISSIONS_PATH}
+        hidden={{ tab: "waitlist" }}
+        fields={[
+          {
+            type: "select",
+            name: "classId",
+            label: t("m02AdmissionsClass"),
+            // Chỉ coi là đang lọc khi người dùng đã chọn lớp (mặc định lớp đầu).
+            value: classId,
+            options: classes,
+          },
+        ]}
+      />
       {selected && entries.length ? (
         <WaitlistPanel
-          classId={selected.id}
+          classId={selected.value}
           entries={entries.map((entry) => ({
             entryId: entry.entryId,
             applicationId: entry.applicationId,
@@ -291,6 +221,7 @@ async function WaitlistTab({
         <EmptyState
           icon={ListOrdered}
           title={t("m02AdmissionsWaitlistEmpty")}
+          description={t("m02AdmissionsWaitlistEmptyHint")}
         />
       )}
     </DataPanel>

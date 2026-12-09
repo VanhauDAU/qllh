@@ -181,7 +181,7 @@ async function resolveTarget(
               where: { id, workspaceId },
               select: { id: true },
             }))
-              ? "/giaovien/loi-moi"
+              ? "/giaovien/tuyen-sinh?tab=invitations"
               : null;
           case "Classroom":
             return (await tx.classroom.findFirst({

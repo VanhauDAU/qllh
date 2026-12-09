@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { redirect } from "next/navigation";
+import {
+  ChevronRight,
+  History as HistoryIcon,
+  Inbox,
+  LayoutDashboard,
+  ListOrdered,
+  MailPlus,
+  Settings2,
+  type LucideIcon,
+} from "lucide-react";
 import {
   admissionHistoryActions,
   admissionHistoryQuerySchema,
@@ -14,227 +23,330 @@ import {
 import { buttonVariants } from "@qllh/ui/components/button";
 import type { SearchParams } from "@/features/portals/admin/types";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
-import type { FilterField } from "@/features/portals/shared/filter-bar";
+import { FilterBar } from "@/features/portals/shared/filter-bar";
 import { PageHeader } from "@/features/portals/shared/page-header";
-import { pickTab, SectionTabs } from "@/features/portals/shared/section-tabs";
+import { SectionTabs } from "@/features/portals/shared/section-tabs";
 import { getViewer } from "@/features/portals/shared/viewer";
 import { formatDateTime } from "@/lib/format";
-import { ApplicationsScreen } from "./applications-screen";
+import { formatFee } from "../admission-badge";
+import { ApplicationsTab } from "./applications-tab";
+import { InvitationsTab, WaitlistTab } from "./invitations-tab";
+import { InviteDialog } from "./invite-dialog";
+import {
+  ADMISSIONS_PATH,
+  admissionsHref,
+  resolveAdmissionsTab,
+  type AdmissionsTab,
+} from "./routes";
 
-function href(tab: string, query: Record<string, string | undefined>) {
-  const params = new URLSearchParams({ tab });
-  for (const [key, value] of Object.entries(query))
-    if (value) params.set(key, value);
-  return `/giaovien/tuyen-sinh?${params}`;
-}
+type ClassOption = { value: string; label: string };
 
-async function AdmissionFilters({
-  tab,
-  fields,
-}: {
-  tab: "overview" | "history";
-  fields: FilterField[];
-}) {
-  const t = await getTranslations();
-  return (
-    <form
-      action="/giaovien/tuyen-sinh"
-      method="GET"
-      className="flex flex-wrap items-end gap-2 border-b p-3"
-    >
-      <input type="hidden" name="tab" value={tab} />
-      {fields.map((field) => (
-        <div key={field.name} className="grid gap-1">
-          <label
-            htmlFor={`admission-${field.name}`}
-            className="text-xs text-muted-foreground"
-          >
-            {field.label}
-          </label>
-          {field.type === "select" ? (
-            <select
-              id={`admission-${field.name}`}
-              name={field.name}
-              defaultValue={field.value ?? ""}
-              className="h-9 min-w-40 rounded-md border bg-background px-2 text-sm text-foreground"
-            >
-              {field.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              id={`admission-${field.name}`}
-              name={field.name}
-              type={field.type === "date" ? "date" : "search"}
-              defaultValue={field.value ?? ""}
-              className="h-9 min-w-40 rounded-md border bg-background px-2 text-sm text-foreground"
-            />
-          )}
-        </div>
-      ))}
-      <button
-        type="submit"
-        className={buttonVariants({ variant: "secondary" })}
-      >
-        {t("filterApply")}
-      </button>
-      <Link
-        className={buttonVariants({ variant: "ghost" })}
-        href={href(tab, {})}
-      >
-        {t("filterClear")}
-      </Link>
-    </form>
-  );
-}
-
+/**
+ * Trang Tuyển sinh của giáo viên (thiết kế 12.1): một nơi duy nhất cho đơn
+ * đăng ký, danh sách chờ, lời mời và lịch sử. Mỗi tab một mục đích, cùng
+ * một kiểu thanh lọc; form đăng ký cài trong từng lớp (tab Tuyển sinh của lớp).
+ */
 export async function AdmissionsDashboard({ query }: { query: SearchParams }) {
   const t = await getTranslations();
+  const { actor, locale } = await getViewer();
   const tabs = [
-    { id: "overview", label: t("m02AdmissionsTabOverview") },
-    { id: "all", label: t("m02AdmissionsTabAll") },
-    { id: "pending", label: t("m02AdmissionsTabPending") },
-    { id: "waitlist", label: t("m02AdmissionsWaitlist") },
-    { id: "invitations", label: t("m02AdmissionsInvitations") },
-    { id: "history", label: t("m02AdmissionsTabHistory") },
-    { id: "forms", label: t("m02AdmissionsTabForms") },
-  ] as const;
-  const tab = query.tab
-    ? pickTab(tabs, query.tab)
-    : query.status === "PENDING"
-      ? "pending"
-      : query.status || query.id || query.classId || query.q || query.cursor
-        ? "all"
-        : "overview";
-  if (tab === "waitlist" || tab === "invitations")
-    redirect(`/giaovien/loi-moi?tab=${tab}`);
+    {
+      id: "overview",
+      label: t("m02AdmissionsTabOverview"),
+      icon: LayoutDashboard,
+    },
+    {
+      id: "applications",
+      label: t("m02AdmissionsTabApplications"),
+      icon: Inbox,
+    },
+    { id: "waitlist", label: t("m02AdmissionsWaitlist"), icon: ListOrdered },
+    { id: "invitations", label: t("m02AdmissionsInvitations"), icon: MailPlus },
+    { id: "history", label: t("m02AdmissionsTabHistory"), icon: HistoryIcon },
+  ] satisfies { id: AdmissionsTab; label: string; icon: LucideIcon }[];
+  const tab = resolveAdmissionsTab(query);
+  const rows = await listAdmissionClasses(actor);
+  const classes: ClassOption[] = rows.map((row) => ({
+    value: row.id,
+    label: `${row.code} · ${row.name}`,
+  }));
+  const inviteClasses = rows
+    .filter((row) => row.status === "ACTIVE")
+    .map((row) => ({
+      id: row.id,
+      label: `${row.code} · ${row.name}`,
+      active: true,
+      fee: formatFee(row.baseFee, locale),
+    }));
   return (
     <>
       <PageHeader
-        title={t("navApplications")}
-        description={t("m02AdmissionsApplicationsDescription")}
+        title={t("navAdmissions")}
+        description={t("m02AdmissionsPageDescription")}
+        actions={<InviteDialog classes={inviteClasses} />}
       />
-      <SectionTabs tabs={tabs} active={tab} label={t("navApplications")} />
-      {tab === "all" || tab === "pending" ? (
-        <ApplicationsScreen
-          query={{
-            ...query,
-            status: tab === "pending" ? "PENDING" : query.status,
-          }}
-        />
+      <SectionTabs
+        tabs={tabs}
+        active={tab}
+        label={t("navAdmissions")}
+        variant="pills"
+      />
+      {tab === "overview" ? <Overview query={query} classes={classes} /> : null}
+      {tab === "applications" ? (
+        <ApplicationsTab query={query} classes={classes} />
       ) : null}
-      {tab === "overview" ? <Overview query={query} /> : null}
-      {tab === "history" ? <History query={query} /> : null}
-      {tab === "forms" ? <Forms /> : null}
+      {tab === "waitlist" ? (
+        <WaitlistTab classId={query.classId} classes={classes} />
+      ) : null}
+      {tab === "invitations" ? (
+        <InvitationsTab query={query} classes={classes} />
+      ) : null}
+      {tab === "history" ? <History query={query} classes={classes} /> : null}
     </>
   );
 }
 
-async function Overview({ query }: { query: SearchParams }) {
+/** Tổng quan (ADMISSION-041): việc cần làm trước, số liệu chính sau. */
+async function Overview({
+  query,
+  classes,
+}: {
+  query: SearchParams;
+  classes: ClassOption[];
+}) {
   const t = await getTranslations();
   const { actor } = await getViewer();
   const parsed = admissionOverviewQuerySchema.safeParse(query);
   const filters = parsed.success
     ? parsed.data
     : admissionOverviewQuerySchema.parse({});
-  const [classes, data] = await Promise.all([
-    listAdmissionClasses(actor),
-    getAdmissionOverview(actor, filters),
-  ]);
-  const classOptions = [
-    { value: "", label: t("m02AdmissionsAllClasses") },
-    ...classes.map((row) => ({
-      value: row.id,
-      label: `${row.code} · ${row.name}`,
-    })),
-  ];
+  const data = await getAdmissionOverview(actor, filters);
+  const scope = { classId: filters.classId };
+  const pending = data.applications.PENDING ?? 0;
+  const todos = [
+    {
+      icon: Inbox,
+      count: pending,
+      label: t("m02AdmissionsTodoPending", { count: pending }),
+      href: admissionsHref("applications", { ...scope, status: "PENDING" }),
+    },
+    {
+      icon: ListOrdered,
+      count: data.waiting,
+      label: t("m02AdmissionsTodoWaiting", { count: data.waiting }),
+      href: admissionsHref("waitlist", scope),
+    },
+    {
+      icon: MailPlus,
+      count: data.pendingInvitations,
+      label: t("m02AdmissionsTodoInvitations", {
+        count: data.pendingInvitations,
+      }),
+      href: admissionsHref("invitations", { ...scope, status: "PENDING" }),
+    },
+  ].filter((item) => item.count > 0);
+  const rate = Math.round((data.enrolmentRate ?? 0) * 100);
+  const statuses = Object.entries(data.applications)
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1]);
   return (
-    <DataPanel>
-      <AdmissionFilters
-        tab="overview"
-        fields={[
-          {
-            type: "select",
-            name: "classId",
-            label: t("m02AdmissionsClass"),
-            value: filters.classId,
-            options: classOptions,
-          },
-          {
-            type: "date",
-            name: "from",
-            label: t("m02AdmissionsFrom"),
-            value: filters.from,
-          },
-          {
-            type: "date",
-            name: "to",
-            label: t("m02AdmissionsTo"),
-            value: filters.to,
-          },
-        ]}
-      />
+    <div className="grid gap-4">
+      <DataPanel>
+        <FilterBar
+          basePath={ADMISSIONS_PATH}
+          hidden={{ tab: "overview" }}
+          fields={[
+            {
+              type: "select",
+              name: "classId",
+              label: t("m02AdmissionsClass"),
+              value: filters.classId,
+              options: [
+                { value: "", label: t("m02AdmissionsAllClasses") },
+                ...classes,
+              ],
+            },
+            {
+              type: "date",
+              name: "from",
+              label: t("m02AdmissionsFrom"),
+              value: filters.from,
+            },
+            {
+              type: "date",
+              name: "to",
+              label: t("m02AdmissionsTo"),
+              value: filters.to,
+            },
+          ]}
+        />
+        <div className="p-4">
+          <h2 className="mb-3 text-base font-semibold">
+            {t("m02AdmissionsTodoTitle")}
+          </h2>
+          {todos.length ? (
+            <ul className="grid gap-2">
+              {todos.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className="flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                      <item.icon className="size-4" aria-hidden />
+                    </span>
+                    <span className="flex-1 font-medium">{item.label}</span>
+                    <ChevronRight
+                      className="size-4 text-muted-foreground"
+                      aria-hidden
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              {t("m02AdmissionsTodoNone")}
+            </p>
+          )}
+        </div>
+      </DataPanel>
+
       {data.totalApplications === 0 ? (
-        <EmptyState title={t("m02AdmissionsNoApplications")} />
+        <DataPanel>
+          <EmptyState
+            icon={Inbox}
+            title={t("m02AdmissionsNoApplications")}
+            description={t("m02AdmissionsNoApplicationsHint")}
+          />
+        </DataPanel>
       ) : (
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric
-            label={t("m02AdmissionsTotalApplications")}
-            value={data.totalApplications}
-          />
-          {Object.entries(data.applications).map(([status, count]) => (
-            <Metric
-              key={status}
-              label={t(`m02AdmissionsStatusApplication_${status}`)}
-              value={count}
-            />
-          ))}
-          <Metric
-            label={t("m02AdmissionsPendingInvitationsCount")}
-            value={data.pendingInvitations}
-          />
-          <Metric
-            label={t("m02AdmissionsActiveHolds")}
-            value={data.activeHolds}
-          />
-          <Metric label={t("m02AdmissionsWaitingCount")} value={data.waiting} />
-          <Metric
-            label={t("m02AdmissionsEnrolmentRate")}
-            value={`${Math.round((data.enrolmentRate ?? 0) * 100)}%`}
-          />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <DataPanel title={t("m02AdmissionsKeyNumbers")}>
+            <div className="grid grid-cols-2 gap-3 p-4">
+              <Metric
+                label={t("m02AdmissionsTotalApplications")}
+                value={data.totalApplications}
+                href={admissionsHref("applications", scope)}
+              />
+              <Metric
+                label={t("m02AdmissionsStatusApplication_ENROLLED")}
+                value={data.applications.ENROLLED ?? 0}
+                href={admissionsHref("applications", {
+                  ...scope,
+                  status: "ENROLLED",
+                })}
+              />
+              <Metric
+                label={t("m02AdmissionsActiveHolds")}
+                value={data.activeHolds}
+                href={admissionsHref("invitations", {
+                  ...scope,
+                  status: "PENDING",
+                })}
+              />
+              <div className="rounded-lg border p-3">
+                <p className="text-sm text-muted-foreground">
+                  {t("m02AdmissionsEnrolmentRate")}
+                </p>
+                <p className="text-2xl font-semibold tabular-nums">{rate}%</p>
+                <div
+                  className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"
+                  aria-hidden
+                >
+                  <div
+                    className="h-full rounded-full bg-primary"
+                    style={{ width: `${rate}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </DataPanel>
+          <DataPanel title={t("m02AdmissionsByStatus")}>
+            <ul className="grid gap-1 p-2">
+              {statuses.map(([status, count]) => (
+                <li key={status}>
+                  <Link
+                    href={admissionsHref("applications", { ...scope, status })}
+                    className="grid min-h-11 grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
+                    <span className="truncate">
+                      {t(`m02AdmissionsStatusApplication_${status}`)}
+                    </span>
+                    <span
+                      className="h-1.5 overflow-hidden rounded-full bg-muted"
+                      aria-hidden
+                    >
+                      <span
+                        className="block h-full rounded-full bg-primary"
+                        style={{
+                          width: `${Math.round((count / data.totalApplications) * 100)}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="font-medium tabular-nums">{count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </DataPanel>
         </div>
       )}
-    </DataPanel>
-  );
-}
 
-function Metric({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-lg border p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+        <Settings2 className="size-4" aria-hidden />
+        {t("m02AdmissionsFormsHint")}
+        <Link
+          href="/giaovien/lop-hoc"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          {t("m02AdmissionsOpenClasses")}
+        </Link>
+      </p>
     </div>
   );
 }
 
-async function History({ query }: { query: SearchParams }) {
+function Metric({
+  label,
+  value,
+  href,
+}: {
+  label: string;
+  value: number;
+  href: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="rounded-lg border p-3 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="text-2xl font-semibold tabular-nums">{value}</p>
+    </Link>
+  );
+}
+
+/** Lịch sử xử lý (ADMISSION-045): dòng thời gian theo workspace của actor. */
+async function History({
+  query,
+  classes,
+}: {
+  query: SearchParams;
+  classes: ClassOption[];
+}) {
   const t = await getTranslations();
   const { actor, locale, timeZone } = await getViewer();
   const parsed = admissionHistoryQuerySchema.safeParse(query);
   const filters = parsed.success
     ? parsed.data
     : admissionHistoryQuerySchema.parse({});
-  const [classes, data] = await Promise.all([
-    listAdmissionClasses(actor),
-    listAdmissionHistory(actor, filters),
-  ]);
+  const data = await listAdmissionHistory(actor, filters);
   return (
     <DataPanel>
-      <AdmissionFilters
-        tab="history"
+      <FilterBar
+        basePath={ADMISSIONS_PATH}
+        hidden={{ tab: "history" }}
         fields={[
           {
             type: "select",
@@ -243,10 +355,7 @@ async function History({ query }: { query: SearchParams }) {
             value: filters.classId,
             options: [
               { value: "", label: t("m02AdmissionsAllClasses") },
-              ...classes.map((row) => ({
-                value: row.id,
-                label: `${row.code} · ${row.name}`,
-              })),
+              ...classes,
             ],
           },
           {
@@ -279,63 +388,48 @@ async function History({ query }: { query: SearchParams }) {
       {data.items.length ? (
         <ol className="divide-y">
           {data.items.map((row) => (
-            <li key={row.id} className="grid gap-1 p-4">
-              <strong>
-                {t(`m02AdmissionsEvent_${row.action.replaceAll(".", "_")}`)}
-              </strong>
-              <span className="text-sm">
-                {[row.code, row.className, row.actorName]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              {row.reason ? (
-                <span className="text-sm">{row.reason}</span>
-              ) : null}
-              <time className="text-xs text-muted-foreground">
+            <li
+              key={row.id}
+              className="grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4"
+            >
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-medium">
+                  {t(`m02AdmissionsEvent_${row.action.replaceAll(".", "_")}`)}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {[row.code, row.className, row.actorName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                {row.reason ? (
+                  <p className="text-sm break-words">{row.reason}</p>
+                ) : null}
+              </div>
+              <time className="text-xs text-muted-foreground sm:text-right">
                 {formatDateTime(row.createdAt, locale, timeZone)}
               </time>
             </li>
           ))}
         </ol>
       ) : (
-        <EmptyState title={t("m02AdmissionsNoHistory")} />
+        <EmptyState icon={HistoryIcon} title={t("m02AdmissionsNoHistory")} />
       )}
       {data.nextCursor ? (
-        <Link
-          className={buttonVariants({ variant: "ghost" })}
-          href={href("history", {
-            classId: filters.classId,
-            from: filters.from,
-            to: filters.to,
-            action: filters.action,
-            cursor: data.nextCursor,
-          })}
-        >
-          {t("m02AdmissionsLoadMore")}
-        </Link>
-      ) : null}
-    </DataPanel>
-  );
-}
-
-async function Forms() {
-  const t = await getTranslations();
-  const { actor } = await getViewer();
-  const classes = await listAdmissionClasses(actor);
-  return (
-    <DataPanel>
-      <div className="grid gap-2 p-4">
-        <p>{t("m02AdmissionsSelectClassForm")}</p>
-        {classes.map((row) => (
+        <div className="border-t p-3 text-center">
           <Link
-            key={row.id}
-            className={buttonVariants({ variant: "outline" })}
-            href={`/giaovien/lop-hoc/${row.id}?tab=tuyen-sinh`}
+            className={buttonVariants({ variant: "ghost" })}
+            href={admissionsHref("history", {
+              classId: filters.classId,
+              from: filters.from,
+              to: filters.to,
+              action: filters.action,
+              cursor: data.nextCursor,
+            })}
           >
-            {row.code} · {row.name}
+            {t("m02AdmissionsLoadMore")}
           </Link>
-        ))}
-      </div>
+        </div>
+      ) : null}
     </DataPanel>
   );
 }

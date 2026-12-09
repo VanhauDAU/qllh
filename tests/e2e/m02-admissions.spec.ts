@@ -236,7 +236,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   await expect(
     teacherPage.getByRole("button", { name: "Đăng nhập", exact: true }),
   ).toHaveCount(0);
-  await teacherPage.goto("/giaovien/tuyen-sinh?tab=all");
+  await teacherPage.goto("/giaovien/tuyen-sinh?tab=applications");
   await teacherPage
     .getByRole("link", { name: `Người học ${suffix}` })
     .first()
@@ -255,7 +255,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   ).toBeVisible();
 
   // 3b. Mời trực tiếp: mỗi người một dòng Email + Họ tên, tên hiện trong danh sách.
-  await teacherPage.goto("/giaovien/loi-moi");
+  await teacherPage.goto("/giaovien/tuyen-sinh?tab=invitations");
   await teacherPage.getByRole("button", { name: "Thêm học viên" }).click();
   const invite = teacherPage.getByRole("dialog");
   await invite
@@ -326,7 +326,9 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
       name: new RegExp(`đã nhận lời mời vào lớp ${className}`),
     })
     .click();
-  await expect(teacherPage).toHaveURL(/\/giaovien\/loi-moi/);
+  await expect(teacherPage).toHaveURL(
+    /\/giaovien\/tuyen-sinh\?tab=invitations/,
+  );
 
   // 8. Giáo viên thêm thẳng học viên đã có vào lớp thứ hai từ tab Học viên.
   await teacherPage.goto(`/giaovien/lop-hoc/${secondClassId}?tab=hoc-vien`);

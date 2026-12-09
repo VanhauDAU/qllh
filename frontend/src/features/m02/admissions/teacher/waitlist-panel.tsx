@@ -70,7 +70,7 @@ export function WaitlistPanel({
               <TableCell>
                 <Link
                   className="font-medium hover:underline"
-                  href={`/giaovien/tuyen-sinh?classId=${classId}&status=WAITLISTED&id=${entry.applicationId}`}
+                  href={`/giaovien/tuyen-sinh?tab=applications&classId=${classId}&status=WAITLISTED&id=${entry.applicationId}`}
                 >
                   {entry.name}
                 </Link>

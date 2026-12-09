@@ -5,21 +5,34 @@
  */
 export const m02Admissions = {
   vi: {
+    m02AdmissionsTabApplications: "Đơn đăng ký",
+    m02AdmissionsPageDescription:
+      "Xét đơn, quản lý danh sách chờ và lời mời vào lớp ở một nơi.",
+    m02AdmissionsNoApplicationsHint:
+      "Đơn mới sẽ hiện ở đây khi có người gửi form đăng ký của lớp.",
+    m02AdmissionsNoInvitationsHint: "Bấm “Thêm học viên” để mời người vào lớp.",
+    m02AdmissionsWaitlistEmptyHint:
+      "Khi lớp đầy, đơn được chuyển vào danh sách chờ sẽ hiện ở đây.",
+    m02AdmissionsTodoTitle: "Việc cần làm",
+    m02AdmissionsTodoPending: "{count} đơn đang chờ duyệt",
+    m02AdmissionsTodoWaiting: "{count} người trong danh sách chờ",
+    m02AdmissionsTodoInvitations: "{count} lời mời chưa được phản hồi",
+    m02AdmissionsTodoNone:
+      "Không có việc cần xử lý. Đơn mới, người chờ và lời mời chưa phản hồi sẽ hiện ở đây.",
+    m02AdmissionsKeyNumbers: "Số liệu chính",
+    m02AdmissionsByStatus: "Đơn theo trạng thái",
+    m02AdmissionsFormsHint:
+      "Form đăng ký được cài riêng trong từng lớp, ở tab Tuyển sinh của lớp.",
+    m02AdmissionsOpenClasses: "Mở danh sách lớp",
     m02AdmissionsTabOverview: "Tổng quan",
-    m02AdmissionsTabAll: "Tất cả đơn",
-    m02AdmissionsTabPending: "Chờ duyệt",
     m02AdmissionsTabHistory: "Lịch sử xử lý",
-    m02AdmissionsTabForms: "Cài đặt form",
     m02AdmissionsFrom: "Từ ngày",
     m02AdmissionsTo: "Đến ngày",
     m02AdmissionsTotalApplications: "Tổng số đơn",
-    m02AdmissionsPendingInvitationsCount: "Lời mời đang chờ",
     m02AdmissionsActiveHolds: "Giữ chỗ còn hạn",
-    m02AdmissionsWaitingCount: "Đang chờ",
     m02AdmissionsEnrolmentRate: "Tỉ lệ vào lớp",
     m02AdmissionsActionType: "Loại thao tác",
     m02AdmissionsNoHistory: "Chưa có lịch sử xử lý.",
-    m02AdmissionsSelectClassForm: "Chọn lớp để mở cài đặt form.",
     m02AdmissionsEvent_m02_invitation_issued: "Duyệt và phát hành lời mời",
     m02AdmissionsEvent_m02_application_rejected: "Từ chối đơn",
     m02AdmissionsEvent_m02_waitlist_joined: "Chuyển vào danh sách chờ",
@@ -50,8 +63,6 @@ export const m02Admissions = {
     m02AdmissionsApplicant: "Người đăng ký",
     m02AdmissionsApplicationCode: "Mã đơn",
     m02AdmissionsApplicationSaved: "Đã lưu đơn.",
-    m02AdmissionsApplicationsDescription:
-      "Xét đơn đăng ký, mời vào lớp hoặc đưa vào danh sách chờ.",
     m02AdmissionsApplyHint:
       "Điền thông tin bên dưới. Chúng tôi sẽ gửi email để bạn xác minh.",
     m02AdmissionsApplyTitle: "Đăng ký học",
@@ -125,8 +136,6 @@ export const m02Admissions = {
     m02AdmissionsInvitationSent: "Đã gửi lời mời.",
     m02AdmissionsInvitationTitle: "Lời mời vào lớp",
     m02AdmissionsInvitations: "Lời mời",
-    m02AdmissionsInvitationsDescription:
-      "Theo dõi lời mời, gửi lại, thu hồi và sắp xếp danh sách chờ.",
     m02AdmissionsInviteHint:
       "Người được mời nhận email; tạo tài khoản xong là vào lớp ngay. Mỗi lời mời giữ một chỗ trong lớp đến khi vào lớp hoặc hết hạn.",
     m02AdmissionsJoined: "Bạn đã vào lớp.",
@@ -247,7 +256,7 @@ export const m02Admissions = {
     m02AdmissionsStatusApplication_ENROLLED: "Đã vào lớp",
     m02AdmissionsStatusApplication_EXPIRED: "Hết hạn",
     m02AdmissionsStatusApplication_INVITED: "Đã mời",
-    m02AdmissionsStatusApplication_PENDING: "Chờ xét",
+    m02AdmissionsStatusApplication_PENDING: "Chờ duyệt",
     m02AdmissionsStatusApplication_REJECTED: "Từ chối",
     m02AdmissionsStatusApplication_UNVERIFIED: "Chưa xác minh",
     m02AdmissionsStatusApplication_WAITLISTED: "Danh sách chờ",
@@ -281,7 +290,6 @@ export const m02Admissions = {
       "Đã xác minh đơn {code}. Lớp đã đủ chỗ nên đơn vào danh sách chờ.",
     m02AdmissionsVerified_WITHDRAWN: "Đơn {code} đã được xác minh trước đó.",
     m02AdmissionsVerifyTitle: "Xác minh email đăng ký",
-    m02AdmissionsView: "Xem",
     m02AdmissionsViewApplication: "Xem đơn đăng ký",
     m02AdmissionsWaitlist: "Danh sách chờ",
     m02AdmissionsWaitlistEmpty: "Danh sách chờ trống.",
@@ -363,21 +371,38 @@ export const m02Admissions = {
     m02AdmissionsOutcome_CONSENT_REQUIRED: "Cần đồng ý của người giám hộ",
   },
   en: {
+    m02AdmissionsTabApplications: "Applications",
+    m02AdmissionsPageDescription:
+      "Review applications and manage waitlists and class invitations in one place.",
+    m02AdmissionsNoApplicationsHint:
+      "New applications appear here when someone submits a class registration form.",
+    m02AdmissionsNoInvitationsHint:
+      "Select “Add students” to invite people to a class.",
+    m02AdmissionsWaitlistEmptyHint:
+      "When a class is full, applications moved to the waitlist appear here.",
+    m02AdmissionsTodoTitle: "To do",
+    m02AdmissionsTodoPending:
+      "{count, plural, one {# application} other {# applications}} awaiting review",
+    m02AdmissionsTodoWaiting:
+      "{count, plural, one {# person} other {# people}} on the waitlist",
+    m02AdmissionsTodoInvitations:
+      "{count, plural, one {# invitation} other {# invitations}} awaiting a reply",
+    m02AdmissionsTodoNone:
+      "Nothing to handle. New applications, waitlisted people and unanswered invitations will appear here.",
+    m02AdmissionsKeyNumbers: "Key numbers",
+    m02AdmissionsByStatus: "Applications by status",
+    m02AdmissionsFormsHint:
+      "Each class has its own registration form, in the class's Admissions tab.",
+    m02AdmissionsOpenClasses: "Open classes",
     m02AdmissionsTabOverview: "Overview",
-    m02AdmissionsTabAll: "All applications",
-    m02AdmissionsTabPending: "Pending review",
     m02AdmissionsTabHistory: "Activity history",
-    m02AdmissionsTabForms: "Form settings",
     m02AdmissionsFrom: "From",
     m02AdmissionsTo: "To",
     m02AdmissionsTotalApplications: "Total applications",
-    m02AdmissionsPendingInvitationsCount: "Pending invitations",
     m02AdmissionsActiveHolds: "Active seat holds",
-    m02AdmissionsWaitingCount: "Waiting",
     m02AdmissionsEnrolmentRate: "Enrolment rate",
     m02AdmissionsActionType: "Action type",
     m02AdmissionsNoHistory: "No activity yet.",
-    m02AdmissionsSelectClassForm: "Select a class to open form settings.",
     m02AdmissionsEvent_m02_invitation_issued: "Approved and issued invitation",
     m02AdmissionsEvent_m02_application_rejected: "Rejected application",
     m02AdmissionsEvent_m02_waitlist_joined: "Moved to waitlist",
@@ -408,8 +433,6 @@ export const m02Admissions = {
     m02AdmissionsApplicant: "Applicant",
     m02AdmissionsApplicationCode: "Application code",
     m02AdmissionsApplicationSaved: "Application saved.",
-    m02AdmissionsApplicationsDescription:
-      "Review applications, invite to class or move to the waitlist.",
     m02AdmissionsApplyHint:
       "Fill in the form below. We will email you a verification link.",
     m02AdmissionsApplyTitle: "Apply",
@@ -484,8 +507,6 @@ export const m02Admissions = {
     m02AdmissionsInvitationSent: "Invitation sent.",
     m02AdmissionsInvitationTitle: "Class invitation",
     m02AdmissionsInvitations: "Invitations",
-    m02AdmissionsInvitationsDescription:
-      "Track invitations, resend, revoke and order the waitlist.",
     m02AdmissionsInviteHint:
       "Invitees get an email and join the class as soon as they create an account. Each invitation holds a seat until they join or it expires.",
     m02AdmissionsJoined: "You have joined the class.",
@@ -643,7 +664,6 @@ export const m02Admissions = {
       "Application {code} verified. The class is full, so you are on the waitlist.",
     m02AdmissionsVerified_WITHDRAWN: "Application {code} was already verified.",
     m02AdmissionsVerifyTitle: "Verify your application",
-    m02AdmissionsView: "View",
     m02AdmissionsViewApplication: "View application",
     m02AdmissionsWaitlist: "Waitlist",
     m02AdmissionsWaitlistEmpty: "The waitlist is empty.",
@@ -726,21 +746,32 @@ export const m02Admissions = {
     m02AdmissionsOutcome_CONSENT_REQUIRED: "Guardian consent needed",
   },
   "zh-CN": {
+    m02AdmissionsTabApplications: "报名申请",
+    m02AdmissionsPageDescription:
+      "在一个地方审核报名、管理候补名单和入班邀请。",
+    m02AdmissionsNoApplicationsHint:
+      "有人提交班级报名表后，新申请会显示在这里。",
+    m02AdmissionsNoInvitationsHint: "点击“添加学员”邀请他人入班。",
+    m02AdmissionsWaitlistEmptyHint: "班级满员时，转入候补的申请会显示在这里。",
+    m02AdmissionsTodoTitle: "待办事项",
+    m02AdmissionsTodoPending: "{count} 份申请待审核",
+    m02AdmissionsTodoWaiting: "候补名单中有 {count} 人",
+    m02AdmissionsTodoInvitations: "{count} 份邀请尚未回复",
+    m02AdmissionsTodoNone:
+      "暂无待处理事项。新申请、候补人员和未回复的邀请会显示在这里。",
+    m02AdmissionsKeyNumbers: "关键数据",
+    m02AdmissionsByStatus: "按状态统计申请",
+    m02AdmissionsFormsHint: "报名表在各班级中单独设置，位于班级的“招生”标签。",
+    m02AdmissionsOpenClasses: "打开班级列表",
     m02AdmissionsTabOverview: "总览",
-    m02AdmissionsTabAll: "全部申请",
-    m02AdmissionsTabPending: "待审核",
     m02AdmissionsTabHistory: "处理历史",
-    m02AdmissionsTabForms: "表单设置",
     m02AdmissionsFrom: "开始日期",
     m02AdmissionsTo: "结束日期",
     m02AdmissionsTotalApplications: "申请总数",
-    m02AdmissionsPendingInvitationsCount: "待接受邀请",
     m02AdmissionsActiveHolds: "有效预留名额",
-    m02AdmissionsWaitingCount: "等候人数",
     m02AdmissionsEnrolmentRate: "入班率",
     m02AdmissionsActionType: "操作类型",
     m02AdmissionsNoHistory: "暂无处理记录。",
-    m02AdmissionsSelectClassForm: "选择班级以打开表单设置。",
     m02AdmissionsEvent_m02_invitation_issued: "审核通过并发出邀请",
     m02AdmissionsEvent_m02_application_rejected: "拒绝申请",
     m02AdmissionsEvent_m02_waitlist_joined: "转入等候名单",
@@ -769,7 +800,6 @@ export const m02Admissions = {
     m02AdmissionsApplicant: "报名人",
     m02AdmissionsApplicationCode: "报名编号",
     m02AdmissionsApplicationSaved: "报名已保存。",
-    m02AdmissionsApplicationsDescription: "审核报名，邀请入班或加入候补。",
     m02AdmissionsApplyHint: "请填写以下信息，我们会发送验证邮件。",
     m02AdmissionsApplyTitle: "报名",
     m02AdmissionsApplyWaitlistHint: "班级已满，有效报名将进入候补名单。",
@@ -837,7 +867,6 @@ export const m02Admissions = {
     m02AdmissionsInvitationSent: "邀请已发送。",
     m02AdmissionsInvitationTitle: "入班邀请",
     m02AdmissionsInvitations: "邀请",
-    m02AdmissionsInvitationsDescription: "跟踪邀请、重发、撤回并整理候补名单。",
     m02AdmissionsInviteHint:
       "受邀者会收到邮件，创建账户后即加入班级。每份邀请会保留一个名额，直到加入或过期。",
     m02AdmissionsJoined: "您已加入班级。",
@@ -983,7 +1012,6 @@ export const m02Admissions = {
       "报名 {code} 已验证。班级已满，已进入候补名单。",
     m02AdmissionsVerified_WITHDRAWN: "报名 {code} 此前已验证。",
     m02AdmissionsVerifyTitle: "验证报名邮箱",
-    m02AdmissionsView: "查看",
     m02AdmissionsViewApplication: "查看报名",
     m02AdmissionsWaitlist: "候补名单",
     m02AdmissionsWaitlistEmpty: "候补名单为空。",
