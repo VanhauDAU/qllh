@@ -14,6 +14,9 @@ for (const queueName of [
   // M02: xử lý ảnh lớp (m02.class.image_uploaded) và job hằng ngày (thiết kế 14).
   "m02-class-image",
   "m02-daily",
+  // M03: sweeper nhắc lịch (mỗi 5 phút) và job hằng ngày (thiết kế M03 mục 14).
+  "m03-reminders",
+  "m03-daily",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,

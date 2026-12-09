@@ -25,6 +25,11 @@ import {
   runM02AdmissionSweep,
   runM02ClassImageJob,
   runM02DailyJobs,
+  M03_QUEUES,
+  m03EmailsForOutbox,
+  m03NotificationsForOutbox,
+  runM03DailyJobs,
+  runM03ReminderSweep,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -150,7 +155,11 @@ await boss.work("outbox-dispatch", async () => {
     try {
       // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
       const m01Email = emailForOutbox(event);
-      const emails = m01Email ? [m01Email] : await m02EmailsForOutbox(event);
+      const emails = m01Email
+        ? [m01Email]
+        : event.type.startsWith("m03.")
+          ? await m03EmailsForOutbox(event)
+          : await m02EmailsForOutbox(event);
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -169,6 +178,8 @@ await boss.work("outbox-dispatch", async () => {
           singletonKey: event.id,
         });
       if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
+      // M03: lịch học, học viên, nhắc lịch (thiết kế M03 mục 12.3).
+      if (event.type.startsWith("m03.")) await m03NotificationsForOutbox(event);
       if (!event.type.startsWith("media."))
         for (const email of emails)
           await boss.send(
@@ -257,6 +268,32 @@ await boss.work("m02-admission-sweep", async () => {
   const result = await runM02AdmissionSweep();
   logger.info(result, "M02 admission sweep completed");
 });
+
+// --- M03: nhắc lịch (mỗi 5 phút) và job hằng ngày ---
+// Hàng đợi do `pnpm infra:init` tạo; thiếu thì báo rõ thay vì làm sập worker.
+const m03Ready = (
+  await Promise.all(
+    Object.values(M03_QUEUES).map((name) => boss.getQueue(name)),
+  )
+).every(Boolean);
+if (!m03Ready)
+  logger.error(
+    { queues: Object.values(M03_QUEUES) },
+    "M03 queues missing: run `pnpm --filter @qllh/backend infra:init`",
+  );
+if (m03Ready) {
+  await boss.work(M03_QUEUES.reminders, async () => {
+    const result = await runM03ReminderSweep();
+    logger.info(result, "M03 reminder sweep completed");
+  });
+  await boss.work(M03_QUEUES.daily, async () => {
+    const result = await runM03DailyJobs();
+    logger.info(result, "M03 daily jobs completed");
+  });
+  await boss.schedule(M03_QUEUES.daily, "35 6 * * *", null, {
+    tz: "Asia/Ho_Chi_Minh",
+  });
+}
 
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
@@ -356,6 +393,17 @@ const admissionTimer = setInterval(() => {
   });
 }, 60_000);
 admissionTimer.unref();
+const reminderTimer = setInterval(() => {
+  if (m03Ready)
+    void boss.send(M03_QUEUES.reminders, null, {
+      singletonKey: M03_QUEUES.reminders,
+    });
+}, 5 * 60_000);
+reminderTimer.unref();
+if (m03Ready)
+  await boss.send(M03_QUEUES.reminders, null, {
+    singletonKey: "m03-reminders-start",
+  });
 await boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-start" });
 await boss.send("m01-lifecycle-sweep", null, {
   singletonKey: "m01-lifecycle-start",
@@ -377,6 +425,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(outboxTimer);
     clearInterval(lifecycleTimer);
     clearInterval(admissionTimer);
+    clearInterval(reminderTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

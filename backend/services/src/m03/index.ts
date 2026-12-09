@@ -3,3 +3,4 @@
 export * from "./shared/index";
 export * from "./students/index";
 export * from "./schedule";
+export * from "./worker";
