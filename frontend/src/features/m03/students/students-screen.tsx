@@ -157,33 +157,35 @@ async function ListTab({
   ];
   return (
     <div className="grid gap-4">
+      {/* `<dl>` chỉ được chứa `<div>`/`<dt>`/`<dd>`: liên kết nằm trong `<dt>`
+          và phủ kín thẻ bằng ::after để vẫn bấm được cả ô. */}
       <dl className="grid grid-cols-3 gap-3">
-        {statItems.map((item) => {
-          const body = (
-            <>
-              <dt className="text-xs text-muted-foreground">{item.label}</dt>
-              <dd className="text-2xl font-semibold tabular-nums">
-                {item.value}
-              </dd>
-            </>
-          );
-          return item.href ? (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="rounded-xl border bg-card px-4 py-3 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              {body}
-            </Link>
-          ) : (
-            <div
-              key={item.label}
-              className="rounded-xl border bg-card px-4 py-3"
-            >
-              {body}
-            </div>
-          );
-        })}
+        {statItems.map((item) => (
+          <div
+            key={item.label}
+            className={
+              item.href
+                ? "relative rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
+                : "rounded-xl border bg-card px-4 py-3"
+            }
+          >
+            <dt className="text-xs text-muted-foreground">
+              {item.href ? (
+                <Link
+                  href={item.href}
+                  className="outline-none after:absolute after:inset-0 after:rounded-xl"
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                item.label
+              )}
+            </dt>
+            <dd className="text-2xl font-semibold tabular-nums">
+              {item.value}
+            </dd>
+          </div>
+        ))}
       </dl>
       <DataPanel>
         <FilterBar
