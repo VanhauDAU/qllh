@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Sprout } from "lucide-react";
+import { BrandLogo } from "@/components/brand-logo";
 import {
   Sidebar,
   SidebarContent,
@@ -44,13 +44,16 @@ export function PortalSidebar({
             <SidebarMenuButton
               size="lg"
               tooltip={t("brand")}
-              render={<Link href={portalPaths[portal]} />}
+              render={
+                <Link href={portalPaths[portal]} aria-label={t("brand")} />
+              }
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                <Sprout />
-              </span>
-              <span className="grid min-w-0 flex-1 leading-tight">
-                <span className="truncate font-semibold">{t("brand")}</span>
+              <BrandLogo
+                compact
+                className="hidden size-8 shrink-0 object-contain group-data-[collapsible=icon]:block"
+              />
+              <span className="flex min-w-0 flex-1 items-center gap-2 group-data-[collapsible=icon]:hidden">
+                <BrandLogo className="block h-10 w-28 shrink-0" />
                 <span className="truncate text-xs text-muted-foreground">
                   {subtitle}
                 </span>

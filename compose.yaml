@@ -86,6 +86,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ./frontend/src:/app/frontend/src:ro
+      - ./frontend/public:/app/frontend/public:ro
       - ./frontend/ui/src:/app/frontend/ui/src:ro
       - ./frontend/i18n/src:/app/frontend/i18n/src:ro
       - ./backend/src:/app/backend/src:ro
