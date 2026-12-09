@@ -15,14 +15,17 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between",
+        "mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between",
         className,
       )}
     >
       <div className="min-w-0 space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {description ? (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          // Điện thoại: ẩn câu mô tả để nội dung chính lên sớm hơn.
+          <p className="hidden text-sm text-muted-foreground sm:block">
+            {description}
+          </p>
         ) : null}
       </div>
       {actions ? (

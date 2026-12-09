@@ -70,6 +70,48 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} tuần trước",
     m03ScheduleJumpTo: "Chọn ngày để chuyển tuần",
     m03ScheduleToday: "Hôm nay",
+    m03ScheduleNotify_lessons_published:
+      "Lớp {className} vừa công bố {count} buổi học mới.",
+    m03ScheduleNotify_lesson_rescheduled:
+      "Lớp {className} đổi giờ {count} buổi. Buổi gần nhất: {time}.",
+    m03ScheduleNotify_lesson_cancelled:
+      "Buổi học lớp {className} lúc {time} đã bị hủy.",
+    m03ScheduleNotify_lesson_restored:
+      "Buổi học lớp {className} lúc {time} được khôi phục, học như lịch cũ.",
+    m03ScheduleNotify_lesson_reminder:
+      "Nhắc lịch: lớp {className} học lúc {time}.",
+    m03ScheduleNotify_lesson_starting_soon:
+      "Lớp {className} sắp bắt đầu lúc {time}.",
+    m03ScheduleNotify_lesson_link_missing:
+      "Buổi lớp {className} lúc {time} chưa có link học trực tuyến.",
+    m03ScheduleNotify_lesson_location_missing:
+      "Buổi lớp {className} lúc {time} chưa có địa điểm học.",
+    m03ScheduleNotify_membership_paused: "Bạn đang tạm nghỉ lớp {className}.",
+    m03ScheduleNotify_membership_returned:
+      "Bạn đã quay lại học lớp {className}.",
+    m03ScheduleNotify_membership_withdrawn: "Bạn đã thôi học lớp {className}.",
+    m03ScheduleNotify_request_submitted_pause:
+      "Một học viên lớp {className} xin tạm nghỉ.",
+    m03ScheduleNotify_request_submitted_return:
+      "Một học viên lớp {className} xin quay lại học.",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "Một học viên lớp {className} xin thôi học.",
+    m03ScheduleNotify_request_approved_pause:
+      "Yêu cầu tạm nghỉ lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_approved_return:
+      "Yêu cầu quay lại lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_approved_withdraw:
+      "Yêu cầu thôi học lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_rejected_pause:
+      "Yêu cầu tạm nghỉ lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_request_rejected_return:
+      "Yêu cầu quay lại lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "Yêu cầu thôi học lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_seat_released:
+      "Lớp {className} vừa trống một chỗ và đang có người chờ.",
+    m03ScheduleNotify_pause_long:
+      "Một học viên lớp {className} đã tạm nghỉ {count} ngày.",
     m03ScheduleLessonDetail: "Chi tiết buổi",
     m03ScheduleMinutes: "{count} phút",
     m03ScheduleCancelledBecause: "Đã hủy: {reason}",
@@ -291,6 +333,48 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} weeks ago",
     m03ScheduleJumpTo: "Pick a date to jump to its week",
     m03ScheduleToday: "Today",
+    m03ScheduleNotify_lessons_published:
+      "{className} published {count, plural, one {# new lesson} other {# new lessons}}.",
+    m03ScheduleNotify_lesson_rescheduled:
+      "{className} moved {count, plural, one {# lesson} other {# lessons}}. Next: {time}.",
+    m03ScheduleNotify_lesson_cancelled:
+      "The {className} lesson at {time} was cancelled.",
+    m03ScheduleNotify_lesson_restored:
+      "The {className} lesson at {time} is back on schedule.",
+    m03ScheduleNotify_lesson_reminder:
+      "Reminder: {className} has a lesson at {time}.",
+    m03ScheduleNotify_lesson_starting_soon:
+      "{className} starts soon, at {time}.",
+    m03ScheduleNotify_lesson_link_missing:
+      "The {className} lesson at {time} has no online link yet.",
+    m03ScheduleNotify_lesson_location_missing:
+      "The {className} lesson at {time} has no location yet.",
+    m03ScheduleNotify_membership_paused: "You are on a break from {className}.",
+    m03ScheduleNotify_membership_returned: "You are back in {className}.",
+    m03ScheduleNotify_membership_withdrawn:
+      "You have withdrawn from {className}.",
+    m03ScheduleNotify_request_submitted_pause:
+      "A student in {className} asked for a break.",
+    m03ScheduleNotify_request_submitted_return:
+      "A student in {className} asked to come back.",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "A student in {className} asked to withdraw.",
+    m03ScheduleNotify_request_approved_pause:
+      "Your break request for {className} was approved.",
+    m03ScheduleNotify_request_approved_return:
+      "Your return request for {className} was approved.",
+    m03ScheduleNotify_request_approved_withdraw:
+      "Your withdrawal request for {className} was approved.",
+    m03ScheduleNotify_request_rejected_pause:
+      "Your break request for {className} was not accepted.",
+    m03ScheduleNotify_request_rejected_return:
+      "Your return request for {className} was not accepted.",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "Your withdrawal request for {className} was not accepted.",
+    m03ScheduleNotify_seat_released:
+      "A seat opened in {className} and people are waiting.",
+    m03ScheduleNotify_pause_long:
+      "A student in {className} has been on a break for {count} days.",
     m03ScheduleLessonDetail: "Lesson details",
     m03ScheduleMinutes: "{count} min",
     m03ScheduleCancelledBecause: "Cancelled: {reason}",
@@ -509,6 +593,41 @@ export const m03Schedule = {
     m03ScheduleWeeksAgo: "{count} 周前",
     m03ScheduleJumpTo: "选择日期跳转到该周",
     m03ScheduleToday: "今天",
+    m03ScheduleNotify_lessons_published: "{className} 发布了 {count} 节新课。",
+    m03ScheduleNotify_lesson_rescheduled:
+      "{className} 调整了 {count} 节课的时间，最近一节：{time}。",
+    m03ScheduleNotify_lesson_cancelled: "{className} 在 {time} 的课已取消。",
+    m03ScheduleNotify_lesson_restored:
+      "{className} 在 {time} 的课已恢复，按原时间上课。",
+    m03ScheduleNotify_lesson_reminder:
+      "上课提醒：{className} 将于 {time} 上课。",
+    m03ScheduleNotify_lesson_starting_soon: "{className} 即将于 {time} 开始。",
+    m03ScheduleNotify_lesson_link_missing:
+      "{className} 在 {time} 的课尚未设置线上链接。",
+    m03ScheduleNotify_lesson_location_missing:
+      "{className} 在 {time} 的课尚未设置上课地点。",
+    m03ScheduleNotify_membership_paused: "您已暂停 {className} 的课程。",
+    m03ScheduleNotify_membership_returned: "您已恢复 {className} 的课程。",
+    m03ScheduleNotify_membership_withdrawn: "您已退出 {className}。",
+    m03ScheduleNotify_request_submitted_pause:
+      "{className} 有学员申请暂停上课。",
+    m03ScheduleNotify_request_submitted_return: "{className} 有学员申请复课。",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "{className} 有学员申请退课。",
+    m03ScheduleNotify_request_approved_pause:
+      "您在 {className} 的暂停申请已通过。",
+    m03ScheduleNotify_request_approved_return:
+      "您在 {className} 的复课申请已通过。",
+    m03ScheduleNotify_request_approved_withdraw:
+      "您在 {className} 的退课申请已通过。",
+    m03ScheduleNotify_request_rejected_pause:
+      "您在 {className} 的暂停申请未通过。",
+    m03ScheduleNotify_request_rejected_return:
+      "您在 {className} 的复课申请未通过。",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "您在 {className} 的退课申请未通过。",
+    m03ScheduleNotify_seat_released: "{className} 有空位，且有学员在候补。",
+    m03ScheduleNotify_pause_long: "{className} 有学员已暂停 {count} 天。",
     m03ScheduleLessonDetail: "课次详情",
     m03ScheduleMinutes: "{count} 分钟",
     m03ScheduleCancelledBecause: "已取消：{reason}",

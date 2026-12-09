@@ -35,12 +35,14 @@ export const teacherNavigation: PortalNavigation = {
       label: "navOverview",
       icon: LayoutDashboard,
       href: "/giaovien",
+      mobile: true,
     },
     {
       type: "link",
       label: "navSchedule",
       icon: CalendarDays,
       href: "/giaovien/lich-day",
+      mobile: true,
     },
     {
       type: "group",
@@ -59,6 +61,7 @@ export const teacherNavigation: PortalNavigation = {
           label: "navClasses",
           icon: Users,
           href: "/giaovien/lop-hoc",
+          mobile: true,
         },
         {
           type: "link",
@@ -80,6 +83,7 @@ export const teacherNavigation: PortalNavigation = {
       label: "navStudents",
       icon: UsersRound,
       href: "/giaovien/hoc-vien",
+      mobile: true,
     },
     {
       type: "group",

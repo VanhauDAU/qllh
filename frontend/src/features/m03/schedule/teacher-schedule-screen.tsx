@@ -412,14 +412,14 @@ export function FilterSelect({
   options: { value: string; label: string }[];
 }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
         {label}
       </label>
       <NativeSelect
         id={id}
         size="sm"
-        className="w-full min-w-40 sm:w-auto"
+        className="w-full sm:w-auto sm:min-w-40"
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >

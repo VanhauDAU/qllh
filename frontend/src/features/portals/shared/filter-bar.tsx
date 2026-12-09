@@ -45,7 +45,9 @@ export async function FilterBar({
     <form
       action={basePath}
       method="GET"
-      className="flex flex-wrap items-end gap-2 border-b p-3"
+      // Điện thoại: ô tìm kiếm cả dòng, bộ lọc xếp lưới 2 cột cho gọn;
+      // từ sm trở lên trải ngang trên một dòng.
+      className="grid grid-cols-2 items-end gap-2 border-b p-3 sm:flex sm:flex-wrap"
     >
       {kept.map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
@@ -54,7 +56,10 @@ export async function FilterBar({
         const id = `filter-${field.name}`;
         if (field.type === "search")
           return (
-            <div key={field.name} className="relative min-w-56 flex-1">
+            <div
+              key={field.name}
+              className="relative col-span-2 sm:min-w-56 sm:flex-1"
+            >
               <label htmlFor={id} className="sr-only">
                 {field.label}
               </label>
@@ -74,7 +79,7 @@ export async function FilterBar({
           );
         if (field.type === "date")
           return (
-            <div key={field.name} className="grid gap-1">
+            <div key={field.name} className="grid min-w-0 gap-1">
               <label htmlFor={id} className="text-xs text-muted-foreground">
                 {field.label}
               </label>
@@ -83,12 +88,12 @@ export async function FilterBar({
                 type="date"
                 name={field.name}
                 defaultValue={field.value ?? ""}
-                className="w-40"
+                className="w-full sm:w-40"
               />
             </div>
           );
         return (
-          <div key={field.name} className="grid gap-1">
+          <div key={field.name} className="grid min-w-0 gap-1">
             <label htmlFor={id} className="text-xs text-muted-foreground">
               {field.label}
             </label>
@@ -96,7 +101,7 @@ export async function FilterBar({
               id={id}
               name={field.name}
               defaultValue={field.value ?? ""}
-              className="min-w-40"
+              className="w-full sm:w-auto sm:min-w-40"
             >
               {field.options.map((option) => (
                 <NativeSelectOption key={option.value} value={option.value}>
@@ -107,7 +112,7 @@ export async function FilterBar({
           </div>
         );
       })}
-      <div className="flex gap-2">
+      <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
         <Button type="submit" variant="secondary">
           {t("filterApply")}
         </Button>

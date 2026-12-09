@@ -111,9 +111,9 @@ export function WeekToolbar({
             ? t("m03ScheduleWeeksAhead", { count: week.offset })
             : t("m03ScheduleWeeksAgo", { count: -week.offset });
   return (
-    <div className="flex flex-col gap-3 border-b p-4 2xl:flex-row 2xl:items-end">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-stretch overflow-hidden rounded-xl border bg-background shadow-xs">
+    <div className="flex flex-col gap-3 border-b p-3 sm:p-4 2xl:flex-row 2xl:items-end">
+      <div className="flex items-center gap-2 sm:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-xl border bg-background shadow-xs sm:inline-flex sm:flex-none">
           <button
             type="button"
             aria-label={t("m03SchedulePrevWeek")}
@@ -122,7 +122,7 @@ export function WeekToolbar({
           >
             <ChevronLeft aria-hidden className="size-4" />
           </button>
-          <label className="relative flex min-w-48 cursor-pointer flex-col items-center justify-center border-x px-4 py-1.5 text-center transition-colors hover:bg-muted">
+          <label className="relative flex min-w-0 flex-1 cursor-pointer sm:min-w-48 flex-col items-center justify-center border-x px-4 py-1.5 text-center transition-colors hover:bg-muted">
             <span className="text-sm font-semibold tabular-nums">
               {week.ready ? label : "\u00a0"}
             </span>
@@ -198,7 +198,8 @@ export function WeekToolbar({
         </div>
       </div>
       {children ? (
-        <div className="flex flex-wrap items-end gap-2 2xl:ml-auto">
+        // Điện thoại: bộ lọc xếp lưới 2 cột thay vì mỗi ô một dòng.
+        <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap 2xl:ml-auto">
           {children}
         </div>
       ) : null}
@@ -646,12 +647,12 @@ export function NextLessonCard({
     month: "long",
   }).format(start);
   return (
-    <section className="mb-4 flex flex-col gap-4 overflow-hidden rounded-2xl border bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-5 shadow-xs sm:flex-row sm:items-center">
+    <section className="mb-4 flex flex-col gap-3 overflow-hidden rounded-2xl border bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-4 shadow-xs sm:flex-row sm:items-center sm:gap-4 sm:p-5">
       <div className="grid min-w-36 gap-0.5">
         <span className="text-xs font-semibold tracking-wide text-primary uppercase">
           {live ? t("m03ScheduleLiveNow") : t("m03ScheduleNextLesson")}
         </span>
-        <span className="text-2xl font-semibold tabular-nums">
+        <span className="text-xl font-semibold tabular-nums sm:text-2xl">
           {live
             ? t("m03ScheduleEndsIn", {
                 time: format.relativeTime(new Date(item.endsAt), now),

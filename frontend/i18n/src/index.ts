@@ -7,6 +7,7 @@ import { m03Schedule } from "./m03-schedule";
 import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
 import { mascotMessages } from "./mascot";
+import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
@@ -69,7 +70,7 @@ export const coreMessages = {
       "Tài khoản giáo viên chưa được gắn với workspace. Hãy gửi yêu cầu hỗ trợ để quản trị viên kiểm tra.",
     navWelcome: "Không gian của bạn",
     navComingLater: "Chức năng nghiệp vụ sẽ mở ở milestone tiếp theo.",
-    dashboardIntro: "Thông tin nền tảng M01 được cập nhật từ dữ liệu hệ thống.",
+    dashboardIntro: "Số liệu chính của hệ thống, cập nhật trực tiếp.",
     dashboardUsers: "Tài khoản",
     dashboardWorkspaces: "Workspace",
     dashboardOutbox: "Tác vụ chờ xử lý",
@@ -893,7 +894,7 @@ export const coreMessages = {
       "This teacher account has no workspace. Contact support so an administrator can review it.",
     navWelcome: "Your space",
     navComingLater: "Learning features will open in a later milestone.",
-    dashboardIntro: "M01 foundation information from live system data.",
+    dashboardIntro: "Key system figures, updated live.",
     dashboardUsers: "Accounts",
     dashboardWorkspaces: "Workspaces",
     dashboardOutbox: "Pending jobs",
@@ -1721,7 +1722,7 @@ export const coreMessages = {
       "此教师账号尚未关联工作空间。请联系支持人员以便管理员检查。",
     navWelcome: "您的空间",
     navComingLater: "教学功能将在后续里程碑开放。",
-    dashboardIntro: "来自系统实时数据的 M01 基础信息。",
+    dashboardIntro: "系统关键数据，实时更新。",
     dashboardUsers: "账号",
     dashboardWorkspaces: "工作空间",
     dashboardOutbox: "待处理任务",
@@ -2429,6 +2430,7 @@ function compose<L extends Locale>(locale: L) {
     ...m03Students[locale],
     ...m03Schedule[locale],
     ...m03Attendance[locale],
+    ...teacherHome[locale],
     ...mascotMessages[locale],
   };
 }
@@ -2443,6 +2445,7 @@ export const messageParts = {
   m03Students,
   m03Schedule,
   m03Attendance,
+  teacherHome,
   mascot: mascotMessages,
 } as const;
 
