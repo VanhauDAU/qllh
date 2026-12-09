@@ -200,7 +200,7 @@ export async function completeClass(
         },
       });
       await tx.waitlistEntry.updateMany({
-        where: { workspaceId, classId, status: "WAITING" },
+        where: { workspaceId, classId, status: { in: ["WAITING", "INVITED"] } },
         data: { status: "CANCELLED", endedAt: lock.now },
       });
       const row = await tx.classroom.update({

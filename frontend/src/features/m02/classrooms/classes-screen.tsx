@@ -4,6 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@qllh/ui/components/dialog";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
@@ -316,137 +322,145 @@ export function ClassesScreen() {
         )}
       </DataPanel>
       {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("m02ClassroomsClassCreate")}
-          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        <Dialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setOpen(false);
+          }}
         >
-          <form
-            onSubmit={create}
-            className="grid max-h-[90dvh] w-full max-w-xl gap-3 overflow-y-auto rounded-xl bg-card p-6 shadow-xl"
+          <DialogContent
+            closeLabel={t("modalClose")}
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
           >
-            <h2 className="text-lg font-semibold">
-              {t("m02ClassroomsClassCreate")}
-            </h2>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsCourse")}
-              <select
-                required
-                value={courseId}
-                onChange={(event) => setCourseId(event.target.value)}
-                className="rounded-md border bg-background p-2"
-              >
-                {courses
-                  .filter((course) => course.status === "ACTIVE")
-                  .map((course) => (
-                    <option key={course.id} value={course.id}>
-                      {course.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsClassName")}
-              <Input
-                required
-                minLength={2}
-                maxLength={150}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsDescription")}
-              <Textarea
-                maxLength={5000}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </label>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <form onSubmit={create} className="grid gap-3">
+              <DialogHeader>
+                <DialogTitle>{t("m02ClassroomsClassCreate")}</DialogTitle>
+              </DialogHeader>
               <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsCapacity")}
+                {t("m02ClassroomsCourse")}
+                <select
+                  required
+                  value={courseId}
+                  onChange={(event) => setCourseId(event.target.value)}
+                  className="rounded-md border bg-background p-2"
+                >
+                  {courses
+                    .filter((course) => course.status === "ACTIVE")
+                    .map((course) => (
+                      <option key={course.id} value={course.id}>
+                        {course.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm">
+                {t("m02ClassroomsClassName")}
                 <Input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={capacity}
-                  onChange={(event) => setCapacity(Number(event.target.value))}
+                  required
+                  minLength={2}
+                  maxLength={150}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsFee")}
-                <Input
-                  inputMode="numeric"
-                  pattern="[0-9]+"
-                  value={baseFee}
-                  onChange={(event) => setBaseFee(event.target.value)}
+                {t("m02ClassroomsDescription")}
+                <Textarea
+                  maxLength={5000}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
                 />
               </label>
-            </div>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsMode")}
-              <select
-                value={mode}
-                onChange={(event) => setMode(event.target.value as typeof mode)}
-                className="rounded-md border bg-background p-2"
-              >
-                <option value="ONLINE">{t("m02ClassroomsOnline")}</option>
-                <option value="IN_PERSON">{t("m02ClassroomsInPerson")}</option>
-              </select>
-            </label>
-            {mode === "ONLINE" ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsCapacity")}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={capacity}
+                    onChange={(event) =>
+                      setCapacity(Number(event.target.value))
+                    }
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsFee")}
+                  <Input
+                    inputMode="numeric"
+                    pattern="[0-9]+"
+                    value={baseFee}
+                    onChange={(event) => setBaseFee(event.target.value)}
+                  />
+                </label>
+              </div>
               <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsMeetingUrl")}
-                <Input
-                  type="url"
-                  value={meetingUrl}
-                  onChange={(event) => setMeetingUrl(event.target.value)}
-                />
+                {t("m02ClassroomsMode")}
+                <select
+                  value={mode}
+                  onChange={(event) =>
+                    setMode(event.target.value as typeof mode)
+                  }
+                  className="rounded-md border bg-background p-2"
+                >
+                  <option value="ONLINE">{t("m02ClassroomsOnline")}</option>
+                  <option value="IN_PERSON">
+                    {t("m02ClassroomsInPerson")}
+                  </option>
+                </select>
               </label>
-            ) : (
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsLocation")}
-                <Input
-                  maxLength={300}
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                />
-              </label>
-            )}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsStart")}
-                <Input
-                  type="date"
-                  value={expectedStart}
-                  onChange={(event) => setExpectedStart(event.target.value)}
-                />
-              </label>
-              <label className="grid gap-1 text-sm">
-                {t("m02ClassroomsEnd")}
-                <Input
-                  type="date"
-                  value={expectedEnd}
-                  onChange={(event) => setExpectedEnd(event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-              >
-                {t("m02ClassroomsCancel")}
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {t("m02ClassroomsSave")}
-              </Button>
-            </div>
-          </form>
-        </div>
+              {mode === "ONLINE" ? (
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsMeetingUrl")}
+                  <Input
+                    type="url"
+                    value={meetingUrl}
+                    onChange={(event) => setMeetingUrl(event.target.value)}
+                  />
+                </label>
+              ) : (
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsLocation")}
+                  <Input
+                    maxLength={300}
+                    value={location}
+                    onChange={(event) => setLocation(event.target.value)}
+                  />
+                </label>
+              )}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsStart")}
+                  <Input
+                    type="date"
+                    value={expectedStart}
+                    onChange={(event) => setExpectedStart(event.target.value)}
+                  />
+                </label>
+                <label className="grid gap-1 text-sm">
+                  {t("m02ClassroomsEnd")}
+                  <Input
+                    type="date"
+                    value={expectedEnd}
+                    onChange={(event) => setExpectedEnd(event.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setOpen(false)}
+                >
+                  {t("m02ClassroomsCancel")}
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {t("m02ClassroomsSave")}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -6,6 +6,7 @@ import {
   assertSeatAvailable,
   archiveClass,
   changeClassCapacity,
+  classStudents,
   cloneClass,
   completeClass,
   completionPreview,
@@ -222,5 +223,100 @@ describe("M02 classrooms classes", () => {
       where: { classId: created.id, status: "HELD" },
     });
     expect(row.capacity).toBeGreaterThanOrEqual(held);
+  });
+
+  it("paginates nullable expected start without repeating classes", async () => {
+    await createClass(actor(), {
+      ...classInput(`Có ngày ${suffix}`),
+      expectedStart: "2027-01-15",
+    });
+    for (const order of ["asc", "desc"] as const) {
+      const seen = new Set<string>();
+      let cursor: string | null = null;
+      for (let i = 0; i < 30; i++) {
+        const page = await listClasses(actor(), {
+          q: suffix,
+          sort: "expectedStart",
+          order,
+          limit: 1,
+          ...(cursor ? { cursor } : {}),
+        });
+        if (!page.items.length) break;
+        expect(seen.has(page.items[0]!.id)).toBe(false);
+        seen.add(page.items[0]!.id);
+        cursor = page.nextCursor;
+        if (!cursor) break;
+      }
+      expect(seen.size).toBe(
+        (await listClasses(actor(), { q: suffix, limit: 100 })).items.length,
+      );
+    }
+  });
+
+  it("records a completion snapshot for each active membership", async () => {
+    const created = await createClass(
+      actor(),
+      classInput(`Kết thúc ${suffix}`),
+    );
+    const active = await activateClass(actor(), created.id, {
+      expectedVersion: created.version,
+    });
+    const user = await owner.user.create({
+      data: {
+        id: randomUUID(),
+        name: `Học viên ${suffix}`,
+        email: ids.email("student-class"),
+        role: "STUDENT",
+        status: "ACTIVE",
+        emailVerified: true,
+        phoneE164: `+8493${String(Date.now()).slice(-7)}`,
+      },
+    });
+    const student = await owner.workspaceStudent.create({
+      data: {
+        workspaceId: teacher.workspaceId,
+        userId: user.id,
+        code: `HV${suffix}`,
+        joinedAt: new Date(),
+      },
+    });
+    const member = await owner.membership.create({
+      data: {
+        workspaceId: teacher.workspaceId,
+        classId: created.id,
+        studentId: student.id,
+        status: "ACTIVE",
+        joinedAt: new Date(),
+      },
+    });
+    const listed = await classStudents(actor(), created.id);
+    expect(listed.find((row) => row.id === member.id)?.name).toBe(
+      `Học viên ${suffix}`,
+    );
+    const completed = await completeClass(actor(), created.id, {
+      expectedVersion: active.version,
+      completionMode: "MATERIALS_AND_RESULTS",
+      confirm: true,
+    });
+    expect(completed.status).toBe("COMPLETED");
+    expect(
+      (await owner.membership.findUniqueOrThrow({ where: { id: member.id } }))
+        .status,
+    ).toBe("COMPLETED");
+    const snapshots = await owner.completionSnapshot.findMany({
+      where: { membershipId: member.id },
+    });
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]?.mode).toBe("MATERIALS_AND_RESULTS");
+    const reopened = await reopenClass(actor(), created.id, {
+      expectedVersion: completed.version,
+      membershipIds: [member.id],
+      reason: "Tiếp tục học",
+    });
+    expect(reopened.status).toBe("ACTIVE");
+    expect(
+      (await owner.membership.findUniqueOrThrow({ where: { id: member.id } }))
+        .status,
+    ).toBe("ACTIVE");
   });
 });

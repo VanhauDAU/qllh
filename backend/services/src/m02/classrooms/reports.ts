@@ -83,3 +83,34 @@ export async function classStudents(actor: M02Actor, classId: string) {
     },
   );
 }
+
+/** CSV cho Excel: BOM UTF-8, CRLF và chặn ô công thức theo Q09. */
+export function classStudentsCsv(
+  rows: Array<{
+    code: string;
+    name: string;
+    status: string;
+    joinedAt: Date;
+    endedAt: Date | null;
+  }>,
+) {
+  const cell = (value: string) => {
+    const safe = /^[=+\-@]/.test(value) ? `'${value}` : value;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
+  const lines = [
+    "code,name,status,joinedAt,endedAt",
+    ...rows.map((row) =>
+      [
+        row.code,
+        row.name,
+        row.status,
+        row.joinedAt.toISOString(),
+        row.endedAt?.toISOString() ?? "",
+      ]
+        .map(cell)
+        .join(","),
+    ),
+  ];
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
+}

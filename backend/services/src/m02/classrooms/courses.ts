@@ -37,6 +37,8 @@ function safeCursor(cursor: string | undefined) {
     const parsed = z
       .tuple([z.string(), z.string()])
       .parse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
+    if (Number.isNaN(new Date(parsed[0]).getTime()))
+      throw new Error("INVALID_CURSOR");
     return parsed;
   } catch {
     throw m02Error("CLASS_STATE_INVALID", undefined, 400);

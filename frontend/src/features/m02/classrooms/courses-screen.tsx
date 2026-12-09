@@ -3,6 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@qllh/ui/components/dialog";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
@@ -197,57 +203,57 @@ export function CoursesScreen() {
         )}
       </DataPanel>
       {editing && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            editing === "new"
-              ? t("m02ClassroomsCreate")
-              : t("m02ClassroomsEdit")
-          }
-          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        <Dialog
+          open
+          onOpenChange={(value) => {
+            if (!value) setEditing(null);
+          }}
         >
-          <form
-            onSubmit={save}
-            className="grid w-full max-w-lg gap-4 rounded-xl bg-card p-6 shadow-xl"
+          <DialogContent
+            closeLabel={t("modalClose")}
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
           >
-            <h2 className="text-lg font-semibold">
-              {editing === "new"
-                ? t("m02ClassroomsCreate")
-                : t("m02ClassroomsEdit")}
-            </h2>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsName")}
-              <Input
-                required
-                minLength={2}
-                maxLength={150}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-1 text-sm">
-              {t("m02ClassroomsDescription")}
-              <Textarea
-                maxLength={5000}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditing(null)}
-              >
-                {t("m02ClassroomsCancel")}
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {t("m02ClassroomsSave")}
-              </Button>
-            </div>
-          </form>
-        </div>
+            <form onSubmit={save} className="grid gap-4">
+              <DialogHeader>
+                <DialogTitle>
+                  {editing === "new"
+                    ? t("m02ClassroomsCreate")
+                    : t("m02ClassroomsEdit")}
+                </DialogTitle>
+              </DialogHeader>
+              <label className="grid gap-1 text-sm">
+                {t("m02ClassroomsName")}
+                <Input
+                  required
+                  minLength={2}
+                  maxLength={150}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                />
+              </label>
+              <label className="grid gap-1 text-sm">
+                {t("m02ClassroomsDescription")}
+                <Textarea
+                  maxLength={5000}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditing(null)}
+                >
+                  {t("m02ClassroomsCancel")}
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {t("m02ClassroomsSave")}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
       <ActionDialog
         open={Boolean(confirming)}

@@ -314,6 +314,12 @@ export async function listClasses(actor: M02Actor, rawInput: unknown) {
       const order = input.order;
       if (cursor) {
         const op = order === "desc" ? "lt" : "gt";
+        if (
+          sort !== "name" &&
+          cursor[0] &&
+          Number.isNaN(new Date(cursor[0]).getTime())
+        )
+          throw m02Error("CLASS_STATE_INVALID", undefined, 400);
         let after: Prisma.ClassroomWhereInput;
         if (sort === "expectedStart") {
           const value = cursor[0] ? new Date(cursor[0]) : null;
