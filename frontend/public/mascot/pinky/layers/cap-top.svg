@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 18 Cap top">
+<g id="18 Cap top">
+<path id="Vector" d="M82 65L255 12L430 65L256 119L82 65Z" fill="url(#paint0_linear_7_115)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#49253D"/>
+<path id="Vector_2" d="M82 65L256 119L430 65" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#FFC857"/>
+<path id="Vector_3" d="M99 62L255 18L414 62" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#B56E91"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_115" x1="82" y1="12" x2="88.8173" y2="122.861" gradientUnits="userSpaceOnUse">
+<stop stop-color="#884565"/>
+<stop offset="1" stop-color="#49253D"/>
+</linearGradient>
+</defs>
+</svg>

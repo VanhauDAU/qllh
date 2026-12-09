@@ -1,0 +1,16 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 04 Wing left">
+<g id="04 Wing left">
+<path id="Vector" d="M151 314C113 297 76.9999 308 74.9999 338C71.9999 370 106 402 143 407C158.333 403.667 164 396 160 384C172.667 382 175.667 375.667 169 365C176.333 355.667 175 346 165 336L151 314Z" fill="url(#paint0_linear_7_42)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#CF6291"/>
+<path id="Vector_2" d="M97 334C109 350.667 124.333 361.667 143 367M102 357C114 373 129.667 382.333 149 385" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#D56C97"/>
+<path id="Vector_3" d="M83 333C91 323 101.333 318.667 114 320" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke="#FFD7E6"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_42" x1="74.8152" y1="305.987" x2="105.673" y2="406.63" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFB9D6"/>
+<stop offset="0.5" stop-color="#F89BBD"/>
+<stop offset="1" stop-color="#D95487"/>
+</linearGradient>
+</defs>
+</svg>

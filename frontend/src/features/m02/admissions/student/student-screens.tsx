@@ -132,7 +132,11 @@ export async function MyClassesScreen() {
         </div>
       ) : pending.length ? null : (
         <DataPanel>
-          <EmptyState icon={School} title={t("m02AdmissionsNoClasses")} />
+          <EmptyState
+            icon={School}
+            mascot="empty"
+            title={t("m02AdmissionsNoClasses")}
+          />
         </DataPanel>
       )}
       {applications.length ? (

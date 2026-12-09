@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 08 Face cream">
+<g id="08 Face cream">
+<path id="Vector" d="M256 181C211 113 118 133 107 210C94.0001 280 157 311 256 302C355 311 418 280 405 210C394 133 301 113 256 181Z" fill="url(#paint0_linear_7_62)"/>
+<path id="Vector_2" d="M142 275C154.703 275 165 270.523 165 265C165 259.477 154.703 255 142 255C129.297 255 119 259.477 119 265C119 270.523 129.297 275 142 275Z" fill="#F5A9B7"/>
+<path id="Vector_3" d="M370 275C382.703 275 393 270.523 393 265C393 259.477 382.703 255 370 255C357.297 255 347 259.477 347 265C347 270.523 357.297 275 370 275Z" fill="#F5A9B7"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_62" x1="105.306" y1="139.591" x2="123.636" y2="308.083" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF9F1"/>
+<stop offset="1" stop-color="#F7D4CE"/>
+</linearGradient>
+</defs>
+</svg>

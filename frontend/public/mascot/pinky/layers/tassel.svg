@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 19 Tassel">
+<g id="19 Tassel">
+<path id="Vector" d="M255 64C203.667 68 153.333 74.6667 104 84V131" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#FFC857"/>
+<path id="Vector_2" d="M104 141C108.418 141 112 137.418 112 133C112 128.582 108.418 125 104 125C99.5817 125 96 128.582 96 133C96 137.418 99.5817 141 104 141Z" fill="url(#paint0_linear_7_120)"/>
+<path id="Vector_3" d="M98 138C88 150.667 83 165 83 181C97 189.667 111 189.667 125 181C123.667 164.333 118.667 150 110 138H98Z" fill="url(#paint1_linear_7_120)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#D49A4C"/>
+<path id="Vector_4" d="M101 146L96 180" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="#FFE8AE"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_120" x1="96" y1="125" x2="102.4" y2="141" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFE39A"/>
+<stop offset="1" stop-color="#E5A34F"/>
+</linearGradient>
+<linearGradient id="paint1_linear_7_120" x1="83" y1="138" x2="105.147" y2="184.979" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFE39A"/>
+<stop offset="1" stop-color="#E5A34F"/>
+</linearGradient>
+</defs>
+</svg>

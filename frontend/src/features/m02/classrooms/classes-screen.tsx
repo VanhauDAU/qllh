@@ -307,6 +307,7 @@ export function ClassesScreen({
         <DataPanel>
           <EmptyState
             icon={School}
+            mascot={q || status || advancedCount > 0 ? "thinking" : "empty"}
             title={t("m02ClassroomsClassesEmpty")}
             description={t("m02ClassroomsClassesEmptyHint")}
           />

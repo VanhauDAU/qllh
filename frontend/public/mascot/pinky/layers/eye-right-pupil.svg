@@ -1,0 +1,16 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 10 Eye right iris and pupil">
+<g id="10 Eye right iris and pupil">
+<path id="Vector" d="M328 268C347.33 268 363 248.748 363 225C363 201.252 347.33 182 328 182C308.67 182 293 201.252 293 225C293 248.748 308.67 268 328 268Z" fill="url(#paint0_linear_7_79)"/>
+<path id="Vector_2" d="M328 251C340.703 251 351 237.121 351 220C351 202.879 340.703 189 328 189C315.297 189 305 202.879 305 220C305 237.121 315.297 251 328 251Z" fill="#482337"/>
+<path id="Vector_3" d="M316 213C323.18 213 329 207.18 329 200C329 192.82 323.18 187 316 187C308.82 187 303 192.82 303 200C303 207.18 308.82 213 316 213Z" fill="white"/>
+<path id="Vector_4" d="M341 252C344.866 252 348 248.866 348 245C348 241.134 344.866 238 341 238C337.134 238 334 241.134 334 245C334 248.866 337.134 252 341 252Z" fill="#FAD8E3"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_79" x1="293" y1="182" x2="293" y2="268" gradientUnits="userSpaceOnUse">
+<stop stop-color="#542638"/>
+<stop offset="1" stop-color="#C87A85"/>
+</linearGradient>
+</defs>
+</svg>

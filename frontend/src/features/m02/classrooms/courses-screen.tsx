@@ -142,6 +142,7 @@ export function CoursesScreen() {
         <DataPanel>
           <EmptyState
             icon={BookOpen}
+            mascot={search || status ? "thinking" : "empty"}
             title={t("m02ClassroomsEmpty")}
             description={t("m02ClassroomsCoursesEmptyHint")}
           />

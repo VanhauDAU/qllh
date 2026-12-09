@@ -2,6 +2,7 @@ import type { Locale } from "@qllh/domain";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
 import { m02Shared } from "./m02-shared";
+import { mascotMessages } from "./mascot";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
@@ -2399,6 +2400,7 @@ function compose<L extends Locale>(locale: L) {
     ...m02Shared[locale],
     ...m02Classrooms[locale],
     ...m02Admissions[locale],
+    ...mascotMessages[locale],
   };
 }
 
@@ -2408,6 +2410,7 @@ export const messageParts = {
   m02Shared,
   m02Classrooms,
   m02Admissions,
+  mascot: mascotMessages,
 } as const;
 
 export const messages = {

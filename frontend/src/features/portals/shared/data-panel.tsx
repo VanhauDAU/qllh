@@ -6,6 +6,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@qllh/ui/components/empty";
+import { Mascot } from "@/features/mascot/components/Mascot";
 import { cn } from "@qllh/ui/lib/utils";
 
 /** Khung thẻ chứa bảng/danh sách, đồng nhất bo góc và viền. */
@@ -51,17 +52,24 @@ export function EmptyState({
   title,
   description,
   icon: Icon = Inbox,
+  mascot,
 }: {
   title: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ComponentType<{ className?: string }>;
+  /** Hiện Pinky thay icon: "empty" khi dữ liệu thật rỗng, "thinking" khi lọc/tìm không ra. */
+  mascot?: "empty" | "thinking";
 }) {
   return (
-    <Empty className="py-12">
+    <Empty className="py-12" data-mascot-area={mascot ? "" : undefined}>
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon />
-        </EmptyMedia>
+        {mascot ? (
+          <Mascot state={mascot} size="lg" interactive />
+        ) : (
+          <EmptyMedia variant="icon">
+            <Icon />
+          </EmptyMedia>
+        )}
         <EmptyTitle>{title}</EmptyTitle>
         {description ? (
           <EmptyDescription>{description}</EmptyDescription>
