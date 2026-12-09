@@ -35,6 +35,7 @@ export async function listLessons(actor: M02Actor, rawQuery: unknown) {
             name: true,
             status: true,
             timezone: true,
+            course: { select: { id: true, name: true } },
           },
           orderBy: { code: "asc" },
         }),

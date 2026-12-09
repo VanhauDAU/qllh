@@ -1,30 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import {
-  AlertTriangle,
-  CalendarArrowDown,
-  ChevronLeft,
-  ChevronRight,
-  MapPin,
-  Video,
-} from "lucide-react";
+import { AlertTriangle, CalendarArrowDown, MapPin, Video } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
 import { DataPanel } from "@/features/portals/shared/data-panel";
+import { PageHeader } from "@/features/portals/shared/page-header";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { MemberSectionProps } from "../shared/coming";
 import {
   LessonKindBadge,
   LessonStatusBadge,
   groupByDay,
+  localDateKey,
   useLessonTime,
   type LessonKind,
   type LessonStatus,
 } from "./schedule-parts";
+import {
+  NextLessonCard,
+  WeekCalendar,
+  WeekToolbar,
+  useWeek,
+  type CalendarItem,
+} from "./schedule-week";
 
 /** Buổi học như học viên thấy (danh sách trắng — không có link họp). */
 export type MemberLesson = {
@@ -55,8 +61,6 @@ type MemberSchedule = {
   joinCloseAfterMinutes: number;
   lessons: MemberLesson[];
 };
-
-const DAY = 86_400_000;
 
 /** Lịch học trong chi tiết một lớp của học viên. */
 export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
@@ -120,26 +124,39 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   );
 }
 
-/** Lịch học tổng của học viên (mọi lớp), xem theo tuần, có tải `.ics`. */
+/** Mở được nút "Vào lớp" lúc này không (khung giờ do cấu hình M03). */
+function joinable(schedule: MemberSchedule, lesson: MemberLesson, now: number) {
+  const start = new Date(lesson.startsAt).getTime();
+  const end = new Date(lesson.endsAt).getTime();
+  return (
+    lesson.status === "SCHEDULED" &&
+    lesson.mode === "ONLINE" &&
+    now >= start - schedule.joinOpenBeforeMinutes * 60_000 &&
+    now <= end + schedule.joinCloseAfterMinutes * 60_000
+  );
+}
+
+/**
+ * Lịch học tổng của học viên (mọi lớp): buổi tiếp theo + nút vào lớp,
+ * lịch tuần 7 cột/danh sách, lọc theo lớp, tải `.ics`.
+ */
 export function StudentScheduleScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const [weekOffset, setWeekOffset] = useState(0);
+  const week = useWeek();
+  const classFilterId = useId();
+  const [classId, setClassId] = useState("");
   const [data, setData] = useState<MemberSchedule | null>(null);
+  const [next, setNext] = useState<
+    (MemberSchedule & { lesson: MemberLesson | null }) | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
-
-  const range = useMemo(() => {
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    const from = new Date(start.getTime() + weekOffset * 7 * DAY);
-    return { from, to: new Date(from.getTime() + 7 * DAY) };
-  }, [weekOffset]);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({
-      from: range.from.toISOString(),
-      to: range.to.toISOString(),
+      from: week.range.from.toISOString(),
+      to: week.range.to.toISOString(),
     });
     const result = await apiRequest<MemberSchedule>(
       `/api/m03/me/lessons?${params}`,
@@ -148,74 +165,180 @@ export function StudentScheduleScreen() {
       setData(result.data);
       setError(null);
     } else setError(errorText(result.code));
-  }, [range, errorText]);
+  }, [week.range, errorText]);
 
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    void apiRequest<MemberSchedule & { lesson: MemberLesson | null }>(
+      "/api/m03/me/lessons/next",
+    ).then((result) => {
+      if (result.ok) setNext(result.data);
+    });
+  }, []);
 
-  const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const lessons = useMemo(() => data?.lessons ?? [], [data]);
+  const classes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of lessons) map.set(row.classId, row.className);
+    return [...map].map(([id, name]) => ({ id, name }));
+  }, [lessons]);
+  const toneOf = (id: string) =>
+    Math.max(
+      0,
+      classes.findIndex((item) => item.id === id),
+    );
+  const visible = lessons.filter((row) => !classId || row.classId === classId);
+
+  const toItem = (
+    row: MemberLesson,
+    schedule: MemberSchedule,
+  ): CalendarItem => ({
+    id: row.id,
+    dateKey: localDateKey(row.startsAt, row.timezone),
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    timeLabel: `${time.time(row.startsAt, row.timezone)}–${time.time(row.endsAt, row.timezone)}`,
+    title: row.className,
+    subtitle: row.title || row.code,
+    mode: row.mode,
+    place:
+      row.mode === "ONLINE"
+        ? t("m03ScheduleOnline")
+        : row.location || t("m03ScheduleInPerson"),
+    tone: toneOf(row.classId),
+    cancelled: row.status === "CANCELLED",
+    draft: false,
+    href: `/hocvien/lop-hoc/${row.membershipId}`,
+    badge:
+      row.status !== "SCHEDULED" || row.kind !== "REGULAR" || row.conflict ? (
+        <>
+          {row.status !== "SCHEDULED" ? (
+            <LessonStatusBadge status={row.status} />
+          ) : null}
+          <LessonKindBadge kind={row.kind} />
+          {row.conflict ? (
+            <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+              <AlertTriangle aria-hidden className="size-3" />
+              {t("m03ScheduleStudentConflict")}
+            </span>
+          ) : null}
+        </>
+      ) : undefined,
+    action: joinable(schedule, row, Date.now()) ? (
+      <JoinButton lessonId={row.id} size="sm" />
+    ) : undefined,
+  });
+
   return (
-    <DataPanel
-      title={t("m03ScheduleWeekOf", {
-        from: time.day(range.from.toISOString(), viewerTz),
-        to: time.day(
-          new Date(range.to.getTime() - DAY).toISOString(),
-          viewerTz,
-        ),
-      })}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("m03SchedulePrevWeek")}
-            onClick={() => setWeekOffset((v) => v - 1)}
-          >
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={weekOffset === 0}
-            onClick={() => setWeekOffset(0)}
-          >
-            {t("m03ScheduleThisWeek")}
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("m03ScheduleNextWeek")}
-            onClick={() => setWeekOffset((v) => v + 1)}
-          >
-            <ChevronRight aria-hidden />
-          </Button>
+    <>
+      <PageHeader
+        title={t("navStudySchedule")}
+        description={t("m03ScheduleStudentHint")}
+        actions={
           <a
             href="/api/m03/me/calendar.ics"
             download
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
+            className={buttonVariants({ variant: "outline" })}
           >
             <CalendarArrowDown aria-hidden />
             {t("m03ScheduleDownloadIcs")}
           </a>
-        </div>
-      }
-    >
-      {error ? (
-        <div className="p-4">
-          <MascotNotice
-            variant="error"
-            density="compact"
-            title={t("error")}
-            description={error}
+        }
+      />
+      {next?.lesson ? (
+        <NextLessonCard
+          item={toItem(next.lesson, next)}
+          action={
+            joinable(next, next.lesson, Date.now()) ? (
+              <JoinButton lessonId={next.lesson.id} />
+            ) : next.lesson.mode === "ONLINE" ? (
+              <p className="max-w-48 text-xs text-muted-foreground">
+                {t("m03ScheduleJoinOpensAt", {
+                  minutes: next.joinOpenBeforeMinutes,
+                })}
+              </p>
+            ) : null
+          }
+        />
+      ) : null}
+      <DataPanel>
+        <WeekToolbar week={week}>
+          {classes.length > 1 ? (
+            <div className="grid gap-1">
+              <label
+                htmlFor={classFilterId}
+                className="text-xs font-medium text-muted-foreground"
+              >
+                {t("m03ScheduleClass")}
+              </label>
+              <NativeSelect
+                id={classFilterId}
+                size="sm"
+                value={classId}
+                onChange={(event) => setClassId(event.target.value)}
+              >
+                <NativeSelectOption value="">
+                  {t("m03ScheduleAllClasses")}
+                </NativeSelectOption>
+                {classes.map((item) => (
+                  <NativeSelectOption key={item.id} value={item.id}>
+                    {item.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          ) : null}
+        </WeekToolbar>
+        {error ? (
+          <div className="p-4">
+            <MascotNotice
+              variant="error"
+              density="compact"
+              title={t("error")}
+              description={error}
+            />
+          </div>
+        ) : !data ? (
+          <MascotLoader active layout="block" />
+        ) : (
+          <WeekCalendar
+            week={week}
+            items={visible.map((row) => toItem(row, data))}
+            empty={
+              <MascotNotice
+                variant="empty"
+                density="compact"
+                title={t("m03ScheduleWeekEmpty")}
+                description={t("m03ScheduleStudentEmptyHint")}
+              />
+            }
           />
-        </div>
-      ) : !data ? (
-        <MascotLoader active layout="block" />
-      ) : (
-        <MemberLessonList schedule={data} lessons={data.lessons} showClass />
-      )}
-    </DataPanel>
+        )}
+      </DataPanel>
+    </>
+  );
+}
+
+function JoinButton({
+  lessonId,
+  size = "default",
+}: {
+  lessonId: string;
+  size?: "sm" | "default";
+}) {
+  const t = useTranslations();
+  return (
+    <a
+      href={`/api/m03/lessons/${lessonId}/join`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={buttonVariants({ size })}
+    >
+      <Video aria-hidden />
+      {t("m03ScheduleJoin")}
+    </a>
   );
 }
 
