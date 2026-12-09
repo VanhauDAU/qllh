@@ -150,7 +150,7 @@ Thứ tự merge đề xuất: nhánh nào xong trước thì mở PR trước; 
 
 ## 9. Giai đoạn 3 — hoàn tất phần còn thiếu để đóng M02
 
-Bắt đầu 09/12/2026, sau PR #15 (`00935d0`). Danh sách việc lấy từ [trạng thái triển khai M02](m02-trang-thai-trien-khai.md), mục “Còn mở trước khi đóng M02”. **Codex làm cả ba việc**, mỗi việc một nhánh tạo từ `dev` mới nhất, một PR riêng vào `dev`, làm theo thứ tự 9.1 → 9.2 → 9.3 (việc sau tạo nhánh từ `dev` sau khi PR trước đã merge). Quy ước mục 5 và cách ghi nhật ký mục 7 giữ nguyên; Codex ghi nhật ký giai đoạn 3 vào `docs/02-tong-quan/m02-nhat-ky-classrooms.md` (mục mới “Giai đoạn 3”).
+Bắt đầu 09/12/2026, sau PR #15 (`00935d0`). Danh sách việc lấy từ [trạng thái triển khai M02](m02-trang-thai-trien-khai.md), mục “Còn mở trước khi đóng M02” (nay là “Quyết định và kiểm thử lần đóng”). **Codex làm cả ba việc**, mỗi việc một nhánh tạo từ `dev` mới nhất, một PR riêng vào `dev`, làm theo thứ tự 9.1 → 9.2 → 9.3 (việc sau tạo nhánh từ `dev` sau khi PR trước đã merge). Quy ước mục 5 và cách ghi nhật ký mục 7 giữ nguyên; Codex ghi nhật ký giai đoạn 3 vào `docs/02-tong-quan/m02-nhat-ky-classrooms.md` (mục mới “Giai đoạn 3”).
 
 Quyền sở hữu file trong giai đoạn 3: Codex được sửa các file liệt kê ở từng việc dưới đây, kể cả file trước đây thuộc phần tuyển sinh. Ngoài danh sách đó vẫn theo mục 3. Cần đổi schema/migration/RLS, `m02/shared/*`, `M02_EVENTS`, `m02ErrorCodes` hoặc `tests/support/*`: **dừng phần đó**, ghi vào mục “Yêu cầu” của nhật ký, chờ chủ dự án/Claude duyệt.
 
