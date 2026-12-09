@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   CalendarPlus,
@@ -27,9 +27,15 @@ import type { ClassTabProps } from "../shared/coming";
 import { LessonDialog, type LessonDialogMode } from "./lesson-dialog";
 import { RecurrenceDialog } from "./recurrence-dialog";
 import {
+  DESTRUCTIVE,
+  lessonActions,
+  useLessonActionLabel,
+  useLessonActions,
+  type LessonAction,
+} from "./lesson-actions";
+import {
   LessonKindBadge,
   LessonStatusBadge,
-  ReasonDialog,
   groupByDay,
   useLessonTime,
   type TeacherLesson,
@@ -52,7 +58,6 @@ type ClassLessons = {
 };
 
 type Filter = "upcoming" | "past" | "all";
-type ReasonAction = "cancel" | "complete" | "reopen";
 
 /**
  * Tab Lịch học của lớp (giáo viên): thống kê số buổi, danh sách theo ngày,
@@ -77,10 +82,6 @@ export function ClassScheduleTab({
   const [filter, setFilter] = useState<Filter>("upcoming");
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
-  const [reasonFor, setReasonFor] = useState<{
-    action: ReasonAction;
-    lesson: TeacherLesson;
-  } | null>(null);
 
   const load = useCallback(async () => {
     const result = await apiRequest<ClassLessons>(
@@ -95,6 +96,10 @@ export function ClassScheduleTab({
   useEffect(() => {
     void load();
   }, [load]);
+  const actions = useLessonActions({
+    now: data ? new Date(data.now).getTime() : 0,
+    onChanged: () => void load(),
+  });
 
   const visible = useMemo(() => {
     if (!data) return [];
@@ -129,31 +134,6 @@ export function ClassScheduleTab({
     (data.classStatus === "ACTIVE" || data.classStatus === "DRAFT");
   const canPublish = editable && data.classStatus === "ACTIVE";
   const drafts = data.lessons.filter((row) => row.status === "DRAFT");
-
-  async function act(lesson: TeacherLesson, action: string, body: object = {}) {
-    const result = await apiRequest(`/api/m03/lessons/${lesson.id}/${action}`, {
-      body: { expectedVersion: lesson.version, ...body },
-    });
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
-    }
-    toast.success(t("actionDone"));
-    void load();
-  }
-
-  async function removeDraft(lesson: TeacherLesson) {
-    const result = await apiRequest(`/api/m03/lessons/${lesson.id}`, {
-      method: "DELETE",
-      body: { expectedVersion: lesson.version },
-    });
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
-    }
-    toast.success(t("m03ScheduleDraftDeleted"));
-    void load();
-  }
 
   async function publishAll() {
     const result = await apiRequest<{ published: number }>(
@@ -356,18 +336,7 @@ export function ClassScheduleTab({
                       now={data.now}
                       editable={editable}
                       canPublish={canPublish}
-                      onEdit={() => setLessonMode({ type: "edit", lesson })}
-                      onPublish={() => void act(lesson, "publish")}
-                      onRestore={() => void act(lesson, "restore")}
-                      onMakeup={() =>
-                        setLessonMode({
-                          type: "create",
-                          kind: "MAKEUP",
-                          makeupFor: lesson,
-                        })
-                      }
-                      onReason={(action) => setReasonFor({ action, lesson })}
-                      onDelete={() => void removeDraft(lesson)}
+                      onAction={(action) => actions.run(action, lesson)}
                     />
                   ))}
                 </ul>
@@ -392,81 +361,29 @@ export function ClassScheduleTab({
           onSaved={() => void load()}
         />
       ) : null}
-      {reasonFor ? (
-        <ReasonDialog
-          open
-          onOpenChange={(open) => !open && setReasonFor(null)}
-          title={t(reasonTitle[reasonFor.action], {
-            code: reasonFor.lesson.code,
-          })}
-          description={t(reasonHint[reasonFor.action])}
-          submitLabel={t(reasonTitle[reasonFor.action], {
-            code: reasonFor.lesson.code,
-          })}
-          destructive={reasonFor.action === "cancel"}
-          reasonRequired={
-            reasonFor.action !== "complete" ||
-            new Date(reasonFor.lesson.endsAt).getTime() >
-              new Date(data.now).getTime()
-          }
-          successText={t("actionDone")}
-          onSubmit={(reason) =>
-            apiRequest(
-              `/api/m03/lessons/${reasonFor.lesson.id}/${reasonFor.action}`,
-              {
-                body: {
-                  expectedVersion: reasonFor.lesson.version,
-                  ...(reason ? { reason } : {}),
-                },
-              },
-            )
-          }
-          onDone={() => void load()}
-        />
-      ) : null}
+      {actions.dialogs}
     </div>
   );
 }
-
-const reasonTitle = {
-  cancel: "m03ScheduleCancelLesson",
-  complete: "m03ScheduleCompleteLesson",
-  reopen: "m03ScheduleReopenLesson",
-} as const;
-const reasonHint = {
-  cancel: "m03ScheduleCancelHint",
-  complete: "m03ScheduleCompleteHint",
-  reopen: "m03ScheduleReopenHint",
-} as const;
 
 function LessonRow({
   lesson,
   now,
   editable,
   canPublish,
-  onEdit,
-  onPublish,
-  onRestore,
-  onMakeup,
-  onReason,
-  onDelete,
+  onAction,
 }: {
   lesson: TeacherLesson;
   now: string;
   editable: boolean;
   canPublish: boolean;
-  onEdit: () => void;
-  onPublish: () => void;
-  onRestore: () => void;
-  onMakeup: () => void;
-  onReason: (action: ReasonAction) => void;
-  onDelete: () => void;
+  onAction: (action: LessonAction) => void;
 }) {
   const t = useTranslations();
   const time = useLessonTime();
-  const started =
-    new Date(lesson.startsAt).getTime() <= new Date(now).getTime();
+  const label = useLessonActionLabel();
   const Icon = lesson.mode === "ONLINE" ? Video : MapPin;
+  const items = lessonActions(lesson, { canPublish });
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg py-1.5">
       <span className="w-24 text-sm font-medium tabular-nums">
@@ -499,7 +416,7 @@ function LessonRow({
         </span>
       </span>
       <LessonStatusBadge status={lesson.status} />
-      {editable ? (
+      {editable && items.length ? (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -513,65 +430,17 @@ function LessonRow({
             <MoreHorizontal aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
-            {lesson.status === "DRAFT" && canPublish ? (
-              <DropdownMenuItem onClick={onPublish}>
-                {t("m03SchedulePublish")}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.meetingUrl ? (
-              <DropdownMenuItem
-                onClick={() =>
-                  void navigator.clipboard
-                    .writeText(lesson.meetingUrl!)
-                    .then(() => toast.success(t("m03ScheduleLinkCopied")))
-                }
-              >
-                {t("m03ScheduleCopyLink")}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.status !== "CANCELLED" ? (
-              <DropdownMenuItem onClick={onEdit}>
-                {t("m03ScheduleEdit")}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.status === "SCHEDULED" ? (
-              <DropdownMenuItem onClick={() => onReason("complete")}>
-                {t(
-                  started ? "m03ScheduleMarkDone" : "m03ScheduleMarkDoneEarly",
-                )}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.status === "COMPLETED" ? (
-              <DropdownMenuItem onClick={() => onReason("reopen")}>
-                {t("m03ScheduleReopen")}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.status === "CANCELLED" ? (
-              <>
-                <DropdownMenuItem onClick={onMakeup}>
-                  {t("m03ScheduleMakeup")}
+            {items.map((action) => (
+              <Fragment key={action}>
+                {DESTRUCTIVE.has(action) ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
+                  variant={DESTRUCTIVE.has(action) ? "destructive" : "default"}
+                  onClick={() => onAction(action)}
+                >
+                  {label(action, lesson, new Date(now).getTime())}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={onRestore}>
-                  {t("m03ScheduleRestore")}
-                </DropdownMenuItem>
-              </>
-            ) : null}
-            {lesson.status === "SCHEDULED" || lesson.status === "DRAFT" ? (
-              <DropdownMenuSeparator />
-            ) : null}
-            {lesson.status === "SCHEDULED" ? (
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => onReason("cancel")}
-              >
-                {t("m03ScheduleCancel")}
-              </DropdownMenuItem>
-            ) : null}
-            {lesson.status === "DRAFT" ? (
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
-                {t("m03ScheduleDeleteDraft")}
-              </DropdownMenuItem>
-            ) : null}
+              </Fragment>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

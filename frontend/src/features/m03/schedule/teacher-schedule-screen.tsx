@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, CalendarOff, Trash2, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
@@ -35,6 +34,8 @@ import {
   useWeek,
   type CalendarItem,
 } from "./schedule-week";
+import { useLessonActions } from "./lesson-actions";
+import { LessonDetailDialog } from "./lesson-detail-dialog";
 
 type CalendarLesson = TeacherLesson & {
   classCode: string | null;
@@ -83,6 +84,7 @@ export function TeacherScheduleScreen() {
   const [next, setNext] = useState<CalendarLesson | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
+  const [selected, setSelected] = useState<CalendarLesson | null>(null);
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({
@@ -103,7 +105,7 @@ export function TeacherScheduleScreen() {
   }, [load]);
 
   // Buổi tiếp theo (có thể ngoài tuần đang xem): tìm trong 30 ngày tới.
-  useEffect(() => {
+  const loadNext = useCallback(() => {
     const from = new Date(Date.now() - 6 * 3_600_000);
     void apiRequest<TeacherCalendar>(
       `/api/m03/lessons?${new URLSearchParams({
@@ -121,6 +123,15 @@ export function TeacherScheduleScreen() {
       );
     });
   }, []);
+  useEffect(() => loadNext(), [loadNext]);
+
+  const actions = useLessonActions({
+    now: Date.now(),
+    onChanged: () => {
+      void load();
+      loadNext();
+    },
+  });
 
   const classes = useMemo(() => data?.classes ?? [], [data]);
   const tone = useMemo(
@@ -179,7 +190,7 @@ export function TeacherScheduleScreen() {
     tone: tone.get(row.classId) ?? 0,
     cancelled: row.status === "CANCELLED",
     draft: row.status === "DRAFT",
-    href: `/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`,
+    onSelect: () => setSelected(row),
     badge:
       row.status !== "SCHEDULED" || row.kind !== "REGULAR" ? (
         <>
@@ -192,6 +203,13 @@ export function TeacherScheduleScreen() {
   });
 
   const nextItem = next ? toItem(next) : null;
+  // Lấy bản mới nhất của buổi đang mở sau mỗi lần tải lại.
+  const current = selected
+    ? (lessons.find((row) => row.id === selected.id) ?? selected)
+    : null;
+  const currentClass = current
+    ? classes.find((item) => item.id === current.classId)
+    : undefined;
   const roomOpen =
     next?.meetingUrl &&
     Date.now() >= new Date(next.startsAt).getTime() - 30 * 60_000;
@@ -223,12 +241,9 @@ export function TeacherScheduleScreen() {
                 {t("m03ScheduleOpenRoom")}
               </a>
             ) : (
-              <Link
-                href={`/giaovien/lop-hoc/${next.classId}?tab=lich-hoc`}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                {t("m03ScheduleViewClass")}
-              </Link>
+              <Button variant="outline" onClick={() => setSelected(next)}>
+                {t("m03ScheduleLessonDetail")}
+              </Button>
             )
           ) : null
         }
@@ -340,6 +355,26 @@ export function TeacherScheduleScreen() {
         )}
       </DataPanel>
       <HolidaysDialog open={holidaysOpen} onOpenChange={setHolidaysOpen} />
+      {current ? (
+        <LessonDetailDialog
+          lesson={current}
+          className={current.className ?? ""}
+          classCode={current.classCode ?? ""}
+          tone={tone.get(current.classId) ?? 0}
+          editable={
+            currentClass?.status === "ACTIVE" ||
+            currentClass?.status === "DRAFT"
+          }
+          canPublish={currentClass?.status === "ACTIVE"}
+          now={Date.now()}
+          onOpenChange={(open) => !open && setSelected(null)}
+          onAction={(action) => {
+            if (action !== "copyLink") setSelected(null);
+            actions.run(action, current);
+          }}
+        />
+      ) : null}
+      {actions.dialogs}
     </>
   );
 }
