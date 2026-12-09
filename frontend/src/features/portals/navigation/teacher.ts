@@ -9,11 +9,9 @@ import {
   FolderOpen,
   Globe,
   IdCard,
-  Inbox,
   LayoutDashboard,
   Library,
   LifeBuoy,
-  MailPlus,
   MessageSquareHeart,
   NotebookPen,
   PanelsTopLeft,
@@ -62,24 +60,10 @@ export const teacherNavigation: PortalNavigation = {
       ],
     },
     {
-      type: "group",
-      id: "admissions",
+      type: "link",
       label: "navAdmissions",
       icon: UserRoundPlus,
-      items: [
-        {
-          type: "link",
-          label: "navApplications",
-          icon: Inbox,
-          href: "/giaovien/tuyen-sinh",
-        },
-        {
-          type: "link",
-          label: "navClassInvites",
-          icon: MailPlus,
-          href: "/giaovien/loi-moi",
-        },
-      ],
+      href: "/giaovien/tuyen-sinh",
     },
     { type: "link", label: "navStudents", icon: UsersRound },
     {

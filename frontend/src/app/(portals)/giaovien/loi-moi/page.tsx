@@ -1,19 +1,12 @@
-import { flattenSearchParams } from "@/features/portals/admin/types";
-import { PortalFrame } from "@/features/portals/layout/portal-frame";
-import { InvitationsScreen } from "@/features/m02/admissions/teacher/invitations-screen";
-import { titleFrom } from "@/lib/page-metadata";
+import { redirect } from "next/navigation";
+import {
+  legacyInvitationsHref,
+  type RoutePageProps,
+} from "@/features/m02/admissions/teacher/routes";
 
-export const generateMetadata = titleFrom("navClassInvites");
-
-export default async function TeacherInvitationsPage({
+/** Đã gộp vào trang Tuyển sinh (tab Lời mời / Danh sách chờ); giữ link cũ. */
+export default async function TeacherInvitationsRedirect({
   searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const query = await flattenSearchParams(searchParams);
-  return (
-    <PortalFrame portal="teacher">
-      <InvitationsScreen query={query} />
-    </PortalFrame>
-  );
+}: RoutePageProps) {
+  redirect(legacyInvitationsHref(await searchParams));
 }

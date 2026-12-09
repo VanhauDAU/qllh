@@ -26,18 +26,30 @@ export type FilterField =
 export async function FilterBar({
   basePath,
   fields,
+  hidden = {},
 }: {
   basePath: string;
   fields: FilterField[];
+  /** Tham số giữ nguyên khi lọc/xóa lọc, ví dụ `tab` của trang nhiều tab. */
+  hidden?: Record<string, string | undefined>;
 }) {
   const t = await getTranslations();
   const active = fields.some((field) => field.value);
+  const kept = Object.entries(hidden).filter(
+    (entry): entry is [string, string] => Boolean(entry[1]),
+  );
+  const clearHref = kept.length
+    ? `${basePath}?${new URLSearchParams(kept)}`
+    : basePath;
   return (
     <form
       action={basePath}
       method="GET"
       className="flex flex-wrap items-end gap-2 border-b p-3"
     >
+      {kept.map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       {fields.map((field) => {
         const id = `filter-${field.name}`;
         if (field.type === "search")
@@ -103,7 +115,7 @@ export async function FilterBar({
           <Button
             variant="ghost"
             nativeButton={false}
-            render={<Link href={basePath} />}
+            render={<Link href={clearHref} />}
           >
             <X />
             {t("filterClear")}

@@ -3,7 +3,7 @@ import { PortalFrame } from "@/features/portals/layout/portal-frame";
 import { AdmissionsDashboard } from "@/features/m02/admissions/teacher/admissions-dashboard";
 import { titleFrom } from "@/lib/page-metadata";
 
-export const generateMetadata = titleFrom("navApplications");
+export const generateMetadata = titleFrom("navAdmissions");
 
 export default async function TeacherApplicationsPage({
   searchParams,

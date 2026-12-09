@@ -40,15 +40,15 @@ test("teacher opens all admissions tabs with keyboard and accessible mobile layo
   ).toHaveCount(0);
   for (const [tab, title] of [
     ["overview", "Tổng quan"],
-    ["all", "Tất cả đơn"],
-    ["pending", "Chờ duyệt"],
+    ["applications", "Đơn đăng ký"],
+    ["waitlist", "Danh sách chờ"],
+    ["invitations", "Lời mời"],
     ["history", "Lịch sử xử lý"],
-    ["forms", "Cài đặt form"],
   ]) {
     await page.goto(`/giaovien/tuyen-sinh?tab=${tab}`);
     await expect(
       page
-        .getByRole("navigation", { name: "Đơn đăng ký" })
+        .getByRole("navigation", { name: "Tuyển sinh" })
         .getByRole("link", { name: title, exact: true }),
     ).toHaveAttribute("aria-current", "page");
     const result = await new AxeBuilder({ page })
@@ -65,10 +65,19 @@ test("teacher opens all admissions tabs with keyboard and accessible mobile layo
       ),
     ).toBe(true);
   }
+  // Link cũ: trang Lời mời đã gộp vào Tuyển sinh; tab "Chờ duyệt" thành bộ lọc.
   for (const tab of ["waitlist", "invitations"]) {
-    await page.goto(`/giaovien/tuyen-sinh?tab=${tab}`);
-    await expect(page).toHaveURL(new RegExp(`/giaovien/loi-moi\\?tab=${tab}`));
+    await page.goto(`/giaovien/loi-moi?tab=${tab}`);
+    await expect(page).toHaveURL(
+      new RegExp(`/giaovien/tuyen-sinh\\?tab=${tab}`),
+    );
   }
+  await page.goto("/giaovien/tuyen-sinh?tab=pending");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Lọc theo trạng thái" })
+      .getByRole("link", { name: /Chờ duyệt/ }),
+  ).toHaveAttribute("aria-current", "page");
   await page.goto("/giaovien/tuyen-sinh?tab=overview");
   await page.getByLabel("Từ ngày").fill("2026-12-01");
   await page.getByRole("button", { name: "Lọc", exact: true }).click();
