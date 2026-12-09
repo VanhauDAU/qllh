@@ -13,7 +13,7 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 - **Tuyển sinh (M02-03, M02-04):** cài đặt tuyển + phiên bản form, trang công khai `/{slug}/lop/{mã lớp}`, gửi/xác minh/xem/sửa/rút đơn (honeypot, rate limit HMAC), xét duyệt/từ chối/chờ/khôi phục/hàng loạt ≤50, đổi thứ tự danh sách chờ có lý do, xuất CSV đơn.
 - **Lời mời và học viên (M02-04, M02-05):** phát hành từ ba nguồn ≤20, gửi lại/thu hồi/phát hành lại, giữ chỗ 48 giờ; tạo tài khoản Student một bước từ lời mời; “Vào lớp” một chạm; giáo viên thêm thẳng học viên đã có (8.7b); nhận lời idempotent tạo WorkspaceStudent/Membership/Receivable/ConsentRecord; guard tuổi (Q06); trang “Lớp của tôi” của học viên.
 - **Worker và thông báo (M02-06):** email ba locale (token HMAC tất định, không lưu mã thô), sweeper mỗi phút (hết hạn, nhắc trước 12 giờ, dọn đơn chưa xác minh 7 ngày), worker ảnh lớp `m02-class-image`, email/thông báo khi lớp kết thúc cho người bị thu hồi lời mời/hủy đơn, job `m02-daily` (nhắc đơn > 48 giờ, chờ > 30 ngày, đối soát usage), chuông thông báo cho giáo viên/học viên.
-- **Đối soát usage hằng ngày:** so `studentCount` với số người thật, và `courseCount`/`classCount` với số thật qua `reconcileClassroomUsage`; chỉ log cảnh báo `M02 workspace usage drift`, không tự sửa (nối trong nhánh `chore/m02-closeout`).
+- **Đối soát usage hằng ngày:** quét mọi workspace có `WorkspaceUsage` (policy `workspace_usage_system_scan`, migration `202612100501`); đếm lại `studentCount` (người từ membership + hold) và `courseCount`/`classCount` (`classroomUsageCounts`) dưới khóa coordinator, lệch thì **tự ghi số đúng**, tăng `version`, ghi audit `m02.usage.reconciled` (trước/sau) và log `M02 workspace usage drift corrected`.
 
 ## Bằng chứng nghiệm thu
 
@@ -29,11 +29,11 @@ Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục 
 
 ## Còn mở trước khi đóng M02
 
-### Cần chủ dự án quyết định
+### Quyết định của chủ dự án (09/12/2026)
 
-- **Y1 — giữ đúng `studentCount`:** (a) cập nhật ở mọi chuyển trạng thái giữ chỗ/membership, hoặc (b) cho job đối soát tự ghi lại số đúng. Hiện chỉ cảnh báo; hạn mức người luôn kiểm tra bằng số đếm trực tiếp nên số lệch chỉ ảnh hưởng hiển thị.
-- **Phạm vi quét đối soát:** job chỉ thấy workspace từng có lời mời/đơn (policy SYSTEM chỉ quét chung `Invitation`/`Application`). Bộ đếm khóa/lớp của workspace chưa từng tuyển sinh chưa được kiểm. Muốn phủ hết cần migration thêm policy quét chỉ-đọc `WorkspaceUsage` cho SYSTEM.
-- **Audit lớp cũ thiếu `courseId`:** lớp tạo trước bản sửa rồi bị xóa khiến service chặn xóa mọi khóa cùng workspace (thận trọng). Chỉ cần backfill nếu gặp dữ liệu thật.
+- **Y1 — giữ đúng `studentCount`:** chọn (b) — job đối soát hằng ngày tự ghi lại số đúng. Đã làm (nhánh `feat/m02-usage-reconcile-autofix`). Số hiển thị có thể lệch tối đa đến lần chạy kế tiếp; hạn mức vẫn kiểm tra bằng số đếm trực tiếp.
+- **Phạm vi quét đối soát:** mở rộng cho mọi workspace bằng policy SELECT chỉ-đọc cho SYSTEM không gắn workspace. Đã làm cùng nhánh trên.
+- **Audit lớp cũ thiếu `courseId`:** để sau. Hiện chỉ có dữ liệu thử nghiệm; chỉ viết migration bổ sung dữ liệu khi gặp trường hợp thật (service vẫn chặn xóa khóa cùng workspace một cách thận trọng).
 
 ### Chưa làm so với thiết kế
 

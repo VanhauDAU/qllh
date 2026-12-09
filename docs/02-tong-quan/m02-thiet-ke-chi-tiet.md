@@ -622,16 +622,16 @@ Xác minh đơn; đã nhận đơn hợp lệ; chuyển danh sách chờ; từ c
 
 ## 14. Jobs và observability
 
-| Job                       | Lịch        | Dedupe/idempotency                     | Kết quả                                                                                 |
-| ------------------------- | ----------- | -------------------------------------- | --------------------------------------------------------------------------------------- |
-| Email tuyển sinh/lời mời  | outbox      | `event + recipient + template`         | Sinh token khi gửi nếu cần, retry ≤5 backoff, không gửi nếu đối tượng đã đổi trạng thái |
-| Sweeper lời mời hết hạn   | mỗi phút    | `invitationId` + trạng thái dưới khóa  | EXPIRED + hold EXPIRED + đơn EXPIRED + thông báo hai bên                                |
-| Nhắc lời mời trước 12 giờ | mỗi 15 phút | `invitation-reminder:{id}`             | Chỉ khi còn `PENDING`                                                                   |
-| Nhắc đơn chờ > 48 giờ     | hằng ngày   | `application-stale:{workspace}:{date}` | Một thông báo web tổng hợp cho giáo viên (ADMISSION-036)                                |
-| Nhắc waitlist > 30 ngày   | hằng ngày   | `waitlist-stale:{workspace}:{date}`    | Thông báo web tổng hợp (INVITATION-041)                                                 |
-| Dọn đơn chưa xác minh     | hằng giờ    | `applicationId`                        | Xóa đơn `UNVERIFIED` > 7 ngày cùng token/consent liên quan                              |
-| Đối soát usage            | hằng ngày   | `workspace + snapshot`                 | So `courseCount/classCount/studentCount` với nguồn, cảnh báo lệch                       |
-| Thông báo web             | outbox      | `(outboxEventId, userId, kind)`        | Ghi `Notification`                                                                      |
+| Job                       | Lịch        | Dedupe/idempotency                     | Kết quả                                                                                                            |
+| ------------------------- | ----------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Email tuyển sinh/lời mời  | outbox      | `event + recipient + template`         | Sinh token khi gửi nếu cần, retry ≤5 backoff, không gửi nếu đối tượng đã đổi trạng thái                            |
+| Sweeper lời mời hết hạn   | mỗi phút    | `invitationId` + trạng thái dưới khóa  | EXPIRED + hold EXPIRED + đơn EXPIRED + thông báo hai bên                                                           |
+| Nhắc lời mời trước 12 giờ | mỗi 15 phút | `invitation-reminder:{id}`             | Chỉ khi còn `PENDING`                                                                                              |
+| Nhắc đơn chờ > 48 giờ     | hằng ngày   | `application-stale:{workspace}:{date}` | Một thông báo web tổng hợp cho giáo viên (ADMISSION-036)                                                           |
+| Nhắc waitlist > 30 ngày   | hằng ngày   | `waitlist-stale:{workspace}:{date}`    | Thông báo web tổng hợp (INVITATION-041)                                                                            |
+| Dọn đơn chưa xác minh     | hằng giờ    | `applicationId`                        | Xóa đơn `UNVERIFIED` > 7 ngày cùng token/consent liên quan                                                         |
+| Đối soát usage            | hằng ngày   | `workspace + snapshot`                 | So `courseCount/classCount/studentCount` với nguồn; lệch thì tự sửa dưới khóa coordinator + audit (Y1, 09/12/2026) |
+| Thông báo web             | outbox      | `(outboxEventId, userId, kind)`        | Ghi `Notification`                                                                                                 |
 
 Metrics không PII: số đơn theo trạng thái, tỷ lệ xác minh, lời mời phát hành/nhận/hết hạn, xung đột `CLASS_FULL`, độ trễ sweeper, retry `40001`, backlog outbox. Mọi log có `requestId`.
 

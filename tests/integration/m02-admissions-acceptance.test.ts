@@ -45,7 +45,6 @@ import {
   verifyApplication,
   publishFormVersion,
   reconcileClassroomUsage,
-  type M02UsageDrift,
 } from "@qllh/services";
 import { defaultAdmissionFormConfig } from "@qllh/domain";
 import {
@@ -550,110 +549,90 @@ describe("M02 worker", () => {
     ).toBe(0);
   });
 
-  it("reports studentCount drift without changing usage", async () => {
-    const usage = await owner.workspaceUsage.findUniqueOrThrow({
+  it("corrects studentCount drift under the coordinator lock and audits it (Y1)", async () => {
+    const only = { workspaceIds: [a.workspaceId] };
+    // Lần đầu đưa bộ đếm về đúng (giữ chỗ sau lần nhận lời cuối có thể đã làm lệch).
+    await runM02UsageReconciliation(new Date(), only);
+    const correct = (
+      await owner.workspaceUsage.findUniqueOrThrow({
+        where: { workspaceId: a.workspaceId },
+      })
+    ).studentCount;
+    expect((await runM02UsageReconciliation(new Date(), only)).drifts).toEqual(
+      [],
+    );
+    await owner.workspaceUsage.update({
       where: { workspaceId: a.workspaceId },
+      data: { studentCount: correct + 7 },
     });
-    // studentCount chỉ được làm mới khi nhận lời (thiết kế 8.7), nên giữ chỗ
-    // phát sinh sau đó đã có thể làm lệch: lấy số thật từ lần đối soát đầu.
-    const studentDrift = (drift: M02UsageDrift) =>
-      drift.workspaceId === a.workspaceId && drift.field === "studentCount";
-    const before = await runM02UsageReconciliation();
-    const actual =
-      before.drifts.find(studentDrift)?.actual ?? usage.studentCount;
-    try {
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: { studentCount: actual },
-      });
-      expect(
-        (await runM02UsageReconciliation()).drifts.filter(studentDrift),
-      ).toEqual([]);
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: { studentCount: actual + 7 },
-      });
-      const after = await runM02UsageReconciliation();
-      expect(after.checked).toBeGreaterThanOrEqual(1);
-      expect(after.drifts.find(studentDrift)).toEqual({
+    const result = await runM02UsageReconciliation(new Date(), only);
+    expect(result).toEqual({
+      checked: 1,
+      drifts: [
+        {
+          workspaceId: a.workspaceId,
+          field: "studentCount",
+          recorded: correct + 7,
+          actual: correct,
+        },
+      ],
+    });
+    expect(
+      (
+        await owner.workspaceUsage.findUniqueOrThrow({
+          where: { workspaceId: a.workspaceId },
+        })
+      ).studentCount,
+    ).toBe(correct);
+    const audit = await owner.auditEvent.findFirstOrThrow({
+      where: {
+        action: "m02.usage.reconciled",
         workspaceId: a.workspaceId,
-        field: "studentCount",
-        recorded: actual + 7,
-        actual,
-      });
-      // Chỉ cảnh báo: không tự sửa số liệu.
-      expect(
-        (
-          await owner.workspaceUsage.findUniqueOrThrow({
-            where: { workspaceId: a.workspaceId },
-          })
-        ).studentCount,
-      ).toBe(actual + 7);
-    } finally {
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: { studentCount: usage.studentCount },
-      });
-    }
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit.before).toEqual({ studentCount: correct + 7 });
+    expect(audit.after).toEqual({ studentCount: correct });
+    // Chạy lại: không còn gì để sửa.
+    expect((await runM02UsageReconciliation(new Date(), only)).drifts).toEqual(
+      [],
+    );
   });
 
-  it("reports courseCount/classCount drift via reconcileClassroomUsage without changing usage", async () => {
-    const usage = await owner.workspaceUsage.findUniqueOrThrow({
-      where: { workspaceId: a.workspaceId },
+  it("corrects courseCount/classCount in a workspace that never had invitations or applications", async () => {
+    const c = await provision("usage");
+    const only = { workspaceIds: [c.workspaceId] };
+    const real = await reconcileClassroomUsage(c.workspaceId);
+    await owner.workspaceUsage.update({
+      where: { workspaceId: c.workspaceId },
+      data: {
+        courseCount: real.courseCount.actual + 2,
+        classCount: real.classCount.actual + 3,
+      },
     });
-    const real = await reconcileClassroomUsage(a.workspaceId);
-    const classroomDrifts = (drifts: M02UsageDrift[]) =>
-      drifts.filter(
-        (drift) =>
-          drift.workspaceId === a.workspaceId &&
-          (drift.field === "courseCount" || drift.field === "classCount"),
-      );
-    try {
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: {
-          courseCount: real.courseCount.actual,
-          classCount: real.classCount.actual,
-        },
-      });
-      expect(
-        classroomDrifts((await runM02UsageReconciliation()).drifts),
-      ).toEqual([]);
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: {
-          courseCount: real.courseCount.actual + 2,
-          classCount: real.classCount.actual + 3,
-        },
-      });
-      expect(
-        classroomDrifts((await runM02UsageReconciliation()).drifts),
-      ).toEqual([
-        {
-          workspaceId: a.workspaceId,
-          field: "courseCount",
-          recorded: real.courseCount.actual + 2,
-          actual: real.courseCount.actual,
-        },
-        {
-          workspaceId: a.workspaceId,
-          field: "classCount",
-          recorded: real.classCount.actual + 3,
-          actual: real.classCount.actual,
-        },
-      ]);
-      // Chỉ cảnh báo: không tự sửa số liệu.
-      const after = await owner.workspaceUsage.findUniqueOrThrow({
-        where: { workspaceId: a.workspaceId },
-      });
-      expect(after.courseCount).toBe(real.courseCount.actual + 2);
-      expect(after.classCount).toBe(real.classCount.actual + 3);
-    } finally {
-      await owner.workspaceUsage.update({
-        where: { workspaceId: a.workspaceId },
-        data: { courseCount: usage.courseCount, classCount: usage.classCount },
-      });
-    }
+    const result = await runM02UsageReconciliation(new Date(), only);
+    expect(result.checked).toBe(1);
+    expect(result.drifts).toEqual([
+      {
+        workspaceId: c.workspaceId,
+        field: "courseCount",
+        recorded: real.courseCount.actual + 2,
+        actual: real.courseCount.actual,
+      },
+      {
+        workspaceId: c.workspaceId,
+        field: "classCount",
+        recorded: real.classCount.actual + 3,
+        actual: real.classCount.actual,
+      },
+    ]);
+    const after = await reconcileClassroomUsage(c.workspaceId);
+    expect(after.courseCount.stored).toBe(real.courseCount.actual);
+    expect(after.classCount.stored).toBe(real.classCount.actual);
+    // Không sửa workspace ngoài danh sách được chỉ định.
+    expect(result.drifts.every((d) => d.workspaceId === c.workspaceId)).toBe(
+      true,
+    );
   });
 });
 

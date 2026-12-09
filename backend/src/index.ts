@@ -236,7 +236,7 @@ await boss.work(M02_QUEUES.classImage, async (jobs) => {
 await boss.work(M02_QUEUES.daily, async () => {
   const result = await runM02DailyJobs();
   for (const drift of result.usage.drifts)
-    logger.warn(drift, "M02 workspace usage drift");
+    logger.warn(drift, "M02 workspace usage drift corrected");
   logger.info(
     {
       applicationReminders: result.applicationReminders,
