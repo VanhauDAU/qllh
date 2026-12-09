@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -9,6 +10,14 @@ import { formatFee } from "../admission-badge";
 import { ApplicationForm } from "./application-form";
 import { PublicCard, PublicShell } from "./public-shell";
 
+/**
+ * Một request chỉ đọc lớp công khai một lần, dù cả `generateMetadata` (tiêu đề
+ * tab) và trang đều cần.
+ */
+export const loadPublicClass = cache(async (slug: string, classCode: string) =>
+  getPublicClass(slug, classCode, requestId(await headers())),
+);
+
 /** M02-04 (ADMISSION-008→013): trang tuyển sinh công khai của một lớp. */
 export async function PublicClassPage({
   slug,
@@ -19,11 +28,7 @@ export async function PublicClassPage({
 }) {
   const requestHeaders = await headers();
   const [t, locale] = await Promise.all([getTranslations(), getLocale()]);
-  const view = await getPublicClass(
-    slug,
-    classCode,
-    requestId(requestHeaders),
-  ).catch((error) => {
+  const view = await loadPublicClass(slug, classCode).catch((error) => {
     if (error instanceof DomainError && error.code === "CLASS_NOT_FOUND")
       notFound();
     throw error;

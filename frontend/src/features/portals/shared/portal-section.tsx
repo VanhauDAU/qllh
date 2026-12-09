@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { MessageKey } from "@qllh/i18n";
 import type { PortalKey } from "../paths";
 import { PortalFrame } from "../layout/portal-frame";
 import { AdminSection } from "../admin/admin-section";
@@ -32,7 +33,14 @@ const sectionKeys = {
     support: "navSupport",
   },
   student: { account: "navAccount", support: "navSupport" },
-} as const;
+} as const satisfies Record<PortalKey, Record<string, MessageKey>>;
+
+/** Khóa tiêu đề của mục; dùng chung cho tiêu đề tab (`generateMetadata`). */
+export function portalSectionTitleKey(portal: PortalKey, section: string) {
+  return (sectionKeys[portal] as Record<string, MessageKey | undefined>)[
+    section
+  ];
+}
 
 export async function PortalSection({
   portal,
@@ -43,8 +51,7 @@ export async function PortalSection({
   section: string;
   query?: SearchParams;
 }) {
-  const key = (sectionKeys[portal] as Record<string, string>)[section];
-  if (!key) notFound();
+  if (!portalSectionTitleKey(portal, section)) notFound();
   return (
     <PortalFrame portal={portal}>
       {section === "account" ? (

@@ -3,6 +3,9 @@ import { getTranslations } from "next-intl/server";
 import { Preferences } from "@/components/preferences";
 import { getTheme } from "@/lib/theme";
 import { MascotGallery } from "./gallery";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("mascot.preview.title");
 
 export default async function MascotPreview() {
   const t = await getTranslations();

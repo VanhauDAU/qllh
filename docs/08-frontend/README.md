@@ -8,6 +8,17 @@ UI primitives lấy từ registry shadcn/ui style `base-nova` (Base UI + Tailwin
 
 Ba cổng `/hocvien`, `/giaovien`, `/admin` nằm dưới `frontend/src/app/(portals)/`, dùng chung form đăng nhập tại `frontend/src/features/portals/shared/`. Route group không đổi URL. Mỗi URL hiển thị form khi chưa xác thực, shell đúng vai trò khi đã xác thực; không có thanh chuyển cổng. `/` chuyển về `/hocvien`. Các luồng kích hoạt nằm tại `/giaovien/activate` và `/admin/activate`; TOTP tại `/admin/two-factor`. `/account` và các URL auth cũ chỉ chuyển hướng tương thích. Đường dẫn `/login?portal=...` chuyển về cổng tương ứng. Giao diện M01 bên trong ba cổng đã hoàn thành và có E2E với tài khoản đăng nhập tạm; mục nghiệp vụ của milestone sau hiển thị "Sắp có". Kiểm tra ba locale × hai theme ở mobile/desktop, bao gồm bộ gõ Trung và nội dung dài.
 
+## Tiêu đề tab trình duyệt
+
+Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), nên mỗi trang chỉ trả phần tên riêng, dịch theo cookie `locale` qua `getTranslations`. Helper ở `frontend/src/lib/page-metadata.ts`:
+
+- Trang tĩnh: `export const generateMetadata = titleFrom("navCourses");` — ưu tiên dùng lại nhãn menu hoặc tiêu đề trang có sẵn trong `frontend/i18n/src/*.ts`; khóa mới phải đủ vi/en/zh-CN.
+- Mục `[section]` của ba cổng: lấy khóa qua `portalSectionTitleKey` (cùng bảng với menu); mục lạ để tiêu đề mặc định vì trang sẽ 404.
+- Trang chi tiết của giáo viên: `teacherEntityTitle(nhãn, (actor) => tên)` (trong `teacher-page-title.ts`) cho ra "Tên lớp · Lớp học". Tên chỉ đọc qua dịch vụ có kiểm quyền; khách, sai vai trò, không có quyền hoặc không tồn tại chỉ thấy nhãn chung.
+- Trang công khai/khách chỉ dùng dữ liệu mà trang đó vốn hiển thị công khai (trang tuyển sinh: "Tên lớp · Tên không gian"), đọc qua hàm bọc `cache` của React để không truy vấn hai lần.
+
+`tests/unit/page-metadata.test.ts` quét mọi `page.tsx`/`not-found.tsx` dưới `frontend/src/app` (trừ `api/`) và fail nếu thiếu `metadata`/`generateMetadata`. Chỉ trang chuyển hướng ngay (không JSX) được ghi vào danh sách miễn kèm lý do; test cũng fail nếu trang được miễn không còn là trang chuyển hướng.
+
 [Layout ba cổng M01](m01-layout-ba-cong.md) chốt header, điều hướng, vùng nội dung và menu theo vai trò (đã triển khai trong M01).
 
 Mascot Pinky: xem [mascot-pinky.md](mascot-pinky.md) — asset Figma, API component, animation, bảng QA `/preview/mascot`.
