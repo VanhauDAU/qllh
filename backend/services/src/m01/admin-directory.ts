@@ -611,8 +611,9 @@ export async function listRoleChangeRequests(
 }
 
 /**
- * Email có link chứa token một lần. Token không được lưu lại sau khi gửi, nên
- * không thể gửi lại nguyên văn: Admin phải tạo link mới (vd. gửi lại lời mời).
+ * Email có link chứa token một lần. Token chỉ lưu dạng băm và link cũ có thể đã
+ * bị phiên bản mới vô hiệu, nên không gửi lại nguyên văn: Admin phải tạo link
+ * mới (vd. gửi lại lời mời).
  */
 export const EMAIL_TEMPLATES_WITH_TOKEN = [
   "identity.teacher.activation.requested",

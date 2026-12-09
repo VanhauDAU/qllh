@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { provisionTeacher } from "@qllh/services";
+import { emailTokenFromOutbox, provisionTeacher } from "@qllh/services";
 import {
   cleanupFixtures,
   fixtureAdmin,
@@ -47,7 +47,10 @@ test.beforeAll(async () => {
     "identity.teacher.activation.requested",
     ids.email("teacher"),
   );
-  token = String(payload?.token ?? "");
+  token = String(
+    emailTokenFromOutbox("identity.teacher.activation.requested", payload) ??
+      "",
+  );
 });
 
 test.afterAll(async () => {

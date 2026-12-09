@@ -1,8 +1,9 @@
 /** Định dạng dùng chung cho cả server và client; luôn theo múi giờ tài khoản. */
 export const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
 
-const GIB = 1024 ** 3;
-const MIB = 1024 ** 2;
+// STORAGE-012: dung lượng dùng đơn vị thập phân (1 MB = 1.000.000 byte).
+const GB = 1000 ** 3;
+const MB = 1000 ** 2;
 
 export function toNumber(value: bigint | number | string | null | undefined) {
   if (value === null || value === undefined) return 0;
@@ -15,14 +16,14 @@ export function formatBytes(
 ) {
   const bytes = toNumber(value);
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-  if (bytes >= GIB) return `${number.format(bytes / GIB)} GiB`;
-  if (bytes >= MIB) return `${number.format(bytes / MIB)} MiB`;
-  if (bytes >= 1024) return `${number.format(bytes / 1024)} KiB`;
+  if (bytes >= GB) return `${number.format(bytes / GB)} GB`;
+  if (bytes >= MB) return `${number.format(bytes / MB)} MB`;
+  if (bytes >= 1000) return `${number.format(bytes / 1000)} KB`;
   return `${number.format(bytes)} B`;
 }
 
-export function bytesToGib(value: bigint | number | string | null | undefined) {
-  return Math.round((toNumber(value) / GIB) * 100) / 100;
+export function bytesToGb(value: bigint | number | string | null | undefined) {
+  return Math.round((toNumber(value) / GB) * 100) / 100;
 }
 
 export function formatDateTime(
