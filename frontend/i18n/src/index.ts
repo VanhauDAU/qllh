@@ -812,6 +812,8 @@ export const messages = {
     totpSetupKey:
       "Khóa thiết lập (dán vào ứng dụng xác thực nếu không quét được)",
     notifications: "Thông báo",
+    err_SIGN_IN_TEMPORARILY_LOCKED:
+      "Đăng nhập sai quá nhiều lần nên tạm bị khóa. Vui lòng thử lại sau ít phút hoặc dùng “Quên mật khẩu”.",
   },
   en: {
     brand: "Small Class",
@@ -1627,6 +1629,8 @@ export const messages = {
     totpSetupKey:
       "Setup key (paste into your authenticator app if you cannot scan)",
     notifications: "Notifications",
+    err_SIGN_IN_TEMPORARILY_LOCKED:
+      "Too many failed sign-ins, so sign-in is paused. Try again in a few minutes or use “Forgot password”.",
   },
   "zh-CN": {
     brand: "小课堂",
@@ -2368,6 +2372,8 @@ export const messages = {
     err_WORKSPACE_NOT_ARCHIVED: "更改角色前需先关闭并归档工作区。",
     totpSetupKey: "设置密钥（无法扫码时粘贴到身份验证应用）",
     notifications: "通知",
+    err_SIGN_IN_TEMPORARILY_LOCKED:
+      "登录失败次数过多，已暂时锁定。请几分钟后再试，或使用“忘记密码”。",
   },
 } as const;
 

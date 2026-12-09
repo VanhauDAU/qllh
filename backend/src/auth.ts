@@ -10,6 +10,12 @@ import { twoFactor } from "better-auth/plugins";
 import { db } from "@qllh/database";
 import { M01_LIMITS, normalizeEmail, passwordWeakReason } from "@qllh/domain";
 import { enqueueMail } from "@qllh/services";
+import {
+  checkSignInAllowed,
+  clearSignInFailures,
+  clientIp,
+  recordSignInFailure,
+} from "./sign-in-throttle";
 // Adapter foundation only; onboarding, invitations and portals belong to later phases.
 function configureAuth() {
   if (!process.env.BETTER_AUTH_SECRET)
@@ -242,6 +248,20 @@ function configureAuth() {
     },
     hooks: {
       before: createAuthMiddleware(async (context) => {
+        if (context.path === "/sign-in/email") {
+          const email = String(
+            (context.body as { email?: unknown } | undefined)?.email ?? "",
+          );
+          const blocked = await checkSignInAllowed(
+            email,
+            clientIp(context.request?.headers ?? context.headers),
+          );
+          if (blocked)
+            throw APIError.from("TOO_MANY_REQUESTS", {
+              code: "SIGN_IN_TEMPORARILY_LOCKED",
+              message: "Too many failed sign-in attempts",
+            });
+        }
         if (
           context.path === "/two-factor/enable" ||
           context.path === "/two-factor/disable" ||
@@ -268,6 +288,24 @@ function configureAuth() {
       }),
       after: createAuthMiddleware(async (context) => {
         const path = context.path ?? "";
+        if (path === "/sign-in/email") {
+          const email = String(
+            (context.body as { email?: unknown } | undefined)?.email ?? "",
+          );
+          const returned = context.context.returned;
+          // Chỉ sai email/mật khẩu mới bị tính; lỗi khác (tài khoản bị khóa,
+          // giới hạn phiên…) không cộng dồn.
+          if (returned instanceof APIError) {
+            if (
+              (returned.body as { code?: string } | undefined)?.code ===
+              "INVALID_EMAIL_OR_PASSWORD"
+            )
+              await recordSignInFailure(
+                email,
+                clientIp(context.request?.headers ?? context.headers),
+              );
+          } else await clearSignInFailures(email);
+        }
         const interesting = new Set([
           "/sign-in/email",
           "/callback/google",
@@ -315,9 +353,10 @@ function configureAuth() {
       storage: "database",
       modelName: "rateLimit",
       customRules: {
+        // Chỉ chặn dội request; giới hạn lần sai nằm ở sign-in-throttle.ts.
         "/sign-in/email": {
           window: M01_LIMITS.signInWindowSeconds,
-          max: M01_LIMITS.signInFailures,
+          max: M01_LIMITS.signInIpRequests,
         },
         "/send-verification-email": {
           window: 60 * 60,

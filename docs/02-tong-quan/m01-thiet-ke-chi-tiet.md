@@ -417,7 +417,7 @@ Màn chưa có capability milestone sau phải ghi rõ trạng thái, không hi�
 ## 12. Bảo mật và riêng tư
 
 - Password 12–24 ký tự; đếm nhất quán server/client, chặn danh sách phổ biến và password gắn email/name; không log password, không trim/normalize password âm thầm.
-- Rate limit sign-in: 5 lần sai/15 phút theo account và IP, tăng dần khi tái phạm; resend 60 giây, 5/giờ, 10/ngày/email + IP.
+- Rate limit sign-in: 5 lần sai/15 phút theo account, tăng dần khi tái phạm; theo IP 50 lần sai/15 phút (quyết định 09/12/2026 cho mạng lớp học dùng chung); resend 60 giây, 5/giờ, 10/ngày/email + IP.
 - Session cookie `HttpOnly`, `Secure` production, `SameSite=Lax` hoặc chặt hơn theo flow; origin/CSRF kiểm tra ở mọi mutation.
 - Token một lần có purpose/audience/version/expiry; lưu hash, so sánh constant-time; URL/token không vào log, analytics hay email delivery UI.
 - Google tắt implicit sign-up; chỉ chấp nhận provider báo email verified; linking cần re-auth và email khớp.

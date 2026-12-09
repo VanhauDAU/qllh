@@ -20,6 +20,9 @@ importers:
       '@playwright/test':
         specifier: ^1.57.0
         version: 1.65.2
+      '@qllh/backend':
+        specifier: workspace:*
+        version: link:backend
       '@qllh/database':
         specifier: workspace:*
         version: link:backend/database

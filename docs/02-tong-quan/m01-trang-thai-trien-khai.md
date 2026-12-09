@@ -35,12 +35,12 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 ## Chờ nghiệm thu local
 
 - E2E Admin TOTP: chỉ có một Admin hoạt động và mã TOTP thuộc về chủ dự án, nên không tự động hóa được nếu không có quy trình Admin test riêng.
-- E2E giới hạn 5 phiên: bị chặn bởi giới hạn đăng nhập 5 lần/15 phút theo IP (tính cả lần thành công) trước khi chạm giới hạn phiên; xem "Vấn đề cần quyết định".
+- E2E giới hạn 5 phiên (đã gỡ vướng giới hạn đăng nhập theo IP, chưa viết test).
 - Kiểm tra thủ công các màn Admin mới với phiên Admin thật (danh bạ giáo viên/workspace, cấu hình, công tắc quét virus, gửi lại email).
 
-## Vấn đề cần quyết định
+## Quyết định đã chốt
 
-- Giới hạn đăng nhập `/sign-in/email` là 5 lần/15 phút **theo IP** và tính cả lần đăng nhập thành công. Lớp học dùng chung mạng (một IP công khai) sẽ bị chặn sau 5 lượt đăng nhập. Cần chủ dự án quyết định đổi sang giới hạn theo tài khoản/chỉ tính lần sai trước go-live.
+- 09/12/2026 — giới hạn đăng nhập (AT-003) chỉ đếm lần **sai**: 5 lần/15 phút theo tài khoản (email đã băm, kể cả email không tồn tại để không lộ tài khoản), khóa tăng gấp đôi khi tái phạm (tối đa 24 giờ, không khóa vĩnh viễn), đăng nhập đúng xóa bộ đếm. Theo IP chỉ chặn sau 50 lần sai/15 phút để lớp học dùng chung mạng vẫn đăng nhập được; ngoài ra chặn dội 300 request/15 phút/IP. IP lấy từ `x-forwarded-for` do reverse proxy tin cậy đặt. Mã nguồn: `backend/src/sign-in-throttle.ts`.
 
 ## Bằng chứng local hiện có
 
