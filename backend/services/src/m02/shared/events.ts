@@ -52,6 +52,8 @@ export const M02_EVENTS = {
   applicationStaleReminder: "m02.application.stale_reminder",
   /** Job hằng ngày: danh sách chờ > 30 ngày (INVITATION-041). Payload: { workspaceId, count, date }. */
   waitlistStaleReminder: "m02.waitlist.stale_reminder",
+  /** Job hằng ngày tự sửa bộ đếm WorkspaceUsage lệch (chỉ audit, không outbox). */
+  usageReconciled: "m02.usage.reconciled",
 } as const;
 
 export type M02Event = (typeof M02_EVENTS)[keyof typeof M02_EVENTS];

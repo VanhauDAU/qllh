@@ -169,3 +169,11 @@ Nền đã cập nhật ở commit `680935f` trên `feat/m02-foundation`. Codex 
 - **Ghi chú hợp nhất:**
   - `frontend/src/features/portals/navigation/teacher.ts` bị cả hai nhánh sửa (mỗi bên các dòng riêng), nên khi hợp nhất cần kiểm tra.
   - `backend/package.json` có thêm export `./m02`.
+
+## Quyết định chủ dự án 09/12/2026 — đối soát usage (`feat/m02-usage-reconcile-autofix`)
+
+- **Y1 = (b):** job `m02-daily` tự sửa `WorkspaceUsage.studentCount/courseCount/classCount` khi lệch. Mỗi workspace một transaction SYSTEM: `withCapacityLock` (Workspace FOR UPDATE) → `WorkspaceUsage` FOR UPDATE → đếm lại → `update` + `version` + audit `m02.usage.reconciled` (chỉ audit, không outbox). Thứ tự khóa giống mọi lệnh đang tăng/giảm bộ đếm (Workspace trước, rồi dòng usage), nên không deadlock và không đè lệnh đang chạy (READ COMMITTED: lệnh đã tăng/giảm thì đã commit trước khi đếm; lệnh chưa tăng/giảm sẽ làm trên số đã sửa).
+- **Phạm vi quét:** migration `202612100501_m02_usage_system_scan` thêm policy SELECT `workspace_usage_system_scan` (SYSTEM, `app.workspace_id = ''`). Ghi vẫn qua `workspace_usage_write` với SYSTEM có workspace. Bỏ quyết định nhỏ 7 (chỉ quét workspace có lời mời/đơn).
+- `classroomUsageCounts(tx, workspaceId)` tách từ `reconcileClassroomUsage` để job và hàm chỉ-đọc dùng chung một quy tắc đếm.
+- `runM02UsageReconciliation(now, { workspaceIds })`: tham số lọc để test/chạy tay chỉ đụng workspace chỉ định (test không sửa dữ liệu ngoài fixture trong DB dùng chung).
+- Backfill audit lớp cũ thiếu `courseId`: để sau theo quyết định chủ dự án.
