@@ -11,6 +11,13 @@ export {
   MascotEmptyState,
   type MascotEmptyStateProps,
 } from "./components/MascotEmptyState";
+export { MascotStage, type MascotStageProps } from "./components/MascotStage";
+export {
+  MascotNotice,
+  type MascotNoticeProps,
+  type MascotNoticeVariant,
+} from "./components/MascotNotice";
+export { mascotStateForStatus } from "./presets";
 export {
   MascotFeedback,
   type MascotFeedbackProps,
