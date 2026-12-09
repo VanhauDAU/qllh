@@ -36,7 +36,9 @@ export function HealthScreen() {
                 <span>
                   {status === "ready"
                     ? t("healthReady")
-                    : t("healthUnavailable")}
+                    : status === "not_deployed"
+                      ? t("healthNotDeployed")
+                      : t("healthUnavailable")}
                 </span>
               </li>
             ))}

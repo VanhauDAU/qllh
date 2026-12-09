@@ -125,6 +125,7 @@ export const coreMessages = {
     adminConfirmLock: "Xác nhận khóa tài khoản và thu hồi tất cả phiên?",
     healthReady: "Sẵn sàng",
     healthUnavailable: "Không khả dụng",
+    healthNotDeployed: "Không triển khai",
     studentLookup: "Tra cứu học viên theo email",
     studentLookupHint:
       "Chỉ dùng khi cần hỗ trợ khẩn cấp; yêu cầu được ghi audit.",
@@ -771,6 +772,9 @@ export const coreMessages = {
     scanner_ok: "Hoạt động",
     scanner_unreachable: "Không kết nối được",
     scanner_not_configured: "Chưa cấu hình",
+    scanner_not_deployed: "Không triển khai",
+    virusScanNotDeployedHint:
+      "Hệ thống được triển khai không có máy quét (VIRUS_SCANNER=none): ảnh mới chỉ được kiểm tra định dạng và kích thước. Muốn bật quét cần triển khai ClamAV và bỏ cấu hình này.",
     scannerDownHint:
       "Quét đang bật nhưng máy quét không phản hồi: ảnh mới sẽ chờ quét.",
     emailResend: "Gửi lại",
@@ -944,6 +948,7 @@ export const coreMessages = {
     adminConfirmLock: "Lock this account and revoke all sessions?",
     healthReady: "Ready",
     healthUnavailable: "Unavailable",
+    healthNotDeployed: "Not deployed",
     studentLookup: "Look up a student by email",
     studentLookupHint: "Emergency support only; this request is audited.",
     studentLookupButton: "Look up",
@@ -1591,6 +1596,9 @@ export const coreMessages = {
     scanner_ok: "Running",
     scanner_unreachable: "Unreachable",
     scanner_not_configured: "Not configured",
+    scanner_not_deployed: "Not deployed",
+    virusScanNotDeployedHint:
+      "This system runs without a scanner (VIRUS_SCANNER=none): new images are only checked for format and size. To scan, deploy ClamAV and remove this setting.",
     scannerDownHint:
       "Scanning is on but the scanner is not responding: new images will wait.",
     emailResend: "Resend",
@@ -1767,6 +1775,7 @@ export const coreMessages = {
     adminConfirmLock: "确认锁定账号并撤销所有会话？",
     healthReady: "就绪",
     healthUnavailable: "不可用",
+    healthNotDeployed: "未部署",
     studentLookup: "按邮箱查找学员",
     studentLookupHint: "仅用于紧急支持；本次查询会被审计。",
     studentLookupButton: "查找",
@@ -2356,6 +2365,9 @@ export const coreMessages = {
     scanner_ok: "运行中",
     scanner_unreachable: "无法连接",
     scanner_not_configured: "未配置",
+    scanner_not_deployed: "未部署",
+    virusScanNotDeployedHint:
+      "系统未部署扫描器（VIRUS_SCANNER=none）：新图片只检查格式和大小。如需扫描，请部署 ClamAV 并移除此配置。",
     scannerDownHint: "扫描已开启但扫描器无响应：新图片将等待扫描。",
     emailResend: "重新发送",
     emailResendTitle: "重新发送邮件",

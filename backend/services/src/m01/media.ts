@@ -29,10 +29,21 @@ export const VIRUS_SCAN_SETTING = "media.virus_scan_enabled";
 export const SCAN_SKIPPED = "SKIPPED_SCAN_DISABLED";
 
 /**
+ * Triển khai không có máy quét (quyết định của chủ dự án 09/12/2026, ADR 0005):
+ * chỉ khi đặt tường minh `VIRUS_SCANNER=none`. Thiếu biến hoặc giá trị khác
+ * đều coi là có ClamAV để không vô tình bỏ qua quét.
+ */
+export function isScannerDeployed() {
+  return process.env.VIRUS_SCANNER?.trim().toLowerCase() !== "none";
+}
+
+/**
  * Admin có thể tắt quét virus (ADMIN-017). Mặc định bật; đọc lỗi hoặc giá trị
- * lạ đều coi là bật để không vô tình bỏ qua quét.
+ * lạ đều coi là bật để không vô tình bỏ qua quét. Triển khai không có máy quét
+ * thì luôn tắt, bất kể công tắc.
  */
 export async function isVirusScanEnabled() {
+  if (!isScannerDeployed()) return false;
   try {
     const setting = await db.systemSettingOverride.findFirst({
       where: { key: VIRUS_SCAN_SETTING, scope: "SYSTEM", scopeId: null },
@@ -46,8 +57,9 @@ export async function isVirusScanEnabled() {
 
 /** Trạng thái máy quét cho trang Admin; không ném lỗi. */
 export async function getScannerStatus(): Promise<
-  "ok" | "unreachable" | "not_configured"
+  "ok" | "unreachable" | "not_configured" | "not_deployed"
 > {
+  if (!isScannerDeployed()) return "not_deployed";
   if (!process.env.CLAMAV_HOST) return "not_configured";
   try {
     await scannerReady();

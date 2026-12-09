@@ -23,8 +23,10 @@ export async function VirusScanCard({
   timeZone: string;
 }) {
   const t = await getTranslations();
-  const enabled = override?.value !== false;
   const scanner = await getScannerStatus();
+  // VIRUS_SCANNER=none: không có máy quét nên quét luôn tắt, ẩn công tắc.
+  const deployed = scanner !== "not_deployed";
+  const enabled = deployed && override?.value !== false;
   const Icon = enabled ? ShieldCheck : ShieldAlert;
   return (
     <DataPanel
@@ -32,7 +34,9 @@ export async function VirusScanCard({
       title={t("virusScanTitle")}
       description={t("virusScanDescription")}
       actions={
-        <VirusScanToggle enabled={enabled} version={override?.version} />
+        deployed ? (
+          <VirusScanToggle enabled={enabled} version={override?.version} />
+        ) : undefined
       }
     >
       <div className="grid gap-4 p-4 sm:grid-cols-2">
@@ -52,9 +56,13 @@ export async function VirusScanCard({
               {enabled ? t("virusScanOn") : t("virusScanOff")}
             </Badge>
             <p className="text-sm text-muted-foreground">
-              {enabled ? t("virusScanOnHint") : t("virusScanOffHint")}
+              {!deployed
+                ? t("virusScanNotDeployedHint")
+                : enabled
+                  ? t("virusScanOnHint")
+                  : t("virusScanOffHint")}
             </p>
-            {override ? (
+            {override && deployed ? (
               <p
                 className="text-xs text-muted-foreground"
                 title={override.reason}
