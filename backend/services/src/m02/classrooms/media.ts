@@ -58,9 +58,7 @@ async function reserveQuota(
     SET "reservedBytes" = u."reservedBytes" + ${bytes}, "updatedAt" = clock_timestamp()
     FROM "WorkspaceLimit" l
     WHERE u."workspaceId" = ${workspaceId} AND l."workspaceId" = u."workspaceId"
-      AND u."readyBytes" + u."reservedBytes" + ${bytes} <=
-        CASE WHEN l.version = 1 AND l."storageBytes" = 5368709120 THEN 5000000000
-          ELSE l."storageBytes" END`;
+      AND u."readyBytes" + u."reservedBytes" + ${bytes} <= l."storageBytes"`;
   if (!count)
     throw new DomainError("INVALID_SIZE", undefined, 413, { quota: true });
 }
@@ -81,7 +79,19 @@ export async function createClassImageUpload(
   classId: string,
   rawInput: unknown,
 ) {
-  const input = avatarUploadSchema.parse(rawInput);
+  const parsed = avatarUploadSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    if (
+      parsed.error.issues.some(
+        (issue) =>
+          issue.path[0] === "bytes" &&
+          (issue.code === "too_big" || issue.code === "too_small"),
+      )
+    )
+      throw new DomainError("INVALID_SIZE", undefined, 413);
+    throw parsed.error;
+  }
+  const input = parsed.data;
   if (input.bytes > M02_LIMITS.classImageBytes)
     throw new DomainError("INVALID_SIZE", undefined, 413);
   const id = randomUUID();

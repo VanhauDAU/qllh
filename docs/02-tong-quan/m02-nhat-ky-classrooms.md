@@ -17,12 +17,12 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 - CSV học viên: UTF-8 BOM/CRLF, escape công thức, endpoint tải và audit/outbox `classStudentsExported`.
 - Vòng đời: preview, kết thúc, mở lại, lưu trữ, khôi phục; effect `m02.membership-snapshot`; thống kê lớp và danh sách học viên đọc.
 - Giao diện giáo viên: menu, khóa học, lớp học và chi tiết 11 tab, trong đó tab Tuyển sinh dùng điểm ghép `ClassAdmissionTab`.
-- Sau rebase `680935f`: `pnpm lint`, `pnpm typecheck`, `pnpm test` (38 bài), `pnpm build` PASS; integration classrooms (14 bài) PASS, gồm xóa khóa, CSV, ảnh READY/ảnh giả/thay ảnh/quota và race quota. E2E desktop/mobile (2 bài) PASS, gồm xóa khóa, tải CSV và upload ảnh. Prettier check trên toàn bộ file nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` được cung cấp sẵn, untracked, ngoài quyền sửa của nhánh.
+- Sau rebase lên đầu nền `ed4c3db`: `pnpm lint`, `pnpm typecheck`, `pnpm test` (42 bài), `pnpm build` PASS; integration classrooms (14 bài) PASS, gồm xóa khóa, CSV, ảnh READY/ảnh giả/thay ảnh/quota và race quota. E2E desktop/mobile (2 bài) PASS, gồm xóa khóa, tải CSV và upload ảnh. Prettier check trên toàn bộ file nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` được cung cấp sẵn, untracked, ngoài quyền sửa của nhánh.
 
 ## Chưa làm
 
 - Worker `m02.class.image_uploaded` chưa nối trong nhánh này; Claude sẽ nối ở `feat/m02-acceptance` theo hợp đồng đã thống nhất.
-- Quota mặc định trong schema M01 là 5 GiB (F-02); đường ảnh lớp áp trần 5 GB thập phân khi limit còn ở giá trị mặc định/chưa chỉnh, giữ limit đã được Admin cấu hình.
+- Nền `ed4c3db` đã nhận bản sửa M01 về quota 5 GB thập phân; đường ảnh lớp đọc trực tiếp `WorkspaceLimit.storageBytes`.
 - CORS RustFS local đã được cấu hình cho cả origin cổng 3000 và 3100 để kiểm tra upload trình duyệt; cấu hình này chỉ ở hạ tầng local, không commit env.
 - Audit lớp tạo trước commit này không có `courseId` trong `after`. Nếu lớp đó đã bị xóa, service chặn xóa mọi khóa cùng workspace một cách thận trọng để không vi phạm điều kiện “chưa từng có lớp”; cần migration/backfill nếu gặp trường hợp thật.
 

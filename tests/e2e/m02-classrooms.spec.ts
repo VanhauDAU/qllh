@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
-import { provisionTeacher } from "@qllh/services";
+import { emailTokenFromOutbox, provisionTeacher } from "@qllh/services";
 import {
   cleanupFixtures,
   fixtureAdmin,
@@ -55,7 +55,10 @@ test.beforeAll(async () => {
     "identity.teacher.activation.requested",
     ids.email("classroom-ui"),
   );
-  token = String(payload?.token ?? "");
+  token = String(
+    emailTokenFromOutbox("identity.teacher.activation.requested", payload) ??
+      "",
+  );
 });
 test.afterAll(async () => {
   await cleanupFixtures(suffix);
