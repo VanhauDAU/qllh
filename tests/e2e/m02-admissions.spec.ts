@@ -236,7 +236,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   await expect(
     teacherPage.getByRole("button", { name: "Đăng nhập", exact: true }),
   ).toHaveCount(0);
-  await teacherPage.goto("/giaovien/tuyen-sinh");
+  await teacherPage.goto("/giaovien/tuyen-sinh?tab=all");
   await teacherPage
     .getByRole("link", { name: `Người học ${suffix}` })
     .first()

@@ -82,6 +82,43 @@ export const applicationListQuerySchema = z.object({
     .default(M02_LIMITS.pageSizeDefault),
 });
 
+const admissionDate = z.iso.date().optional();
+export const admissionOverviewQuerySchema = z
+  .object({
+    classId: z.string().optional(),
+    from: admissionDate,
+    to: admissionDate,
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    path: ["to"],
+  });
+
+export const admissionHistoryActions = [
+  "m02.invitation.issued",
+  "m02.application.rejected",
+  "m02.waitlist.joined",
+  "m02.application.reopened",
+  "m02.invitation.revoked",
+  "m02.invitation.reissued",
+  "m02.waitlist.reordered",
+  "m02.invitation.accepted",
+  "m02.invitation.declined",
+  "m02.invitation.expired",
+  "m02.application.cancelled",
+] as const;
+
+export const admissionHistoryQuerySchema =
+  admissionOverviewQuerySchema.safeExtend({
+    action: z.enum(admissionHistoryActions).optional(),
+    cursor: z.string().max(400).optional(),
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(M02_LIMITS.pageSizeMax)
+      .default(M02_LIMITS.pageSizeDefault),
+  });
+
 export const applicationBulkSchema = z.object({
   action: z.enum(["APPROVE", "WAITLIST", "REJECT"]),
   applicationIds: z.array(z.string().min(1)).min(1).max(50),
