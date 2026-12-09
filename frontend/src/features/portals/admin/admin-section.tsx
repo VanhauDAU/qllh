@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { HealthScreen } from "../shared/health-screen";
 import { AccountsScreen } from "./accounts-screen";
+import { HolidaysScreen } from "./holidays-screen";
 import { AuditScreen } from "./audit-screen";
 import { EmailScreen } from "./email-screen";
 import { MaintenanceScreen } from "./maintenance-screen";
@@ -19,6 +20,7 @@ export const adminSections = [
   "accounts",
   "workspaces",
   "settings",
+  "holidays",
   "storage",
   "email",
   "audit",
@@ -45,6 +47,8 @@ export function AdminSection({
       return <WorkspacesScreen params={params} />;
     case "settings":
       return <SettingsScreen />;
+    case "holidays":
+      return <HolidaysScreen />;
     case "storage":
       return <StorageScreen params={params} />;
     case "email":

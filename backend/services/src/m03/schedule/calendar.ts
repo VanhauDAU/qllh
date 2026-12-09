@@ -1,10 +1,11 @@
 /**
  * Lịch dạy của giáo viên (SCHEDULE-053): mọi buổi của workspace trong khoảng,
- * kèm lớp; link đầy đủ cho chủ workspace (Q13).
+ * kèm lớp và ngày nghỉ trong khoảng (chỉ hiển thị — Q08); link đầy đủ cho
+ * chủ workspace (Q13).
  */
 import { lessonListQuerySchema } from "@qllh/domain";
 import { dbNow, teacherTransaction, type M02Actor } from "../../m02/shared";
-import { teacherLesson } from "./common";
+import { listHolidaysBetween, localDateSpan, teacherLesson } from "./common";
 
 export async function listLessons(actor: M02Actor, rawQuery: unknown) {
   const query = lessonListQuerySchema.parse(rawQuery);
@@ -13,7 +14,8 @@ export async function listLessons(actor: M02Actor, rawQuery: unknown) {
     { write: false },
     async ({ tx, workspaceId }) => {
       const now = await dbNow(tx);
-      const [rows, classes, overdue] = await Promise.all([
+      const span = localDateSpan(new Date(query.from), new Date(query.to));
+      const [rows, classes, overdue, holidays] = await Promise.all([
         tx.lesson.findMany({
           where: {
             workspaceId,
@@ -46,12 +48,14 @@ export async function listLessons(actor: M02Actor, rawQuery: unknown) {
             endsAt: { lte: now },
           },
         }),
+        listHolidaysBetween(tx, workspaceId, span.from, span.to),
       ]);
       const byId = new Map(classes.map((item) => [item.id, item]));
       return {
         now,
         classes,
         overdue,
+        holidays,
         lessons: rows.map((row) => ({
           ...teacherLesson(row),
           classCode: byId.get(row.classId)?.code ?? null,

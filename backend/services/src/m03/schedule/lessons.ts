@@ -40,6 +40,7 @@ import {
   assertNoOverlap,
   emitScheduleEvent,
   findLesson,
+  listHolidaysBetween,
   liveLessonCount,
   lockClass,
   lockLessons,
@@ -148,6 +149,17 @@ export async function listClassLessons(actor: M02Actor, classId: string) {
         tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`,
       ]);
       const lessons = rows.map(teacherLesson);
+      // Ngày nghỉ trong khoảng ngày của các buổi: đánh dấu buổi trùng ngày
+      // nghỉ (chỉ cảnh báo, không tự hủy — Q08).
+      const dates = lessons.map((row) => row.localOrigin.localDate).sort();
+      const holidays = dates.length
+        ? await listHolidaysBetween(
+            tx,
+            workspaceId,
+            dates[0]!,
+            dates[dates.length - 1]!,
+          )
+        : [];
       const count = (predicate: (row: LessonRow) => boolean) =>
         rows.filter(predicate).length;
       const scheduled = count(
@@ -160,6 +172,7 @@ export async function listClassLessons(actor: M02Actor, classId: string) {
         timezone: classroom.timezone,
         now: clock!.now,
         lessons,
+        holidays,
         recurrences: recurrences.map((item) => ({
           id: item.id,
           timezone: item.timezone,

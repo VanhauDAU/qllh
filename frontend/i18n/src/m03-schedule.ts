@@ -181,7 +181,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "Mở phòng học",
     m03ScheduleHolidays: "Ngày nghỉ",
     m03ScheduleHolidaysHint:
-      "Ngày nghỉ được bỏ qua khi tạo lịch lặp. Ngày nghỉ hệ thống do quản trị viên đặt.",
+      "Ngày nghỉ được bỏ qua khi tạo lịch lặp và được đánh dấu trên lịch; buổi đã có không tự hủy. Ngày nghỉ hệ thống do quản trị viên đặt.",
     m03ScheduleHolidaysEmpty: "Chưa có ngày nghỉ trong năm này.",
     m03ScheduleHolidaySystem: "Hệ thống",
     m03ScheduleHolidayName: "Tên ngày nghỉ",
@@ -189,6 +189,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "Đã thêm ngày nghỉ.",
     m03ScheduleHolidayDelete: "Xóa ngày nghỉ {name}",
     m03ScheduleYear: "Năm",
+    m03ScheduleHolidayTag: "Nghỉ: {name}",
+    m03ScheduleOnHoliday: "Trùng ngày nghỉ",
+    m03ScheduleOnHolidayTitle: "Ngày nghỉ: {name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, other {Có # buổi đã lên lịch rơi vào ngày nghỉ. Buổi học không tự hủy — hãy hủy hoặc dời nếu lớp nghỉ.}}",
+    m03ScheduleLessonOnHoliday:
+      "Ngày này là ngày nghỉ ({name}). Bạn vẫn tạo/lưu được nếu lớp vẫn học.",
+    m03ScheduleHolidaysAdminTitle: "Ngày nghỉ hệ thống",
+    m03ScheduleHolidaysAdminHint:
+      "Áp dụng cho mọi workspace: được bỏ qua khi tạo lịch lặp và được đánh dấu trên lịch của giáo viên. Không tự hủy buổi đã có.",
     m03ScheduleStudentTitle: "Lịch học của lớp",
     m03ScheduleStudentHint:
       "Các buổi học của bạn trong tuần. Nút Vào lớp mở trước giờ học ít phút.",
@@ -394,7 +404,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "Open room",
     m03ScheduleHolidays: "Holidays",
     m03ScheduleHolidaysHint:
-      "Holidays are skipped when creating weekly schedules. System holidays are set by administrators.",
+      "Holidays are skipped when creating weekly schedules and marked on the calendar; existing lessons are not cancelled. System holidays are set by administrators.",
     m03ScheduleHolidaysEmpty: "No holidays in this year.",
     m03ScheduleHolidaySystem: "System",
     m03ScheduleHolidayName: "Holiday name",
@@ -402,6 +412,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "Holiday added.",
     m03ScheduleHolidayDelete: "Delete holiday {name}",
     m03ScheduleYear: "Year",
+    m03ScheduleHolidayTag: "Holiday: {name}",
+    m03ScheduleOnHoliday: "On a holiday",
+    m03ScheduleOnHolidayTitle: "Holiday: {name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, one {# scheduled lesson falls on a holiday. Lessons are not cancelled automatically — cancel or move it if the class is off.} other {# scheduled lessons fall on a holiday. Lessons are not cancelled automatically — cancel or move them if the class is off.}}",
+    m03ScheduleLessonOnHoliday:
+      "This date is a holiday ({name}). You can still save if the class meets.",
+    m03ScheduleHolidaysAdminTitle: "System holidays",
+    m03ScheduleHolidaysAdminHint:
+      "Apply to every workspace: skipped when creating weekly schedules and marked on teachers' calendars. Existing lessons are not cancelled.",
     m03ScheduleStudentTitle: "Class schedule",
     m03ScheduleStudentHint:
       "Your lessons this week. The Join button opens a few minutes before class.",
@@ -588,7 +608,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "打开教室",
     m03ScheduleHolidays: "节假日",
     m03ScheduleHolidaysHint:
-      "创建每周课表时会跳过节假日。系统节假日由管理员设置。",
+      "创建每周课表时会跳过节假日，并在课表上标注；已有课程不会自动取消。系统节假日由管理员设置。",
     m03ScheduleHolidaysEmpty: "该年度暂无节假日。",
     m03ScheduleHolidaySystem: "系统",
     m03ScheduleHolidayName: "节假日名称",
@@ -596,6 +616,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "已添加节假日。",
     m03ScheduleHolidayDelete: "删除节假日 {name}",
     m03ScheduleYear: "年份",
+    m03ScheduleHolidayTag: "休：{name}",
+    m03ScheduleOnHoliday: "逢节假日",
+    m03ScheduleOnHolidayTitle: "节假日：{name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, other {有 # 节已排课程落在节假日。课程不会自动取消——如班级放假，请取消或调整。}}",
+    m03ScheduleLessonOnHoliday:
+      "该日期是节假日（{name}）。如班级照常上课，仍可保存。",
+    m03ScheduleHolidaysAdminTitle: "系统节假日",
+    m03ScheduleHolidaysAdminHint:
+      "适用于所有工作区：创建每周课表时跳过，并在教师课表上标注。不会自动取消已有课程。",
     m03ScheduleStudentTitle: "班级课表",
     m03ScheduleStudentHint:
       "您本周的课次。“进入课堂”按钮会在上课前几分钟开放。",

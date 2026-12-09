@@ -181,6 +181,19 @@ describe("recurrence preview and create (SCHEDULE-001–023)", () => {
     // Buổi kế thừa link của lớp; giáo viên thấy link đầy đủ (Q13).
     expect(list.lessons[0]!.meetingUrl).toBe(MEETING);
     expect(list.stats).toMatchObject({ drafts: 4, scheduled: 0 });
+    // Ngày nghỉ trong khoảng các buổi được trả kèm để đánh dấu (Q08).
+    expect(list.holidays).toContainEqual(
+      expect.objectContaining({
+        date: holiday,
+        name: "Nghỉ",
+        scope: "WORKSPACE",
+      }),
+    );
+    const week = await listLessons(teacher(a), {
+      from: `${holiday}T00:00:00.000Z`,
+      to: `${addLocalDays(holiday, 1)}T00:00:00.000Z`,
+    });
+    expect(week.holidays.map((row) => row.date)).toContain(holiday);
     // Revision không bao giờ chứa link (SCHEDULE-056).
     const revisions = await owner.lessonRevision.findMany({
       where: { lessonId: list.lessons[0]!.id },

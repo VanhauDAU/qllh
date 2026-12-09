@@ -17,6 +17,7 @@ const sectionKeys = {
     accounts: "navAccounts",
     workspaces: "navWorkspaces",
     settings: "navSettings",
+    holidays: "navHolidays",
     storage: "navStorage",
     email: "navEmail",
     audit: "navAudit",

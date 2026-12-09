@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { CalendarOff } from "lucide-react";
 import { Badge } from "@qllh/ui/components/badge";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -72,6 +73,22 @@ export function LessonStatusBadge({ status }: { status: LessonStatus }) {
     >
       <span aria-hidden className="size-1.5 rounded-full" />
       {t(statusLabel[status])}
+    </Badge>
+  );
+}
+
+/** Buổi rơi vào ngày nghỉ (Q08: chỉ cảnh báo, không tự hủy). */
+export function HolidayBadge({ name }: { name: string }) {
+  const t = useTranslations();
+  return (
+    <Badge
+      variant="outline"
+      title={t("m03ScheduleOnHolidayTitle", { name })}
+      className="gap-1 border-rose-300 font-normal text-rose-700 dark:border-rose-400/40 dark:text-rose-300"
+    >
+      <CalendarOff aria-hidden className="size-3" />
+      {t("m03ScheduleOnHoliday")}
+      <span className="sr-only">{`: ${name}`}</span>
     </Badge>
   );
 }
