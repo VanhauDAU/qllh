@@ -14,6 +14,7 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 - **Màn Tuyển sinh giai đoạn 3 (ADMISSION-041, ADMISSION-045):** 7 tab, Tổng quan đếm đơn duy nhất và Lịch sử xử lý theo workspace với DTO whitelist; nhánh `feat/m02-admissions-overview-history`, PR #18.
 - **Lời mời và học viên (M02-04, M02-05):** phát hành từ ba nguồn ≤20, gửi lại/thu hồi/phát hành lại, giữ chỗ 48 giờ; tạo tài khoản Student một bước từ lời mời; “Vào lớp” một chạm; giáo viên thêm thẳng học viên đã có (8.7b); nhận lời idempotent tạo WorkspaceStudent/Membership/Receivable/ConsentRecord; guard tuổi (Q06); trang “Lớp của tôi” của học viên.
 - **Worker và thông báo (M02-06):** email ba locale (token HMAC tất định, không lưu mã thô), sweeper mỗi phút (hết hạn, nhắc trước 12 giờ, dọn đơn chưa xác minh 7 ngày), worker ảnh lớp `m02-class-image`, email/thông báo khi lớp kết thúc cho người bị thu hồi lời mời/hủy đơn, job `m02-daily` (nhắc đơn > 48 giờ, chờ > 30 ngày, đối soát usage), chuông thông báo cho giáo viên/học viên.
+- **Học viên khi lớp kết thúc (mục 8.8, giai đoạn 3):** membership chuyển `COMPLETED` ở lần kết thúc hiện tại nhận thông báo `class_completed` và email theo locale hồ sơ; dedupe theo outbox/user và `EmailDelivery`, mở lại rồi kết thúc lần hai vẫn nhận thông báo mới.
 - **Đối soát usage hằng ngày:** quét mọi workspace có `WorkspaceUsage` (policy `workspace_usage_system_scan`, migration `202612100501`); đếm lại `studentCount` (người từ membership + hold) và `courseCount`/`classCount` (`classroomUsageCounts`) dưới khóa coordinator, lệch thì **tự ghi số đúng**, tăng `version`, ghi audit `m02.usage.reconciled` (trước/sau) và log `M02 workspace usage drift corrected`.
 
 ## Bằng chứng nghiệm thu
@@ -40,7 +41,6 @@ Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục 
 
 Đã giao cho Codex ở [phân công M02, mục 9 — giai đoạn 3](m02-phan-cong.md#9-giai-đoạn-3--hoàn-tất-phần-còn-thiếu-để-đóng-m02).
 
-- **Thông báo cho học viên của lớp khi lớp kết thúc (mục 8.8):** mới báo cho người bị thu hồi lời mời/hủy đơn.
 - **Rà a11y/mobile các màn khóa học/lớp học** sau đợt thiết kế lại giao diện (PR #11).
 
 ### Chưa kiểm thử

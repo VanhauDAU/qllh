@@ -34,6 +34,7 @@ import {
   rateKeys,
   readNotifications,
   reorderWaitlist,
+  reopenClass,
   resendInvitation,
   runM02AdmissionSweep,
   runM02ClassImageJob,
@@ -45,6 +46,7 @@ import {
   verifyApplication,
   publishFormVersion,
   reconcileClassroomUsage,
+  sha256,
 } from "@qllh/services";
 import { defaultAdmissionFormConfig } from "@qllh/domain";
 import {
@@ -483,6 +485,141 @@ describe("M02 worker", () => {
     });
     const opened = await readNotifications(student, { id: inbox.items[0].id });
     expect(opened.href).toBe("/hocvien/lop-hoc");
+  });
+
+  it("notifies only students completed in this run, dedupes delivery, then notifies again after reopening", async () => {
+    const classroom = await openClass(a, 5);
+    const activeInvite = await inviteOne(a, classroom.id, "completed-active");
+    const active = await studentFromInvitation(
+      activeInvite.id,
+      activeInvite.emailNormalized,
+      "en",
+    );
+    const joined = await acceptInvitation(active, activeInvite.id);
+    // Cùng email còn đơn đang xử lý: lần kết thúc chỉ gửi một thư trung tính.
+    await submit(a, classroom.code, "completed-overlap", {
+      email: active.email,
+    });
+    const overlap = await owner.application.findFirstOrThrow({
+      where: {
+        workspaceId: a.workspaceId,
+        classId: classroom.id,
+        emailNormalized: active.email,
+      },
+      orderBy: { submittedAt: "desc" },
+    });
+    await verifyApplication(
+      tokenOf(
+        await mailFor("m02.application.verification_requested", overlap.id),
+      ),
+      ids.requestId,
+    );
+    const leftInvite = await inviteOne(a, classroom.id, "completed-left");
+    const left = await studentFromInvitation(
+      leftInvite.id,
+      leftInvite.emailNormalized,
+      "zh-CN",
+    );
+    const leftMembership = await acceptInvitation(left, leftInvite.id);
+    await owner.membership.update({
+      where: { id: leftMembership.membershipId },
+      data: { status: "WITHDRAWN", endedAt: new Date(Date.now() - 60_000) },
+    });
+
+    let current = await owner.classroom.findUniqueOrThrow({
+      where: { id: classroom.id },
+    });
+    await completeClass(actor(), classroom.id, {
+      completionMode: "RESULTS_ONLY",
+      confirm: true,
+      expectedVersion: current.version,
+    });
+    const first = await latestEvent("m02.class.completed", classroom.id);
+    expect(first).not.toBeNull();
+    expect(
+      (await owner.application.findUniqueOrThrow({ where: { id: overlap.id } }))
+        .status,
+    ).toBe("CANCELLED");
+    const emails = await m02EmailsForOutbox(first!);
+    expect(emails.map((mail) => mail.to)).toEqual([active.email]);
+    expect(emails[0].subject).toContain("has ended");
+    expect(emails[0].subject).not.toContain("đã kết thúc");
+    expect(emails[0].text).not.toMatch(/https?:\/\/|CLASS_COMPLETED/);
+    expect(await m02NotificationsForOutbox(first!)).toBe(1);
+    expect(await m02NotificationsForOutbox(first!)).toBe(0);
+    const inbox = await listNotifications(active, {});
+    const notice = inbox.items.find((item) => item.kind === "class_completed");
+    expect(notice).toMatchObject({ params: { className: classroom.name } });
+    expect((await readNotifications(active, { id: notice!.id })).href).toBe(
+      "/hocvien/lop-hoc",
+    );
+    expect(
+      (await listNotifications(left, {})).items.some(
+        (item) => item.kind === "class_completed",
+      ),
+    ).toBe(false);
+
+    await owner.emailDelivery.create({
+      data: {
+        outboxEventId: first!.id,
+        templateKey: first!.type,
+        recipientHash: sha256(active.email),
+        recipientMask: "test***@example.invalid",
+        status: "SENT",
+      },
+    });
+    expect(await m02EmailsForOutbox(first!)).toEqual([]);
+
+    current = await owner.classroom.findUniqueOrThrow({
+      where: { id: classroom.id },
+    });
+    await reopenClass(actor(), classroom.id, {
+      membershipIds: [joined.membershipId],
+      reason: "Tiếp tục học",
+      expectedVersion: current.version,
+    });
+    current = await owner.classroom.findUniqueOrThrow({
+      where: { id: classroom.id },
+    });
+    await completeClass(actor(), classroom.id, {
+      completionMode: "RESULTS_ONLY",
+      confirm: true,
+      expectedVersion: current.version,
+    });
+    const second = await latestEvent("m02.class.completed", classroom.id);
+    expect(second?.id).not.toBe(first!.id);
+    expect((await m02EmailsForOutbox(second!)).map((mail) => mail.to)).toEqual([
+      active.email,
+    ]);
+    expect(await m02NotificationsForOutbox(second!)).toBe(1);
+    expect(await m02EmailsForOutbox(first!)).toEqual([]);
+    expect(await m02NotificationsForOutbox(first!)).toBe(0);
+  });
+
+  it("uses all three locales when a completed student's profile locale is unavailable", async () => {
+    const classroom = await openClass(a, 2);
+    const invite = await inviteOne(a, classroom.id, "completed-no-profile");
+    const student = await studentFromInvitation(
+      invite.id,
+      invite.emailNormalized,
+      "vi",
+    );
+    await acceptInvitation(student, invite.id);
+    await owner.userProfile.delete({ where: { userId: student.id } });
+    const current = await owner.classroom.findUniqueOrThrow({
+      where: { id: classroom.id },
+    });
+    await completeClass(actor(), classroom.id, {
+      completionMode: "RESULTS_ONLY",
+      confirm: true,
+      expectedVersion: current.version,
+    });
+    const event = await latestEvent("m02.class.completed", classroom.id);
+    const mail = (await m02EmailsForOutbox(event!))[0];
+    expect(mail.to).toBe(student.email);
+    expect(mail.subject).toContain("đã kết thúc");
+    expect(mail.subject).toContain("has ended");
+    expect(mail.subject).toContain("已结课");
   });
 
   it("sends one daily digest per workspace for stale applications and waitlists", async () => {

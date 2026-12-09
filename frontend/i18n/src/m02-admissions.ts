@@ -311,6 +311,8 @@ export const m02Admissions = {
       "{count} đơn đăng ký đang chờ xét quá 48 giờ.",
     m02AdmissionsNotify_class_completed_cancelled:
       "Lớp {className} đã kết thúc; lời mời hoặc đơn của bạn đã được hủy.",
+    m02AdmissionsNotify_class_completed:
+      "Lớp {className} đã kết thúc. Bạn vẫn có thể xem lớp trong Lớp của tôi.",
     m02AdmissionsNotify_invitation_accepted:
       "Một học viên đã nhận lời mời vào lớp {className}.",
     m02AdmissionsNotify_invitation_declined:
@@ -672,6 +674,8 @@ export const m02Admissions = {
       "{count} applications have been waiting for review for over 48 hours.",
     m02AdmissionsNotify_class_completed_cancelled:
       "Class {className} has ended; your invitation or application was cancelled.",
+    m02AdmissionsNotify_class_completed:
+      "Class {className} has ended. You can still view it in My classes.",
     m02AdmissionsNotify_invitation_accepted:
       "A student accepted the invitation to class {className}.",
     m02AdmissionsNotify_invitation_declined:
@@ -1007,6 +1011,8 @@ export const m02Admissions = {
       "有 {count} 份报名等待审核已超过 48 小时。",
     m02AdmissionsNotify_class_completed_cancelled:
       "班级 {className} 已结课，您的邀请或报名已取消。",
+    m02AdmissionsNotify_class_completed:
+      "班级 {className} 已结课。您仍可在“我的班级”中查看。",
     m02AdmissionsNotify_invitation_accepted:
       "有学员接受了班级 {className} 的邀请。",
     m02AdmissionsNotify_invitation_declined:
