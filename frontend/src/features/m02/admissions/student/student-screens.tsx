@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { FileText, MailOpen, School } from "lucide-react";
 import { getStudentActor } from "@qllh/backend/m02";
+import { buttonVariants } from "@qllh/ui/components/button";
 import {
   listMyApplications,
   listMyClasses,
@@ -127,6 +129,14 @@ export async function MyClassesScreen() {
                   </div>
                 ) : null}
               </dl>
+              <div className="border-t px-4 py-3">
+                <Link
+                  href={`/hocvien/lop-hoc/${row.membershipId}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  {t("m03StudentClassOpen")}
+                </Link>
+              </div>
             </DataPanel>
           ))}
         </div>

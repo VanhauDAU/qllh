@@ -94,7 +94,8 @@ export const invitationDeliveryStatuses = [
   "RETRYING",
   "FAILED",
 ] as const;
-export const codeSeries = ["KH", "L", "DK", "LM", "HV", "HP"] as const;
+/** BV = báo vắng (M03-D13). Khớp CHECK `code_counter_series`. */
+export const codeSeries = ["KH", "L", "DK", "LM", "HV", "HP", "BV"] as const;
 
 export type CourseStatus = (typeof courseStatuses)[number];
 export type ClassStatus = (typeof classStatuses)[number];

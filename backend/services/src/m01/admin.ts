@@ -5,6 +5,9 @@ import {
   M01_LIMITS,
   M02_SETTING_BOUNDS,
   M02_SETTING_DEFAULTS,
+  M03_SETTING_BOUNDS,
+  M03_SETTING_DEFAULTS,
+  type M03SettingKey,
   supportRequestSchema,
 } from "@qllh/domain";
 import {
@@ -19,6 +22,14 @@ function m02Bounded(key: keyof typeof M02_SETTING_BOUNDS) {
   const [min, max] = M02_SETTING_BOUNDS[key];
   return z.coerce.number().int().min(min).max(max);
 }
+
+/** M03 (thiết kế M03 mục 5.4, biên duyệt ở Q11): số nguyên trong biên. */
+const m03SettingSchemas = Object.fromEntries(
+  (Object.keys(M03_SETTING_DEFAULTS) as M03SettingKey[]).map((key) => {
+    const [min, max] = M03_SETTING_BOUNDS[key];
+    return [key, z.coerce.number().int().min(min).max(max)];
+  }),
+) as Record<M03SettingKey, z.ZodCoercedNumber>;
 
 const settingRegistry = {
   "workspace.default_storage_bytes": z.coerce
@@ -51,6 +62,7 @@ const settingRegistry = {
   ),
   "admission.reject_reapply_days": m02Bounded("admission.reject_reapply_days"),
   "protection.minor_policy_version": z.string().trim().max(50),
+  ...m03SettingSchemas,
 } as const;
 
 export type SettingKey = keyof typeof settingRegistry;
@@ -66,6 +78,7 @@ export const settingDefaults: Record<SettingKey, string | number | boolean> = {
   "auth.activation_hours": 72,
   "media.virus_scan_enabled": true,
   ...M02_SETTING_DEFAULTS,
+  ...M03_SETTING_DEFAULTS,
 };
 
 export async function getAdminDashboard(actor: M01Actor) {

@@ -1,0 +1,241 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { Download, Tag, X } from "lucide-react";
+import { Badge } from "@qllh/ui/components/badge";
+import { Button } from "@qllh/ui/components/button";
+import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
+import { Input } from "@qllh/ui/components/input";
+import { toast } from "@qllh/ui/components/sonner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@qllh/ui/components/table";
+import { cn } from "@qllh/ui/lib/utils";
+import { apiRequest, useErrorText } from "@/lib/api-client";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
+
+export type StudentRow = {
+  id: string;
+  code: string;
+  name: string;
+  chineseName: string | null;
+  email: string | null;
+  joinedAt: string;
+  classes: { id: string; label: string; status: string }[];
+  pastClasses: number;
+  tags: string[];
+};
+
+/** Bảng học viên: chọn nhiều để gắn nhãn hoặc xuất CSV phần đã chọn. */
+export function StudentsTable({ rows }: { rows: StudentRow[] }) {
+  const t = useTranslations();
+  const router = useRouter();
+  const errorText = useErrorText();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [tagOpen, setTagOpen] = useState(false);
+  const all = rows.length > 0 && rows.every((row) => selected.includes(row.id));
+
+  async function exportSelected() {
+    const result = await apiRequest<string>("/api/m03/students/bulk", {
+      body: { action: "EXPORT", studentIds: selected },
+    });
+    if (!result.ok) {
+      toast.error(errorText(result.code));
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([result.data], { type: "text/csv;charset=utf-8" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "hoc-vien.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <>
+      {selected.length ? (
+        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
+          <span className="mr-auto font-medium">
+            {t("m03StudentsSelectedCount", { count: selected.length })}
+          </span>
+          <Button size="sm" onClick={() => setTagOpen(true)}>
+            <Tag aria-hidden />
+            {t("m03StudentsApplyTags")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void exportSelected()}
+          >
+            <Download aria-hidden />
+            {t("m03StudentsExportSelected")}
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("m03StudentsClearSelection")}
+            onClick={() => setSelected([])}
+          >
+            <X aria-hidden />
+          </Button>
+        </div>
+      ) : null}
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="w-10 pl-4">
+              <input
+                type="checkbox"
+                className="size-4 accent-primary"
+                aria-label={t("m03StudentsSelectAll")}
+                checked={all}
+                onChange={(event) =>
+                  setSelected(
+                    event.target.checked ? rows.map((row) => row.id) : [],
+                  )
+                }
+              />
+            </TableHead>
+            <TableHead>{t("m03StudentsStudent")}</TableHead>
+            <TableHead>{t("m03StudentsCurrentClasses")}</TableHead>
+            <TableHead className="hidden md:table-cell">
+              {t("m03StudentsTags")}
+            </TableHead>
+            <TableHead className="hidden pr-4 lg:table-cell">
+              {t("m03StudentsJoined")}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow
+              key={row.id}
+              className={cn(selected.includes(row.id) && "bg-muted/60")}
+            >
+              <TableCell className="pl-4">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  aria-label={t("m03StudentsSelectRow", { name: row.name })}
+                  checked={selected.includes(row.id)}
+                  onChange={(event) =>
+                    setSelected((current) =>
+                      event.target.checked
+                        ? [...current, row.id]
+                        : current.filter((id) => id !== row.id),
+                    )
+                  }
+                />
+              </TableCell>
+              <TableCell>
+                <Link
+                  href={`/giaovien/hoc-vien/${row.id}`}
+                  className="font-medium hover:underline"
+                >
+                  {row.name}
+                  {row.chineseName ? (
+                    <span className="ml-1.5 font-normal text-muted-foreground">
+                      {row.chineseName}
+                    </span>
+                  ) : null}
+                </Link>
+                <div className="text-xs text-muted-foreground">
+                  <span className="font-mono">{row.code}</span>
+                  {row.email ? ` · ${row.email}` : null}
+                </div>
+              </TableCell>
+              <TableCell>
+                {row.classes.length ? (
+                  <ul className="grid gap-1">
+                    {row.classes.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <Link
+                          href={`/giaovien/lop-hoc/${item.id}`}
+                          className="text-sm hover:underline"
+                        >
+                          {item.label}
+                        </Link>
+                        {item.status !== "ACTIVE" ? (
+                          <AdmissionBadge
+                            kind="Membership"
+                            status={item.status}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {row.pastClasses
+                      ? t("m03StudentsOnlyPast", { count: row.pastClasses })
+                      : t("m03StudentsNoClass")}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                <div className="flex flex-wrap gap-1">
+                  {row.tags.map((tag) => (
+                    <Badge key={tag} variant="outline" className="font-normal">
+                      {tag}
+                    </Badge>
+                  ))}
+                </div>
+              </TableCell>
+              <TableCell className="hidden pr-4 text-muted-foreground lg:table-cell">
+                {row.joinedAt}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      <ActionDialog
+        open={tagOpen}
+        onOpenChange={setTagOpen}
+        title={t("m03StudentsTagTitle", { count: selected.length })}
+        description={t("m03StudentsTagHint")}
+        submitLabel={t("m03StudentsApplyTags")}
+        reason={false}
+        successText={t("m03StudentsTagged")}
+        onSubmit={async (form) => {
+          const labels = String(form.get("labels") ?? "")
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean);
+          const result = await apiRequest("/api/m03/students/bulk", {
+            body: { action: "TAG", studentIds: selected, labels },
+          });
+          if (result.ok) {
+            setSelected([]);
+            router.refresh();
+          }
+          return result;
+        }}
+      >
+        <Field>
+          <FieldLabel htmlFor="student-tags">{t("m03StudentsTags")}</FieldLabel>
+          <Input
+            id="student-tags"
+            name="labels"
+            required
+            placeholder={t("m03StudentsTagPlaceholder")}
+          />
+          <FieldDescription>{t("m03StudentsTagFieldHint")}</FieldDescription>
+        </Field>
+      </ActionDialog>
+    </>
+  );
+}

@@ -123,3 +123,41 @@ export async function studentTransaction<T>(
     return work(tx);
   });
 }
+
+/**
+ * Ngữ cảnh RLS `MEMBER` của M03 (ADR 0006 quyết định 5, thiết kế M03 mục 6.2):
+ * học viên ghi vào workspace giáo viên (báo vắng, yêu cầu, đối soát, join).
+ * Hàm tự xác minh membership thuộc `actor` bằng `m03_member_workspace` rồi mới
+ * đặt `app.workspace_id` + `app.membership_id`; workspace không lấy từ client.
+ * Trả `null` cho `work` không bao giờ chạy khi membership không thuộc actor —
+ * service ánh xạ thành lỗi nghiệp vụ.
+ */
+export async function memberContextTransaction<T>(
+  actor: Actor,
+  membershipId: string,
+  work: (
+    tx: Prisma.TransactionClient,
+    context: { workspaceId: string; membershipId: string },
+  ) => Promise<T>,
+): Promise<{ found: false } | { found: true; value: T }> {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('app.user_id', ${actor.id}, true),
+      set_config('app.actor_role', 'STUDENT', true),
+      set_config('app.workspace_id', '', true),
+      set_config('app.membership_id', '', true),
+      set_config('app.request_id', ${actor.requestId ?? ""}, true)`;
+    const [row] = await tx.$queryRaw<Array<{ workspaceId: string | null }>>`
+      SELECT m03_member_workspace(${membershipId}) AS "workspaceId"`;
+    if (!row?.workspaceId) return { found: false } as const;
+    await tx.$executeRaw`SELECT
+      set_config('app.actor_role', 'MEMBER', true),
+      set_config('app.workspace_id', ${row.workspaceId}, true),
+      set_config('app.membership_id', ${membershipId}, true)`;
+    const value = await work(tx, {
+      workspaceId: row.workspaceId,
+      membershipId,
+    });
+    return { found: true, value } as const;
+  });
+}
