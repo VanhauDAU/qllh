@@ -14,6 +14,7 @@ import {
   addDays,
   addSeconds,
   createId,
+  emailToken,
   jsonObject,
   randomOpaqueToken,
   requireAdmin,
@@ -89,9 +90,10 @@ export async function bootstrapAdmin(
   const name = personNameSchema.parse(rawInput.name);
   const email = emailSchema.parse(rawInput.email);
   const phoneE164 = phoneSchema.parse(rawInput.phone);
-  const token = randomOpaqueToken();
-  const tokenHash = sha256(token);
   const userId = createId();
+  const tokenHash = sha256(
+    emailToken("identity.admin.activation.requested", userId, 1),
+  );
   return db.$transaction(async (tx) => {
     const admin = await tx.user.findFirst({
       where: { role: "ADMIN", status: { not: "DELETED" } },
@@ -130,7 +132,7 @@ export async function bootstrapAdmin(
     await writeOutbox(tx, {
       type: "identity.admin.activation.requested",
       dedupeKey: `admin-activation:${userId}:1`,
-      payload: { userId, email, name, token },
+      payload: { userId, email, name, tokenVersion: 1 },
     });
     return { userId, email };
   });
@@ -211,10 +213,11 @@ export async function provisionTeacher(
         )
       : undefined;
   const input = provisionTeacherSchema.parse(rawInput);
-  const token = randomOpaqueToken();
-  const tokenHash = sha256(token);
   const userId = createId();
   const provisioningId = createId();
+  const tokenHash = sha256(
+    emailToken("identity.teacher.activation.requested", provisioningId, 1),
+  );
   const workspaceId = createId();
 
   const result = await actorTransaction(actor, async (tx) => {
@@ -289,7 +292,7 @@ export async function provisionTeacher(
         userId,
         email: input.email,
         name: input.name,
-        token,
+        tokenVersion: 1,
         expiresAt: expiresAt.toISOString(),
       },
     });
@@ -545,7 +548,6 @@ export async function approveTeacherReferral(
     rawInput.storageBytes === undefined
       ? undefined
       : provisionTeacherSchema.shape.storageBytes.parse(rawInput.storageBytes);
-  const token = randomOpaqueToken();
   return actorTransaction(actor, async (tx) => {
     const defaults = await workspaceDefaults(tx, storageBytes);
     const expiresAt = await activationExpiresAt(tx, now);
@@ -590,7 +592,13 @@ export async function approveTeacherReferral(
         id: provisioningId,
         userId,
         workspaceId,
-        tokenHash: sha256(token),
+        tokenHash: sha256(
+          emailToken(
+            "identity.teacher.activation.requested",
+            provisioningId,
+            1,
+          ),
+        ),
         expiresAt,
         createdById: actor.id,
         status: "SENT",
@@ -618,7 +626,7 @@ export async function approveTeacherReferral(
         userId,
         email: referral.email,
         name: referral.name,
-        token,
+        tokenVersion: 1,
         expiresAt: expiresAt.toISOString(),
       },
     });
@@ -694,7 +702,6 @@ export async function manageTeacherProvisioning(
       sentLastDay >= M01_LIMITS.resendPerDay - 1
     )
       throw new DomainError("RESEND_LIMIT", undefined, 429);
-    const token = randomOpaqueToken();
     const version = provisioning.tokenVersion + 1;
     const expiresAt = await activationExpiresAt(tx, now);
     await tx.teacherProvisioning.update({
@@ -702,7 +709,13 @@ export async function manageTeacherProvisioning(
       data: {
         status: "SENT",
         tokenVersion: version,
-        tokenHash: sha256(token),
+        tokenHash: sha256(
+          emailToken(
+            "identity.teacher.activation.requested",
+            provisioning.id,
+            version,
+          ),
+        ),
         expiresAt,
         sentAt: now,
       },
@@ -715,7 +728,7 @@ export async function manageTeacherProvisioning(
         userId: provisioning.userId,
         email: provisioning.user.email,
         name: provisioning.user.name,
-        token,
+        tokenVersion: version,
         expiresAt: expiresAt.toISOString(),
       },
     });
@@ -953,7 +966,7 @@ export async function requestRoleChange(
     workspaceName?: unknown;
     workspaceSlug?: unknown;
   };
-  const token = randomOpaqueToken();
+  const roleChangeId = createId();
   return actorTransaction(actor, async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: base.userId },
@@ -986,13 +999,16 @@ export async function requestRoleChange(
       });
     const request = await tx.roleChangeRequest.create({
       data: {
+        id: roleChangeId,
         userId: user.id,
         fromRole: base.fromRole,
         toRole: base.toRole,
         status: "AWAITING_USER_CONSENT",
         reason: base.reason,
         checks: jsonObject(checks),
-        consentTokenHash: sha256(token),
+        consentTokenHash: sha256(
+          emailToken("identity.role-change.consent.requested", roleChangeId, 1),
+        ),
         expiresAt: addDays(now, 7),
         createdById: actor.id,
       },
@@ -1010,7 +1026,7 @@ export async function requestRoleChange(
     await writeOutbox(tx, {
       type: "identity.role-change.consent.requested",
       dedupeKey: `role-change-consent:${request.id}`,
-      payload: { requestId: request.id, email: user.email, token },
+      payload: { requestId: request.id, email: user.email, tokenVersion: 1 },
     });
     return { requestId: request.id, status: request.status };
   });

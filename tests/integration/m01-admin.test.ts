@@ -208,7 +208,7 @@ describe("workspace limits (optimistic locking)", () => {
   it("updates limits once and rejects a stale second write", async () => {
     const input = {
       workspaceId: wsB,
-      storageBytes: 10 * 1024 ** 3,
+      storageBytes: 10_000_000_000,
       courseLimit: 120,
       expectedVersion: 1,
       reason: "Integration test",

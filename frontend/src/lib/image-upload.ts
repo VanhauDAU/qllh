@@ -8,7 +8,8 @@ const EXTENSIONS: Record<string, "jpg" | "png" | "webp"> = {
   "image/webp": "webp",
 };
 export const IMAGE_ACCEPT = Object.keys(EXTENSIONS).join(",");
-export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** STORAGE-012: 5 MB thập phân, khớp `M01_LIMITS.avatarBytes`. */
+export const IMAGE_MAX_BYTES = 5_000_000;
 
 type Kind = "avatar" | "support";
 const endpoint: Record<Kind, string> = {

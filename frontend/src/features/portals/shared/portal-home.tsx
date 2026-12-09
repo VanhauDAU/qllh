@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { headers } from "next/headers";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { getM01Actor } from "@qllh/backend/m01";
 import { DomainError } from "@qllh/domain";
 import {
@@ -8,10 +8,12 @@ import {
   getOwnProfile,
   getTeacherWorkspace,
 } from "@qllh/services";
+import { formatBytes } from "@/lib/format";
 import { type PortalKey } from "../paths";
 
 export async function PortalHome({ portal }: { portal: PortalKey }) {
   const t = await getTranslations();
+  const locale = await getLocale();
   const actor = await getM01Actor(await headers());
   const heading = {
     admin: t("portalAdmin"),
@@ -85,8 +87,8 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
             label={t("dashboardStorage")}
             value={
               workspace?.usage?.readyBytes
-                ? `${(Number(workspace.usage.readyBytes) / 1024 ** 3).toFixed(2)} GiB`
-                : "0 GiB"
+                ? formatBytes(workspace.usage.readyBytes, locale)
+                : "0 GB"
             }
           />
           <section className="portal-panel">

@@ -25,6 +25,13 @@ export const mailSchema = z.object({
   text: z.string().max(10000),
   outboxEventId: z.string().optional(),
   templateKey: z.string().max(100).optional(),
+  // Email có link một lần: chỉ mang tham chiếu, worker dựng mã lúc gửi.
+  tokenRef: z
+    .object({
+      subjectId: z.string().min(1).max(100),
+      version: z.number().int().positive(),
+    })
+    .optional(),
 });
 export const mailer = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "localhost",

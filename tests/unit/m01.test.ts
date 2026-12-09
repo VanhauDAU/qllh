@@ -38,7 +38,7 @@ describe("M01 workspace and profile rules", () => {
     expect(workspaceSlugSchema.safeParse("-bad-").success).toBe(false);
   });
 
-  it("defaults teacher storage to five GiB", () => {
+  it("defaults teacher storage to five decimal GB (STORAGE-012)", () => {
     const value = provisionTeacherSchema.parse({
       name: "Nguyễn Văn A",
       email: "Teacher@Example.com",
@@ -48,6 +48,8 @@ describe("M01 workspace and profile rules", () => {
     });
     expect(value.email).toBe("teacher@example.com");
     expect(value.storageBytes).toBe(M01_LIMITS.workspaceStorageBytes);
+    expect(M01_LIMITS.workspaceStorageBytes).toBe(5_000_000_000n);
+    expect(M01_LIMITS.avatarBytes).toBe(5_000_000);
   });
 
   it("calculates quota warning thresholds with reservations", () => {
