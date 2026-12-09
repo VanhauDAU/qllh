@@ -60,3 +60,27 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 - Tạo từ `origin/dev` `01bcf6b` sau PR #18 trong worktree riêng. Mở rộng audience kết thúc lớp cho membership chuyển `COMPLETED` đúng `completedAt`; đối chiếu phiên bản audit của sự kiện kết thúc gần nhất để loại outbox cũ sau khi mở lại. Học viên đang học nhận thông báo `class_completed` mở `/hocvien/lop-hoc` và email trung tính; cùng email có đơn bị hủy chỉ nhận một thư.
 - Locale học viên đọc dưới quyền tài khoản của chính học viên; khi hồ sơ không đọc được, email gồm vi/en/zh-CN. Email đã ghi `EmailDelivery.SENT` không được dựng lại; thông báo dedupe theo `(outboxEventId,userId,kind)`.
 - Integration mới kiểm tra học viên ACTIVE, học viên đã rời lớp, locale và dự phòng ba ngôn ngữ, trùng với đơn bị hủy, phát lại outbox, mở lại và kết thúc lần hai. `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (90 PASS), `pnpm build` PASS. `S3_BUCKET=qllh-private pnpm test:integration`: 85 PASS, 1 FAIL ở Mailpit smoke `foundation.test.ts` do SMTP local trỏ Gmail; integration của 9.2 PASS. E2E thông báo chưa chạy tại local vì luồng thư Mailpit. Không sửa nội dung `.env`.
+
+### 9.3 — `chore/m02-classrooms-a11y`
+
+- Tạo từ `origin/dev` `0784256` sau PR #20 trong worktree riêng; đã cập nhật lên `dev` `96d4e0b`. Rà desktop/mobile 390 px, vi/en/zh-CN và Sáng/Tối/Theo thiết bị.
+
+| Màn                                      | Vấn đề                                                                    | Cách sửa                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Khóa học, thẻ danh sách                  | Chữ mô tả trống dùng `text-muted-foreground/70`, axe báo tương phản thấp. | Dùng `text-muted-foreground`.                                                                                         |
+| Hộp tạo khóa/lớp                         | Esc đóng hộp nhưng focus không về nút mở.                                 | Trả focus sau khi unmount dialog trong component màn.                                                                 |
+| Tạo khóa/lớp, popup 4 bước, nút thẻ/bảng | Vùng chạm nút chính chỉ 32 px.                                            | Tăng tối thiểu 44 px tại nút tạo, bước popup, chuyển thẻ/bảng, chọn thứ học và tải ảnh lớp.                           |
+| Khóa/lớp, nút chính khi hover            | `hover:bg-primary/80` làm chữ giảm tương phản trên nút đang được trỏ.     | Dùng token `--primary-hover` tại các nút chính của phần khóa/lớp.                                                     |
+| Chi tiết khóa học                        | Nút sửa/lưu trữ/xóa có vùng chạm thấp hơn 44 px.                          | Tăng chiều cao tối thiểu 44 px.                                                                                       |
+| Chi tiết lớp, thanh thông tin            | `dl` chứa `dt`/`dd` lồng nhiều cấp; axe báo cấu trúc không hợp lệ.        | Dùng danh sách `ul/li` với nhãn và giá trị.                                                                           |
+| Chi tiết lớp, tab “Sắp có”               | Màu chữ dùng `text-muted-foreground/70` không đạt AA trên nền Tối.        | Dùng token `text-muted-foreground` đủ tương phản trong `SectionTabs` dùng chung, theo chấp thuận của chủ dự án.       |
+| Dialog xóa lớp                           | Nút xác nhận dùng màu destructive đạt 4,47:1, thấp hơn 4,5:1.             | Pha màu chữ destructive với `--foreground` theo theme trong `ActionDialog` dùng chung, theo chấp thuận của chủ dự án. |
+
+### Yêu cầu 9.3
+
+- **Đã duyệt 10/12/2026:** Chủ dự án cho phép sửa đúng hai component dùng chung gây lỗi tương phản: `frontend/src/features/portals/shared/section-tabs.tsx` và `frontend/src/features/portals/shared/action-dialog.tsx`. Đã sửa, bỏ ngoại lệ axe tạm trong E2E; kết quả kiểm tra lại ghi bên dưới.
+
+### Kiểm tra 9.3
+
+- E2E `m02-classrooms-a11y.spec.ts` trên bản build production: 6/6 PASS trên desktop/mobile 390 px; axe không còn vi phạm serious/critical ở các màn và dialog được rà. Ma trận bao gồm 3 locale × 3 theme, danh sách khóa/lớp, chi tiết khóa/lớp, dạng bảng, ba tab đang mở và popup 4 bước; Esc, focus trap và vùng chạm chính đã kiểm.
+- `pnpm test`: 135 PASS. `S3_BUCKET=qllh-private pnpm test:integration`: 85 PASS, 1 FAIL ở Mailpit smoke `foundation.test.ts` do SMTP local trỏ Gmail. `pnpm lint`, `pnpm typecheck`, `pnpm format:check` và `pnpm build` PASS. Không sửa nội dung `.env`.

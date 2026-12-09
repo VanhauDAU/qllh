@@ -15,6 +15,7 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 - **Lời mời và học viên (M02-04, M02-05):** phát hành từ ba nguồn ≤20, gửi lại/thu hồi/phát hành lại, giữ chỗ 48 giờ; tạo tài khoản Student một bước từ lời mời; “Vào lớp” một chạm; giáo viên thêm thẳng học viên đã có (8.7b); nhận lời idempotent tạo WorkspaceStudent/Membership/Receivable/ConsentRecord; guard tuổi (Q06); trang “Lớp của tôi” của học viên.
 - **Worker và thông báo (M02-06):** email ba locale (token HMAC tất định, không lưu mã thô), sweeper mỗi phút (hết hạn, nhắc trước 12 giờ, dọn đơn chưa xác minh 7 ngày), worker ảnh lớp `m02-class-image`, email/thông báo khi lớp kết thúc cho người bị thu hồi lời mời/hủy đơn, job `m02-daily` (nhắc đơn > 48 giờ, chờ > 30 ngày, đối soát usage), chuông thông báo cho giáo viên/học viên.
 - **Học viên khi lớp kết thúc (mục 8.8, giai đoạn 3):** membership chuyển `COMPLETED` ở lần kết thúc hiện tại nhận thông báo `class_completed` và email theo locale hồ sơ; dedupe theo outbox/user và `EmailDelivery`, mở lại rồi kết thúc lần hai vẫn nhận thông báo mới.
+- **A11y/mobile khóa học và lớp học (giai đoạn 3):** rà danh sách, chi tiết, dạng bảng/thẻ, dialog tạo/sửa/xóa/kết thúc và các tab đang mở trên desktop/mobile 390 px, vi/en/zh-CN và Sáng/Tối/Theo thiết bị; sửa focus, vùng chạm, tương phản và cấu trúc ngữ nghĩa, gồm hai component dùng chung được chủ dự án cho phép.
 - **Đối soát usage hằng ngày:** quét mọi workspace có `WorkspaceUsage` (policy `workspace_usage_system_scan`, migration `202612100501`); đếm lại `studentCount` (người từ membership + hold) và `courseCount`/`classCount` (`classroomUsageCounts`) dưới khóa coordinator, lệch thì **tự ghi số đúng**, tăng `version`, ghi audit `m02.usage.reconciled` (trước/sau) và log `M02 workspace usage drift corrected`.
 
 ## Bằng chứng nghiệm thu
@@ -36,12 +37,6 @@ Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục 
 - **Y1 — giữ đúng `studentCount`:** chọn (b) — job đối soát hằng ngày tự ghi lại số đúng. Đã làm (nhánh `feat/m02-usage-reconcile-autofix`). Số hiển thị có thể lệch tối đa đến lần chạy kế tiếp; hạn mức vẫn kiểm tra bằng số đếm trực tiếp.
 - **Phạm vi quét đối soát:** mở rộng cho mọi workspace bằng policy SELECT chỉ-đọc cho SYSTEM không gắn workspace. Đã làm cùng nhánh trên.
 - **Audit lớp cũ thiếu `courseId`:** để sau. Hiện chỉ có dữ liệu thử nghiệm; chỉ viết migration bổ sung dữ liệu khi gặp trường hợp thật (service vẫn chặn xóa khóa cùng workspace một cách thận trọng).
-
-### Chưa làm so với thiết kế
-
-Đã giao cho Codex ở [phân công M02, mục 9 — giai đoạn 3](m02-phan-cong.md#9-giai-đoạn-3--hoàn-tất-phần-còn-thiếu-để-đóng-m02).
-
-- **Rà a11y/mobile các màn khóa học/lớp học** sau đợt thiết kế lại giao diện (PR #11).
 
 ### Chưa kiểm thử
 

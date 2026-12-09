@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { BookOpen, Plus, School } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -59,6 +59,7 @@ export function CoursesScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Course | "new" | null>(null);
+  const createTrigger = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<Course | null>(null);
   const [deleting, setDeleting] = useState<Course | null>(null);
   const [view, setView] = useViewMode("courses");
@@ -99,7 +100,11 @@ export function CoursesScreen() {
         title={t("m02ClassroomsCoursesTitle")}
         description={t("m02ClassroomsCoursesDescription")}
         actions={
-          <Button onClick={() => setEditing("new")}>
+          <Button
+            ref={createTrigger}
+            className="min-h-11 hover:bg-[var(--primary-hover)]"
+            onClick={() => setEditing("new")}
+          >
             <Plus aria-hidden />
             {t("m02ClassroomsCreate")}
           </Button>
@@ -184,7 +189,7 @@ export function CoursesScreen() {
                     "line-clamp-2 min-h-10 text-sm",
                     course.description
                       ? "text-muted-foreground"
-                      : "text-muted-foreground/70 italic",
+                      : "text-muted-foreground italic",
                   )}
                 >
                   {course.description || t("m02ClassroomsNoDescription")}
@@ -275,7 +280,10 @@ export function CoursesScreen() {
       {editing && (
         <CourseFormDialog
           course={editing}
-          onClose={() => setEditing(null)}
+          onClose={() => {
+            setEditing(null);
+            requestAnimationFrame(() => createTrigger.current?.focus());
+          }}
           onSaved={() => void load()}
         />
       )}

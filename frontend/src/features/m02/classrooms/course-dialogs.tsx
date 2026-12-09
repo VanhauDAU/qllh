@@ -150,10 +150,19 @@ export function CourseFormDialog({
             )}
           </FormField>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              onClick={onClose}
+            >
               {t("m02ClassroomsCancel")}
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button
+              type="submit"
+              className="min-h-11 hover:bg-[var(--primary-hover)]"
+              disabled={saving}
+            >
               {t("m02ClassroomsSave")}
             </Button>
           </div>
@@ -261,7 +270,7 @@ export function CourseActions({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="relative z-10"
+            className="relative z-10 size-11"
             aria-label={t("m02ClassroomsMoreActions", { name: course.name })}
           />
         }

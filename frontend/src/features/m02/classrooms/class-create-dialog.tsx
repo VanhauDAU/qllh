@@ -530,6 +530,7 @@ export function ClassCreateDialog({
               <Button
                 type="button"
                 variant="ghost"
+                className="min-h-11"
                 onClick={() => onOpenChange(false)}
               >
                 {t("m02ClassroomsCancel")}
@@ -538,6 +539,7 @@ export function ClassCreateDialog({
               <Button
                 type="button"
                 variant="ghost"
+                className="min-h-11"
                 onClick={() => setStep(step - 1)}
               >
                 <ArrowLeft aria-hidden />
@@ -545,12 +547,20 @@ export function ClassCreateDialog({
               </Button>
             )}
             {step < LAST ? (
-              <Button type="submit" disabled={!courseId}>
+              <Button
+                type="submit"
+                className="min-h-11 hover:bg-[var(--primary-hover)]"
+                disabled={!courseId}
+              >
                 {t("m02ClassroomsStepNext")}
                 <ArrowRight aria-hidden />
               </Button>
             ) : (
-              <Button type="submit" disabled={saving || !courseId}>
+              <Button
+                type="submit"
+                className="min-h-11 hover:bg-[var(--primary-hover)]"
+                disabled={saving || !courseId}
+              >
                 <Sparkles aria-hidden />
                 {t("m02ClassroomsCreateClassSubmit")}
               </Button>

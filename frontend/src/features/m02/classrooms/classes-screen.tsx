@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   BookOpen,
@@ -59,6 +59,7 @@ export function ClassesScreen({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const createTrigger = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -107,7 +108,12 @@ export function ClassesScreen({
         title={t("m02ClassroomsClassesTitle")}
         description={t("m02ClassroomsClassesDescription")}
         actions={
-          <Button onClick={() => setOpen(true)} disabled={!hasActiveCourse}>
+          <Button
+            ref={createTrigger}
+            className="min-h-11 hover:bg-[var(--primary-hover)]"
+            onClick={() => setOpen(true)}
+            disabled={!hasActiveCourse}
+          >
             <Plus aria-hidden />
             {t("m02ClassroomsClassCreate")}
           </Button>
@@ -324,7 +330,11 @@ export function ClassesScreen({
       {open && (
         <ClassCreateDialog
           open
-          onOpenChange={setOpen}
+          onOpenChange={(value) => {
+            setOpen(value);
+            if (!value)
+              requestAnimationFrame(() => createTrigger.current?.focus());
+          }}
           courses={courses}
           defaultCourseId={filterCourse}
           onCreated={() => void load()}

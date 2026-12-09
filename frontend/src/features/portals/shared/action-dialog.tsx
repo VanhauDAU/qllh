@@ -119,6 +119,11 @@ export function ActionDialog({
             <Button
               type="submit"
               variant={destructive ? "destructive" : "default"}
+              className={
+                destructive
+                  ? "text-[color-mix(in_srgb,var(--destructive)_88%,var(--foreground))]"
+                  : undefined
+              }
               disabled={pending}
             >
               {pending ? t("formSaving") : submitLabel}

@@ -231,7 +231,7 @@ export function WeekdayPicker({
               )
             }
             className={cn(
-              "h-8 min-w-11 rounded-lg border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "min-h-11 min-w-11 rounded-lg border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               checked
                 ? "border-primary bg-primary text-primary-foreground"
                 : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-input/30",

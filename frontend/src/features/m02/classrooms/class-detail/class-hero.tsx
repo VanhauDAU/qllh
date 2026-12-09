@@ -163,7 +163,10 @@ export function ClassHero({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {primary && PrimaryIcon && (
-            <Button onClick={() => onAction(primary.action)}>
+            <Button
+              className="min-h-11 hover:bg-[var(--primary-hover)]"
+              onClick={() => onAction(primary.action)}
+            >
               <PrimaryIcon aria-hidden />
               {t(ACTION_LABEL[primary.action])}
             </Button>
@@ -173,7 +176,7 @@ export function ClassHero({
               href={detail.meetingUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted"
             >
               <Video aria-hidden className="size-4" />
               {t("m02ClassroomsOpenMeeting")}
@@ -185,7 +188,7 @@ export function ClassHero({
                 <Button
                   variant="outline"
                   size="icon"
-                  className="bg-background"
+                  className="size-11 bg-background"
                   aria-label={t("m02ClassroomsMoreActions", {
                     name: detail.name,
                   })}
@@ -227,15 +230,15 @@ export function ClassHero({
           </DropdownMenu>
         </div>
       </div>
-      <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6 xl:flex xl:flex-wrap xl:gap-x-8">
+      <ul className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6 xl:flex xl:flex-wrap xl:gap-x-8">
         {facts.map(({ icon: Icon, label, value, muted }) => (
-          <div key={label} className="flex min-w-0 items-center gap-2.5">
+          <li key={label} className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <Icon aria-hidden className="size-4" />
             </span>
             <div className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd
+              <p className="text-xs text-muted-foreground">{label}</p>
+              <p
                 className={cn(
                   "text-sm font-medium break-words",
                   muted && "font-normal text-muted-foreground",
@@ -243,11 +246,11 @@ export function ClassHero({
                 title={value}
               >
                 {value}
-              </dd>
+              </p>
             </div>
-          </div>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
 }
