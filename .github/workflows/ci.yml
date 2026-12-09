@@ -60,6 +60,7 @@ jobs:
           DB_PASSWORD=$(grep -E '^DB_PASSWORD=' backend/.env | cut -d= -f2-)
           DB_PORT=$(grep -E '^DB_PORT=' backend/.env | cut -d= -f2-)
           export DATABASE_URL="postgresql://qllh:${DB_PASSWORD}@localhost:${DB_PORT}/qllh"
+          pnpm db:generate
           pnpm db:migrate
           pnpm infra:init
       - name: Start worker
