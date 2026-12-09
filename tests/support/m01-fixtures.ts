@@ -21,10 +21,18 @@ export function fixtureIds(suffix: string) {
   };
 }
 
-/** Admin hiện có, hoặc một Admin tạm (chỉ khi database chưa có Admin). */
+/**
+ * Admin hiện có, hoặc một Admin tạm (chỉ khi database chưa có Admin thật).
+ * Không dùng lại Admin tạm của test khác: test đó dọn Admin của mình trong khi
+ * bản ghi của test này còn tham chiếu (lỗi khóa ngoại khi chạy song song).
+ */
 export async function fixtureAdmin(suffix: string) {
   const existing = await owner.user.findFirst({
-    where: { role: "ADMIN", status: { not: "DELETED" } },
+    where: {
+      role: "ADMIN",
+      status: { not: "DELETED" },
+      NOT: { id: { startsWith: "e2e-admin-" } },
+    },
     select: { id: true },
   });
   if (existing) return existing.id;
