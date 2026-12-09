@@ -814,6 +814,8 @@ export const messages = {
     notifications: "Thông báo",
     err_SIGN_IN_TEMPORARILY_LOCKED:
       "Đăng nhập sai quá nhiều lần nên tạm bị khóa. Vui lòng thử lại sau ít phút hoặc dùng “Quên mật khẩu”.",
+    otherBrowser: "Trình duyệt khác",
+    otherSystem: "Hệ điều hành khác",
   },
   en: {
     brand: "Small Class",
@@ -1631,6 +1633,8 @@ export const messages = {
     notifications: "Notifications",
     err_SIGN_IN_TEMPORARILY_LOCKED:
       "Too many failed sign-ins, so sign-in is paused. Try again in a few minutes or use “Forgot password”.",
+    otherBrowser: "Other browser",
+    otherSystem: "Other system",
   },
   "zh-CN": {
     brand: "小课堂",
@@ -2374,6 +2378,8 @@ export const messages = {
     notifications: "通知",
     err_SIGN_IN_TEMPORARILY_LOCKED:
       "登录失败次数过多，已暂时锁定。请几分钟后再试，或使用“忘记密码”。",
+    otherBrowser: "其他浏览器",
+    otherSystem: "其他系统",
   },
 } as const;
 

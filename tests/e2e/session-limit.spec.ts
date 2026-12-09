@@ -19,6 +19,15 @@ const suffix = randomUUID().slice(0, 8);
 // Mật khẩu thử, chỉ tồn tại trong lần chạy test này.
 const password = `Bac-ha-${suffix}-May!`;
 let teacher: Awaited<ReturnType<typeof activeTeacher>>;
+const windowsChrome =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+const devices = [
+  windowsChrome,
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7; rv:140.0) Gecko/20100101 Firefox/140.0",
+  "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
+  "Classroom kiosk",
+];
 
 test.describe.configure({ mode: "serial" });
 
@@ -29,8 +38,7 @@ test.beforeAll(async () => {
   );
   await resetLoopbackSignInLimit();
   teacher = await activeTeacher(suffix, "thietbi", password);
-  for (let i = 1; i <= M01_LIMITS.sessionsPerUser; i++)
-    await signInAs(teacher.email, password, `Classroom PC ${i}`);
+  for (const device of devices) await signInAs(teacher.email, password, device);
   await quiesce(suffix);
 });
 
@@ -50,8 +58,19 @@ test("a sixth device must revoke one session before signing in", async ({
   await expect(page.getByText("Đã đạt giới hạn 5 thiết bị.")).toBeVisible();
   const rows = page.locator(".device-row");
   await expect(rows).toHaveCount(M01_LIMITS.sessionsPerUser);
+  // Tên thiết bị dễ đọc, không hiện chuỗi user-agent thô.
+  for (const label of [
+    "Chrome · Windows",
+    "Safari · iOS/iPadOS",
+    "Firefox · macOS",
+    "Chrome · Android",
+    "Trình duyệt khác · Hệ điều hành khác",
+  ])
+    await expect(rows.filter({ hasText: label })).toHaveCount(1);
+  await expect(rows.filter({ hasText: "Mozilla" })).toHaveCount(0);
+  await expect(rows.first()).toContainText("Hoạt động gần nhất:");
   await rows
-    .filter({ hasText: "Classroom PC 1" })
+    .filter({ hasText: "Chrome · Windows" })
     .getByRole("button", { name: "Thu hồi" })
     .click();
 
@@ -63,5 +82,10 @@ test("a sixth device must revoke one session before signing in", async ({
     select: { userAgent: true },
   });
   expect(sessions).toHaveLength(M01_LIMITS.sessionsPerUser);
-  expect(sessions.map((s) => s.userAgent)).not.toContain("Classroom PC 1");
+  expect(sessions.map((s) => s.userAgent)).not.toContain(windowsChrome);
+  expect(
+    await owner.auditEvent.count({
+      where: { action: "session.revoked", actorId: teacher.userId },
+    }),
+  ).toBe(1);
 });

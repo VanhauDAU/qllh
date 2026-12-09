@@ -15,6 +15,8 @@ import {
   activateProvisionedTeacher,
   randomOpaqueToken,
   sha256,
+  summarizeUserAgent,
+  writeAudit,
 } from "@qllh/services";
 import { getAuth } from "./auth";
 
@@ -219,9 +221,10 @@ export async function createSessionLimitChallenge(input: {
   });
   return {
     challenge: token,
+    // Không trả user-agent thô; chỉ thông tin đủ để người dùng nhận ra thiết bị.
     sessions: user.sessions.map((session) => ({
       id: session.id,
-      userAgent: session.userAgent,
+      ...summarizeUserAgent(session.userAgent),
       createdAt: session.createdAt,
       lastActivityAt: session.lastActivityAt,
     })),
@@ -231,6 +234,7 @@ export async function createSessionLimitChallenge(input: {
 export async function resolveSessionLimitChallenge(input: {
   challenge: string;
   sessionId: string;
+  requestId?: string;
 }) {
   const grant = await db.verification.findFirst({
     where: {
@@ -248,6 +252,15 @@ export async function resolveSessionLimitChallenge(input: {
     if (!deleted.count)
       throw new DomainError("SESSION_NOT_FOUND", undefined, 404);
     await tx.verification.delete({ where: { id: grant.id } });
+    // Cùng hành động với thu hồi ở trang Tài khoản; ngữ cảnh ghi trong after.
+    await writeAudit(tx, {
+      actorId: userId,
+      action: "session.revoked",
+      targetType: "Session",
+      targetId: input.sessionId,
+      after: { context: "session_limit_sign_in" },
+      requestId: input.requestId ?? randomUUID(),
+    });
     return { revoked: true };
   });
   return result;

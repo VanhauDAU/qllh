@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { portalPaths, type PortalKey } from "@/features/portals/paths";
+import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
+import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
 
 export type PortalLoginLabels = {
   heading: string;
@@ -24,7 +27,6 @@ export type PortalLoginLabels = {
   error: string;
   devices: string;
   revoke: string;
-  unknownDevice: string;
   forgotPassword?: string;
   footerPrompt?: string;
   footerLinkText?: string;
@@ -32,9 +34,8 @@ export type PortalLoginLabels = {
 };
 
 type Credentials = { email: string; password: string; rememberMe: boolean };
-type SessionChoice = {
+type SessionChoice = DeviceSummary & {
   id: string;
-  userAgent: string | null;
   lastActivityAt: string;
 };
 
@@ -46,6 +47,18 @@ export function LoginForm({
   labels: PortalLoginLabels;
 }) {
   const errorText = useErrorText();
+  const t = useTranslations();
+  const locale = useLocale();
+  const deviceLabel = useDeviceLabel();
+  // Chưa đăng nhập nên chưa biết múi giờ tài khoản; dùng múi giờ thiết bị.
+  const lastActive = (value: string) =>
+    t("sessionLastActive", {
+      date: formatDateTime(
+        value,
+        locale,
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ),
+    });
   const [pending, setPending] = useState(false);
   const [credentials, setCredentials] = useState<Credentials>();
   const [challenge, setChallenge] = useState<string>();
@@ -195,11 +208,10 @@ export function LoginForm({
             </p>
             {sessions.map((session) => (
               <div className="device-row" key={session.id}>
-                <div>
-                  <strong>{session.userAgent ?? labels.unknownDevice}</strong>
-                  <small>
-                    {new Date(session.lastActivityAt).toLocaleString()}
-                  </small>
+                <DeviceIcon device={session.device} />
+                <div className="device-row-text">
+                  <strong>{deviceLabel(session)}</strong>
+                  <small>{lastActive(session.lastActivityAt)}</small>
                 </div>
                 <Button
                   type="button"

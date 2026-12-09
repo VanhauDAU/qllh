@@ -95,7 +95,8 @@ export async function listOwnSessions(actor: M01Actor) {
   }));
 }
 
-function summarizeUserAgent(userAgent: string | null) {
+/** Tóm tắt user-agent thành loại thiết bị, trình duyệt, hệ điều hành để hiển thị. */
+export function summarizeUserAgent(userAgent: string | null) {
   if (!userAgent)
     return {
       device: "Unknown",

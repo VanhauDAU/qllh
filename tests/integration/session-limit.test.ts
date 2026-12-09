@@ -73,12 +73,12 @@ describe("session cap", () => {
       email: teacher.email.toUpperCase(),
       password,
     });
-    expect(sessions.map((s) => s.userAgent)).toEqual(
-      Array.from(
-        { length: M01_LIMITS.sessionsPerUser },
-        (_, i) => `Test device ${i + 1}`,
-      ),
+    // Cũ nhất trước; chỉ trả thông tin thiết bị đã tóm tắt, không có user-agent thô.
+    expect(sessions.map((s) => s.id)).toEqual(
+      (await activeSessions(teacher.userId)).map((s) => s.id),
     );
+    expect(sessions[0]).not.toHaveProperty("userAgent");
+    expect(sessions[0]).toMatchObject({ browser: "Other", device: "Desktop" });
   });
 
   it("revokes only the chosen session of the same user, once", async () => {
@@ -94,8 +94,17 @@ describe("session cap", () => {
 
     const oldest = sessions[0]!;
     await expect(
-      resolveSessionLimitChallenge({ challenge, sessionId: oldest.id }),
+      resolveSessionLimitChallenge({
+        challenge,
+        sessionId: oldest.id,
+        requestId: `e2e-${suffix}`,
+      }),
     ).resolves.toEqual({ revoked: true });
+    expect(
+      await owner.auditEvent.findFirst({
+        where: { action: "session.revoked", targetId: oldest.id },
+      }),
+    ).toMatchObject({ actorId: teacher.userId, targetType: "Session" });
     await expect(
       resolveSessionLimitChallenge({ challenge, sessionId: sessions[1]!.id }),
     ).rejects.toMatchObject({ code: "TOKEN_INVALID_OR_EXPIRED" });

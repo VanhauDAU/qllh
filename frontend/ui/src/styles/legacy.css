@@ -795,6 +795,18 @@ textarea.input {
   background: var(--surface-subtle);
 }
 
+.device-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Nút trong form đăng nhập mặc định rộng 100%; nút thu hồi chỉ vừa nội dung. */
+.login-form .device-row .button {
+  flex: none;
+  width: auto;
+  min-height: 36px;
+}
+
 .device-row strong,
 .device-row small {
   display: block;
