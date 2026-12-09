@@ -7,7 +7,7 @@ export type SectionTab = {
   id: string;
   label: string;
   icon?: LucideIcon;
-  /** Nhãn nhỏ cạnh tên tab, ví dụ "Sắp có"; tab có nhãn hiển thị mờ hơn. */
+  /** Nhãn nhỏ cạnh tên tab, ví dụ "Sắp có". */
   badge?: string;
 };
 
@@ -56,9 +56,7 @@ export function SectionTabs({
                       "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                       current
                         ? "bg-primary text-primary-foreground shadow-xs"
-                        : tab.badge
-                          ? "text-muted-foreground/70 hover:bg-muted hover:text-muted-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     {Icon ? <Icon className="size-4" aria-hidden /> : null}
@@ -89,7 +87,6 @@ export function SectionTabs({
                 className={cn(
                   "relative -mb-px flex items-center gap-2 border-b-2 border-transparent px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
                   current && "border-primary text-foreground",
-                  tab.badge && !current && "text-muted-foreground/70",
                 )}
               >
                 {Icon ? <Icon className="size-4" aria-hidden /> : null}

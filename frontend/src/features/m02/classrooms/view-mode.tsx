@@ -56,7 +56,7 @@ export function ViewModeToggle({
     <div
       role="radiogroup"
       aria-label={t("m02ClassroomsViewLabel")}
-      className="inline-flex h-8 shrink-0 items-center rounded-lg border bg-muted/40 p-0.5"
+      className="inline-flex min-h-12 shrink-0 items-center rounded-lg border bg-muted/40 p-0.5"
     >
       {options.map(({ value, label, Icon }) => (
         <button
@@ -68,7 +68,7 @@ export function ViewModeToggle({
           title={label}
           onClick={() => onChange(value)}
           className={cn(
-            "inline-flex h-full items-center rounded-md px-2 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+            "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
             mode === value &&
               "bg-background text-foreground shadow-xs dark:bg-input/40",
           )}

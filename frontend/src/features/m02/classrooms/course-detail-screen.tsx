@@ -192,12 +192,20 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {active && (
-              <Button variant="outline" onClick={() => setEditing(true)}>
+              <Button
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setEditing(true)}
+              >
                 <Pencil aria-hidden />
                 {t("m02ClassroomsEdit")}
               </Button>
             )}
-            <Button variant="outline" onClick={() => setArchiving(true)}>
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={() => setArchiving(true)}
+            >
               {active ? (
                 <Archive aria-hidden />
               ) : (
@@ -206,7 +214,11 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
               {active ? t("m02ClassroomsArchive") : t("m02ClassroomsRestore")}
             </Button>
             {course.classCount === 0 && (
-              <Button variant="destructive" onClick={() => setDeleting(true)}>
+              <Button
+                variant="destructive"
+                className="min-h-11"
+                onClick={() => setDeleting(true)}
+              >
                 <Trash2 aria-hidden />
                 {t("m02ClassroomsDeleteCourse")}
               </Button>

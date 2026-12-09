@@ -757,7 +757,7 @@ function ImageSection({
           {editable && (
             <label
               className={cn(
-                "relative inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50",
+                "relative inline-flex min-h-11 w-fit cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50",
                 busy && "pointer-events-none opacity-60",
               )}
             >
