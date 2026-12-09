@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge } from "@qllh/ui/components/badge";
 import { Button } from "@qllh/ui/components/button";
@@ -87,45 +87,62 @@ export function LessonKindBadge({ kind }: { kind: LessonKind }) {
 }
 
 /**
+ * Bộ nhớ đệm `Intl.DateTimeFormat`: tạo formatter tốn hơn nhiều so với gọi
+ * `format`, mà một tuần lịch có thể hiển thị hàng trăm mốc giờ.
+ */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(locale: string, options: Intl.DateTimeFormatOptions) {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let cached = formatters.get(key);
+  if (!cached) {
+    cached = new Intl.DateTimeFormat(locale, options);
+    formatters.set(key, cached);
+  }
+  return cached;
+}
+
+/**
  * Định dạng mốc giờ theo múi giờ của lớp (giờ hiển thị luôn là giờ lớp,
- * không phải giờ máy người xem — mục 8.2).
+ * không phải giờ máy người xem — mục 8.2). Đối tượng trả về giữ nguyên tham
+ * chiếu khi ngôn ngữ không đổi.
  */
 export function useLessonTime() {
   const locale = useLocale();
-  return {
-    day: (iso: string, timeZone: string) =>
-      new Intl.DateTimeFormat(locale, {
-        weekday: "short",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        timeZone,
-      }).format(new Date(iso)),
-    weekday: (iso: string, timeZone: string) =>
-      new Intl.DateTimeFormat(locale, { weekday: "long", timeZone }).format(
-        new Date(iso),
-      ),
-    time: (iso: string, timeZone: string) =>
-      new Intl.DateTimeFormat(locale, {
-        hour: "2-digit",
-        minute: "2-digit",
-        hourCycle: "h23",
-        timeZone,
-      }).format(new Date(iso)),
-    localDay: (localDate: string) =>
-      new Intl.DateTimeFormat(locale, {
-        weekday: "short",
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(`${localDate}T00:00:00Z`)),
-  };
+  return useMemo(
+    () => ({
+      day: (iso: string, timeZone: string) =>
+        formatter(locale, {
+          weekday: "short",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          timeZone,
+        }).format(new Date(iso)),
+      weekday: (iso: string, timeZone: string) =>
+        formatter(locale, { weekday: "long", timeZone }).format(new Date(iso)),
+      time: (iso: string, timeZone: string) =>
+        formatter(locale, {
+          hour: "2-digit",
+          minute: "2-digit",
+          hourCycle: "h23",
+          timeZone,
+        }).format(new Date(iso)),
+      localDay: (localDate: string) =>
+        formatter(locale, {
+          weekday: "short",
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(`${localDate}T00:00:00Z`)),
+    }),
+    [locale],
+  );
 }
 
 /** Khóa ngày địa phương (YYYY-MM-DD) của một mốc trong múi giờ cho trước. */
 export function localDateKey(iso: string | Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
+  const parts = formatter("en-CA", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
