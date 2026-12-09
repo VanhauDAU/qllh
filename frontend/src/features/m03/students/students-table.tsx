@@ -108,7 +108,9 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
               />
             </TableHead>
             <TableHead>{t("m03StudentsStudent")}</TableHead>
-            <TableHead>{t("m03StudentsCurrentClasses")}</TableHead>
+            <TableHead className="hidden md:table-cell">
+              {t("m03StudentsCurrentClasses")}
+            </TableHead>
             <TableHead className="hidden md:table-cell">
               {t("m03StudentsTags")}
             </TableHead>
@@ -138,7 +140,7 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
                   }
                 />
               </TableCell>
-              <TableCell>
+              <TableCell className="max-w-0 whitespace-normal md:max-w-none">
                 <Link
                   href={`/giaovien/hoc-vien/${row.id}`}
                   className="font-medium hover:underline"
@@ -150,12 +152,20 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
                     </span>
                   ) : null}
                 </Link>
-                <div className="text-xs text-muted-foreground">
+                <div className="truncate text-xs text-muted-foreground">
                   <span className="font-mono">{row.code}</span>
                   {row.email ? ` · ${row.email}` : null}
                 </div>
+                {/* Điện thoại: lớp đang học gộp vào dưới tên, không tràn ngang. */}
+                <p className="mt-1 text-xs text-muted-foreground md:hidden">
+                  {row.classes.length
+                    ? row.classes.map((item) => item.label).join(" · ")
+                    : row.pastClasses
+                      ? t("m03StudentsOnlyPast", { count: row.pastClasses })
+                      : t("m03StudentsNoClass")}
+                </p>
               </TableCell>
-              <TableCell>
+              <TableCell className="hidden md:table-cell">
                 {row.classes.length ? (
                   <ul className="grid gap-1">
                     {row.classes.map((item) => (

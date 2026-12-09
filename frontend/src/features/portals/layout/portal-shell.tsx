@@ -24,7 +24,7 @@ import { NotificationBell } from "./notification-bell";
 import { PageTitle } from "./page-title";
 import { PortalShellContext } from "./shell-context";
 import { PortalSidebar } from "./portal-sidebar";
-import { StudentTabBar } from "./student-tab-bar";
+import { PortalTabBar } from "./portal-tab-bar";
 import { ThemeSwitcher } from "./theme-switcher";
 import { UserMenu, type PortalUser } from "./user-menu";
 
@@ -93,7 +93,7 @@ export function PortalShell({
               className={cn(
                 "mx-auto w-full flex-1 px-4 pt-6 pb-12 outline-none md:pr-6 md:pl-4",
                 contentWidth[portal],
-                portal === "student" && "pb-28 md:pb-12",
+                portal !== "admin" && "pb-28 md:pb-12",
               )}
             >
               <Suspense fallback={null}>
@@ -103,7 +103,7 @@ export function PortalShell({
               {children}
             </div>
           </SidebarInset>
-          {portal === "student" ? <StudentTabBar /> : null}
+          {portal === "admin" ? null : <PortalTabBar portal={portal} />}
         </SidebarProvider>
       </TooltipProvider>
     </PortalShellContext>

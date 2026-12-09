@@ -71,8 +71,8 @@ export async function WorkspaceScreen({ tab }: { tab?: string }) {
       />
       <SectionTabs tabs={tabs} active={active} label={t("navWorkspace")} />
       {active === "overview" ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border bg-card p-4 shadow-xs md:col-span-2">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="col-span-2 rounded-xl border bg-card p-4 shadow-xs">
             <p className="text-sm text-muted-foreground">
               {t("dashboardStorage")}
             </p>
@@ -113,9 +113,6 @@ export async function WorkspaceScreen({ tab }: { tab?: string }) {
               </p>
             </div>
           ))}
-          <p className="text-xs text-muted-foreground md:col-span-2 xl:col-span-4">
-            {t("workspaceLimitsHint")}
-          </p>
         </div>
       ) : null}
       {active === "brand" ? (
