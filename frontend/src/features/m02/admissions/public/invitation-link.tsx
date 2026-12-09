@@ -166,8 +166,7 @@ export function InvitationLink({ token }: { token: string }) {
                 name="phoneE164"
                 type="tel"
                 required
-                placeholder="+84901234567"
-                pattern="\+[1-9][0-9]{7,14}"
+                placeholder={t("phonePlaceholder")}
                 autoComplete="tel"
               />
             </Field>

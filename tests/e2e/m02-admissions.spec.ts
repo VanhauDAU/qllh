@@ -186,7 +186,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   await guest.getByLabel("Email").fill(applicant);
   await guest
     .getByLabel("Số điện thoại")
-    .fill(`+8493${String(Date.now()).slice(-7)}`);
+    .fill(`093 ${String(Date.now()).slice(-7)}`);
   await guest
     .getByLabel(
       "Tôi đồng ý điều khoản tuyển sinh và chính sách quyền riêng tư.",
@@ -260,7 +260,7 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   await student.getByLabel("Họ và tên").fill(`Người học ${suffix}`);
   await student
     .getByLabel("Số điện thoại")
-    .fill(`+8494${String(Date.now()).slice(-7)}`);
+    .fill(`094${String(Date.now()).slice(-7)}`);
   await student.locator('input[name="password"]').fill(studentPassword);
   await student.getByRole("button", { name: "Tạo tài khoản học viên" }).click();
   await expect(

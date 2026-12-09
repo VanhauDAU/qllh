@@ -181,7 +181,7 @@ export const coreMessages = {
     name: "Họ và tên",
     namePlaceholder: "Nguyễn Văn A",
     phone: "Số điện thoại",
-    phonePlaceholder: "+84 901 234 567",
+    phonePlaceholder: "0901 234 567",
     timezone: "Múi giờ",
     activate: "Kích hoạt tài khoản",
     activationDone: "Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay.",
