@@ -30,3 +30,14 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 
 - Các sự kiện `courseDeleted`, `classStudentsExported`, `classImageUploaded` và mã lỗi `CLASS_NOT_FOUND`, `COURSE_NOT_FOUND`, `INVALID_CURSOR` đã được nền `680935f` bổ sung; nhánh này đã rebase và sử dụng.
 - Claude nối worker xử lý `m02.class.image_uploaded` ở `feat/m02-acceptance` với payload `{ assetId, ownerUserId, ownerRole: "TEACHER", workspaceId, classId }`, gọi `processClassImageAsset(assetId, owner)`.
+
+## Giai đoạn 2 — nhánh `feat/m02-classrooms-acceptance`
+
+- Tạo từ `origin/dev` tại `1a83295`, worktree riêng; chưa đụng các file giao diện và `courses.ts` đang thuộc nhánh `feat/m02-classrooms-ui`.
+- Thêm integration test AT-009 cho phạm vi tên khóa/lớp, chặn đổi khóa khi có đơn, chặn xóa khi có membership, clone không mang membership/ghi chú, kết thúc đóng nhận chỗ, mở lại đúng một học viên, lưu trữ và khôi phục về `COMPLETED`.
+- Thêm `reconcileClassroomUsage(workspaceId)` chỉ đọc trong ngữ cảnh `SYSTEM` của workspace. Khóa đếm trạng thái `ACTIVE`; lớp đếm `DRAFT` và `ACTIVE`. Integration test cố tình làm lệch bộ đếm, xác nhận số thực, cách ly workspace và không tự sửa, rồi trả bộ đếm fixture về đúng giá trị.
+- AT-036: integration test xác nhận tên/mô tả chứa HTML được giữ như dữ liệu và CSV học viên escape công thức; E2E kiểm tra HTML không chạy trong màn khóa/lớp.
+- AT-004: integration test cách ly lớp và danh sách khóa giữa hai giáo viên; E2E kiểm tra `GET /api/m02/classes/[classId]` trả 404 không lộ payload. Test `GET /api/m02/courses/[courseId]` đang `test.fixme` vì route `GET` chỉ có trên nhánh UI chưa merge.
+- Test service ảnh READY/REJECTED/thay ảnh đã có ở `m02-classrooms-media.test.ts`. Test đi qua queue `m02-class-image` đang `it.todo`; Claude bật lại sau khi nối worker ở `feat/m02-admissions-acceptance`.
+- A11y/mobile các màn khóa/lớp sẽ thực hiện sau khi nhánh UI vào `dev`, đúng điểm chặn của mục 8 phân công.
+- Kiểm tra trên nền `1a83295`: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (42 PASS), `pnpm test:integration` (65 PASS, 1 todo), `pnpm build` PASS. E2E với `CI=1 BETTER_AUTH_SECRET=ci_only_secret_at_least_thirty_two_characters E2E_USE_BUILD=1 E2E_PORT=3300` cần thêm `BETTER_AUTH_URL=http://localhost:3300` tạm trong lệnh vì `.env` local đang trỏ 3000; CORS RustFS local được bổ sung origin 3300 bằng `STORAGE_CORS_ORIGINS=... pnpm infra:init`. E2E toàn suite: 22 PASS, 5 skip (gồm 2 ca route khóa học), 1 flaky ở `account-recovery.spec.ts` do toast rate limit làm axe thấy contrast thấp, retry PASS. Test nghiệm thu lớp/khóa mới PASS desktop + mobile. Lệnh E2E nguyên bản đã chạy và fail do origin local không khớp; không sửa hoặc commit env.
