@@ -1,6 +1,6 @@
 # M02 — Trạng thái triển khai
 
-Trạng thái: **Sẵn sàng đóng — chờ chủ dự án xác nhận** (10/12/2026). Mã nghiệp vụ M02 đã vào `dev` qua PR #8–#12 (commit `6a748b1`); giai đoạn 3 qua PR #18, #20, #24 (`7ef7563`). M02 chỉ được ghi “đã hoàn thành” khi chủ dự án chốt các mục ở phần “Còn mở trước khi đóng M02”.
+Trạng thái: **Đã hoàn thành** (10/12/2026, chủ dự án xác nhận bằng việc merge PR #27). Mã nghiệp vụ M02 vào `dev` qua PR #8–#12 (commit `6a748b1`); giai đoạn 3 qua PR #18, #20, #24; lần đóng qua PR #27 và trang Tuyển sinh gộp một nơi qua PR #28 (`8053a7b`).
 
 Thiết kế: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md), [ADR 0004](../adr/0004-m02-admissions-capacity.md). Chi tiết từng phần: [nhật ký khóa học/lớp học](m02-nhat-ky-classrooms.md), [nhật ký tuyển sinh/lời mời](m02-nhat-ky-admissions.md), [phân công](m02-phan-cong.md).
 
@@ -31,7 +31,7 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 
 Kiểm thử lần đóng (10/12/2026): xem mục “Kiểm thử bổ sung lần đóng” bên dưới.
 
-## Còn mở trước khi đóng M02
+## Quyết định và kiểm thử lần đóng
 
 ### Quyết định của chủ dự án (09/12/2026)
 
