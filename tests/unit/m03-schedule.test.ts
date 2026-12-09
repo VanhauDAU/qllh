@@ -175,7 +175,9 @@ describe("lesson time helpers", () => {
 
   it("accepts only https meeting links and makeup links for makeup lessons", () => {
     expect(meetingUrlSchema.safeParse("http://x.example").success).toBe(false);
-    expect(meetingUrlSchema.safeParse("https://x.example/r").success).toBe(true);
+    expect(meetingUrlSchema.safeParse("https://x.example/r").success).toBe(
+      true,
+    );
     expect(
       lessonCreateSchema.safeParse({
         kind: "MAKEUP",
@@ -194,7 +196,8 @@ describe("buildIcs (SCHEDULE-055)", () => {
       code: "B001",
       classId: "c1",
       classCode: "L001",
-      className: "Lớp tiếng Trung, sơ cấp; buổi tối với một tên rất dài để phải gập dòng",
+      className:
+        "Lớp tiếng Trung, sơ cấp; buổi tối với một tên rất dài để phải gập dòng",
       workspaceName: "W",
       membershipId: "m1",
       membershipStatus: "ACTIVE",

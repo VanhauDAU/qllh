@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@qllh/database";
-import { addLocalDays, instantToLocal, type RecurrenceRule } from "@qllh/domain";
+import {
+  addLocalDays,
+  instantToLocal,
+  type RecurrenceRule,
+} from "@qllh/domain";
 import {
   cancelLesson,
   completeClass,
@@ -152,7 +156,10 @@ describe("recurrence preview and create (SCHEDULE-001–023)", () => {
       createHoliday(teacher(a), { date: holiday, name: "Trùng" }),
     ).rejects.toMatchObject({ code: "HOLIDAY_EXISTS" });
 
-    const input = { localStartDate: start, rule: weeklyRule(weekday, "19:00", 4) };
+    const input = {
+      localStartDate: start,
+      rule: weeklyRule(weekday, "19:00", 4),
+    };
     const { preview, created } = await previewAndCreate(a, klass.id, input);
     expect(preview.rows.map((row) => row.flags)).toEqual([
       [],
@@ -182,7 +189,10 @@ describe("recurrence preview and create (SCHEDULE-001–023)", () => {
 
     // Dữ liệu đổi sau lần xem trước (đã có nháp trùng giờ) → PREVIEW_STALE.
     await expect(
-      createSchedule(teacher(a), klass.id, { ...input, previewHash: preview.hash }),
+      createSchedule(teacher(a), klass.id, {
+        ...input,
+        previewHash: preview.hash,
+      }),
     ).rejects.toMatchObject({ code: "PREVIEW_STALE" });
   });
 
@@ -226,7 +236,9 @@ describe("recurrence preview and create (SCHEDULE-001–023)", () => {
     });
     // Tuần sau vẫn là 02:30 giờ địa phương (không cộng 168 giờ).
     expect(
-      lessons.map((row) => instantToLocal(row.startsAt, "America/New_York").time),
+      lessons.map(
+        (row) => instantToLocal(row.startsAt, "America/New_York").time,
+      ),
     ).toEqual(["02:30", "03:30", "02:30"]);
   });
 });
@@ -259,8 +271,7 @@ describe("publish and overlap (M03-D04, SQ-M03-01)", () => {
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const rejected = results.find((r) => r.status === "rejected") as
-      | PromiseRejectedResult
-      | undefined;
+      PromiseRejectedResult | undefined;
     expect(rejected?.reason).toMatchObject({ code: "LESSON_OVERLAP" });
 
     // Lô công bố có buổi trùng: không ghi gì, kèm chi tiết buổi trùng.
@@ -321,12 +332,22 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
       startLocal: "15:00",
     });
     if (moved.dryRun) throw new Error("unexpected dry run");
-    expect(moved.lessons[0]).toMatchObject({ id: lesson.id, code: lesson.code, version: 2 });
-    expect(seen.at(-1)).toEqual({ kind: "rescheduled", lessonIds: [lesson.id] });
+    expect(moved.lessons[0]).toMatchObject({
+      id: lesson.id,
+      code: lesson.code,
+      version: 2,
+    });
+    expect(seen.at(-1)).toEqual({
+      kind: "rescheduled",
+      lessonIds: [lesson.id],
+    });
 
     // Version cũ → không ghi đè.
     await expect(
-      updateLesson(teacher(a), lesson.id, { expectedVersion: 1, startLocal: "16:00" }),
+      updateLesson(teacher(a), lesson.id, {
+        expectedVersion: 1,
+        startLocal: "16:00",
+      }),
     ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
 
     await expect(
@@ -402,7 +423,10 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
     });
     expect(note.version).toBe(0);
     await expect(
-      saveLessonNote(teacher(a), lesson.id, { body: "x", expectedVersion: null }),
+      saveLessonNote(teacher(a), lesson.id, {
+        body: "x",
+        expectedVersion: null,
+      }),
     ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
   });
 
@@ -443,10 +467,15 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
     });
     const start = localIn(100);
     const weekday = new Date(`${start}T00:00:00Z`).getUTCDay();
-    await previewAndCreate(a, klass.id, {
-      localStartDate: start,
-      rule: weeklyRule(weekday, "07:00", 4),
-    }, { publish: true });
+    await previewAndCreate(
+      a,
+      klass.id,
+      {
+        localStartDate: start,
+        rule: weeklyRule(weekday, "07:00", 4),
+      },
+      { publish: true },
+    );
     const lessons = (await listClassLessons(teacher(a), klass.id)).lessons;
     expect(lessons.every((row) => row.status === "SCHEDULED")).toBe(true);
 
@@ -583,7 +612,9 @@ describe("student calendar, join and ics (M03-D08, M03-D10)", () => {
       "DENIED_WINDOW",
     ]);
     // Vào lớp không tạo điểm danh.
-    expect(await owner.attendance.count({ where: { workspaceId: a.workspaceId } })).toBe(0);
+    expect(
+      await owner.attendance.count({ where: { workspaceId: a.workspaceId } }),
+    ).toBe(0);
 
     const ics = await memberCalendarIcs(student(me.user), {
       baseUrl: "https://qllh.example.invalid",
@@ -591,9 +622,9 @@ describe("student calendar, join and ics (M03-D08, M03-D10)", () => {
     });
     expect(ics).toContain(`UID:${live.id}@qllh`);
     expect(ics).not.toContain("meet.example");
-    expect(ics.split("\r\n").every((line) => Buffer.byteLength(line) <= 75)).toBe(
-      true,
-    );
+    expect(
+      ics.split("\r\n").every((line) => Buffer.byteLength(line) <= 75),
+    ).toBe(true);
   });
 });
 
@@ -634,7 +665,9 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
       where: { workspaceId: a.workspaceId },
       data: { classCount: { increment: 1 } },
     });
-    const fresh = await owner.classroom.findUniqueOrThrow({ where: { id: klass.id } });
+    const fresh = await owner.classroom.findUniqueOrThrow({
+      where: { id: klass.id },
+    });
     await completeClass(teacher(a), klass.id, {
       completionMode: "RESULTS_ONLY",
       confirm: true,
@@ -643,7 +676,9 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
     const after = await owner.lesson.findMany({ where: { classId: klass.id } });
     expect(after).toHaveLength(3);
     expect(after.every((row) => row.status === "CANCELLED")).toBe(true);
-    expect(after.every((row) => row.cancelReason === "CLASS_COMPLETED")).toBe(true);
+    expect(after.every((row) => row.cancelReason === "CLASS_COMPLETED")).toBe(
+      true,
+    );
     expect(
       (await owner.recurrence.findMany({ where: { classId: klass.id } })).every(
         (row) => row.status === "ENDED",
@@ -652,7 +687,11 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
   });
 
   it("lets only admins manage system holidays and teachers see them", async () => {
-    const admin = { id: adminId, role: "ADMIN" as const, requestId: ids.requestId };
+    const admin = {
+      id: adminId,
+      role: "ADMIN" as const,
+      requestId: ids.requestId,
+    };
     const date = `2099-0${(seq % 9) + 1}-1${seq % 9}`;
     const holiday = await createSystemHoliday(admin, { date, name: "Tết" });
     systemHolidayIds.push(holiday.id);

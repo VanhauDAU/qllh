@@ -5,7 +5,12 @@
 import { z } from "zod";
 import { actorTransaction } from "@qllh/database";
 import { holidayInputSchema, holidayQuerySchema } from "@qllh/domain";
-import { requireAdmin, uniqueViolation, writeAudit, type M01Actor } from "../../m01/shared";
+import {
+  requireAdmin,
+  uniqueViolation,
+  writeAudit,
+  type M01Actor,
+} from "../../m01/shared";
 import { teacherTransaction, type M02Actor } from "../../m02/shared";
 import { m03Error, M03_EVENTS } from "../shared";
 
@@ -45,16 +50,20 @@ async function mapHolidayError<T>(work: () => Promise<T>) {
 /** Ngày nghỉ hệ thống + workspace trong một năm (giáo viên). */
 export async function listHolidays(actor: M02Actor, rawQuery: unknown) {
   const query = holidayQuerySchema.parse(rawQuery);
-  return teacherTransaction(actor, { write: false }, async ({ tx, workspaceId }) => {
-    const rows = await tx.holiday.findMany({
-      where: {
-        OR: [{ workspaceId: null }, { workspaceId }],
-        date: yearRange(query.year),
-      },
-      orderBy: [{ date: "asc" }, { workspaceId: "asc" }],
-    });
-    return rows.map(holidayDto);
-  });
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const rows = await tx.holiday.findMany({
+        where: {
+          OR: [{ workspaceId: null }, { workspaceId }],
+          date: yearRange(query.year),
+        },
+        orderBy: [{ date: "asc" }, { workspaceId: "asc" }],
+      });
+      return rows.map(holidayDto);
+    },
+  );
 }
 
 export async function createHoliday(actor: M02Actor, rawInput: unknown) {
@@ -85,23 +94,27 @@ export async function createHoliday(actor: M02Actor, rawInput: unknown) {
 
 export async function deleteHoliday(actor: M02Actor, holidayId: string) {
   idSchema.parse(holidayId);
-  return teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
-    const row = await tx.holiday.findFirst({
-      where: { id: holidayId, workspaceId },
-    });
-    if (!row) throw m03Error("HOLIDAY_NOT_FOUND");
-    await tx.holiday.delete({ where: { id: row.id } });
-    await writeAudit(tx, {
-      actorId: actor.id,
-      action: M03_EVENTS.holidayChanged,
-      targetType: "Holiday",
-      targetId: row.id,
-      workspaceId,
-      after: { date: row.date.toISOString().slice(0, 10), op: "delete" },
-      requestId: actor.requestId,
-    });
-    return { id: row.id, deleted: true };
-  });
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.holiday.findFirst({
+        where: { id: holidayId, workspaceId },
+      });
+      if (!row) throw m03Error("HOLIDAY_NOT_FOUND");
+      await tx.holiday.delete({ where: { id: row.id } });
+      await writeAudit(tx, {
+        actorId: actor.id,
+        action: M03_EVENTS.holidayChanged,
+        targetType: "Holiday",
+        targetId: row.id,
+        workspaceId,
+        after: { date: row.date.toISOString().slice(0, 10), op: "delete" },
+        requestId: actor.requestId,
+      });
+      return { id: row.id, deleted: true };
+    },
+  );
 }
 
 // --- Admin: ngày nghỉ hệ thống ---------------------------------------------

@@ -85,14 +85,15 @@ export function expandRecurrence(input: {
   const until = ruleEndDate(rule);
   const target = "count" in rule.end ? rule.end.count : null;
   const slots = [...rule.slots].sort(
-    (a, b) =>
-      a.weekday - b.weekday || (a.startLocal < b.startLocal ? -1 : 1),
+    (a, b) => a.weekday - b.weekday || (a.startLocal < b.startLocal ? -1 : 1),
   );
   const firstWeek = addLocalDays(localStartDate, -weekdayOf(localStartDate));
   const rows: ExpandedRow[] = [];
   let counted = 0;
   const stopDate =
-    until && localDaysBetween(until, input.lastDate) > 0 ? until : input.lastDate;
+    until && localDaysBetween(until, input.lastDate) > 0
+      ? until
+      : input.lastDate;
 
   for (let week = 0; ; week += rule.intervalWeeks) {
     const weekStart = addLocalDays(firstWeek, week * 7);
@@ -119,7 +120,8 @@ export function expandRecurrence(input: {
       else if (resolved.kind === "GAP" && choice === "SKIP") {
         rows.push({ ...base, status: "DST_SKIPPED", dstChoice: choice });
         continue;
-      } else startsAt = applyDstChoice(localDate, slot.startLocal, timezone, choice);
+      } else
+        startsAt = applyDstChoice(localDate, slot.startLocal, timezone, choice);
       counted += 1;
       if (!startsAt) {
         rows.push({
@@ -153,9 +155,19 @@ export function resolveLessonTime(input: {
   timezone: string;
   dstChoice?: DstChoice | null;
 }):
-  | { ok: true; startsAt: Date; endsAt: Date; endLocal: string; dstChoice?: DstChoice }
+  | {
+      ok: true;
+      startsAt: Date;
+      endsAt: Date;
+      endLocal: string;
+      dstChoice?: DstChoice;
+    }
   | { ok: false; dst: "GAP" | "OVERLAP" } {
-  const resolved = resolveLocal(input.localDate, input.startLocal, input.timezone);
+  const resolved = resolveLocal(
+    input.localDate,
+    input.startLocal,
+    input.timezone,
+  );
   const startsAt =
     resolved.kind === "OK"
       ? resolved.instant
@@ -210,7 +222,8 @@ export function ruleFromPlannedSchedule(plan: {
     (!plan.plannedSessions && !plan.expectedEnd)
   )
     return null;
-  let duration = minutesOf(plan.plannedEndTime) - minutesOf(plan.plannedStartTime);
+  let duration =
+    minutesOf(plan.plannedEndTime) - minutesOf(plan.plannedStartTime);
   if (duration <= 0) duration += 24 * 60;
   if (
     duration < M03_LIMITS.lessonMinMinutes ||
@@ -356,8 +369,7 @@ const rangeSchema = z
   .object({ from: isoInstantSchema, to: isoInstantSchema })
   .refine(
     (value) => {
-      const days =
-        (Date.parse(value.to) - Date.parse(value.from)) / 86_400_000;
+      const days = (Date.parse(value.to) - Date.parse(value.from)) / 86_400_000;
       return days > 0 && days <= M03_LIMITS.calendarRangeDaysMax;
     },
     { message: "RANGE_INVALID" },

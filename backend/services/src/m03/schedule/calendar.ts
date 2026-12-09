@@ -25,8 +25,17 @@ export async function listLessons(actor: M02Actor, rawQuery: unknown) {
           take: 2000,
         }),
         tx.classroom.findMany({
-          where: { workspaceId, status: { in: ["DRAFT", "ACTIVE", "COMPLETED"] } },
-          select: { id: true, code: true, name: true, status: true, timezone: true },
+          where: {
+            workspaceId,
+            status: { in: ["DRAFT", "ACTIVE", "COMPLETED"] },
+          },
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            status: true,
+            timezone: true,
+          },
           orderBy: { code: "asc" },
         }),
         tx.lesson.count({

@@ -35,7 +35,11 @@ async function clock(tx: Tx) {
 }
 
 async function classLabels(tx: Tx, classIds: readonly string[]) {
-  if (classIds.length === 0) return new Map<string, { code: string; name: string; workspaceName: string }>();
+  if (classIds.length === 0)
+    return new Map<
+      string,
+      { code: string; name: string; workspaceName: string }
+    >();
   const rows = await tx.classroom.findMany({
     where: { id: { in: [...new Set(classIds)] } },
     select: {
@@ -217,7 +221,10 @@ export async function memberClassLessons(
 }
 
 const joinEventOutcome: Partial<
-  Record<JoinOutcome, "REDIRECTED" | "DENIED_WINDOW" | "DENIED_STATUS" | "NO_LINK">
+  Record<
+    JoinOutcome,
+    "REDIRECTED" | "DENIED_WINDOW" | "DENIED_STATUS" | "NO_LINK"
+  >
 > = {
   ALLOWED: "REDIRECTED",
   NOT_OPEN: "DENIED_WINDOW",
@@ -301,7 +308,10 @@ function icsText(value: string) {
 }
 
 function icsTime(value: Date) {
-  return value.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return value
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
 }
 
 /** Gập dòng > 75 octet (RFC 5545 mục 3.1); không cắt giữa ký tự UTF-8. */

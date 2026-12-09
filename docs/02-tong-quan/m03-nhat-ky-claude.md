@@ -36,6 +36,39 @@ Theo [phân công M03](m03-phan-cong.md) mục 7. Codex đọc mục “Nền đ
 - Học viên (STUDENT và MEMBER) đọc `AttendanceRoster`, `Attendance`, `AttendanceRevision`, `AbsenceRequest`, `AbsenceRevision`, `AttendanceDispute`, `MembershipRequest` của membership mình qua `app_my_membership_ids()`. Ghi chú riêng và nháp chỉ giáo viên.
 - `Attendance.voidedAt` bất biến sau khi đặt (vô hiệu một lần, không hoàn tác).
 
+## 11/12/2026 — `feat/m03-schedule` (M03-03, M03-04)
+
+### Đã làm
+
+| Phần      | Vị trí                                                                                                                                                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Domain    | `backend/domain/src/m03-schedule.ts`: `expandRecurrence`, `resolveLessonTime`, `ruleFromPlannedSchedule`, schema lệnh lịch học                                                                                               |
+| Service   | `backend/services/src/m03/schedule/` (`recurrence`, `lessons`, `calendar`, `holidays`, `member`, `lifecycle` — hiệu ứng kết thúc lớp `m03.schedule`)                                                                         |
+| Migration | `202612110301_m03_schedule_student_conflicts`: hàm `teacher_student_conflicts` (SECURITY DEFINER) đếm học viên trùng lịch lớp khác mà không lộ lớp đó                                                                        |
+| API       | `frontend/src/app/api/m03/` — `lessons/**`, `classes/[classId]/{schedule,lessons}`, `holidays`, `admin/holidays`, `me/lessons`, `me/lessons/next`, `me/calendar.ics`, `lessons/[lessonId]/join` (303, no-store, no-referrer) |
+| UI        | Tab Lịch học của lớp, `/giaovien/lich-day`, `/hocvien/lich-hoc`, trang chờ `/hocvien/lich-hoc/vao-lop/[lessonId]`, mục Lịch học trong chi tiết lớp của học viên, nút Q10 trong popup tạo lớp, menu hai cổng                  |
+| Test      | `tests/unit/m03-schedule.test.ts` (9), `tests/integration/m03-schedule.test.ts` (10)                                                                                                                                         |
+
+### Chỗ lệch / quyết định nhỏ
+
+- Sửa theo phạm vi chuỗi (`THIS_AND_FOLLOWING`, `ALL_FUTURE`) không đổi ngày; đổi giờ chỉ áp cho buổi cùng khung (thứ + giờ bắt đầu) với buổi được chọn. Đổi giờ cả chuỗi tách `Recurrence` (bản mới có `splitFromId`, bản cũ `ENDED`); id và mã buổi giữ nguyên.
+- Q10 chạy hai transaction: tạo lớp (M02) rồi `createScheduleFromPlan`. Lỗi DST/giới hạn/quá khứ trả `NEEDS_REVIEW` và UI chuyển sang tab Lịch học — không chặn tạo lớp.
+- Lớp nháp được soạn buổi nháp; chỉ công bố khi lớp `ACTIVE`.
+- Hoàn thành buổi chỉ ghi audit, không phát outbox (không có thông báo cho học viên trong thiết kế).
+- Link họp không vào outbox/audit/revision (`linkChanged` thay thế), `.ics` và DTO học viên; giáo viên thấy và sao chép được link (Q13).
+- Xóa buổi nháp dựa vào FK cascade để xóa `LessonRevision` (runtime không có quyền DELETE trên bảng revision).
+
+### Chưa làm trong nhánh này (đề xuất làm sau)
+
+- Kéo-thả trên lịch dạy: bỏ, lịch dạy là danh sách theo tuần; thao tác từng buổi ở tab Lịch học của lớp.
+- Giao diện Admin cho ngày nghỉ hệ thống: đã có API `admin/holidays`, chưa có màn hình.
+- Ghi chú riêng của buổi: có API `PUT lessons/[lessonId]/note`, chưa có ô nhập trên UI.
+- Số cảnh báo lịch học trong `completion-preview` của M02 (file M02, cần thống nhất trước khi sửa).
+
+### Kiểm thử
+
+`pnpm lint`, `typecheck`, `format:check`, `test` (166), `build` đạt. `test:integration`: 110/111 — ca lỗi là `foundation.test.ts` gửi email qua worker tới Mailpit, cần worker chạy nền (không chạy khi kiểm tra); các file M03 đều đạt. Chưa kiểm tra giao diện trên trình duyệt (không có tài khoản thử, quy ước không seed).
+
 ## Yêu cầu từ Codex
 
 (Codex ghi yêu cầu ở `m03-nhat-ky-codex.md`; Claude trả lời tại đây kèm commit.)

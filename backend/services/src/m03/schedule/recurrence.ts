@@ -19,7 +19,12 @@ import {
   teacherTransaction,
   type M02Actor,
 } from "../../m02/shared";
-import { m03Error, M03_EVENTS, nextLessonCodes, readM03Settings } from "../shared";
+import {
+  m03Error,
+  M03_EVENTS,
+  nextLessonCodes,
+  readM03Settings,
+} from "../shared";
 import {
   addMonths,
   emitScheduleEvent,
@@ -221,7 +226,8 @@ async function computePreview(
       target.studentConflicts = count;
       target.flags.push("STUDENT_CONFLICT");
     }
-    if (row.startsAt!.getTime() < input.now.getTime()) target.flags.push("PAST");
+    if (row.startsAt!.getTime() < input.now.getTime())
+      target.flags.push("PAST");
   });
 
   const lessonCount = rows.filter(
@@ -484,7 +490,9 @@ export async function createSchedule(
         if (classroom.status !== "DRAFT" && classroom.status !== "ACTIVE")
           throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_STATE" });
         if (input.publish && classroom.status !== "ACTIVE")
-          throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
+          throw m03Error("LESSON_STATE_INVALID", {
+            reason: "CLASS_NOT_ACTIVE",
+          });
         const timezone = input.timezone ?? classroom.timezone;
         const preview = await computePreview(tx, {
           workspaceId,
@@ -495,8 +503,7 @@ export async function createSchedule(
           viewerTimezone: input.viewerTimezone,
           now: lock.now,
         });
-        if (preview.hash !== input.previewHash)
-          throw m03Error("PREVIEW_STALE");
+        if (preview.hash !== input.previewHash) throw m03Error("PREVIEW_STALE");
         assertPreviewAllowed(preview, input);
         return insertSchedule(tx, {
           actor,
@@ -521,10 +528,7 @@ export async function createSchedule(
  * vừa tạo. Cần chọn DST, có buổi đã qua hoặc vượt giới hạn → không sinh, trả
  * `NEEDS_REVIEW` để giáo viên xử lý ở tab Lịch học.
  */
-export async function createScheduleFromPlan(
-  actor: M02Actor,
-  classId: string,
-) {
+export async function createScheduleFromPlan(actor: M02Actor, classId: string) {
   idSchema.parse(classId);
   return mapScheduleErrors(() =>
     teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
@@ -537,8 +541,10 @@ export async function createScheduleFromPlan(
           plannedStartTime: classroom.plannedStartTime,
           plannedEndTime: classroom.plannedEndTime,
           plannedSessions: classroom.plannedSessions,
-          expectedStart: classroom.expectedStart?.toISOString().slice(0, 10) ?? null,
-          expectedEnd: classroom.expectedEnd?.toISOString().slice(0, 10) ?? null,
+          expectedStart:
+            classroom.expectedStart?.toISOString().slice(0, 10) ?? null,
+          expectedEnd:
+            classroom.expectedEnd?.toISOString().slice(0, 10) ?? null,
         });
         if (!planned)
           return { status: "NEEDS_REVIEW" as const, reason: "PLAN_INCOMPLETE" };
@@ -614,7 +620,8 @@ export async function plannedScheduleDefaults(
           plannedSessions: classroom.plannedSessions,
           expectedStart:
             classroom.expectedStart?.toISOString().slice(0, 10) ?? null,
-          expectedEnd: classroom.expectedEnd?.toISOString().slice(0, 10) ?? null,
+          expectedEnd:
+            classroom.expectedEnd?.toISOString().slice(0, 10) ?? null,
         }),
       };
     },

@@ -53,6 +53,8 @@ export const m03Shared = {
     err_LESSON_HAS_DEPENDENTS:
       "Buổi học đã có dữ liệu liên quan, không thể xóa.",
     err_MAKEUP_EXISTS: "Buổi này đã có buổi bù đang hiệu lực.",
+    err_HOLIDAY_EXISTS: "Ngày này đã có trong danh sách ngày nghỉ.",
+    err_HOLIDAY_NOT_FOUND: "Không tìm thấy ngày nghỉ.",
     err_PAST_REASON_REQUIRED:
       "Cần nhập lý do khi tạo hoặc sửa buổi trong quá khứ.",
     err_SHORT_NOTICE_REASON_REQUIRED: "Thay đổi sát giờ học cần có lý do.",
@@ -128,6 +130,8 @@ export const m03Shared = {
     err_LESSON_HAS_DEPENDENTS:
       "The lesson already has related data and cannot be deleted.",
     err_MAKEUP_EXISTS: "This lesson already has an active make-up lesson.",
+    err_HOLIDAY_EXISTS: "This date is already a holiday.",
+    err_HOLIDAY_NOT_FOUND: "Holiday not found.",
     err_PAST_REASON_REQUIRED:
       "A reason is required to create or change a past lesson.",
     err_SHORT_NOTICE_REASON_REQUIRED:
@@ -201,6 +205,8 @@ export const m03Shared = {
     err_LESSON_STATE_INVALID: "该课次的状态不允许此操作。",
     err_LESSON_HAS_DEPENDENTS: "该课次已有相关数据，无法删除。",
     err_MAKEUP_EXISTS: "该课次已有有效的补课。",
+    err_HOLIDAY_EXISTS: "该日期已是节假日。",
+    err_HOLIDAY_NOT_FOUND: "未找到该节假日。",
     err_PAST_REASON_REQUIRED: "创建或修改过去的课次需要填写原因。",
     err_SHORT_NOTICE_REASON_REQUIRED: "临近上课时间的修改需要填写原因。",
     err_JOIN_NOT_OPEN: "课堂尚未开放进入。",

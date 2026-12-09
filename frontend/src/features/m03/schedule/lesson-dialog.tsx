@@ -1,0 +1,332 @@
+"use client";
+
+import { useEffect, useId, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Button } from "@qllh/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@qllh/ui/components/dialog";
+import { Input } from "@qllh/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
+import { toast } from "@qllh/ui/components/sonner";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { apiRequest, useErrorText } from "@/lib/api-client";
+import { LabeledInput, Warning } from "./recurrence-dialog";
+import type { TeacherLesson } from "./schedule-parts";
+
+type Mode =
+  | {
+      type: "create";
+      kind: "EXTRA" | "MAKEUP" | "REGULAR";
+      makeupFor?: TeacherLesson;
+    }
+  | { type: "edit"; lesson: TeacherLesson };
+
+type Impact = {
+  dryRun: true;
+  lessons: Array<{ id: string; code: string }>;
+  skippedExceptions: number;
+  affectedAbsences: number;
+};
+
+/** Phút giữa hai giờ "HH:MM" (qua nửa đêm thì cộng 24 giờ). */
+function minutesBetween(start: string, end: string) {
+  const [sh, sm] = start.split(":").map(Number);
+  const [eh, em] = end.split(":").map(Number);
+  const diff = eh! * 60 + em! - (sh! * 60 + sm!);
+  return diff > 0 ? diff : diff + 24 * 60;
+}
+
+/**
+ * Thêm buổi lẻ/bổ sung/bù (SCHEDULE-009–012, 033) hoặc sửa buổi theo phạm vi
+ * (SCHEDULE-027–031). Sửa luôn xem trước tác động (dryRun) rồi mới ghi; lỗi
+ * yêu cầu lý do (sát giờ, đã qua, sửa buổi đã dạy) hiện ô lý do.
+ */
+export function LessonDialog({
+  classId,
+  mode,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  classId: string;
+  mode: Mode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved: () => void;
+}) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const reasonId = useId();
+  const editing = mode.type === "edit" ? mode.lesson : null;
+  const [localDate, setLocalDate] = useState("");
+  const [startLocal, setStartLocal] = useState("19:00");
+  const [duration, setDuration] = useState("90");
+  const [title, setTitle] = useState("");
+  const [plan, setPlan] = useState("");
+  const [scope, setScope] = useState<
+    "THIS" | "THIS_AND_FOLLOWING" | "ALL_FUTURE"
+  >("THIS");
+  const [reason, setReason] = useState("");
+  const [needReason, setNeedReason] = useState(false);
+  const [impact, setImpact] = useState<Impact | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setReason("");
+    setNeedReason(false);
+    setImpact(null);
+    setScope("THIS");
+    if (editing) {
+      setLocalDate(editing.localOrigin.localDate);
+      setStartLocal(editing.localOrigin.startLocal);
+      setDuration(
+        String(
+          minutesBetween(
+            editing.localOrigin.startLocal,
+            editing.localOrigin.endLocal,
+          ),
+        ),
+      );
+      setTitle(editing.title ?? "");
+      setPlan(editing.plan ?? "");
+    } else {
+      setLocalDate("");
+      setTitle("");
+      setPlan("");
+      if (mode.type === "create" && mode.makeupFor) {
+        setStartLocal(mode.makeupFor.localOrigin.startLocal);
+        setDuration(
+          String(
+            minutesBetween(
+              mode.makeupFor.localOrigin.startLocal,
+              mode.makeupFor.localOrigin.endLocal,
+            ),
+          ),
+        );
+      }
+    }
+  }, [open, editing, mode]);
+
+  const series = Boolean(editing?.recurrenceId);
+  const dateChanged = editing && localDate !== editing.localOrigin.localDate;
+
+  function editBody(dryRun: boolean) {
+    const lesson = editing!;
+    const original = minutesBetween(
+      lesson.localOrigin.startLocal,
+      lesson.localOrigin.endLocal,
+    );
+    return {
+      expectedVersion: lesson.version,
+      scope,
+      ...(dateChanged && scope === "THIS" ? { localDate } : {}),
+      ...(startLocal !== lesson.localOrigin.startLocal ? { startLocal } : {}),
+      ...(Number(duration) !== original
+        ? { durationMin: Number(duration) }
+        : {}),
+      ...(title !== (lesson.title ?? "") ? { title } : {}),
+      ...(plan !== (lesson.plan ?? "") ? { plan } : {}),
+      ...(reason.trim() ? { reason: reason.trim() } : {}),
+      dryRun,
+    };
+  }
+
+  function handleError(code: string) {
+    if (code.endsWith("REASON_REQUIRED")) {
+      setNeedReason(true);
+      toast.error(errorText(code));
+      return;
+    }
+    toast.error(errorText(code));
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    if (editing) {
+      // Lần đầu: xem trước tác động; lần sau (đã có impact): ghi thật.
+      const result = await apiRequest<Impact | { dryRun: false }>(
+        `/api/m03/lessons/${editing.id}`,
+        { method: "PATCH", body: editBody(!impact) },
+      );
+      setBusy(false);
+      if (!result.ok) return handleError(result.code);
+      if (result.data.dryRun) {
+        setImpact(result.data as Impact);
+        return;
+      }
+      toast.success(t("m03ScheduleLessonSaved"));
+    } else {
+      const create = mode as Extract<Mode, { type: "create" }>;
+      const result = await apiRequest(`/api/m03/classes/${classId}/lessons`, {
+        body: {
+          kind: create.kind,
+          makeupForId: create.makeupFor?.id,
+          localDate,
+          startLocal,
+          durationMin: Number(duration),
+          title: title || undefined,
+          plan: plan || undefined,
+          pastReason: reason.trim() || undefined,
+        },
+      });
+      setBusy(false);
+      if (!result.ok) return handleError(result.code);
+      toast.success(t("m03ScheduleLessonCreated"));
+    }
+    onOpenChange(false);
+    onSaved();
+  }
+
+  const heading = editing
+    ? t("m03ScheduleEditLesson", { code: editing.code })
+    : mode.type === "create" && mode.kind === "MAKEUP"
+      ? t("m03ScheduleAddMakeup", { code: mode.makeupFor?.code ?? "" })
+      : t("m03ScheduleAddLesson");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent closeLabel={t("modalClose")} className="sm:max-w-lg">
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{heading}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? t("m03ScheduleEditHint")
+                : t("m03ScheduleAddLessonHint")}
+            </DialogDescription>
+          </DialogHeader>
+          {series ? (
+            <div className="grid gap-1.5">
+              <span className="text-sm font-medium">
+                {t("m03ScheduleScope")}
+              </span>
+              <NativeSelect
+                aria-label={t("m03ScheduleScope")}
+                value={scope}
+                onChange={(event) => {
+                  setScope(event.target.value as typeof scope);
+                  setImpact(null);
+                }}
+              >
+                <NativeSelectOption value="THIS">
+                  {t("m03ScheduleScopeThis")}
+                </NativeSelectOption>
+                <NativeSelectOption value="THIS_AND_FOLLOWING">
+                  {t("m03ScheduleScopeFollowing")}
+                </NativeSelectOption>
+                <NativeSelectOption value="ALL_FUTURE">
+                  {t("m03ScheduleScopeAll")}
+                </NativeSelectOption>
+              </NativeSelect>
+            </div>
+          ) : null}
+          <div className="grid gap-4 sm:grid-cols-3">
+            <LabeledInput
+              label={t("m03ScheduleDate")}
+              type="date"
+              required
+              disabled={Boolean(editing && scope !== "THIS")}
+              value={localDate}
+              onChange={(value) => {
+                setLocalDate(value);
+                setImpact(null);
+              }}
+            />
+            <LabeledInput
+              label={t("m03ScheduleStartTime")}
+              type="time"
+              required
+              value={startLocal}
+              onChange={(value) => {
+                setStartLocal(value);
+                setImpact(null);
+              }}
+            />
+            <LabeledInput
+              label={t("m03ScheduleDuration")}
+              type="number"
+              min={5}
+              max={720}
+              required
+              value={duration}
+              onChange={(value) => {
+                setDuration(value);
+                setImpact(null);
+              }}
+            />
+          </div>
+          <LabeledInput
+            label={t("m03ScheduleTitle")}
+            maxLength={120}
+            value={title}
+            onChange={(value) => {
+              setTitle(value);
+              setImpact(null);
+            }}
+          />
+          <div className="grid gap-1.5">
+            <label htmlFor={`${reasonId}-plan`} className="text-sm font-medium">
+              {t("m03SchedulePlan")}
+            </label>
+            <Textarea
+              id={`${reasonId}-plan`}
+              maxLength={2000}
+              value={plan}
+              onChange={(event) => {
+                setPlan(event.target.value);
+                setImpact(null);
+              }}
+            />
+          </div>
+          {needReason ? (
+            <div className="grid gap-1.5">
+              <label htmlFor={reasonId} className="text-sm font-medium">
+                {t("m03ScheduleReason")}
+              </label>
+              <Input
+                id={reasonId}
+                required
+                maxLength={500}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </div>
+          ) : null}
+          {impact ? (
+            <Warning>
+              {t("m03ScheduleImpact", {
+                count: impact.lessons.length,
+                skipped: impact.skippedExceptions,
+                absences: impact.affectedAbsences,
+              })}
+            </Warning>
+          ) : null}
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              {t("actionCancel")}
+            </DialogClose>
+            <Button type="submit" disabled={busy || !localDate}>
+              {editing && !impact
+                ? t("m03ScheduleReviewChanges")
+                : t("m03ScheduleSave")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export type LessonDialogMode = Mode;
