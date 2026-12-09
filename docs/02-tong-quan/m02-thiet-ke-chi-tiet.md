@@ -597,6 +597,7 @@ Mọi màn có `vi`, `en`, `zh-CN`; Sáng/Tối/Theo thiết bị; mobile/deskto
 
 - Trang tuyển sinh lớp: tên lớp/khóa, mô tả, học phí (nếu bật), hình thức, ngày dự kiến/“lịch đang cập nhật”, trạng thái tuyển, số chỗ theo lựa chọn hiển thị, tên workspace; không link online, không danh sách học viên (ADMISSION-023/024, CLASS-007/027).
 - Form đăng ký: trường theo form version, câu hỏi tùy chỉnh, đồng ý điều khoản/riêng tư bắt buộc, marketing không chọn sẵn, honeypot ẩn; chọn ngôn ngữ độc lập; bộ gõ Trung và tên dài không vỡ bố cục.
+- Lời nhắn của giáo viên (`teacherNote`, tùy chọn, tối đa 500 ký tự, văn bản thuần) lưu trong cấu hình form version, hiện ở đầu form đăng ký (ví dụ kênh liên hệ thêm). Form version cũ không có trường này vẫn hợp lệ.
 - Trang xác minh đơn, xem đơn bằng liên kết email, mở lời mời/tạo tài khoản Student.
 
 ### 12.4 Email (ba locale, theo locale người nhận chọn)
@@ -611,6 +612,7 @@ Xác minh đơn; đã nhận đơn hợp lệ; chuyển danh sách chờ; từ c
 - `privateNote`, `internalReason`, `ClassPrivateNote`, `feeReason` không đi vào DTO học viên/khách hay email.
 - Link họp mã hóa; khóa `DATA_ENCRYPTION_KEY` chỉ ở `backend/.env`, có `keyVersion` để xoay khóa.
 - Ảnh lớp theo quy tắc lưu trữ V1: allowlist, kiểm tra byte/MIME/chữ ký, quét mã độc (theo công tắc Admin), bỏ metadata, private; trang công khai chỉ dùng bản dẫn xuất khi lớp được công khai, phục vụ qua backend có kiểm tra trạng thái lớp (CDN/public bucket thuộc M07).
+- Hiển thị ảnh lớp phía giáo viên (đã triển khai): xem trước ngay ảnh vừa chọn (chỉ trong trình duyệt) trong lúc kiểm tra; sau khi `READY` hiện ở đầu trang chi tiết lớp và trên thẻ/bảng danh sách lớp, qua signed URL ngắn hạn của chủ ảnh, chỉ xin URL khi ảnh sắp vào màn hình (lazy) kèm khung chờ. Hiển thị trên trang tuyển sinh công khai chưa triển khai: cần chính sách RLS cho ngữ cảnh `PUBLIC_ADMISSION` đọc đúng ảnh `READY` của lớp đang công khai.
 - Xuất CSV: escape chống CSV injection (tiền tố `'` cho ô bắt đầu bằng `= + - @`), UTF-8 BOM, chỉ cột được phép, không token/ID kỹ thuật nhạy cảm, audit (ADMISSION-042).
 - Dữ liệu tối thiểu: ngày sinh tùy chọn và có thể tắt ở form; không dùng tuổi để phân biệt phí hay chặn mọi người chưa thành niên.
 

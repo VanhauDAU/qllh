@@ -132,6 +132,8 @@ export const M02_LIMITS = {
   availabilityMax: 500,
   customQuestionsMax: 5,
   customQuestionMax: 200,
+  /** Lời nhắn của giáo viên hiện ở đầu form đăng ký (ví dụ kênh liên hệ thêm). */
+  formNoteMax: 500,
   customAnswerMax: 1000,
   applicationNoteMax: 2000,
   reasonMax: 1000,
@@ -549,6 +551,8 @@ export const admissionFormConfigSchema = z.object({
       }),
     )
     .max(M02_LIMITS.customQuestionsMax),
+  /** Tùy chọn, không bắt buộc với form version cũ. Hiển thị dạng văn bản thuần. */
+  teacherNote: optionalText(M02_LIMITS.formNoteMax).optional(),
 });
 export type AdmissionFormConfig = z.infer<typeof admissionFormConfigSchema>;
 

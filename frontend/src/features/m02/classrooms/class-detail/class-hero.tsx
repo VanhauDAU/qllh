@@ -32,6 +32,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { urlHost } from "../form-logic";
 import { compactSchedule } from "../schedule-fields";
+import { MediaImage } from "@/features/portals/shared/media-image";
 import type { ClassDetail, LifecycleAction } from "./types";
 
 /** Hành động chính theo trạng thái: chỉ một nút nổi bật, còn lại trong menu "⋯". */
@@ -42,6 +43,23 @@ const PRIMARY: Partial<
   COMPLETED: { action: "reopen", icon: RotateCcw },
   ARCHIVED: { action: "restore", icon: ArchiveRestore },
 };
+
+function HeroIcon({
+  className = "size-14 rounded-xl",
+}: {
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center justify-center bg-primary text-primary-foreground shadow-xs",
+        className,
+      )}
+    >
+      <GraduationCap aria-hidden className="size-7" />
+    </span>
+  );
+}
 
 export const ACTION_LABEL: Record<LifecycleAction, string> = {
   activate: "m02ClassroomsActivate",
@@ -135,9 +153,16 @@ export function ClassHero({
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
       <div className="flex flex-col gap-4 border-b bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-5 sm:flex-row sm:items-start sm:p-6">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-          <GraduationCap aria-hidden className="size-7" />
-        </span>
+        {detail.imageAssetId ? (
+          <MediaImage
+            assetId={detail.imageAssetId}
+            alt={t("m02ClassroomsImageAlt", { name: detail.name })}
+            className="size-20 shrink-0 rounded-xl shadow-xs ring-1 ring-foreground/10 sm:size-24"
+            fallback={<HeroIcon className="size-full" />}
+          />
+        ) : (
+          <HeroIcon />
+        )}
         <div className="min-w-0 flex-1 space-y-1.5">
           <Link
             href={`/giaovien/khoa-hoc/${encodeURIComponent(detail.course.id)}`}

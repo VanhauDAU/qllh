@@ -303,6 +303,12 @@ export const m02Admissions = {
       "Lớp {className} có chỗ trống và đang có người chờ.",
     m02AdmissionsNotify_waitlist_stale:
       "{count} người trong danh sách chờ đã chờ quá 30 ngày.",
+    m02AdmissionsTeacherNote: "Lời nhắn của giáo viên",
+    m02AdmissionsTeacherNoteLabel: "Lời nhắn cho người đăng ký",
+    m02AdmissionsTeacherNotePlaceholder:
+      "Ví dụ: Liên hệ thêm qua Zalo 0901 234 567",
+    m02AdmissionsTeacherNoteHint:
+      "Hiện ở đầu form đăng ký. Bấm “Phát hành form” để áp dụng.",
   },
   en: {
     m02AdmissionsAccept: "Accept",
@@ -609,6 +615,12 @@ export const m02Admissions = {
       "Class {className} has a free seat and people waiting.",
     m02AdmissionsNotify_waitlist_stale:
       "{count} people have been on the waitlist for over 30 days.",
+    m02AdmissionsTeacherNote: "Note from the teacher",
+    m02AdmissionsTeacherNoteLabel: "Note for applicants",
+    m02AdmissionsTeacherNotePlaceholder:
+      "Example: For questions, message me on Zalo 0901 234 567",
+    m02AdmissionsTeacherNoteHint:
+      "Shown at the top of the application form. Click “Publish form” to apply.",
   },
   "zh-CN": {
     m02AdmissionsAccept: "接受",
@@ -887,5 +899,10 @@ export const m02Admissions = {
       "班级 {className} 有空位且有人在候补。",
     m02AdmissionsNotify_waitlist_stale:
       "有 {count} 人在候补名单中已超过 30 天。",
+    m02AdmissionsTeacherNote: "老师留言",
+    m02AdmissionsTeacherNoteLabel: "给报名者的留言",
+    m02AdmissionsTeacherNotePlaceholder:
+      "例如：如有疑问，请通过 Zalo 0901 234 567 联系",
+    m02AdmissionsTeacherNoteHint: "显示在报名表顶部。点击“发布表单”后生效。",
   },
 } as const;

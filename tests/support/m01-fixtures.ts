@@ -146,6 +146,11 @@ export async function cleanupFixtures(suffix: string) {
     },
   });
   await owner.userProfile.deleteMany({ where: { userId: { in: userIds } } });
+  // Ảnh lớp READY được gắn vào lớp (FK Restrict): gỡ liên kết trước khi xóa ảnh.
+  await owner.classroom.updateMany({
+    where: { workspaceId: { in: workspaceIds }, imageAssetId: { not: null } },
+    data: { imageAssetId: null },
+  });
   await owner.mediaAsset.deleteMany({
     where: { ownerUserId: { in: userIds } },
   });

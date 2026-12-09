@@ -9,7 +9,7 @@ export const m02Classrooms = {
     m02ClassroomsImage: "Ảnh lớp",
     m02ClassroomsImageUpload: "Tải ảnh lớp",
     m02ClassroomsImageProcessing:
-      "Ảnh đang được kiểm tra. Hãy tải lại để xem kết quả.",
+      "Ảnh đang được kiểm tra an toàn, sẽ tự hiển thị khi xong.",
     m02ClassroomsImageRejected: "Ảnh không được chấp nhận.",
     m02ClassroomsImageView: "Xem ảnh lớp",
     m02ClassroomsExportStudents: "Xuất CSV học viên",
@@ -263,13 +263,18 @@ export const m02Classrooms = {
       "Đây là lịch dự kiến dùng cho tuyển sinh. Xếp lịch từng buổi học sẽ có trong bản cập nhật tới.",
     m02ClassroomsLoadingClass: "Đang tải lớp học",
     m02ClassroomsNavDelivery: "Hình thức & học phí",
+    m02ClassroomsImageAlt: "Ảnh lớp {name}",
+    m02ClassroomsImageChange: "Đổi ảnh",
+    m02ClassroomsImageUploading: "Đang tải ảnh lên…",
+    m02ClassroomsImageUsage:
+      "Ảnh đại diện của lớp, hiển thị ở đầu trang lớp và trên thẻ lớp trong danh sách để dễ nhận ra lớp. Nên dùng ảnh ngang (16:9).",
   },
   en: {
     m02ClassroomsQuotaExceeded: "Workspace storage is full.",
     m02ClassroomsImage: "Class image",
     m02ClassroomsImageUpload: "Upload class image",
     m02ClassroomsImageProcessing:
-      "The image is being checked. Reload to see the result.",
+      "Image is being safety-checked; it will appear automatically when done.",
     m02ClassroomsImageRejected: "The image was rejected.",
     m02ClassroomsImageView: "View class image",
     m02ClassroomsExportStudents: "Export students CSV",
@@ -528,12 +533,17 @@ export const m02Classrooms = {
       "This is the planned schedule used for admissions. Scheduling individual sessions is coming in a later update.",
     m02ClassroomsLoadingClass: "Loading class",
     m02ClassroomsNavDelivery: "Format & fee",
+    m02ClassroomsImageAlt: "Class image for {name}",
+    m02ClassroomsImageChange: "Change image",
+    m02ClassroomsImageUploading: "Uploading image…",
+    m02ClassroomsImageUsage:
+      "The class cover image appears at the top of the class page and on the class card in lists so the class is easy to recognise. Landscape (16:9) works best.",
   },
   "zh-CN": {
     m02ClassroomsQuotaExceeded: "工作区存储空间已满。",
     m02ClassroomsImage: "班级图片",
     m02ClassroomsImageUpload: "上传班级图片",
-    m02ClassroomsImageProcessing: "正在检查图片。请刷新查看结果。",
+    m02ClassroomsImageProcessing: "图片正在进行安全检查，完成后会自动显示。",
     m02ClassroomsImageRejected: "图片未通过检查。",
     m02ClassroomsImageView: "查看班级图片",
     m02ClassroomsExportStudents: "导出学员 CSV",
@@ -772,5 +782,10 @@ export const m02Classrooms = {
       "这是用于招生的计划课表。逐节排课将在后续更新中提供。",
     m02ClassroomsLoadingClass: "正在加载班级",
     m02ClassroomsNavDelivery: "形式与学费",
+    m02ClassroomsImageAlt: "{name} 的班级图片",
+    m02ClassroomsImageChange: "更换图片",
+    m02ClassroomsImageUploading: "正在上传图片…",
+    m02ClassroomsImageUsage:
+      "班级封面图显示在班级页面顶部和列表中的班级卡片上，便于识别班级。建议使用横向图片（16:9）。",
   },
 } as const;

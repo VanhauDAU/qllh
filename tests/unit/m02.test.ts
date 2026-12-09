@@ -163,4 +163,22 @@ describe("M02 domain", () => {
     };
     expect(admissionFormConfigSchema.safeParse(tooMany).success).toBe(false);
   });
+
+  it("keeps an optional teacher note on the admission form", () => {
+    const parse = (teacherNote: unknown) =>
+      admissionFormConfigSchema.safeParse({
+        ...defaultAdmissionFormConfig,
+        teacherNote,
+      });
+    expect(parse("  Liên hệ Zalo 0900 000 000  ").data?.teacherNote).toBe(
+      "Liên hệ Zalo 0900 000 000",
+    );
+    expect(parse("   ").data?.teacherNote).toBeNull();
+    expect(parse("x".repeat(501)).success).toBe(false);
+    // Form version cũ không có lời nhắn vẫn hợp lệ.
+    expect(
+      admissionFormConfigSchema.safeParse(defaultAdmissionFormConfig).data
+        ?.teacherNote,
+    ).toBeUndefined();
+  });
 });

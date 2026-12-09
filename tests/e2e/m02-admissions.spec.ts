@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { updateAdmissionSettings } from "@qllh/services";
+import { defaultAdmissionFormConfig } from "@qllh/domain";
+import { publishFormVersion, updateAdmissionSettings } from "@qllh/services";
 import {
   activeTeacher,
   cleanupFixtures,
@@ -137,6 +138,16 @@ test.beforeAll(async () => {
       expectedVersion: classroom.version,
     },
   );
+  await publishFormVersion(
+    { id: teacher.userId, role: "TEACHER", requestId: ids.requestId },
+    classroom.id,
+    {
+      config: {
+        ...defaultAdmissionFormConfig,
+        teacherNote: "Liên hệ thêm qua Zalo 0900 000 000",
+      },
+    },
+  );
 });
 
 test.afterAll(async () => {
@@ -161,6 +172,12 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
   const guest = await browser.newPage();
   await guest.goto(`/${slug}/lop/${classCode}`);
   await expect(guest.getByRole("heading", { name: className })).toBeVisible();
+  // Lời nhắn của giáo viên hiện ở đầu form đăng ký.
+  await expect(
+    guest
+      .getByRole("complementary", { name: "Lời nhắn của giáo viên" })
+      .getByText("Liên hệ thêm qua Zalo 0900 000 000"),
+  ).toBeVisible();
   await guest.getByLabel("Họ và tên").fill(`Người học ${suffix}`);
   await guest.getByLabel("Email").fill(applicant);
   await guest

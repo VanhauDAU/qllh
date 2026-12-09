@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { MailCheck } from "lucide-react";
+import { MailCheck, MessageSquareText } from "lucide-react";
 import type { AdmissionFormConfig } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { Field, FieldGroup, FieldLabel } from "@qllh/ui/components/field";
@@ -94,6 +94,23 @@ export function ApplicationForm({
       }}
     >
       <FieldGroup className="gap-4">
+        {config.teacherNote ? (
+          <aside
+            aria-label={t("m02AdmissionsTeacherNote")}
+            className="flex gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm"
+          >
+            <MessageSquareText
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-primary"
+            />
+            <div className="min-w-0">
+              <p className="font-medium">{t("m02AdmissionsTeacherNote")}</p>
+              <p className="whitespace-pre-line break-words text-muted-foreground">
+                {config.teacherNote}
+              </p>
+            </div>
+          </aside>
+        ) : null}
         {student ? (
           <p className="rounded-lg bg-muted px-3 py-2 text-sm">
             {t("m02AdmissionsSubmittingAs", {
