@@ -141,25 +141,15 @@ test("AT-004/036: tên và mô tả là text, giáo viên khác không đọc đ
     expect(body).not.toContain(xss);
     const courses = await foreignPage.request.get("/api/m02/courses");
     expect(await courses.text()).not.toContain(courseId);
+    const course = await foreignPage.request.get(
+      `/api/m02/courses/${courseId}`,
+    );
+    expect(course.status()).toBe(404);
+    const courseBody = await course.text();
+    expect(courseBody).toContain("COURSE_NOT_FOUND");
+    expect(courseBody).not.toContain(courseId);
+    expect(courseBody).not.toContain(xss);
   } finally {
     await foreign.close();
   }
-});
-
-test.fixme("AT-004: GET /api/m02/courses/[courseId] trả 404 không payload sau khi nhánh UI được merge", async ({
-  page,
-}) => {
-  await page.goto("/giaovien");
-  await page.getByRole("textbox", { name: "Email" }).fill(ids.email("b"));
-  await page.locator('input[name="password"]').fill(password);
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: `Workspace b ${suffix}` }),
-  ).toBeVisible();
-  const response = await page.request.get(`/api/m02/courses/${courseId}`);
-  expect(response.status()).toBe(404);
-  const body = await response.text();
-  expect(body).toContain("COURSE_NOT_FOUND");
-  expect(body).not.toContain(courseId);
-  expect(body).not.toContain(xss);
 });

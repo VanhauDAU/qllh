@@ -12,6 +12,7 @@ import { m02ContextTransaction, type Prisma } from "@qllh/database";
 import { M02_LIMITS } from "@qllh/domain";
 import { addSeconds } from "../../m01/shared";
 import { processClassImageAsset } from "../classrooms/media";
+import { reconcileClassroomUsage } from "../classrooms/reconcile";
 import { M02_EVENTS } from "../shared/events";
 import { workspacePersonCount } from "../shared/occupancy";
 import type { M02Email } from "./dispatch";
@@ -364,22 +365,22 @@ export async function runM02StaleWaitlistReminders(now = new Date()) {
 
 export type M02UsageDrift = {
   workspaceId: string;
-  field: "studentCount";
+  field: "studentCount" | "courseCount" | "classCount";
   recorded: number;
   actual: number;
 };
 
 /**
- * Đối soát hạn mức người (C21): so `WorkspaceUsage.studentCount` với số người
- * tính lại từ membership + hold. Chỉ trả danh sách lệch để worker log cảnh báo.
+ * Đối soát bộ đếm `WorkspaceUsage` (C21), chỉ trả danh sách lệch để worker log
+ * cảnh báo, không tự sửa:
+ * - `studentCount` so với số người tính lại từ membership + hold;
+ * - `courseCount`/`classCount` so với số thật qua `reconcileClassroomUsage`
+ *   của phần lớp học.
  *
  * Workspace được tìm qua lời mời/đơn (policy quét chung): mọi người chiếm hạn
  * mức đều đi vào qua lời mời, nên workspace chưa từng có lời mời/đơn có số
- * người thật bằng 0.
- *
- * TODO(M02 classrooms): `courseCount/classCount` do nhánh
- * `feat/m02-classrooms-acceptance` đối soát bằng `reconcileClassroomUsage(workspaceId)`;
- * gọi hàm đó tại đây khi đã có trên `dev` (chưa có lúc viết job này).
+ * người thật bằng 0. Bộ đếm khóa/lớp của workspace chưa từng có lời mời/đơn
+ * chưa được quét (cần policy quét chung cho `WorkspaceUsage`, chưa duyệt).
  */
 export async function runM02UsageReconciliation(now = new Date()) {
   const requestId = `m02-usage:${now.toISOString()}`;
@@ -402,23 +403,38 @@ export async function runM02UsageReconciliation(now = new Date()) {
   ];
   const drifts: M02UsageDrift[] = [];
   for (const workspaceId of workspaceIds) {
-    const drift = await system(workspaceId, requestId, async (tx) => {
+    const students = await system(workspaceId, requestId, async (tx) => {
       const usage = await tx.workspaceUsage.findUnique({
         where: { workspaceId },
         select: { studentCount: true },
       });
       if (!usage) return null;
       const persons = await workspacePersonCount(tx, workspaceId, now);
-      return usage.studentCount === persons.count
-        ? null
-        : {
-            workspaceId,
-            field: "studentCount" as const,
-            recorded: usage.studentCount,
-            actual: persons.count,
-          };
+      return { recorded: usage.studentCount, actual: persons.count };
     });
-    if (drift) drifts.push(drift);
+    // Không có dòng WorkspaceUsage thì không có gì để đối soát.
+    if (!students) continue;
+    const classrooms = await reconcileClassroomUsage(workspaceId);
+    const counts = [
+      ["studentCount", students],
+      [
+        "courseCount",
+        {
+          recorded: classrooms.courseCount.stored,
+          actual: classrooms.courseCount.actual,
+        },
+      ],
+      [
+        "classCount",
+        {
+          recorded: classrooms.classCount.stored,
+          actual: classrooms.classCount.actual,
+        },
+      ],
+    ] as const;
+    for (const [field, { recorded, actual }] of counts)
+      if (recorded !== actual)
+        drifts.push({ workspaceId, field, recorded, actual });
   }
   return { checked: workspaceIds.length, drifts };
 }

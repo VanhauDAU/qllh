@@ -10,8 +10,10 @@ import {
   createCourse,
   getClassImageUpload,
   isVirusScanEnabled,
+  m02ClassImageJob,
   processClassImageAsset,
   provisionTeacher,
+  runM02ClassImageJob,
 } from "@qllh/services";
 import {
   cleanupFixtures,
@@ -103,9 +105,6 @@ afterAll(async () => {
 });
 
 describe("M02 classrooms image", () => {
-  it.todo(
-    "xử lý READY, REJECTED và thay ảnh qua queue m02-class-image sau khi worker được nối",
-  );
   it("enforces the decimal 5 MB limit", async () => {
     await expect(
       createClassImageUpload(actor(), classId, {
@@ -182,7 +181,9 @@ describe("M02 classrooms image", () => {
     expect(usage.readyBytes).toBe(asset.bytes);
   });
 
-  it("replaces the class image and updates logical quota", async () => {
+  // Đi qua đúng đường worker: outbox m02.class.image_uploaded → job của queue
+  // m02-class-image. READY/REJECTED qua job có ở m02-admissions-acceptance.
+  it("replaces the class image through the m02-class-image job and updates logical quota", async () => {
     const bytes = png(30);
     const reserved = await createClassImageUpload(actor(), classId, {
       originalName: "replacement.png",
@@ -202,14 +203,20 @@ describe("M02 classrooms image", () => {
     keys.push(pending.objectKey);
     await completeClassImageUpload(actor(), classId, reserved.id);
     await quiesce(suffix);
-    await processClassImageAsset(reserved.id, {
-      ownerUserId: teacher.userId,
-      ownerRole: "TEACHER",
+    const event = await owner.outboxEvent.findFirstOrThrow({
+      where: {
+        type: "m02.class.image_uploaded",
+        dedupeKey: `m02.class.image_uploaded:${reserved.id}:1`,
+      },
     });
+    const job = m02ClassImageJob(event);
+    expect(job).toMatchObject({ assetId: reserved.id, classId });
+    expect(await runM02ClassImageJob(job)).toBe(true);
     const asset = await owner.mediaAsset.findUniqueOrThrow({
       where: { id: reserved.id },
     });
     if (asset.derivedObjectKey) keys.push(asset.derivedObjectKey);
+    expect(asset.status).toBe("READY");
     expect(
       (
         await owner.mediaAsset.findUniqueOrThrow({
