@@ -37,6 +37,8 @@ Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục 
 
 ### Chưa làm so với thiết kế
 
+Đã giao cho Codex ở [phân công M02, mục 9 — giai đoạn 3](m02-phan-cong.md#9-giai-đoạn-3--hoàn-tất-phần-còn-thiếu-để-đóng-m02).
+
 - **Màn Tuyển sinh 7 tab (ADMISSION-045, mục 12.1):** hiện chức năng chia ở `/giaovien/tuyen-sinh` (lọc theo trạng thái đơn) và `/giaovien/loi-moi` (Lời mời, Danh sách chờ); chưa có tab **Tổng quan** với thống kê ADMISSION-041 (đơn duy nhất) và tab **Lịch sử xử lý**.
 - **Thông báo cho học viên của lớp khi lớp kết thúc (mục 8.8):** mới báo cho người bị thu hồi lời mời/hủy đơn.
 - **Rà a11y/mobile các màn khóa học/lớp học** sau đợt thiết kế lại giao diện (PR #11).
