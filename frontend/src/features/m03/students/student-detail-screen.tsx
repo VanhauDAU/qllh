@@ -41,6 +41,8 @@ import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { CorrectionDialog } from "./correction-dialog";
+import { StudentAttendanceTab } from "../attendance/student-attendance-tab";
+import { ClipboardCheck } from "lucide-react";
 
 export type Member = {
   id: string;
@@ -163,6 +165,7 @@ export function StudentDetailScreen({
       icon: History,
       ...(changeCount ? { badge: String(changeCount) } : {}),
     },
+    { id: "diem-danh", label: t("m03AttendanceTitle"), icon: ClipboardCheck },
     { id: "ghi-chu", label: t("m03StudentsNotes"), icon: NotebookPen },
   ];
   const active = pickTab(tabs, tab);
@@ -218,6 +221,9 @@ export function StudentDetailScreen({
           memberships={student.memberships}
           onCorrect={(member, change) => setCorrection({ member, change })}
         />
+      ) : null}
+      {active === "diem-danh" ? (
+        <StudentAttendanceTab studentId={studentId} />
       ) : null}
       {active === "ghi-chu" ? (
         <NotesTab student={student} onSaved={() => void load()} />
