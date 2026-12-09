@@ -17,6 +17,7 @@ import {
   type MediaJobOwner,
 } from "../../m01/media";
 import { writeAudit, writeOutbox } from "../../m01/shared";
+import { presignStorage } from "../../storage-presign";
 import {
   M02_EVENTS,
   m02Error,
@@ -121,7 +122,7 @@ export async function createClassImageUpload(
     },
   );
   const uploadUrl = await getSignedUrl(
-    storage,
+    presignStorage,
     new PutObjectCommand({
       Bucket: bucket,
       Key: asset.objectKey,

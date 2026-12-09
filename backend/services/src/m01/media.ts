@@ -16,6 +16,7 @@ import {
   systemTransaction,
 } from "@qllh/database";
 import { avatarUploadSchema, DomainError, M01_LIMITS } from "@qllh/domain";
+import { presignStorage } from "../storage-presign";
 import { type M01Actor, writeAudit, writeOutbox } from "./shared";
 
 const mediaStorage = new S3Client({
@@ -121,7 +122,7 @@ export async function createAvatarUpload(actor: M01Actor, rawInput: unknown) {
     });
   });
   const uploadUrl = await getSignedUrl(
-    mediaStorage,
+    presignStorage,
     new PutObjectCommand({
       Bucket: mediaBucket,
       Key: objectKey,
@@ -202,7 +203,7 @@ export async function createSupportAttachmentUpload(
     }),
   );
   const uploadUrl = await getSignedUrl(
-    mediaStorage,
+    presignStorage,
     new PutObjectCommand({
       Bucket: mediaBucket,
       Key: objectKey,
@@ -281,7 +282,7 @@ export async function createMediaDownloadUrl(actor: M01Actor, assetId: string) {
   if (actor.role !== "ADMIN" && asset.ownerUserId !== actor.id)
     throw new DomainError("FORBIDDEN", undefined, 403);
   const downloadUrl = await getSignedUrl(
-    mediaStorage,
+    presignStorage,
     new GetObjectCommand({ Bucket: mediaBucket, Key: asset.derivedObjectKey }),
     { expiresIn: 60 },
   );

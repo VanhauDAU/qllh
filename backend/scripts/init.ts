@@ -11,6 +11,9 @@ for (const queueName of [
   "m01-lifecycle-sweep",
   // M02: hết hạn/nhắc lời mời, dọn đơn chưa xác minh (thiết kế 8.9).
   "m02-admission-sweep",
+  // M02: xử lý ảnh lớp (m02.class.image_uploaded) và job hằng ngày (thiết kế 14).
+  "m02-class-image",
+  "m02-daily",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,

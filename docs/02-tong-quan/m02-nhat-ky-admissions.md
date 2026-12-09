@@ -75,6 +75,67 @@ Nền đã cập nhật ở commit `680935f` trên `feat/m02-foundation`. Codex 
   - Nhánh classrooms export từ `@qllh/services` hàm `processClassImageAsset(assetId, owner: MediaJobOwner)`. Hàm làm theo mẫu `processSupportAsset` cộng các quy tắc STORAGE V1 (5 MB thập phân, JPG/PNG/WebP, quét theo công tắc, bỏ metadata, private) và chỉ gắn ảnh khi `READY`.
   - Claude nối worker (một nhánh `outbox-dispatch` + một queue `m02-class-image`) ở bước hợp nhất `feat/m02-acceptance`. Làm vậy để nhánh admissions không phụ thuộc hàm chưa có.
 
+## Giai đoạn 2 — worker, thông báo, nghiệm thu (`feat/m02-admissions-acceptance`)
+
+### Worker (`backend/services/src/m02/admissions/jobs.ts`, `backend/src/index.ts`)
+
+- **Ảnh lớp:** outbox `m02.class.image_uploaded` → queue `m02-class-image` (payload `{ assetId, ownerUserId, ownerRole: "TEACHER", workspaceId, classId }`) → `processClassImageAsset` của nhánh classrooms. `m02ClassImageJob` bỏ qua payload thiếu chủ sở hữu/đối tượng. Ảnh bị từ chối: hàm xử lý chuyển `REJECTED` rồi ném lỗi; lần retry của pg-boss gặp trạng thái khác `UPLOADED` nên không làm gì.
+- **Kết thúc lớp** (`m02.class.completed`): email + thông báo web cho người có lời mời bị thu hồi hoặc đơn bị hủy.
+  - Đúng lần kết thúc hiện tại: `completeClass` ghi cùng mốc `lock.now` cho `completedAt`, `Invitation.endedAt`, `Application.reviewedAt`; worker khớp theo mốc này.
+  - Một thư mỗi địa chỉ (người vừa có đơn vừa có lời mời nhận một thư). Đơn chưa xác minh không được email.
+  - Locale: lấy từ đơn (`Application.locale`). Lời mời trực tiếp không có locale (hồ sơ người dùng nằm ngoài quyền SYSTEM) nên thư có cả vi/en/zh-CN.
+  - Dedupe: thông báo theo `(outboxEventId, userId, kind)`; email theo `EmailDelivery (outboxEventId, templateKey, recipientHash)` và `singletonKey` gồm hash người nhận.
+  - Thông báo trỏ vào lời mời/đơn (học viên đọc được dưới RLS), không trỏ vào lớp.
+- **Job `m02-daily`** (pg-boss `schedule`, 06:30 giờ Việt Nam):
+  - ADMISSION-036: đơn `PENDING` quá 48 giờ (tính từ `verifiedAt`, hoặc `submittedAt` với đơn của học viên) → outbox `m02.application.stale_reminder`, dedupe `application-stale:{workspace}:{date}`.
+  - INVITATION-041: người chờ `WAITING` quá 30 ngày → `m02.waitlist.stale_reminder`, dedupe `waitlist-stale:{workspace}:{date}`. WaitlistEntry không có policy quét chung nên tìm workspace qua đơn `WAITLISTED`.
+  - `date` là ngày UTC. Outbox dispatch ghi một `Notification` tổng hợp (`application_stale`/`waitlist_stale`, `params.count`) cho chủ workspace.
+  - Đối soát usage: so `WorkspaceUsage.studentCount` với `workspacePersonCount`, chỉ log cảnh báo `M02 workspace usage drift`, không sửa.
+- Hai sự kiện mới trong `M02_EVENTS`: `applicationStaleReminder`, `waitlistStaleReminder`. Hai queue mới trong `backend/scripts/init.ts`: `m02-class-image`, `m02-daily`.
+
+### Thông báo web (Q07)
+
+- Service `listNotifications`, `readNotifications` (`notifications.ts`); API `GET /api/m02/notifications` (cursor `(createdAt, id)`), `POST /api/m02/notifications/read` với `{ id }` (mở), `{ ids }` hoặc `{ all: true }` (đánh dấu đã đọc).
+- Chỉ chủ sở hữu đọc/đánh dấu (RLS `notification_owner*`); thông báo của người khác trả 404.
+- NOTIFY-005: mở thông báo → đánh dấu đã đọc rồi kiểm tra lại quyền với đối tượng dưới quyền người xem (giáo viên: đối tượng thuộc workspace mình; học viên: đơn/lời mời của mình, lớp có membership). Hết quyền → `href: null`, UI báo "không còn quyền".
+- DTO không trả id đối tượng; tên lớp đọc dưới quyền người xem, lớp ngoài quyền thì `className: null`.
+- Chuông `NotificationBell` trong `PortalShell` cho giáo viên và học viên (Admin không có): số chưa đọc, danh sách 20 mục, đánh dấu tất cả; tải khi mở menu và mỗi 60 giây khi tab đang hiện. Chuỗi `m02AdmissionsNotify*` đủ vi/en/zh-CN.
+
+### Lưu trữ — endpoint công khai cho signed URL
+
+- `S3_PUBLIC_ENDPOINT` (mới, `backend/.env.example`; `compose.yaml` đặt mặc định `http://localhost:9000`). `presignStorage` (`backend/services/src/storage-presign.ts`) chỉ dùng để ký URL cho trình duyệt; đọc/ghi từ server vẫn qua `S3_ENDPOINT` (`http://storage:9000` trong Docker).
+- Áp dụng cho avatar/ảnh hỗ trợ M01 và ảnh lớp M02 (sửa đúng một lời gọi `getSignedUrl` trong `m02/classrooms/media.ts`).
+- R2 Standard (triển khai) để trống biến này: URL ký bằng `S3_ENDPOINT` như cũ. Không đổi giới hạn/quyền của quy tắc lưu trữ V1; bucket vẫn private.
+
+### Quyết định nhỏ
+
+7. **Đối soát chỉ phủ workspace từng có lời mời/đơn.** Policy SYSTEM chỉ cho quét chung `Invitation`/`Application`. Mọi người chiếm hạn mức đều vào qua lời mời, nên workspace khác có số người thật bằng 0. Không thêm migration chỉ để quét `WorkspaceUsage`.
+8. **`studentCount` chỉ được làm mới khi nhận lời** (thiết kế 8.7, tính cả hold). Phát hành/hết hạn/thu hồi không cập nhật, nên giữa hai lần nhận lời có thể lệch hợp lệ và job sẽ cảnh báo. Hạn mức người luôn kiểm tra bằng số đếm trực tiếp (`workspacePersonCount`), nên số lệch chỉ ảnh hưởng hiển thị. Xem yêu cầu Y1.
+
+### Yêu cầu / câu hỏi mở
+
+- **Y1 (chủ dự án):** chọn một trong hai — (a) cập nhật `studentCount` ở mọi chuyển trạng thái hold/membership (phát hành, thu hồi, từ chối, hết hạn, kết thúc lớp — một phần thuộc nhánh classrooms), hoặc (b) cho job đối soát tự ghi lại số đúng. Hiện tại chỉ cảnh báo đúng như phạm vi được giao.
+- **TODO classrooms:** `courseCount/classCount` sẽ đối soát bằng `reconcileClassroomUsage(workspaceId)` (nhánh `feat/m02-classrooms-acceptance`). Hàm chưa có trên `dev` lúc làm nhánh này; chỗ gọi đánh dấu `TODO(M02 classrooms)` trong `runM02UsageReconciliation`.
+- Thiết kế 8.8 còn nhắc báo "học viên của lớp" khi lớp kết thúc; nhánh này chỉ làm phần người bị hủy lời mời/đơn như được giao.
+
+### Kiểm thử giai đoạn 2 (09/12/2026)
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm build`: PASS.
+- `pnpm test`: PASS (44), gồm `tests/unit/m02-admissions-storage.test.ts` (ký URL bằng `S3_PUBLIC_ENDPOINT`, rơi về `S3_ENDPOINT` cho R2).
+- `pnpm test:integration`: PASS (12 file, 74 bài). File mới `tests/integration/m02-admissions-acceptance.test.ts` (15 bài):
+  - worker ảnh lớp qua job → `READY`; ảnh giả → `REJECTED`, retry không lỗi; payload thiếu chủ sở hữu bị bỏ qua;
+  - kết thúc lớp: một thư mỗi người theo locale (en, zh-CN, cả ba khi không rõ), không gửi đơn chưa xác minh, thông báo dedupe, mở thông báo → `/hocvien/loi-moi`;
+  - nhắc hằng ngày đơn > 48 giờ và chờ > 30 ngày: một sự kiện/workspace/ngày, thông báo tổng hợp có `count`;
+  - đối soát `studentCount` báo lệch, không sửa;
+  - API thông báo: chỉ chủ sở hữu, NOTIFY-005, không lộ tên lớp ngoài quyền, cursor sai → `INVALID_CURSOR`;
+  - AT-010, AT-011 (20 chỗ, 19 đã giữ, hai lời mời song song; hai lần nhận lời song song), AT-012, AT-013 (FIFO, đổi thứ tự cần lý do + audit, mời vượt cần lý do, có chỗ chỉ báo không tự mời, học viên chỉ thấy vị trí mình), AT-004, AT-005, AT-035, AT-036 (phần tuyển sinh).
+- E2E `tests/e2e/m02-admissions.spec.ts` (desktop; cuối luồng kiểm tra "Lớp của tôi" ở khung 390 px): khách gửi đơn → xác minh qua Mailpit → giáo viên duyệt và mời → tạo tài khoản Student → đăng nhập nhận lời → lớp hiện ở "Lớp của tôi" → chuông giáo viên có thông báo "đã nhận lời" và mở ra `/giaovien/loi-moi`. Cần worker đang chạy (CI có; local dùng worker Docker).
+- Toàn bộ E2E chạy như CI (`CI=1`, build, `BETTER_AUTH_SECRET=ci_only…`) ở **cổng 3400** kèm `BETTER_AUTH_URL=http://localhost:3400` (cổng 3300 đang do phiên khác dùng): 18 đạt, 4 bỏ qua theo thiết kế. Lỗi gặp và nguyên nhân:
+  - `m02-classrooms.spec.ts` (bước tải ảnh): RustFS local chỉ cho CORS origin `localhost:3000`, nên trình duyệt ở cổng 3400 bị chặn (preflight 403). Đây là lỗi môi trường, không phải lỗi mã. Khi tạm thêm origin 3400 (`STORAGE_CORS_ORIGINS` + `infra:init`), spec đạt cả desktop lẫn mobile; sau đó đã trả CORS về như cũ.
+  - `account-recovery.spec.ts` lần đầu lỗi tương phản (axe), lần chạy lại đạt — lỗi chập chờn đã biết trên `dev`.
+  - `m02-admissions.spec.ts` lần đầu không thấy email xác minh trong 45 giây khi cả bộ chạy song song, lần chạy lại đạt; đã tăng thời gian chờ email lên 90 giây.
+- Chưa chạy: worker mới khởi động thật (`pnpm --filter @qllh/backend start`). Lý do: local chỉ được chạy một worker (worker Docker đang chạy mã của thư mục gốc). Lời gọi `boss.schedule("m02-daily", …)` đã thử riêng dưới role ứng dụng rồi gỡ lịch. Chưa kiểm tra `S3_PUBLIC_ENDPOINT` trên web Docker vì container mount mã của thư mục gốc; hiệu lực sau khi nhánh vào `dev` và chạy lại `scripts/compose.sh up -d web worker`.
+
 ## Kiểm thử đã chạy
 
 - **Lint/typecheck/test/build:**

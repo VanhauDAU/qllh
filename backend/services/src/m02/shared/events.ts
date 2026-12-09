@@ -48,6 +48,10 @@ export const M02_EVENTS = {
   invitationLinkRequested: "m02.invitation.link_requested",
   studentActivated: "m02.student.activated",
   membershipCreated: "m02.membership.created",
+  /** Job hằng ngày: đơn chờ > 48 giờ (ADMISSION-036). Payload: { workspaceId, count, date }. */
+  applicationStaleReminder: "m02.application.stale_reminder",
+  /** Job hằng ngày: danh sách chờ > 30 ngày (INVITATION-041). Payload: { workspaceId, count, date }. */
+  waitlistStaleReminder: "m02.waitlist.stale_reminder",
 } as const;
 
 export type M02Event = (typeof M02_EVENTS)[keyof typeof M02_EVENTS];

@@ -10,6 +10,7 @@ import {
 } from "@aws-sdk/client-s3";
 export * from "./m01/index";
 export * from "./m02/index";
+export * from "./storage-presign";
 export const logger = pino({
   redact: [
     "password",

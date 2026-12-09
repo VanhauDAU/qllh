@@ -17,10 +17,14 @@ import {
   emailTokenRef,
   type EmailTokenType,
   M02_LINK,
-  m02EmailForOutbox,
+  M02_QUEUES,
+  m02ClassImageJob,
+  m02EmailsForOutbox,
   m02NotificationsForOutbox,
   m02TokenLink,
   runM02AdmissionSweep,
+  runM02ClassImageJob,
+  runM02DailyJobs,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -141,7 +145,8 @@ await boss.work("outbox-dispatch", async () => {
     delete safePayload.token;
     try {
       // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
-      const email = emailForOutbox(event) ?? (await m02EmailForOutbox(event));
+      const m01Email = emailForOutbox(event);
+      const emails = m01Email ? [m01Email] : await m02EmailsForOutbox(event);
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -153,14 +158,24 @@ await boss.work("outbox-dispatch", async () => {
           singletonKey: event.id,
         });
       }
+      // M02: ảnh lớp xử lý ở queue riêng, đọc dưới quyền giáo viên sở hữu.
+      const classImage = m02ClassImageJob(event);
+      if (classImage)
+        await boss.send(M02_QUEUES.classImage, classImage, {
+          singletonKey: event.id,
+        });
       if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
-      if (email && !event.type.startsWith("media."))
-        await boss.send(
-          "email",
-          { ...email, outboxEventId: event.id, templateKey: event.type },
-          // Admin gửi lại (ADMIN-023) đặt lại publishedAt: lượt phát mới có khóa mới.
-          { singletonKey: `${event.id}:${event.attempts}` },
-        );
+      if (!event.type.startsWith("media."))
+        for (const email of emails)
+          await boss.send(
+            "email",
+            { ...email, outboxEventId: event.id, templateKey: event.type },
+            // Admin gửi lại (ADMIN-023) đặt lại publishedAt: lượt phát mới có
+            // khóa mới. Một sự kiện có thể gửi nhiều người (kết thúc lớp).
+            {
+              singletonKey: `${event.id}:${event.attempts}:${sha256(email.to)}`,
+            },
+          );
       await db.outboxEvent.updateMany({
         where: { id: event.id, publishedAt: null },
         data: {
@@ -204,6 +219,33 @@ await boss.work("m01-lifecycle-sweep", async () => {
     cleanupOrphanMedia(),
   ]);
   logger.info({ identity, media }, "M01 lifecycle sweep completed");
+});
+
+// --- M02: ảnh lớp (sau m02.class.image_uploaded) ---
+await boss.work(M02_QUEUES.classImage, async (jobs) => {
+  for (const job of jobs)
+    if (!(await runM02ClassImageJob(job.data)))
+      logger.warn({ jobId: job.id }, "class image job without owner skipped");
+});
+
+// --- M02 hằng ngày: nhắc đơn/danh sách chờ treo, đối soát usage ---
+await boss.work(M02_QUEUES.daily, async () => {
+  const result = await runM02DailyJobs();
+  for (const drift of result.usage.drifts)
+    logger.warn(drift, "M02 workspace usage drift");
+  logger.info(
+    {
+      applicationReminders: result.applicationReminders,
+      waitlistReminders: result.waitlistReminders,
+      usageChecked: result.usage.checked,
+      usageDrifts: result.usage.drifts.length,
+    },
+    "M02 daily jobs completed",
+  );
+});
+// Lịch theo giờ Việt Nam; khóa dedupe theo ngày nên chạy bù không tạo trùng.
+await boss.schedule(M02_QUEUES.daily, "30 6 * * *", null, {
+  tz: "Asia/Ho_Chi_Minh",
 });
 
 // --- M02: hết hạn lời mời, nhắc hạn, dọn đơn chưa xác minh (mỗi phút) ---
