@@ -13,6 +13,9 @@ import {
   isVirusScanEnabled,
   runM01LifecycleSweep,
   sha256,
+  m02EmailForOutbox,
+  m02NotificationsForOutbox,
+  runM02AdmissionSweep,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -106,12 +109,13 @@ await boss.work("outbox-dispatch", async () => {
     take: 25,
   });
   for (const event of events) {
-    const email = emailForOutbox(event);
     const safePayload = {
       ...(event.payload as Record<string, unknown>),
     };
     delete safePayload.token;
     try {
+      // M02: token thô sinh tại đây (khớp tokenVersion), không nằm trong outbox.
+      const email = emailForOutbox(event) ?? (await m02EmailForOutbox(event));
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -122,7 +126,9 @@ await boss.work("outbox-dispatch", async () => {
         await boss.send("media-process-support", mediaJob(payload), {
           singletonKey: event.id,
         });
-      } else if (email)
+      }
+      if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
+      if (email && !event.type.startsWith("media."))
         await boss.send(
           "email",
           { ...email, outboxEventId: event.id, templateKey: event.type },
@@ -172,6 +178,12 @@ await boss.work("m01-lifecycle-sweep", async () => {
     cleanupOrphanMedia(),
   ]);
   logger.info({ identity, media }, "M01 lifecycle sweep completed");
+});
+
+// --- M02: hết hạn lời mời, nhắc hạn, dọn đơn chưa xác minh (mỗi phút) ---
+await boss.work("m02-admission-sweep", async () => {
+  const result = await runM02AdmissionSweep();
+  logger.info(result, "M02 admission sweep completed");
 });
 
 await boss.work("email", async (jobs) => {
@@ -248,6 +260,12 @@ const lifecycleTimer = setInterval(() => {
   });
 }, 60_000);
 lifecycleTimer.unref();
+const admissionTimer = setInterval(() => {
+  void boss.send("m02-admission-sweep", null, {
+    singletonKey: "m02-admission-sweep",
+  });
+}, 60_000);
+admissionTimer.unref();
 await boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-start" });
 await boss.send("m01-lifecycle-sweep", null, {
   singletonKey: "m01-lifecycle-start",
@@ -268,6 +286,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     server.close();
     clearInterval(outboxTimer);
     clearInterval(lifecycleTimer);
+    clearInterval(admissionTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

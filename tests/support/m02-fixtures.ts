@@ -18,6 +18,32 @@ export async function cleanupM02(
   await owner.consentRecord.deleteMany({ where: { userId: { in: userIds } } });
   await owner.ageAssessment.deleteMany({ where: { userId: { in: userIds } } });
   if (workspaceIds.length === 0) return;
+  const [applications, invitations] = await Promise.all([
+    owner.application.findMany({ where: ws, select: { id: true } }),
+    owner.invitation.findMany({ where: ws, select: { id: true } }),
+  ]);
+  await owner.consentRecord.deleteMany({
+    where: {
+      OR: [
+        { applicationId: { in: applications.map((row) => row.id) } },
+        { invitationId: { in: invitations.map((row) => row.id) } },
+      ],
+    },
+  });
+  await owner.rateLimit.deleteMany({
+    where: { key: { in: workspaceIds.map((id) => `m02-app-ws:${id}`) } },
+  });
+  // Outbox M02 chỉ chứa id (không chứa suffix): dọn theo workspace.
+  const events = await owner.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "OutboxEvent" WHERE payload->>'workspaceId' = ANY(${workspaceIds})`;
+  const eventIds = events.map((event) => event.id);
+  await owner.notification.deleteMany({
+    where: { outboxEventId: { in: eventIds } },
+  });
+  await owner.emailDelivery.deleteMany({
+    where: { outboxEventId: { in: eventIds } },
+  });
+  await owner.outboxEvent.deleteMany({ where: { id: { in: eventIds } } });
   await owner.completionSnapshot.deleteMany({ where: ws });
   await owner.receivable.deleteMany({ where: ws });
   await owner.membershipChange.deleteMany({ where: ws });
