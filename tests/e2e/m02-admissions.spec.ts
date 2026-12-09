@@ -151,7 +151,11 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await deleteMail([ids.email("applicant")]);
+  await deleteMail([
+    ids.email("applicant"),
+    ids.email("invitee-a"),
+    ids.email("invitee-b"),
+  ]);
   await cleanupFixtures(suffix);
   await owner.$disconnect();
 });
@@ -229,6 +233,26 @@ test("guest applies, verifies, gets invited, creates a Student account and joins
       .locator("[data-sonner-toast]")
       .filter({ hasText: "Đã gửi lời mời." }),
   ).toBeVisible();
+
+  // 3b. Mời trực tiếp: mỗi người một dòng Email + Họ tên, tên hiện trong danh sách.
+  await teacherPage.goto("/giaovien/loi-moi");
+  await teacherPage.getByRole("button", { name: "Mời học viên" }).click();
+  const invite = teacherPage.getByRole("dialog");
+  await invite
+    .getByRole("textbox", { name: "Email người thứ 1" })
+    .fill(ids.email("invitee-a"));
+  await invite
+    .getByRole("textbox", { name: "Họ tên người thứ 1" })
+    .fill(`Trần Bình ${suffix}`);
+  await invite.getByRole("button", { name: "Thêm người" }).click();
+  await invite
+    .getByRole("textbox", { name: "Email người thứ 2" })
+    .fill(ids.email("invitee-b"));
+  await expect(invite.getByText("2/20 người")).toBeVisible();
+  await invite.getByRole("button", { name: "Gửi 2 lời mời" }).click();
+  await expect(teacherPage.getByRole("dialog")).toHaveCount(0);
+  await teacherPage.reload();
+  await expect(teacherPage.getByText(`Trần Bình ${suffix}`)).toBeVisible();
 
   // 4. Người nhận mở lời mời, tạo tài khoản Student.
   const student = await browser.newPage();

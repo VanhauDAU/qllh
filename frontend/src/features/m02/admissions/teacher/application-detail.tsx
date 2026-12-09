@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { X } from "lucide-react";
+import { ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
@@ -301,56 +301,86 @@ export function ApplicationDetail({
 }
 
 /** Lời nhắn, học phí riêng (kèm lý do) và lý do vượt hàng chờ. */
+/**
+ * Tùy chọn ít dùng khi gửi lời mời, thu gọn mặc định để form ngắn. Lý do học
+ * phí riêng chỉ hiện (và bắt buộc) khi đã nhập học phí riêng.
+ */
 export function InvitationExtraFields() {
   const t = useTranslations();
+  const [fee, setFee] = useState("");
   return (
-    <>
-      <Field>
-        <FieldLabel htmlFor="invite-message">
-          {t("m02AdmissionsInvitationMessage")}
-        </FieldLabel>
-        <Textarea
-          id="invite-message"
-          name="message"
-          rows={3}
-          maxLength={1000}
+    <details className="group rounded-xl border">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2.5 text-sm outline-none select-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <SlidersHorizontal
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground"
         />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
+        <span className="font-medium">{t("m02AdmissionsMoreOptions")}</span>
+        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          {t("m02AdmissionsMoreOptionsHint")}
+        </span>
+        <ChevronDown
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="grid gap-4 border-t p-3">
         <Field>
-          <FieldLabel htmlFor="invite-fee">
-            {t("m02AdmissionsFeeOverride")}
+          <FieldLabel htmlFor="invite-message">
+            {t("m02AdmissionsInvitationMessage")}
+          </FieldLabel>
+          <Textarea
+            id="invite-message"
+            name="message"
+            rows={2}
+            maxLength={1000}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="invite-fee">
+              {t("m02AdmissionsFeeOverride")}
+            </FieldLabel>
+            <Input
+              id="invite-fee"
+              name="feeOverride"
+              inputMode="numeric"
+              pattern="\d{1,15}"
+              value={fee}
+              onChange={(event) => setFee(event.target.value)}
+            />
+            <FieldDescription>
+              {t("m02AdmissionsFeeOverrideHint")}
+            </FieldDescription>
+          </Field>
+          {fee.trim() ? (
+            <Field>
+              <FieldLabel htmlFor="invite-fee-reason">
+                {t("m02AdmissionsFeeReason")}
+              </FieldLabel>
+              <Input
+                id="invite-fee-reason"
+                name="feeReason"
+                maxLength={1000}
+                required
+              />
+            </Field>
+          ) : null}
+        </div>
+        <Field>
+          <FieldLabel htmlFor="invite-bypass">
+            {t("m02AdmissionsBypassReason")}
           </FieldLabel>
           <Input
-            id="invite-fee"
-            name="feeOverride"
-            inputMode="numeric"
-            pattern="\d{1,15}"
+            id="invite-bypass"
+            name="waitlistBypassReason"
+            maxLength={1000}
           />
           <FieldDescription>
-            {t("m02AdmissionsFeeOverrideHint")}
+            {t("m02AdmissionsBypassReasonHint")}
           </FieldDescription>
         </Field>
-        <Field>
-          <FieldLabel htmlFor="invite-fee-reason">
-            {t("m02AdmissionsFeeReason")}
-          </FieldLabel>
-          <Input id="invite-fee-reason" name="feeReason" maxLength={1000} />
-        </Field>
       </div>
-      <Field>
-        <FieldLabel htmlFor="invite-bypass">
-          {t("m02AdmissionsBypassReason")}
-        </FieldLabel>
-        <Input
-          id="invite-bypass"
-          name="waitlistBypassReason"
-          maxLength={1000}
-        />
-        <FieldDescription>
-          {t("m02AdmissionsBypassReasonHint")}
-        </FieldDescription>
-      </Field>
-    </>
+    </details>
   );
 }

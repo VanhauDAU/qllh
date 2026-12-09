@@ -106,7 +106,7 @@ export const m02Admissions = {
     m02AdmissionsInvitationsDescription:
       "Theo dõi lời mời, gửi lại, thu hồi và sắp xếp danh sách chờ.",
     m02AdmissionsInviteHint:
-      "Mỗi dòng một email, có thể thêm “, họ tên”. Tối đa 20 người; mỗi lời mời giữ một chỗ.",
+      "Lời mời gửi qua email; mỗi lời mời giữ một chỗ trong lớp đến khi được nhận hoặc hết hạn.",
     m02AdmissionsInviteStudents: "Mời học viên",
     m02AdmissionsJoined: "Bạn đã vào lớp.",
     m02AdmissionsJoinedAt: "Vào hàng chờ",
@@ -309,6 +309,18 @@ export const m02Admissions = {
       "Ví dụ: Liên hệ thêm qua Zalo 0901 234 567",
     m02AdmissionsTeacherNoteHint:
       "Hiện ở đầu form đăng ký. Bấm “Phát hành form” để áp dụng.",
+    m02AdmissionsRecipientEmail: "Email",
+    m02AdmissionsRecipientNamePlaceholder: "Họ tên (không bắt buộc)",
+    m02AdmissionsRecipientEmailN: "Email người thứ {n}",
+    m02AdmissionsRecipientNameN: "Họ tên người thứ {n}",
+    m02AdmissionsRemoveRecipient: "Bỏ người thứ {n}",
+    m02AdmissionsAddRecipient: "Thêm người",
+    m02AdmissionsPasteTip:
+      "Mẹo: dán nhiều dòng “email, họ tên” vào ô Email để thêm cả danh sách.",
+    m02AdmissionsRecipientsCount: "{count}/{max} người",
+    m02AdmissionsSendInvitations: "Gửi {count} lời mời",
+    m02AdmissionsMoreOptions: "Tùy chọn thêm",
+    m02AdmissionsMoreOptionsHint: "Lời nhắn, học phí riêng, vượt hàng chờ",
   },
   en: {
     m02AdmissionsAccept: "Accept",
@@ -413,7 +425,7 @@ export const m02Admissions = {
     m02AdmissionsInvitationsDescription:
       "Track invitations, resend, revoke and order the waitlist.",
     m02AdmissionsInviteHint:
-      "One email per line, optionally “, name”. Up to 20; each invitation holds a seat.",
+      "Invitations are sent by email; each holds a seat until accepted or expired.",
     m02AdmissionsInviteStudents: "Invite students",
     m02AdmissionsJoined: "You have joined the class.",
     m02AdmissionsJoinedAt: "Joined",
@@ -621,6 +633,18 @@ export const m02Admissions = {
       "Example: For questions, message me on Zalo 0901 234 567",
     m02AdmissionsTeacherNoteHint:
       "Shown at the top of the application form. Click “Publish form” to apply.",
+    m02AdmissionsRecipientEmail: "Email",
+    m02AdmissionsRecipientNamePlaceholder: "Name (optional)",
+    m02AdmissionsRecipientEmailN: "Email of person {n}",
+    m02AdmissionsRecipientNameN: "Name of person {n}",
+    m02AdmissionsRemoveRecipient: "Remove person {n}",
+    m02AdmissionsAddRecipient: "Add person",
+    m02AdmissionsPasteTip:
+      "Tip: paste several “email, name” lines into an Email box to add them all.",
+    m02AdmissionsRecipientsCount: "{count}/{max} people",
+    m02AdmissionsSendInvitations: "Send {count} invitations",
+    m02AdmissionsMoreOptions: "More options",
+    m02AdmissionsMoreOptionsHint: "Message, custom fee, waitlist bypass",
   },
   "zh-CN": {
     m02AdmissionsAccept: "接受",
@@ -714,7 +738,7 @@ export const m02Admissions = {
     m02AdmissionsInvitations: "邀请",
     m02AdmissionsInvitationsDescription: "跟踪邀请、重发、撤回并整理候补名单。",
     m02AdmissionsInviteHint:
-      "每行一个邮箱，可加“, 姓名”。最多 20 人；每个邀请保留一个名额。",
+      "邀请通过邮件发送；每份邀请会保留一个名额，直到被接受或过期。",
     m02AdmissionsInviteStudents: "邀请学员",
     m02AdmissionsJoined: "您已加入班级。",
     m02AdmissionsJoinedAt: "加入时间",
@@ -904,5 +928,16 @@ export const m02Admissions = {
     m02AdmissionsTeacherNotePlaceholder:
       "例如：如有疑问，请通过 Zalo 0901 234 567 联系",
     m02AdmissionsTeacherNoteHint: "显示在报名表顶部。点击“发布表单”后生效。",
+    m02AdmissionsRecipientEmail: "邮箱",
+    m02AdmissionsRecipientNamePlaceholder: "姓名（可选）",
+    m02AdmissionsRecipientEmailN: "第 {n} 人的邮箱",
+    m02AdmissionsRecipientNameN: "第 {n} 人的姓名",
+    m02AdmissionsRemoveRecipient: "移除第 {n} 人",
+    m02AdmissionsAddRecipient: "添加一人",
+    m02AdmissionsPasteTip: "提示：在邮箱框中粘贴多行“邮箱, 姓名”可一次添加。",
+    m02AdmissionsRecipientsCount: "{count}/{max} 人",
+    m02AdmissionsSendInvitations: "发送 {count} 份邀请",
+    m02AdmissionsMoreOptions: "更多选项",
+    m02AdmissionsMoreOptionsHint: "留言、单独学费、跳过候补",
   },
 } as const;
