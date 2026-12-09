@@ -260,7 +260,7 @@ export const m02Classrooms = {
     m02ClassroomsComingGrades: "Tổng hợp điểm và kết quả học tập của lớp.",
     m02ClassroomsComingTuition: "Theo dõi học phí phải thu và đã thu của lớp.",
     m02ClassroomsPlannedScheduleHint:
-      "Đây là lịch dự kiến dùng cho tuyển sinh. Xếp lịch từng buổi học sẽ có trong bản cập nhật tới.",
+      "Dùng cho trang tuyển sinh và làm mẫu khi tạo lịch lặp.",
     m02ClassroomsLoadingClass: "Đang tải lớp học",
     m02ClassroomsNavDelivery: "Hình thức & học phí",
     m02ClassroomsImageAlt: "Ảnh lớp {name}",
@@ -530,7 +530,7 @@ export const m02Classrooms = {
     m02ClassroomsComingTuition:
       "Track tuition due and collected for the class.",
     m02ClassroomsPlannedScheduleHint:
-      "This is the planned schedule used for admissions. Scheduling individual sessions is coming in a later update.",
+      "Shown on admissions and used as the template for recurring schedules.",
     m02ClassroomsLoadingClass: "Loading class",
     m02ClassroomsNavDelivery: "Format & fee",
     m02ClassroomsImageAlt: "Class image for {name}",
@@ -779,7 +779,7 @@ export const m02Classrooms = {
     m02ClassroomsComingGrades: "汇总班级成绩和学习结果。",
     m02ClassroomsComingTuition: "跟踪班级应收和已收学费。",
     m02ClassroomsPlannedScheduleHint:
-      "这是用于招生的计划课表。逐节排课将在后续更新中提供。",
+      "用于招生页面，并作为创建循环课表的模板。",
     m02ClassroomsLoadingClass: "正在加载班级",
     m02ClassroomsNavDelivery: "形式与学费",
     m02ClassroomsImageAlt: "{name} 的班级图片",

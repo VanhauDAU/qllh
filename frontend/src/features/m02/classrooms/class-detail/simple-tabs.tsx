@@ -139,23 +139,10 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
   const t = useTranslations();
   const editable = detail.status === "DRAFT" || detail.status === "ACTIVE";
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card
-        title={t("m02ClassroomsPlannedSchedule")}
-        className="lg:col-span-2"
-        aside={
-          editable ? (
-            <Link
-              href={tabHref("cai-dat", "lich-hoc")}
-              scroll={false}
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              <Pencil aria-hidden />
-              {t("m02ClassroomsEditSchedule")}
-            </Link>
-          ) : null
-        }
-      >
+    <ClassScheduleTab
+      classId={detail.id}
+      readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
+      planned={
         <ScheduleSummary
           bare
           value={{
@@ -171,15 +158,20 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
             autoEnd: false,
           }}
         />
-        <p className="mt-4 text-xs text-muted-foreground">
-          {t("m02ClassroomsPlannedScheduleHint")}
-        </p>
-      </Card>
-      <ClassScheduleTab
-        classId={detail.id}
-        readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
-      />
-    </div>
+      }
+      plannedAction={
+        editable ? (
+          <Link
+            href={tabHref("cai-dat", "lich-hoc")}
+            scroll={false}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <Pencil aria-hidden />
+            {t("m02ClassroomsEditSchedule")}
+          </Link>
+        ) : null
+      }
+    />
   );
 }
 

@@ -1,15 +1,48 @@
 "use client";
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useTranslations } from "next-intl";
-import { Button } from "@qllh/ui/components/button";
-import { Input } from "@qllh/ui/components/input";
-import { apiRequest, useErrorText } from "@/lib/api-client";
-import { PageHeader } from "@/features/portals/shared/page-header";
-import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
-import { studentStatusLabel } from "./status-label";
 
-type Member = {
+import { useCallback, useEffect, useId, useState } from "react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import {
+  CalendarDays,
+  History,
+  LayoutGrid,
+  Mail,
+  MoreHorizontal,
+  NotebookPen,
+  Pause,
+  Play,
+  School,
+  Undo2,
+  UserMinus,
+} from "lucide-react";
+import { Badge } from "@qllh/ui/components/badge";
+import { Button } from "@qllh/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@qllh/ui/components/dropdown-menu";
+import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
+import { Input } from "@qllh/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
+import { toast } from "@qllh/ui/components/sonner";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { apiRequest, useErrorText } from "@/lib/api-client";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { BackButton } from "@/features/portals/shared/back-navigation";
+import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
+import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
+import { MascotLoader, MascotNotice } from "@/features/mascot";
+import { CorrectionDialog } from "./correction-dialog";
+
+export type Member = {
   id: string;
   classId: string;
   className: string;
@@ -45,17 +78,15 @@ type Student = {
     version: number;
   }[];
 };
-const tabKeys = [
-  ["overview", "m03StudentsOverview"],
-  ["classes", "m03StudentsClasses"],
-  ["history", "m03StudentsHistory"],
-  ["attendance", "m03StudentsAttendance"],
-  ["assignments", "m03StudentsAssignments"],
-  ["tuition", "m03StudentsTuition"],
-  ["notes", "m03StudentsNotes"],
-  ["changes", "m03StudentsChanges"],
-] as const;
+type MemberAction = "pause" | "return" | "withdraw";
 
+const isCurrent = (m: Member) => m.status === "ACTIVE" || m.status === "PAUSED";
+
+/**
+ * Trang chi tiết học viên (giáo viên): đầu trang thông tin, 4 tab một mục
+ * đích — Tổng quan (lớp đang học + thao tác), Các lớp (cả lớp cũ),
+ * Lịch sử (thay đổi trạng thái, sửa sai), Ghi chú riêng.
+ */
 export function StudentDetailScreen({
   studentId,
   tab,
@@ -66,442 +97,588 @@ export function StudentDetailScreen({
   const t = useTranslations();
   const errorText = useErrorText();
   const [student, setStudent] = useState<Student | null>(null);
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [action, setAction] = useState<{
     member: Member;
-    kind: "pause" | "return" | "withdraw";
+    kind: MemberAction;
   } | null>(null);
-  const [date, setDate] = useState("");
-  const [reason, setReason] = useState("");
-  const [keepSeat, setKeepSeat] = useState(true);
-  const [note, setNote] = useState("");
-  const [noteClass, setNoteClass] = useState("");
   const [correction, setCorrection] = useState<{
     member: Member;
-    changeId: string;
+    change: Member["changes"][number];
   } | null>(null);
-  const [correctStatus, setCorrectStatus] = useState<
-    "ACTIVE" | "PAUSED" | "WITHDRAWN" | "COMPLETED" | "TRANSFERRED"
-  >("ACTIVE");
-  const [impact, setImpact] = useState<{
-    affectedLessons: number;
-    excludedResults: number;
-    addedEligibility: number;
-    occupiedDelta: number;
-    personsDelta: number;
-  } | null>(null);
-  async function load() {
-    const r = await apiRequest<Student>(`/api/m03/students/${studentId}`);
-    if (r.ok) {
-      setStudent(r.data);
-      setNote(r.data.notes.find((x) => x.classId === null)?.body ?? "");
-    } else setMessage(errorText(r.code));
-  }
+
+  const load = useCallback(async () => {
+    const result = await apiRequest<Student>(`/api/m03/students/${studentId}`);
+    if (result.ok) {
+      setStudent(result.data);
+      setError(null);
+    } else setError(result.code);
+  }, [studentId]);
+
   useEffect(() => {
-    void apiRequest<Student>(`/api/m03/students/${studentId}`).then((r) => {
-      if (r.ok) {
-        setStudent(r.data);
-        setNote(r.data.notes.find((x) => x.classId === null)?.body ?? "");
-      } else setMessage(t("error"));
-    });
-  }, [studentId, t]);
-  const tabs = tabKeys.map(([id, key]) => ({
-    id,
-    label: t(key),
-    ...(["attendance", "assignments"].includes(id)
-      ? { badge: t("m03StudentsComing") }
-      : {}),
-  }));
+    void load();
+  }, [load]);
+
+  const back = (
+    <BackButton
+      fallbackHref="/giaovien/hoc-vien"
+      fallbackLabel={t("m03StudentsTitle")}
+    />
+  );
+  if (error)
+    return (
+      <div>
+        {back}
+        <MascotNotice
+          variant="error"
+          title={errorText(error)}
+          action={<Button onClick={() => void load()}>{t("retry")}</Button>}
+        />
+      </div>
+    );
+  if (!student)
+    return (
+      <div>
+        {back}
+        <MascotLoader active layout="page" />
+      </div>
+    );
+
+  const current = student.memberships.filter(isCurrent);
+  const changeCount = student.memberships.reduce(
+    (n, m) => n + m.changes.length,
+    0,
+  );
+  const tabs = [
+    { id: "tong-quan", label: t("m03StudentsOverview"), icon: LayoutGrid },
+    {
+      id: "lop-hoc",
+      label: t("m03StudentsAllClassesTab"),
+      icon: School,
+      badge: String(student.memberships.length),
+    },
+    {
+      id: "lich-su",
+      label: t("m03StudentsChanges"),
+      icon: History,
+      ...(changeCount ? { badge: String(changeCount) } : {}),
+    },
+    { id: "ghi-chu", label: t("m03StudentsNotes"), icon: NotebookPen },
+  ];
   const active = pickTab(tabs, tab);
-  async function submitAction() {
-    if (!action) return;
-    const body =
-      action.kind === "return"
-        ? { expectedVersion: action.member.version, reason }
-        : {
-            expectedVersion: action.member.version,
-            effectiveDate: date,
-            reason,
-            ...(action.kind === "pause" ? { keepSeat } : { confirmed: true }),
-          };
-    const r = await apiRequest(
-      `/api/m03/memberships/${action.member.id}/${action.kind}`,
-      { body },
-    );
-    setMessage(r.ok ? t("m03StudentsSaved") : errorText(r.code));
-    if (r.ok) {
-      setAction(null);
-      void load();
-    }
-  }
-  async function correctHistory(apply: boolean) {
-    if (!correction) return;
-    const input = {
-      changeId: correction.changeId,
-      toStatus: correctStatus,
-      effectiveDate: date,
-      keepSeat,
-      ...(apply ? { expectedVersion: correction.member.version, reason } : {}),
-    };
-    const r = await apiRequest<typeof impact>(
-      `/api/m03/memberships/${correction.member.id}/history/${apply ? "apply" : "preview"}`,
-      { body: input },
-    );
-    if (r.ok) {
-      setImpact(r.data);
-      if (apply) {
-        setCorrection(null);
-        setMessage(t("m03StudentsSaved"));
-        void load();
-      }
-    } else setMessage(errorText(r.code));
-  }
-  async function saveNote() {
-    const prior = student?.notes.find((x) => x.classId === (noteClass || null));
-    const url = noteClass
-      ? `/api/m03/students/${studentId}/classes/${noteClass}/note`
-      : `/api/m03/students/${studentId}/note`;
-    const r = await apiRequest(url, {
-      method: "PUT",
-      body: { body: note, expectedVersion: prior?.version ?? 0 },
-    });
-    setMessage(r.ok ? t("m03StudentsSaved") : errorText(r.code));
-    if (r.ok) void load();
-  }
+  const openAction = (member: Member, kind: MemberAction) =>
+    setAction({ member, kind });
+
   return (
-    <div className="space-y-5">
-      <Link href="/giaovien/hoc-vien" className="text-sm underline">
-        {t("m03StudentsBack")}
-      </Link>
-      <PageHeader
-        title={student?.name ?? t("m03StudentsTitle")}
-        description={
-          student
-            ? `${student.code} · ${student.chineseName ?? ""} · ${student.email ?? ""}`
-            : ""
-        }
-      />
+    <div>
+      {back}
+      <StudentHero student={student} activeCount={current.length} />
       <SectionTabs
         tabs={tabs}
         active={active}
         label={t("m03StudentsTitle")}
         variant="pills"
       />
-      {message && <p role="status">{message}</p>}
-      {student && (
-        <>
-          {active === "overview" && (
-            <div className="space-y-3 rounded-xl border bg-card p-4">
-              <p>
-                {t("m03StudentsJoined")}: {student.joinedAt.slice(0, 10)}
-              </p>
-              <p>
-                {t("m03StudentsTags")}:{" "}
-                {student.tags.map((x) => x.label).join(", ") ||
-                  t("m03StudentsNoData")}
-              </p>
-              <p>
-                {t("m03StudentsClasses")}:{" "}
-                {
-                  student.memberships.filter((m) =>
-                    ["ACTIVE", "PAUSED"].includes(m.status),
-                  ).length
-                }
-              </p>
-            </div>
-          )}
-          {active === "classes" && (
-            <div className="space-y-3">
-              {student.memberships
-                .filter((m) => ["ACTIVE", "PAUSED"].includes(m.status))
-                .map((m) => (
-                  <article
-                    key={m.id}
-                    className="space-y-2 rounded-xl border bg-card p-4"
-                  >
-                    <h2 className="font-semibold">
-                      {m.className} · {studentStatusLabel(t, m.status)}
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      {m.timezone} ·{" "}
-                      {m.keepSeat ? t("m03StudentsKeepSeat") : ""}
-                    </p>
-                    <div className="flex gap-2">
-                      {m.status === "ACTIVE" && (
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            setAction({ member: m, kind: "pause" })
-                          }
-                        >
-                          {t("m03StudentsPause")}
-                        </Button>
-                      )}
-                      {m.status === "PAUSED" && (
-                        <Button
-                          variant="outline"
-                          onClick={() =>
-                            setAction({ member: m, kind: "return" })
-                          }
-                        >
-                          {t("m03StudentsReturn")}
-                        </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        onClick={() =>
-                          setAction({ member: m, kind: "withdraw" })
-                        }
-                      >
-                        {t("m03StudentsWithdraw")}
-                      </Button>
-                    </div>
-                  </article>
-                ))}
-            </div>
-          )}
-          {active === "history" && (
-            <div className="space-y-2">
-              {student.memberships.map((m) => (
-                <article key={m.id} className="rounded-xl border p-4">
-                  {m.className} · {studentStatusLabel(t, m.status)} ·{" "}
-                  {m.joinedAt.slice(0, 10)}
-                  {m.endedAt ? ` – ${m.endedAt.slice(0, 10)}` : ""}
-                </article>
-              ))}
-            </div>
-          )}
-          {(active === "attendance" || active === "assignments") && (
-            <div className="rounded-xl border bg-card p-6">
-              {t("m03StudentsComing")}
-            </div>
-          )}
-          {active === "tuition" && (
-            <div className="space-y-2">
-              {student.memberships.map((m) => (
-                <article key={m.id} className="rounded-xl border p-4">
-                  {m.className}: {t("m03StudentsFeeSnapshot")}{" "}
-                  {m.fee
-                    ? `${m.fee.originalFee} ${m.fee.currency}`
-                    : t("m03StudentsNoData")}{" "}
-                  · {t("m03StudentsNoLedger")}
-                </article>
-              ))}
-            </div>
-          )}
-          {active === "notes" && (
-            <div className="space-y-3 rounded-xl border p-4">
-              <label className="block text-sm">
-                {t("m03StudentsClasses")}
-                <select
-                  className="ml-2 rounded border bg-background p-2"
-                  value={noteClass}
-                  onChange={(e) => {
-                    setNoteClass(e.target.value);
-                    setNote(
-                      student.notes.find(
-                        (n) => n.classId === (e.target.value || null),
-                      )?.body ?? "",
-                    );
-                  }}
-                >
-                  <option value="">{t("m03StudentsOverview")}</option>
-                  {student.memberships.map((m) => (
-                    <option key={m.id} value={m.classId}>
-                      {m.className}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <textarea
-                className="min-h-28 w-full rounded border bg-background p-2"
-                aria-label={t("m03StudentsNoteBody")}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+      {active === "tong-quan" ? (
+        current.length ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            {current.map((member) => (
+              <MemberCard
+                key={member.id}
+                member={member}
+                onAction={(kind) => openAction(member, kind)}
               />
-              <Button onClick={() => void saveNote()}>
-                {t("m03StudentsSave")}
-              </Button>
-            </div>
-          )}
-          {active === "changes" && (
-            <div className="space-y-2">
-              {student.memberships.flatMap((m) =>
-                m.changes.map((c) => (
-                  <article key={c.id} className="rounded-xl border p-4">
-                    {m.className}:{" "}
-                    {c.fromStatus ? studentStatusLabel(t, c.fromStatus) : "—"} →{" "}
-                    {studentStatusLabel(t, c.toStatus)} ·{" "}
-                    {c.effectiveAt.slice(0, 10)} {c.voidedAt ? "(void)" : ""}
-                    <p className="text-sm text-muted-foreground">{c.reason}</p>
-                    {!c.voidedAt && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setCorrection({ member: m, changeId: c.id });
-                          setCorrectStatus(c.toStatus as typeof correctStatus);
-                          setDate(c.effectiveAt.slice(0, 10));
-                          setKeepSeat(m.keepSeat);
-                          setImpact(null);
-                        }}
-                      >
-                        {t("m03StudentsCorrect")}
-                      </Button>
-                    )}
-                  </article>
-                )),
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {correction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("m03StudentsCorrect")}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-md space-y-3 rounded-xl bg-background p-5 shadow-xl">
-            <h2 className="font-semibold">{t("m03StudentsCorrect")}</h2>
-            <select
-              className="w-full rounded border bg-background p-2"
-              aria-label={t("m03StudentsStatus")}
-              value={correctStatus}
-              onChange={(e) => {
-                setCorrectStatus(e.target.value as typeof correctStatus);
-                setImpact(null);
-              }}
-            >
-              {[
-                "ACTIVE",
-                "PAUSED",
-                "WITHDRAWN",
-                "COMPLETED",
-                "TRANSFERRED",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-            <Input
-              type="date"
-              aria-label={t("m03StudentsEffectiveDate")}
-              value={date}
-              onChange={(e) => {
-                setDate(e.target.value);
-                setImpact(null);
-              }}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={keepSeat}
-                onChange={(e) => {
-                  setKeepSeat(e.target.checked);
-                  setImpact(null);
-                }}
-              />{" "}
-              {t("m03StudentsKeepSeat")}
-            </label>
-            <Input
-              aria-label={t("m03StudentsReason")}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-            <Button
-              disabled={!date}
-              variant="outline"
-              onClick={() => void correctHistory(false)}
-            >
-              {t("m03StudentsPreview")}
-            </Button>
-            {impact && (
-              <p role="status" className="text-sm">
-                {t("m03StudentsAffectedLessons")}: {impact.affectedLessons};{" "}
-                {t("m03StudentsExcludedResults")}: {impact.excludedResults}; Δ{" "}
-                {t("m03StudentsMemberships")}: {impact.personsDelta}; Δ{" "}
-                {t("m03StudentsClasses")}: {impact.occupiedDelta}
-              </p>
-            )}
-            <div className="flex gap-2">
-              <Button
-                disabled={!impact || !reason}
-                onClick={() => void correctHistory(true)}
-              >
-                {t("m03StudentsApply")}
-              </Button>
-              <Button variant="outline" onClick={() => setCorrection(null)}>
-                {t("m03StudentsBack")}
-              </Button>
-            </div>
+            ))}
           </div>
-        </div>
-      )}
-      {action && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("m03StudentsConfirm")}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        >
-          <div className="w-full max-w-md space-y-3 rounded-xl bg-background p-5 shadow-xl">
-            <h2 className="font-semibold">
-              {t(
-                action.kind === "pause"
-                  ? "m03StudentsPause"
-                  : action.kind === "return"
-                    ? "m03StudentsReturn"
-                    : "m03StudentsWithdraw",
-              )}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {t(
-                action.kind === "pause"
-                  ? "m03StudentsPauseHint"
-                  : action.kind === "return"
-                    ? "m03StudentsReturnHint"
-                    : "m03StudentsWithdrawHint",
-              )}
-            </p>
-            {action.kind !== "return" && (
-              <Input
-                type="date"
-                aria-label={t("m03StudentsEffectiveDate")}
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            )}
-            <Input
-              aria-label={t("m03StudentsReason")}
-              placeholder={t("m03StudentsReason")}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
+        ) : (
+          <MascotNotice
+            variant="empty"
+            density="compact"
+            title={t("m03StudentsNoCurrentClass")}
+            description={t("m03StudentsNoCurrentClassHint")}
+          />
+        )
+      ) : null}
+      {active === "lop-hoc" ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[
+            ...current,
+            ...student.memberships.filter((m) => !isCurrent(m)),
+          ].map((member) => (
+            <MemberCard
+              key={member.id}
+              member={member}
+              onAction={(kind) => openAction(member, kind)}
             />
-            {action.kind === "pause" && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={keepSeat}
-                  onChange={(e) => setKeepSeat(e.target.checked)}
-                />{" "}
-                {t("m03StudentsKeepSeat")}
-              </label>
-            )}
-            <div className="flex gap-2">
-              <Button
-                disabled={!reason || (action.kind !== "return" && !date)}
-                onClick={() => void submitAction()}
-              >
-                {t("m03StudentsConfirm")}
-              </Button>
-              <Button variant="outline" onClick={() => setAction(null)}>
-                {t("m03StudentsBack")}
-              </Button>
-            </div>
-          </div>
+          ))}
         </div>
-      )}
+      ) : null}
+      {active === "lich-su" ? (
+        <ChangesTimeline
+          memberships={student.memberships}
+          onCorrect={(member, change) => setCorrection({ member, change })}
+        />
+      ) : null}
+      {active === "ghi-chu" ? (
+        <NotesTab student={student} onSaved={() => void load()} />
+      ) : null}
+
+      {action ? (
+        <MemberActionDialog
+          member={action.member}
+          kind={action.kind}
+          onClose={() => setAction(null)}
+          onDone={() => void load()}
+        />
+      ) : null}
+      {correction ? (
+        <CorrectionDialog
+          member={correction.member}
+          change={correction.change}
+          onClose={() => setCorrection(null)}
+          onDone={() => void load()}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function StudentHero({
+  student,
+  activeCount,
+}: {
+  student: Student;
+  activeCount: number;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  return (
+    <section className="mb-6 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
+      <div className="flex flex-col gap-4 bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-5 sm:flex-row sm:items-center sm:p-6">
+        <div
+          aria-hidden
+          className="grid size-16 shrink-0 place-items-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground"
+        >
+          {student.name.trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-tight break-words">
+            {student.name}
+            {student.chineseName ? (
+              <span className="ml-2 text-lg font-normal text-muted-foreground">
+                {student.chineseName}
+              </span>
+            ) : null}
+          </h1>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="font-mono">{student.code}</span>
+            {student.email ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Mail aria-hidden className="size-3.5" />
+                {student.email}
+              </span>
+            ) : null}
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays aria-hidden className="size-3.5" />
+              {t("m03StudentsJoinedOn", {
+                date: format.dateTime(new Date(student.joinedAt), {
+                  dateStyle: "medium",
+                }),
+              })}
+            </span>
+          </p>
+          {student.tags.length ? (
+            <div className="flex flex-wrap gap-1 pt-1">
+              {student.tags.map((tag) => (
+                <Badge
+                  key={tag.label}
+                  variant="outline"
+                  className="bg-background font-normal"
+                >
+                  {tag.label}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <div className="rounded-xl bg-background/80 px-4 py-2 text-center ring-1 ring-foreground/5">
+          <div className="text-2xl font-semibold tabular-nums">
+            {activeCount}
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {t("m03StudentsCurrentClasses")}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MemberCard({
+  member,
+  onAction,
+}: {
+  member: Member;
+  onAction: (kind: MemberAction) => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const day = (value: string) =>
+    format.dateTime(new Date(value), {
+      dateStyle: "medium",
+      timeZone: member.timezone,
+    });
+  const current = isCurrent(member);
+  const facts = [
+    {
+      label: t("m03StudentsJoined"),
+      value: member.endedAt
+        ? `${day(member.joinedAt)} – ${day(member.endedAt)}`
+        : day(member.joinedAt),
+    },
+    {
+      label: t("m03StudentsFeeSnapshot"),
+      value: member.fee
+        ? format.number(Number(member.fee.originalFee), {
+            style: "currency",
+            currency: member.fee.currency,
+            maximumFractionDigits: 0,
+          })
+        : "—",
+    },
+  ];
+  return (
+    <article
+      className={cn(
+        "grid content-start gap-3 rounded-2xl border bg-card p-5 shadow-xs",
+        !current && "bg-muted/30",
+      )}
+    >
+      <header className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/giaovien/lop-hoc/${member.classId}`}
+            className="font-semibold break-words hover:underline"
+          >
+            {member.className}
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <AdmissionBadge kind="Membership" status={member.status} />
+            {member.status === "PAUSED" ? (
+              <span className="text-xs text-muted-foreground">
+                {member.keepSeat
+                  ? t("m03StudentsSeatKept")
+                  : t("m03StudentsSeatReleased")}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {current ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("m03StudentsActionsFor", {
+                    name: member.className,
+                  })}
+                />
+              }
+            >
+              <MoreHorizontal aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {member.status === "ACTIVE" ? (
+                <DropdownMenuItem onClick={() => onAction("pause")}>
+                  <Pause aria-hidden />
+                  {t("m03StudentsPause")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => onAction("return")}>
+                  <Play aria-hidden />
+                  {t("m03StudentsReturn")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => onAction("withdraw")}
+              >
+                <UserMinus aria-hidden />
+                {t("m03StudentsWithdraw")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
+      </header>
+      <dl className="grid grid-cols-2 gap-3 text-sm">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+            <dd className="font-medium">{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </article>
+  );
+}
+
+function ChangesTimeline({
+  memberships,
+  onCorrect,
+}: {
+  memberships: Member[];
+  onCorrect: (member: Member, change: Member["changes"][number]) => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const rows = memberships
+    .flatMap((member) => member.changes.map((change) => ({ member, change })))
+    .sort((a, b) => b.change.effectiveAt.localeCompare(a.change.effectiveAt));
+  if (!rows.length)
+    return (
+      <MascotNotice
+        variant="empty"
+        density="compact"
+        title={t("m03StudentsNoChanges")}
+      />
+    );
+  const status = (value: string) => t(`m03StudentsStatus_${value}`);
+  return (
+    <ol className="divide-y overflow-hidden rounded-2xl border bg-card shadow-xs">
+      {rows.map(({ member, change }) => (
+        <li
+          key={change.id}
+          className={cn(
+            "flex flex-wrap items-start gap-x-4 gap-y-2 px-5 py-4",
+            change.voidedAt && "opacity-60",
+          )}
+        >
+          <time
+            dateTime={change.effectiveAt}
+            className="w-28 shrink-0 text-sm font-medium tabular-nums"
+          >
+            {format.dateTime(new Date(change.effectiveAt), {
+              dateStyle: "medium",
+              timeZone: member.timezone,
+            })}
+          </time>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm">
+              <span className="font-medium">{member.className}</span>
+              {" · "}
+              {change.fromStatus
+                ? t("m03StudentsChangeFromTo", {
+                    from: status(change.fromStatus),
+                    to: status(change.toStatus),
+                  })
+                : status(change.toStatus)}
+              {change.voidedAt ? (
+                <Badge variant="outline" className="ml-2 font-normal">
+                  {t("m03StudentsVoided")}
+                </Badge>
+              ) : null}
+            </p>
+            {change.reason ? (
+              <p className="text-sm text-muted-foreground">{change.reason}</p>
+            ) : null}
+          </div>
+          {!change.voidedAt ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onCorrect(member, change)}
+            >
+              <Undo2 aria-hidden />
+              {t("m03StudentsCorrect")}
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MemberActionDialog({
+  member,
+  kind,
+  onClose,
+  onDone,
+}: {
+  member: Member;
+  kind: MemberAction;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useTranslations();
+  const dateId = useId();
+  const title = {
+    pause: "m03StudentsPauseTitle",
+    return: "m03StudentsReturnTitle",
+    withdraw: "m03StudentsWithdrawTitle",
+  } as const;
+  const hint = {
+    pause: "m03StudentsPauseHint",
+    return: "m03StudentsReturnHint",
+    withdraw: "m03StudentsWithdrawHint",
+  } as const;
+  const label = {
+    pause: "m03StudentsPause",
+    return: "m03StudentsReturn",
+    withdraw: "m03StudentsWithdraw",
+  } as const;
+  return (
+    <ActionDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t(title[kind], { name: member.className })}
+      description={t(hint[kind])}
+      submitLabel={t(label[kind])}
+      destructive={kind === "withdraw"}
+      successText={t("m03StudentsSaved")}
+      onSubmit={async (form) => {
+        const reason = String(form.get("reason") ?? "");
+        const effectiveDate = String(form.get("effectiveDate") ?? "");
+        const body =
+          kind === "return"
+            ? { expectedVersion: member.version, reason }
+            : {
+                expectedVersion: member.version,
+                effectiveDate,
+                reason,
+                ...(kind === "pause"
+                  ? { keepSeat: form.get("keepSeat") === "on" }
+                  : { confirmed: true }),
+              };
+        const result = await apiRequest(
+          `/api/m03/memberships/${member.id}/${kind}`,
+          { body },
+        );
+        if (result.ok) onDone();
+        return result;
+      }}
+    >
+      {kind !== "return" ? (
+        <Field>
+          <FieldLabel htmlFor={dateId}>
+            {t("m03StudentsEffectiveDate")}
+          </FieldLabel>
+          <Input
+            id={dateId}
+            type="date"
+            name="effectiveDate"
+            required
+            defaultValue={new Date().toLocaleDateString("en-CA", {
+              timeZone: member.timezone,
+            })}
+          />
+          <FieldDescription>
+            {t("m03StudentsEffectiveDateHint", { timezone: member.timezone })}
+          </FieldDescription>
+        </Field>
+      ) : null}
+      {kind === "pause" ? (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="keepSeat"
+            defaultChecked
+            className="mt-0.5 size-4 accent-primary"
+          />
+          <span>
+            <span className="font-medium">{t("m03StudentsKeepSeat")}</span>
+            <span className="block text-muted-foreground">
+              {t("m03StudentsKeepSeatHint")}
+            </span>
+          </span>
+        </label>
+      ) : null}
+    </ActionDialog>
+  );
+}
+
+function NotesTab({
+  student,
+  onSaved,
+}: {
+  student: Student;
+  onSaved: () => void;
+}) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const ids = { scope: useId(), body: useId() };
+  const [scope, setScope] = useState("");
+  const noteFor = (classId: string) =>
+    student.notes.find((n) => n.classId === (classId || null));
+  const [body, setBody] = useState(noteFor("")?.body ?? "");
+  const [saving, setSaving] = useState(false);
+  const prior = noteFor(scope);
+  const dirty = body !== (prior?.body ?? "");
+
+  async function save() {
+    setSaving(true);
+    const url = scope
+      ? `/api/m03/students/${student.id}/classes/${scope}/note`
+      : `/api/m03/students/${student.id}/note`;
+    const result = await apiRequest(url, {
+      method: "PUT",
+      body: { body, expectedVersion: prior?.version ?? 0 },
+    });
+    setSaving(false);
+    if (!result.ok) {
+      toast.error(errorText(result.code));
+      return;
+    }
+    toast.success(t("m03StudentsSaved"));
+    onSaved();
+  }
+
+  return (
+    <section className="grid max-w-3xl gap-4 rounded-2xl border bg-card p-5 shadow-xs">
+      <p className="text-sm text-muted-foreground">
+        {t("m03StudentsNotesHint")}
+      </p>
+      <Field>
+        <FieldLabel htmlFor={ids.scope}>{t("m03StudentsNoteScope")}</FieldLabel>
+        <NativeSelect
+          id={ids.scope}
+          className="w-full sm:w-80"
+          value={scope}
+          onChange={(event) => {
+            setScope(event.target.value);
+            setBody(noteFor(event.target.value)?.body ?? "");
+          }}
+        >
+          <NativeSelectOption value="">
+            {t("m03StudentsNoteGeneral")}
+          </NativeSelectOption>
+          {student.memberships.map((m) => (
+            <NativeSelectOption key={m.id} value={m.classId}>
+              {m.className}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={ids.body}>{t("m03StudentsNoteBody")}</FieldLabel>
+        <Textarea
+          id={ids.body}
+          rows={6}
+          maxLength={5000}
+          placeholder={t("m03StudentsNotePlaceholder")}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+        />
+      </Field>
+      <div className="flex justify-end">
+        <Button
+          disabled={!dirty || !body.trim() || saving}
+          onClick={() => void save()}
+        >
+          {saving ? t("formSaving") : t("m03StudentsSave")}
+        </Button>
+      </div>
+    </section>
   );
 }

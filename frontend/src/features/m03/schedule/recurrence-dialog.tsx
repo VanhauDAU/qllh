@@ -24,7 +24,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { WeekdayPicker } from "@/features/m02/classrooms/form-fields";
-import { useLessonTime } from "./schedule-parts";
+import { localDateKey, useLessonTime } from "./schedule-parts";
 
 type Rule = {
   schemaVersion: 1;
@@ -106,7 +106,12 @@ export function RecurrenceDialog({
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const ids = { days: useId(), start: useId(), past: useId() };
+  const ids = {
+    days: useId(),
+    interval: useId(),
+    end: useId(),
+    past: useId(),
+  };
   const [startDate, setStartDate] = useState("");
   const [weekdays, setWeekdays] = useState<number[]>([]);
   const [startLocal, setStartLocal] = useState("19:00");
@@ -246,15 +251,31 @@ export function RecurrenceDialog({
   }
 
   const blocking = preview?.blocking;
+  // Ngày bắt đầu đã qua → hiện ô lý do ngay, không đợi xem trước.
+  const today = localDateKey(new Date(), viewerTimezone ?? "UTC");
+  const needsPastReason =
+    (startDate !== "" && startDate < today) || (blocking?.past ?? 0) > 0;
+  const missingPastReason =
+    Boolean(blocking && blocking.past > 0) && !pastReason.trim();
   const blocked = Boolean(
     blocking &&
     (blocking.dstRequired > 0 ||
       blocking.batchExceeded ||
       blocking.classExceeded ||
       blocking.horizonExceeded ||
-      (blocking.past > 0 && !pastReason.trim()) ||
+      missingPastReason ||
       preview!.lessonCount === 0),
   );
+  // Vì sao nút tạo còn khóa: nói rõ ở chân hộp thoại.
+  const footerHint = !rule
+    ? t("m03ScheduleNeedRule")
+    : !preview
+      ? t("m03ScheduleNeedPreview")
+      : missingPastReason
+        ? t("m03ScheduleNeedPastReason", { count: blocking!.past })
+        : blocking && blocking.dstRequired > 0
+          ? t("m03ScheduleNeedDst", { count: blocking.dstRequired })
+          : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -269,29 +290,24 @@ export function RecurrenceDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-5 overflow-y-auto px-5 py-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <label htmlFor={ids.start} className="text-sm font-medium">
-                {t("m03ScheduleStartDate")}
-              </label>
-              <Input
-                id={ids.start}
-                type="date"
-                value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
-              />
-            </div>
-            <div className="grid gap-1.5">
-              <span id={ids.days} className="text-sm font-medium">
-                {t("m03ScheduleWeekdays")}
-              </span>
-              <WeekdayPicker
-                id={`${ids.days}-picker`}
-                labelledBy={ids.days}
-                value={weekdays}
-                onChange={setWeekdays}
-              />
-            </div>
+          <div className="grid gap-1.5">
+            <span id={ids.days} className="text-sm font-medium">
+              {t("m03ScheduleWeekdays")}
+            </span>
+            <WeekdayPicker
+              id={`${ids.days}-picker`}
+              labelledBy={ids.days}
+              value={weekdays}
+              onChange={setWeekdays}
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <LabeledInput
+              label={t("m03ScheduleStartDate")}
+              type="date"
+              value={startDate}
+              onChange={setStartDate}
+            />
             <LabeledInput
               label={t("m03ScheduleStartTime")}
               type="time"
@@ -306,19 +322,34 @@ export function RecurrenceDialog({
               value={duration}
               onChange={setDuration}
             />
-            <LabeledInput
-              label={t("m03ScheduleIntervalWeeks")}
-              type="number"
-              min={1}
-              max={4}
-              value={intervalWeeks}
-              onChange={setIntervalWeeks}
-            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             <div className="grid gap-1.5">
-              <span className="text-sm font-medium">
+              <label htmlFor={ids.interval} className="text-sm font-medium">
+                {t("m03ScheduleRepeat")}
+              </label>
+              <NativeSelect
+                id={ids.interval}
+                className="w-full"
+                value={intervalWeeks}
+                onChange={(event) => setIntervalWeeks(event.target.value)}
+              >
+                {[1, 2, 3, 4].map((weeks) => (
+                  <NativeSelectOption key={weeks} value={String(weeks)}>
+                    {t("m03ScheduleEveryWeeks", { count: weeks })}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="grid gap-1.5">
+              <span id={ids.end} className="text-sm font-medium">
                 {t("m03ScheduleEnds")}
               </span>
-              <div className="flex gap-2">
+              <div
+                role="group"
+                aria-labelledby={ids.end}
+                className="grid grid-cols-[auto_minmax(0,1fr)] gap-2"
+              >
                 <NativeSelect
                   aria-label={t("m03ScheduleEnds")}
                   value={endKind}
@@ -363,6 +394,37 @@ export function RecurrenceDialog({
             {t("m03ScheduleSkipHolidays")}
           </label>
 
+          {needsPastReason ? (
+            <div className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-400/30 dark:bg-amber-400/10">
+              <p className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-200">
+                <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  {blocking && blocking.past > 0
+                    ? t("m03SchedulePastWarning", { count: blocking.past })
+                    : t("m03SchedulePastStart")}
+                </span>
+              </p>
+              <label htmlFor={ids.past} className="text-sm font-medium">
+                {t("m03SchedulePastReason")}
+                <span aria-hidden className="text-destructive">
+                  {" "}
+                  *
+                </span>
+              </label>
+              <Textarea
+                id={ids.past}
+                rows={2}
+                maxLength={500}
+                required
+                aria-invalid={missingPastReason || undefined}
+                placeholder={t("m03SchedulePastReasonPlaceholder")}
+                className="bg-background"
+                value={pastReason}
+                onChange={(event) => setPastReason(event.target.value)}
+              />
+            </div>
+          ) : null}
+
           {preview ? (
             <section className="grid gap-3" aria-live="polite">
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -397,7 +459,7 @@ export function RecurrenceDialog({
                   })}
                 </Warning>
               ) : null}
-              <ol className="divide-y rounded-lg border">
+              <ol className="max-h-72 divide-y overflow-y-auto rounded-lg border">
                 {preview.rows.map((row) => {
                   const key = `${row.localDate} ${row.startLocal}`;
                   const muted =
@@ -416,7 +478,7 @@ export function RecurrenceDialog({
                       </span>
                       <span className="tabular-nums">
                         {row.startLocal}–{row.endLocal ?? "—"}
-                        {row.viewer ? (
+                        {row.viewer && row.viewer.time !== row.startLocal ? (
                           <span className="block text-xs text-muted-foreground no-underline">
                             {t("m03ScheduleViewerTime", {
                               time: row.viewer.time,
@@ -471,29 +533,21 @@ export function RecurrenceDialog({
                   );
                 })}
               </ol>
-              {blocking && blocking.past > 0 ? (
-                <div className="grid gap-1.5">
-                  <label htmlFor={ids.past} className="text-sm font-medium">
-                    {t("m03SchedulePastReason")}
-                  </label>
-                  <Textarea
-                    id={ids.past}
-                    maxLength={500}
-                    value={pastReason}
-                    onChange={(event) => setPastReason(event.target.value)}
-                  />
-                </div>
-              ) : null}
             </section>
           ) : null}
         </div>
-        <DialogFooter className="m-0 flex-wrap border-t px-5 py-3">
+        <DialogFooter className="m-0 flex-wrap items-center border-t px-5 py-3">
+          {footerHint ? (
+            <p className="mr-auto text-xs text-muted-foreground sm:max-w-64">
+              {footerHint}
+            </p>
+          ) : null}
           <DialogClose render={<Button type="button" variant="outline" />}>
             {t("actionCancel")}
           </DialogClose>
           <Button
             type="button"
-            variant="outline"
+            variant={preview ? "outline" : "default"}
             disabled={!rule || busy}
             onClick={() => void runPreview()}
           >

@@ -59,7 +59,16 @@ type ReasonAction = "cancel" | "complete" | "reopen";
  * tạo lịch lặp/buổi lẻ, công bố, sửa, hủy/bù/khôi phục, hoàn thành/mở lại,
  * xóa nháp (mục 8.11, SCHEDULE-001–047).
  */
-export function ClassScheduleTab({ classId, readOnly }: ClassTabProps) {
+export function ClassScheduleTab({
+  classId,
+  readOnly,
+  planned,
+  plannedAction,
+}: ClassTabProps & {
+  /** Tóm tắt lịch dự kiến của lớp (M02), hiện cạnh thống kê. */
+  planned?: React.ReactNode;
+  plannedAction?: React.ReactNode;
+}) {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
@@ -167,29 +176,85 @@ export function ClassScheduleTab({ classId, readOnly }: ClassTabProps) {
   }
 
   const stats = data.stats;
+  const scheduled = stats.scheduled + stats.completed;
+  const progress = stats.planned
+    ? Math.min(100, Math.round((scheduled / stats.planned) * 100))
+    : null;
   const statItems = [
-    {
-      label: t("m03ScheduleStatScheduled"),
-      value: stats.planned
-        ? `${stats.scheduled + stats.completed}/${stats.planned}`
-        : String(stats.scheduled + stats.completed),
-    },
-    { label: t("m03ScheduleStatCompleted"), value: String(stats.completed) },
-    { label: t("m03ScheduleStatCancelled"), value: String(stats.cancelled) },
-    { label: t("m03ScheduleStatMakeup"), value: String(stats.makeup) },
-    { label: t("m03ScheduleStatDrafts"), value: String(stats.drafts) },
+    { label: t("m03ScheduleStatCompleted"), value: stats.completed },
+    { label: t("m03ScheduleStatCancelled"), value: stats.cancelled },
+    { label: t("m03ScheduleStatMakeup"), value: stats.makeup },
+    { label: t("m03ScheduleStatDrafts"), value: stats.drafts },
   ];
 
   return (
     <div className="grid gap-4">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {statItems.map((item) => (
-          <div key={item.label} className="rounded-xl border bg-card px-4 py-3">
-            <dt className="text-xs text-muted-foreground">{item.label}</dt>
-            <dd className="text-xl font-semibold tabular-nums">{item.value}</dd>
+      <section
+        className={cn(
+          "grid overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs",
+          planned && "lg:grid-cols-2",
+        )}
+      >
+        {planned ? (
+          <div className="grid content-start gap-3 border-b p-5 lg:border-r lg:border-b-0">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold">
+                {t("m02ClassroomsPlannedSchedule")}
+              </h2>
+              {plannedAction}
+            </div>
+            <div className="text-sm">{planned}</div>
+            <p className="text-xs text-muted-foreground">
+              {t("m02ClassroomsPlannedScheduleHint")}
+            </p>
           </div>
-        ))}
-      </dl>
+        ) : null}
+        <div className="grid content-start gap-4 p-5">
+          <div className="grid gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm text-muted-foreground">
+                {t("m03ScheduleStatScheduled")}
+              </span>
+              <span className="text-2xl font-semibold tabular-nums">
+                {scheduled}
+                {stats.planned ? (
+                  <span className="text-base font-normal text-muted-foreground">
+                    /{stats.planned}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+            {progress !== null ? (
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+                aria-label={t("m03ScheduleStatScheduled")}
+                className="h-2 overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            ) : null}
+          </div>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {statItems.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl bg-muted/50 px-3 py-2"
+              >
+                <dt className="text-xs text-muted-foreground">{item.label}</dt>
+                <dd className="text-lg font-semibold tabular-nums">
+                  {item.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
       {stats.overdue > 0 && editable ? (
         <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
           {t("m03ScheduleOverdue", { count: stats.overdue })}
@@ -265,6 +330,14 @@ export function ClassScheduleTab({ classId, readOnly }: ClassTabProps) {
               title={t("m03ScheduleEmpty")}
               description={
                 editable ? t("m03ScheduleEmptyHint") : t("m03ScheduleEmptyRead")
+              }
+              action={
+                editable && data.lessons.length === 0 ? (
+                  <Button onClick={() => setRecurrenceOpen(true)}>
+                    <CalendarRange aria-hidden />
+                    {t("m03ScheduleCreateRecurrence")}
+                  </Button>
+                ) : undefined
               }
             />
           </div>
