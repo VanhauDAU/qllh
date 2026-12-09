@@ -1,6 +1,6 @@
 # M03 — Thiết kế chi tiết vận hành lớp: học viên, lịch học, điểm danh
 
-Trạng thái: **Proposed** (đề xuất), ngày 10/12/2026 — chờ chủ dự án phê duyệt. Tài liệu này chuyển các yêu cầu `STUDENT-001`–`045`, `SCHEDULE-001`–`056`, `ATTENDANCE-001`–`057` và nghiệm thu `AT-014`–`AT-018` của SRS V1 thành thiết kế có thể triển khai. Đây **chưa** phải bằng chứng chức năng đã được code hoặc kiểm thử. Không bắt đầu code M03 khi tài liệu này và [ADR 0006](../adr/0006-m03-schedule-attendance.md) chưa được duyệt; các quyết định mở ở mục 18 phải có câu trả lời (hoặc chấp nhận phương án đề xuất) trước.
+Trạng thái: **Accepted**, ngày 10/12/2026. Chủ dự án đã duyệt thiết kế và trả lời các quyết định Q01–Q13 ở mục 18 (Q13 chọn khác phương án đề xuất); được phép triển khai M03 theo tài liệu này. Tài liệu này chuyển các yêu cầu `STUDENT-001`–`045`, `SCHEDULE-001`–`056`, `ATTENDANCE-001`–`057` và nghiệm thu `AT-014`–`AT-018` của SRS V1 thành thiết kế có thể triển khai. Đây **chưa** phải bằng chứng chức năng đã được code hoặc kiểm thử. Kiến trúc ghi nhận tại [ADR 0006](../adr/0006-m03-schedule-attendance.md). Nếu chủ dự án điều chỉnh quyết định sau này, cập nhật tài liệu, ADR và test cùng lúc.
 
 Nguồn quyết định:
 
@@ -661,7 +661,7 @@ Mọi màn có `vi`, `en`, `zh-CN`; Sáng/Tối/Theo thiết bị; mobile/deskto
 ### 12.1 Giáo viên
 
 - Menu **Lịch dạy**, Đào tạo › **Điểm danh**, **Học viên** chuyển từ “Sắp có” sang mở (`navigation/teacher.ts`).
-- **Lịch dạy** (`SCHEDULE-053`): chế độ ngày/tuần/tháng/danh sách, lọc lớp/trạng thái/hình thức; buổi nháp viền nét đứt; kéo thả mở dialog xác nhận + kiểm tra trùng; mobile mặc định danh sách.
+- **Lịch dạy** (`SCHEDULE-053`): chế độ ngày/tuần/tháng/danh sách, lọc lớp/trạng thái/hình thức; buổi nháp viền nét đứt; kéo thả mở dialog xác nhận + kiểm tra trùng; mobile mặc định danh sách. Buổi online hiện link đầy đủ và nút sao chép (Q13).
 - **Chi tiết lớp** mở tab **Lịch học** (danh sách buổi, nút “Tạo lịch” → dialog preview, công bố hàng loạt, hủy/bù/khôi phục/hoàn thành, thống kê số buổi mục 8.11) và **Điểm danh** (ma trận học viên × buổi, lọc, thống kê lớp, xuất CSV — `ATTENDANCE-053`). Tổng quan lớp thêm “việc cần làm”: buổi đã qua chưa điểm danh/chưa hoàn thành, báo vắng chờ, yêu cầu nghỉ/quay lại.
 - **Màn điểm danh một buổi**: danh sách roster (người không đủ điều kiện hiện mờ kèm lý do), chọn nhanh bốn trạng thái, phút muộn/về sớm, ghi chú cho học viên/ghi chú nội bộ, báo vắng liên quan, thanh “Lưu điểm danh” dính dưới với preview số lượng; dialog rời trang.
 - **Điểm danh** (menu): việc cần làm toàn workspace (buổi cần điểm danh, báo vắng chờ, đối soát mở).
@@ -694,7 +694,7 @@ Email không chứa link họp, ghi chú nội bộ hay token (`NOTIFY-011`); ch
 
 ## 13. Bảo mật và riêng tư
 
-- Link họp: mã hóa AES-256-GCM (`DATA_ENCRYPTION_KEY`, `keyVersion`) như M02; chỉ giải mã trong `join` và khi giáo viên mở form sửa buổi; không log, không vào revision/audit/outbox/notification/CSV/`.ics`; validate `https:` và độ dài ≤2.048 (`SCHEDULE-039/044/056`).
+- Link họp: mã hóa AES-256-GCM (`DATA_ENCRYPTION_KEY`, `keyVersion`) như M02; chỉ giải mã trong `join` của học viên và trong DTO của giáo viên chủ workspace (Q13: lịch dạy, danh sách/chi tiết/form sửa buổi, kèm nút sao chép; giải mã ở server cho từng buổi trả về, không cache ở client ngoài phiên); không log, không vào revision/audit/outbox/notification/CSV/`.ics`; validate `https:` và độ dài ≤2.048 (`SCHEDULE-039/044/056`).
 - Học viên không đọc bảng `Lesson`; mọi DTO học viên whitelist cột (M03-D08); không bao giờ trả danh sách bạn học, ghi chú nội bộ (`LessonPrivateNote`, `AttendancePrivateNote`, `StudentNote`), lý do nội bộ.
 - Xung đột lịch xuyên workspace chỉ tính trên membership của chính học viên; giáo viên chỉ thấy số học viên **trong workspace mình** bị trùng, không thấy lớp/giáo viên khác (`SCHEDULE-022`).
 - Văn bản tự do (lý do, ghi chú, tiêu đề, nội dung dự kiến) lưu dạng text thuần, render escape; không HTML (`AT-036`).
@@ -777,25 +777,25 @@ Giữ tiêu chí của [thiết kế M01](m01-thiet-ke-chi-tiet.md) và [M02](m0
 - Ready: thao tác chạm lịch đã chỉ rõ khóa `Workspace`; thao tác chạm membership đi qua `withCapacityLock`; mọi so sánh thời gian dùng giờ database; quyết định mục 18 liên quan đã được duyệt.
 - Done: test race 15.2 tương ứng với PostgreSQL thật; không có đường đọc `Lesson` của học viên ngoài hàm projection; không có link họp trong email/`.ics`/CSV/log (test quét payload outbox); `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` PASS và ghi rõ test chưa chạy.
 
-## 18. Quyết định cần chủ dự án phê duyệt
+## 18. Quyết định của chủ dự án
 
-Mỗi mục có phương án đề xuất. Mục nào không được duyệt thì phần thiết kế liên quan sẽ được sửa trước khi code.
+Chủ dự án trả lời ngày 10/12/2026: Q01–Q12 chấp nhận phương án đề xuất; Q13 chọn phương án khác (giáo viên xem link ở mọi nơi trong cổng giáo viên). Cột “Quyết định” là quyết định hiện hành.
 
-| Mã  | Câu hỏi                                 | Đề xuất                                                                                                                                                                                                                                         |
-| --- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q01 | R-05: buổi nháp trùng giờ               | Nháp được trùng với nháp và với buổi đã công bố; preview/lịch hiện cảnh báo `DRAFT_CONFLICT`. Chỉ chặn ở bước công bố/đổi lịch buổi đã công bố. Buổi `CANCELLED` không tính trùng.                                                              |
-| Q02 | Một “yêu cầu báo vắng hiện hành”        | Hiện hành = `PENDING` hoặc `APPROVED`. Sau `REJECTED`/`WITHDRAWN`, học viên được gửi yêu cầu **mới** (mã `BV` mới) nếu còn trước giờ học; lịch sử giữ đủ.                                                                                       |
-| Q03 | Mốc 7 ngày sửa điểm danh và đối soát    | Tính từ `firstRecordedAt` (lần lưu đầu) cho sửa thường; đối soát tính từ lần lưu/sửa gần nhất của chính kết quả đó.                                                                                                                             |
-| Q04 | Tự đánh dấu buổi hoàn thành?            | Không tự động (SCHEDULE-036 nói giáo viên đánh dấu). Buổi đã qua chưa hoàn thành hiện trong “việc cần làm”; thống kê “đã hoàn thành” chỉ đếm buổi đã đánh dấu. Lưu điểm danh **không** tự hoàn thành buổi.                                      |
-| Q05 | Ngày hiệu lực tạm nghỉ/thôi học         | Chọn theo **ngày** trong múi giờ lớp, hiệu lực 00:00 ngày đó; buổi bắt đầu từ thời điểm này bị loại khỏi roster. Ngày trong quá khứ quá 7 ngày phải đi qua “sửa lịch sử” có preview.                                                            |
-| Q06 | Học viên PAUSED có thấy link/được nhắc? | Không join, không nhắc; vẫn thấy lịch và nhận thông báo đổi/hủy (STUDENT-003/020).                                                                                                                                                              |
-| Q07 | Nhập CSV email (STUDENT-039) ở M03      | Có, đọc file ở trình duyệt, gửi theo lô ≤20 qua API mời M02, không dependency, không lưu file. Không nhập `.xlsx`.                                                                                                                              |
-| Q08 | Ngày nghỉ hệ thống                      | Admin nhập tay danh sách ngày nghỉ (không lấy từ dịch vụ ngoài, không dependency). Workspace thêm ngày nghỉ riêng. Chỉ dùng khi tạo/xem trước lịch.                                                                                             |
-| Q09 | Extension `btree_gist`                  | Dùng (contrib có sẵn trong `postgres:18-bookworm`; managed Postgres phổ biến đều hỗ trợ). Migration role tạo extension; nếu môi trường không cho, fallback chỉ dùng kiểm tra dưới khóa `Workspace` và ghi ngoại lệ trong trạng thái triển khai. |
-| Q10 | Q13 của M02 — nút “Lưu và tạo lịch học” | Sinh buổi **nháp** (không công bố) khi tạo lớp; lỗi DST/giới hạn không chặn tạo lớp mà chuyển sang tab Lịch học để xử lý.                                                                                                                       |
-| Q11 | Biên an toàn cấu hình mục 5.4 (R-21)    | Duyệt các biên đề xuất; các biên là số mới chưa có trong SRS.                                                                                                                                                                                   |
-| Q12 | Ngưỡng đi muộn                          | Admin đặt mặc định (10 phút); giáo viên ghi đè theo lớp trong biên 1–60. Chỉ dùng để gợi ý, không tự đổi trạng thái (ATTENDANCE-014).                                                                                                           |
-| Q13 | Xem link khi sửa buổi                   | Giáo viên thấy link đầy đủ trong form sửa buổi/lớp của mình (cần để sửa); danh sách và lịch chỉ hiện “Có link”.                                                                                                                                 |
+| Mã  | Câu hỏi                                 | Quyết định                                                                                                                                                                                                                                       |
+| --- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Q01 | R-05: buổi nháp trùng giờ               | Nháp được trùng với nháp và với buổi đã công bố; preview/lịch hiện cảnh báo `DRAFT_CONFLICT`. Chỉ chặn ở bước công bố/đổi lịch buổi đã công bố. Buổi `CANCELLED` không tính trùng.                                                               |
+| Q02 | Một “yêu cầu báo vắng hiện hành”        | Hiện hành = `PENDING` hoặc `APPROVED`. Sau `REJECTED`/`WITHDRAWN`, học viên được gửi yêu cầu **mới** (mã `BV` mới) nếu còn trước giờ học; lịch sử giữ đủ.                                                                                        |
+| Q03 | Mốc 7 ngày sửa điểm danh và đối soát    | Tính từ `firstRecordedAt` (lần lưu đầu) cho sửa thường; đối soát tính từ lần lưu/sửa gần nhất của chính kết quả đó.                                                                                                                              |
+| Q04 | Tự đánh dấu buổi hoàn thành?            | Không tự động (SCHEDULE-036 nói giáo viên đánh dấu). Buổi đã qua chưa hoàn thành hiện trong “việc cần làm”; thống kê “đã hoàn thành” chỉ đếm buổi đã đánh dấu. Lưu điểm danh **không** tự hoàn thành buổi.                                       |
+| Q05 | Ngày hiệu lực tạm nghỉ/thôi học         | Chọn theo **ngày** trong múi giờ lớp, hiệu lực 00:00 ngày đó; buổi bắt đầu từ thời điểm này bị loại khỏi roster. Ngày trong quá khứ quá 7 ngày phải đi qua “sửa lịch sử” có preview.                                                             |
+| Q06 | Học viên PAUSED có thấy link/được nhắc? | Không join, không nhắc; vẫn thấy lịch và nhận thông báo đổi/hủy (STUDENT-003/020).                                                                                                                                                               |
+| Q07 | Nhập CSV email (STUDENT-039) ở M03      | Có, đọc file ở trình duyệt, gửi theo lô ≤20 qua API mời M02, không dependency, không lưu file. Không nhập `.xlsx`.                                                                                                                               |
+| Q08 | Ngày nghỉ hệ thống                      | Admin nhập tay danh sách ngày nghỉ (không lấy từ dịch vụ ngoài, không dependency). Workspace thêm ngày nghỉ riêng. Chỉ dùng khi tạo/xem trước lịch.                                                                                              |
+| Q09 | Extension `btree_gist`                  | Dùng (contrib có sẵn trong `postgres:18-bookworm`; managed Postgres phổ biến đều hỗ trợ). Migration role tạo extension; nếu môi trường không cho, fallback chỉ dùng kiểm tra dưới khóa `Workspace` và ghi ngoại lệ trong trạng thái triển khai.  |
+| Q10 | Q13 của M02 — nút “Lưu và tạo lịch học” | Sinh buổi **nháp** (không công bố) khi tạo lớp; lỗi DST/giới hạn không chặn tạo lớp mà chuyển sang tab Lịch học để xử lý.                                                                                                                        |
+| Q11 | Biên an toàn cấu hình mục 5.4 (R-21)    | Duyệt các biên đề xuất; các biên là số mới chưa có trong SRS.                                                                                                                                                                                    |
+| Q12 | Ngưỡng đi muộn                          | Admin đặt mặc định (10 phút); giáo viên ghi đè theo lớp trong biên 1–60. Chỉ dùng để gợi ý, không tự đổi trạng thái (ATTENDANCE-014).                                                                                                            |
+| Q13 | Giáo viên xem link họp ở đâu            | **Chọn khác đề xuất:** giáo viên thấy link đầy đủ và nút sao chép ở mọi nơi trong cổng giáo viên (lịch dạy, danh sách buổi, chi tiết buổi, form sửa) của workspace mình. Học viên vẫn chỉ vào qua join; link vẫn không vào email/`.ics`/CSV/log. |
 
 ## 19. Phát hiện lệch từ M02 cần xử lý trong M03
 
