@@ -10,4 +10,6 @@ Database runtime dùng role không sở hữu bảng. Migration dùng role quả
 
 Milestone nền tảng: [thiết kế chi tiết M01](m01-thiet-ke-chi-tiet.md), [sơ đồ tuần tự](m01-so-do-tuan-tu.md) và [trạng thái triển khai](m01-trang-thai-trien-khai.md). M01 đã hoàn thành ngày 09/12/2026 (Accepted with evidence, kèm ngoại lệ ghi trong trạng thái triển khai). Milestone tiếp theo: M02.
 
-Milestone khóa học/lớp/tuyển sinh: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md) (**Accepted** 09/12/2026, ADR 0004), đã hoàn thành ngày 10/12/2026 (chứng nhận trên local/CI; cổng production vẫn là E5) — xem [trạng thái triển khai M02](m02-trang-thai-trien-khai.md) và [phân công M02](m02-phan-cong.md). Milestone tiếp theo: M03 (lịch/buổi học, quản lý học viên, điểm danh), chưa có thiết kế.
+Milestone khóa học/lớp/tuyển sinh: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md) (**Accepted** 09/12/2026, ADR 0004), đã hoàn thành ngày 10/12/2026 (chứng nhận trên local/CI; cổng production vẫn là E5) — xem [trạng thái triển khai M02](m02-trang-thai-trien-khai.md) và [phân công M02](m02-phan-cong.md). Milestone tiếp theo: M03.
+
+Milestone vận hành lớp (học viên, lịch học, điểm danh, báo vắng): [thiết kế chi tiết M03](m03-thiet-ke-chi-tiet.md) — **Accepted** 10/12/2026 cùng [ADR 0006](../adr/0006-m03-schedule-attendance.md). Chưa được code.
