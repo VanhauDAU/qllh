@@ -52,5 +52,5 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 
 ### Yêu cầu
 
-- **9.1:** Cho phép cập nhật `tests/e2e/m02-admissions.spec.ts` hoặc giao người sở hữu test này sửa: E2E cũ mở `/giaovien/tuyen-sinh` không có `?tab=`, rồi tìm đơn ngay; trang mặc định theo yêu cầu mới là Tổng quan nên ca đó cần đi tới `?tab=all`. File test cũ không khớp mẫu `m02-admissions-*` được phép sửa ở 9.1.
-- **9.2:** Chuông thông báo ở `frontend/src/features/portals/layout/notification-bell.tsx` dùng `KNOWN_KINDS` cố định. `kind: "class_completed"` mới sẽ chỉ hiện thông báo chung nếu chỉ thêm bản dịch `m02AdmissionsNotify_class_completed`. Cần cho phép thêm kind vào file dùng chung này hoặc giao người sở hữu file sửa; file nằm ngoài danh sách 9.2. Dừng phần hiển thị thông báo mới theo ranh giới file đã giao.
+- **9.1 — đã duyệt 09/12/2026:** E2E cũ mở `/giaovien/tuyen-sinh` không có `?tab=`, rồi tìm đơn ngay; trang mặc định mới là Tổng quan. Chủ dự án cho phép sửa thêm `tests/e2e/m02-admissions.spec.ts`; đã đổi sang `?tab=all`.
+- **9.2 — đã duyệt 09/12/2026:** Chuông thông báo ở `frontend/src/features/portals/layout/notification-bell.tsx` dùng `KNOWN_KINDS` cố định. Chủ dự án cho phép sửa thêm file này để `kind: "class_completed"` hiện bản dịch mới.
