@@ -9,6 +9,7 @@ import {
   completeAvatarUpload,
   createAvatarUpload,
   ensureBucket,
+  getScannerStatus,
   isVirusScanEnabled,
   executeRoleChangeByToken,
   processAvatarAsset,
@@ -296,8 +297,42 @@ describe("role change (AT-004/005)", () => {
 describe("avatar pipeline on RustFS + ClamAV (AT-008)", () => {
   const userId = `it-acc-media-${suffix}`;
   const actor = { id: userId, role: "STUDENT" as const, requestId };
+  const scanKey = "media.virus_scan_enabled";
+  // CI không chạy ClamAV: khi đó tạm tắt quét trong lúc test rồi trả lại.
+  let restoreScan: (() => Promise<unknown>) | null = null;
+
+  afterAll(async () => {
+    await restoreScan?.();
+  });
 
   beforeAll(async () => {
+    if ((await isVirusScanEnabled()) && (await getScannerStatus()) !== "ok") {
+      const before = await owner.systemSettingOverride.findFirst({
+        where: { key: scanKey, scope: "SYSTEM", scopeId: null },
+      });
+      if (before) {
+        await owner.systemSettingOverride.update({
+          where: { id: before.id },
+          data: { value: false },
+        });
+        restoreScan = () =>
+          owner.systemSettingOverride.update({
+            where: { id: before.id },
+            data: { value: before.value ?? true },
+          });
+      } else {
+        const created = await owner.systemSettingOverride.create({
+          data: {
+            key: scanKey,
+            value: false,
+            reason: "Integration test without ClamAV",
+            createdById: adminId,
+          },
+        });
+        restoreScan = () =>
+          owner.systemSettingOverride.delete({ where: { id: created.id } });
+      }
+    }
     await owner.user.create({
       data: {
         id: userId,
