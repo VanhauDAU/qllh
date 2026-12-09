@@ -111,7 +111,7 @@ test("AT-004/036: tên và mô tả là text, giáo viên khác không đọc đ
   ).toBeVisible();
   await page.goto(`/giaovien/lop-hoc/${classId}`);
   await expect(
-    page.getByText(`Lớp XSS ${suffix}`, { exact: false }),
+    page.getByRole("heading", { name: `Lớp XSS ${suffix}`, exact: false }),
   ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Lớp học" })

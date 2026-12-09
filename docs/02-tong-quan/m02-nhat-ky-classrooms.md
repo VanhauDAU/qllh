@@ -84,3 +84,9 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 
 - E2E `m02-classrooms-a11y.spec.ts` trên bản build production: 6/6 PASS trên desktop/mobile 390 px; axe không còn vi phạm serious/critical ở các màn và dialog được rà. Ma trận bao gồm 3 locale × 3 theme, danh sách khóa/lớp, chi tiết khóa/lớp, dạng bảng, ba tab đang mở và popup 4 bước; Esc, focus trap và vùng chạm chính đã kiểm.
 - `pnpm test`: 135 PASS. `S3_BUCKET=qllh-private pnpm test:integration`: 85 PASS, 1 FAIL ở Mailpit smoke `foundation.test.ts` do SMTP local trỏ Gmail. `pnpm lint`, `pnpm typecheck`, `pnpm format:check` và `pnpm build` PASS. Không sửa nội dung `.env`.
+
+### Sau PR #24 — sửa E2E nghiệm thu lớp
+
+- PR #24 đã merge vào `dev` (`7ef7563`). CI validate/quality/Docker và integration test PASS; E2E toàn suite FAIL hai ca desktop/mobile của `m02-classrooms-acceptance.spec.ts` do `getByText` khớp cả heading lớp lẫn `<title>` trang mới từ PR #23. Đây là locator test thiếu phạm vi, không phải lỗi hiển thị dữ liệu.
+- Nhánh `fix/m02-classrooms-acceptance-title` tạo từ `origin/dev` `7ef7563`, đổi locator sang heading. E2E riêng của ca này: 2/2 PASS desktop/mobile. Không sửa `.env`.
+- Kiểm tra nhánh fix: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (135 PASS), `pnpm build` PASS; E2E riêng 2/2 PASS desktop/mobile. `S3_BUCKET=qllh-private pnpm test:integration`: 85 PASS, 1 FAIL ở Mailpit smoke `foundation.test.ts` do SMTP local trỏ Gmail. E2E toàn suite chưa chạy tại local trên nhánh fix; CI sẽ kiểm lại.
