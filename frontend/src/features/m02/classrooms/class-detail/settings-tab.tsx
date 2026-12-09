@@ -40,6 +40,7 @@ import {
   withPlannedEnd,
   type ScheduleDraft,
 } from "../schedule-fields";
+import { TabScroller } from "@/features/portals/shared/tab-scroller";
 import { tabHref, type ClassDetail, type SettingsSectionId } from "./types";
 
 type CourseOption = { id: string; name: string; status: string };
@@ -265,35 +266,37 @@ export function SettingsTab({
       onSubmit={save}
       className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6"
     >
-      <nav
-        aria-label={t("m02ClassroomsSettingsSections")}
-        className="min-w-0 self-start rounded-2xl border bg-card p-1.5 shadow-xs lg:sticky lg:top-24"
-      >
-        <ul className="flex gap-1 overflow-x-auto lg:grid lg:overflow-visible">
-          {SECTIONS.map(({ id, label, icon: Icon }) => {
-            const current = id === active;
-            return (
-              <li key={id} className="shrink-0">
-                <Link
-                  href={tabHref("cai-dat", id)}
-                  replace
-                  scroll={false}
-                  aria-current={current ? "page" : undefined}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                    current
-                      ? "bg-primary/10 text-primary"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <Icon aria-hidden className="size-4 shrink-0" />
-                  {t(label)}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+      <div className="min-w-0 self-start rounded-2xl border bg-card p-1.5 shadow-xs lg:sticky lg:top-24">
+        <TabScroller
+          label={t("m02ClassroomsSettingsSections")}
+          navClassName="rounded-xl"
+        >
+          <ul className="flex gap-1 lg:grid">
+            {SECTIONS.map(({ id, label, icon: Icon }) => {
+              const current = id === active;
+              return (
+                <li key={id} className="shrink-0">
+                  <Link
+                    href={tabHref("cai-dat", id)}
+                    replace
+                    scroll={false}
+                    aria-current={current ? "page" : undefined}
+                    className={cn(
+                      "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      current
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <Icon aria-hidden className="size-4 shrink-0" />
+                    {t(label)}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </TabScroller>
+      </div>
 
       <div className="grid min-w-0 gap-4">
         {!editable && (
