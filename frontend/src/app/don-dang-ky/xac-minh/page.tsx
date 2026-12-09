@@ -4,6 +4,9 @@ import {
   PublicShell,
 } from "@/features/m02/admissions/public/public-shell";
 import { TokenAction } from "@/features/m02/admissions/public/token-action";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("m02AdmissionsVerifyTitle");
 
 export default async function VerifyApplicationPage({
   searchParams,

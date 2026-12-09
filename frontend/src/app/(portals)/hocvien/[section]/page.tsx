@@ -1,5 +1,18 @@
 import { flattenSearchParams } from "@/features/portals/admin/types";
-import { PortalSection } from "@/features/portals/shared/portal-section";
+import {
+  PortalSection,
+  portalSectionTitleKey,
+} from "@/features/portals/shared/portal-section";
+import { sectionTitleMetadata } from "@/lib/page-metadata";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ section: string }>;
+}) {
+  const { section } = await params;
+  return sectionTitleMetadata(portalSectionTitleKey("student", section));
+}
 
 export default async function StudentSectionPage({
   params,

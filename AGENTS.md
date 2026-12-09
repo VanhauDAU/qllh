@@ -9,6 +9,7 @@
 - Env thực tế chỉ ở `frontend/.env` và `backend/.env`; không commit env.
 - Giữ modular monolith; tách thư mục không đồng nghĩa với thêm một API server.
 - Mỗi thay đổi UI phải hỗ trợ Việt/Trung giản thể và Sáng/Tối/Theo thiết bị.
+- Mỗi `page.tsx` dưới `frontend/src/app` phải export `metadata` hoặc `generateMetadata` với tiêu đề tab riêng đã dịch (helper `@/lib/page-metadata`); trang chỉ chuyển hướng thì ghi vào danh sách miễn kèm lý do trong `tests/unit/page-metadata.test.ts`. Xem `docs/08-frontend/README.md`.
 - Không thêm dependency cho một chức năng chưa được yêu cầu.
 - Chạy `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` trước khi bàn giao; ghi rõ kiểm thử chưa chạy.
 - Nhánh làm việc mới dùng `<type>/<scope>-<slug>` (ví dụ `feat/m01-identity-portals`), không thêm tiền tố theo tên công cụ/agent. Tạo từ `dev` mới nhất; đưa thay đổi vào `dev` qua PR sau khi kiểm tra. Xem `docs/05-huong-dan/quy-uoc-git.md`.

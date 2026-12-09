@@ -2,6 +2,9 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { TotpPanel } from "@/components/totp-panel";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("totpChallengeTitle");
 
 export default async function TwoFactorChallengePage() {
   const t = await getTranslations();

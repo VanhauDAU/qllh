@@ -12,6 +12,9 @@ import {
   PublicCard,
   PublicShell,
 } from "@/features/m02/admissions/public/public-shell";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("m02AdmissionsMyApplicationTitle");
 
 /** Q08: xem đơn bằng phiên khách 30 phút; chưa có phiên thì xin liên kết qua email. */
 export default async function GuestApplicationPage() {

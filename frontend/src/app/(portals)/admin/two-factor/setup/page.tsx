@@ -5,6 +5,9 @@ import { getM01Actor } from "@qllh/backend/m01";
 import { AuthShell } from "@/components/auth-shell";
 import { TotpPanel } from "@/components/totp-panel";
 import { portalPathForRole } from "@/features/portals/paths";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("totpSetupTitle");
 
 export default async function TwoFactorSetupPage() {
   let actor;

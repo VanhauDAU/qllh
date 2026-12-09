@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("notFoundTitle");
 
 export default async function NotFound() {
   const t = await getTranslations();

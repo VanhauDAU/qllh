@@ -4,6 +4,9 @@ import {
   PublicCard,
   PublicShell,
 } from "@/features/m02/admissions/public/public-shell";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("m02AdmissionsInvitationTitle");
 
 export default async function InvitationLinkPage({
   searchParams,

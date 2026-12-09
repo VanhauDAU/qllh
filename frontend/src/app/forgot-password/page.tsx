@@ -2,6 +2,9 @@ import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { ForgotPasswordForm } from "@/components/auth-recovery-forms";
 import { portalPaths, type PortalKey } from "@/features/portals/paths";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("forgotPasswordTitle");
 
 export default async function ForgotPasswordPage({
   searchParams,

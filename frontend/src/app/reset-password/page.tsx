@@ -1,6 +1,9 @@
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { ResetPasswordForm } from "@/components/auth-recovery-forms";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("resetPasswordTitle");
 
 export default async function ResetPasswordPage({
   searchParams,

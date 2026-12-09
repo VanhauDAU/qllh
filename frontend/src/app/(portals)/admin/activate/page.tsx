@@ -2,6 +2,9 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { ActivationForm } from "@/components/activation-form";
+import { titleFrom } from "@/lib/page-metadata";
+
+export const generateMetadata = titleFrom("activateAdminTitle");
 
 export default async function ActivateAdminPage({
   searchParams,
