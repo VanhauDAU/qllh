@@ -120,7 +120,11 @@ export async function withdrawMyMembershipRequest(
   const { expectedVersion } = membershipReviewInput
     .pick({ expectedVersion: true })
     .parse(raw);
-  return memberTransaction(actor, membershipId, async ({ tx, workspaceId }) => {
+  return memberTransaction(actor, membershipId, async (scope) => {
+    const { tx, workspaceId } = scope;
+    const state = await loadMemberState(scope);
+    if (state.workspaceStatus !== "ACTIVE")
+      throw new DomainError("WORKSPACE_LOCKED", undefined, 423);
     const request = await tx.membershipRequest.findFirst({
       where: { id: requestId, membershipId, workspaceId },
     });

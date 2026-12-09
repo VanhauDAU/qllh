@@ -239,7 +239,11 @@ export async function changeMembershipInLock(
       payload: { workspaceId, membershipId, requestId: pending.id },
     });
   }
-  if ((action === "PAUSE" && !keepSeat) || action === "WITHDRAW") {
+  if (
+    (action === "PAUSE" && !keepSeat) ||
+    (action === "WITHDRAW" &&
+      (membership.status === "ACTIVE" || membership.keepSeat))
+  ) {
     const waiting = await tx.waitlistEntry.count({
       where: { workspaceId, classId: membership.classId, status: "WAITING" },
     });
