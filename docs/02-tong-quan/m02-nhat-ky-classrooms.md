@@ -16,7 +16,7 @@ Mỗi lát cắt sẽ cập nhật kết quả và phép kiểm tra tại đây.
 - Đã chuẩn bị bộ sinh CSV UTF-8 BOM/CRLF, escape công thức và unit test; chưa nối endpoint vì thiếu sự kiện audit theo hợp đồng.
 - Vòng đời: preview, kết thúc, mở lại, lưu trữ, khôi phục; effect `m02.membership-snapshot`; thống kê lớp và danh sách học viên đọc.
 - Giao diện giáo viên: menu, khóa học, lớp học và chi tiết 11 tab, trong đó tab Tuyển sinh dùng điểm ghép `ClassAdmissionTab`.
-- Kiểm thử đã chạy: `pnpm lint` PASS; `pnpm typecheck` PASS; `pnpm test` PASS; `pnpm build` PASS; `pnpm test:integration` riêng classrooms PASS (có race giảm sức chứa/giữ chỗ, RLS hai workspace, snapshot/mở lại); E2E `BETTER_AUTH_URL=http://localhost:3100 E2E_PORT=3100 pnpm test:e2e tests/e2e/m02-classrooms.spec.ts` PASS desktop/mobile (2 bài). `pnpm exec prettier --check` trên mọi file của nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` do chủ dự án cung cấp là file untracked, ngoài quyền sở hữu của nhánh; giữ nguyên file đó.
+- Kiểm thử đã chạy: `pnpm lint` PASS; `pnpm typecheck` PASS; `pnpm test` PASS (38 bài); `pnpm build` PASS; `pnpm test:integration` riêng classrooms PASS (7 bài, có race giảm sức chứa/giữ chỗ, RLS hai workspace, snapshot/mở lại); E2E `BETTER_AUTH_URL=http://localhost:3100 E2E_PORT=3100 pnpm test:e2e tests/e2e/m02-classrooms.spec.ts` PASS desktop/mobile (2 bài, gồm tạo khóa/lớp, 11 tab, kích hoạt/kết thúc/lưu trữ/khôi phục). `pnpm exec prettier --check` trên mọi file của nhánh PASS. `pnpm format:check` toàn repo FAIL chỉ vì `m02-giao-viec-classrooms.md` do chủ dự án cung cấp là file untracked, ngoài quyền sở hữu của nhánh; giữ nguyên file đó.
 
 ## Chưa làm
 

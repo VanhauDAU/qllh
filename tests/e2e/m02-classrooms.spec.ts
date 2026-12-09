@@ -86,4 +86,15 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("link", { name: "Cài đặt lớp" })
     .click();
   await expect(page).toHaveURL(/tab=cai-dat/);
+  await page.getByRole("button", { name: "Kích hoạt" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(
+    page.getByRole("button", { name: "Kết thúc lớp" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Kết thúc lớp" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("button", { name: "Mở lại lớp" })).toBeVisible();
+  await page.getByRole("button", { name: "Lưu trữ" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await expect(page.getByRole("button", { name: "Khôi phục" })).toBeVisible();
 });
