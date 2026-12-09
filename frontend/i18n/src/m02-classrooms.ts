@@ -206,6 +206,63 @@ export const m02Classrooms = {
     m02ClassroomsRecalcEnd: "Tự tính lại",
     m02ClassroomsPlannedSessions: "Số buổi dự kiến",
     m02ClassroomsClassNamePlaceholder: "VD: HSK1 tối 2-4-6",
+    m02ClassroomsNextSteps: "Việc cần làm tiếp",
+    m02ClassroomsStepAddSchedule: "Thêm lịch học dự kiến",
+    m02ClassroomsStepAddImage: "Tải ảnh đại diện cho lớp",
+    m02ClassroomsStepActivate: "Kích hoạt lớp để bắt đầu tuyển sinh",
+    m02ClassroomsStepOpenAdmission: "Mở tuyển sinh cho lớp",
+    m02ClassroomsStepReviewApplications: "Duyệt {count} đơn đang chờ",
+    m02ClassroomsStepAllDone: "Lớp đã sẵn sàng. Không có việc cần làm ngay.",
+    m02ClassroomsStepDone: "Đã xong",
+    m02ClassroomsEnrollment: "Sĩ số",
+    m02ClassroomsEnrollmentValue: "{occupied}/{capacity} chỗ đã có người",
+    m02ClassroomsSeatsLeft: "Còn {count} chỗ",
+    m02ClassroomsClassInfo: "Thông tin lớp",
+    m02ClassroomsEditSchedule: "Sửa lịch",
+    m02ClassroomsEditInfo: "Sửa thông tin",
+    m02ClassroomsOpenMeeting: "Mở link học",
+    m02ClassroomsActivateHint:
+      "Lớp chuyển sang Đang hoạt động và có thể mở tuyển sinh. Sau bước này không đổi được khóa học của lớp.",
+    m02ClassroomsDeleteHint: "Xóa vĩnh viễn lớp nháp này. Không thể hoàn tác.",
+    m02ClassroomsArchiveHint:
+      "Ẩn lớp khỏi danh sách mặc định. Dữ liệu vẫn được giữ và có thể khôi phục.",
+    m02ClassroomsRestoreHint: "Đưa lớp về trạng thái Đã kết thúc.",
+    m02ClassroomsReopenHint:
+      "Mở lại lớp đã kết thúc. Chọn học viên tiếp tục học và ghi lý do.",
+    m02ClassroomsSettingsGeneral: "Thông tin chung",
+    m02ClassroomsSettingsDelivery: "Hình thức, sức chứa và học phí",
+    m02ClassroomsSettingsSections: "Các mục cài đặt",
+    m02ClassroomsUnsavedChanges: "Bạn có thay đổi chưa lưu",
+    m02ClassroomsDiscard: "Hoàn tác",
+    m02ClassroomsSaveChanges: "Lưu thay đổi",
+    m02ClassroomsReadOnlyClass:
+      "Lớp đã kết thúc hoặc đã lưu trữ nên chỉ xem được thông tin.",
+    m02ClassroomsCourseLocked: "Chỉ đổi được khóa học khi lớp còn là Nháp.",
+    m02ClassroomsNoteHint:
+      "Chỉ giáo viên thấy ghi chú này; học viên và khách không xem được.",
+    m02ClassroomsImageHint:
+      "JPG, PNG hoặc WebP, tối đa 5 MB. Ảnh được quét an toàn trước khi hiển thị.",
+    m02ClassroomsNoImage: "Chưa có ảnh lớp",
+    m02ClassroomsStudentsCount: "{count} học viên",
+    m02ClassroomsStudentsEmpty: "Lớp chưa có học viên",
+    m02ClassroomsStudentsEmptyHint:
+      "Học viên vào lớp khi nhận lời mời gửi từ tab Tuyển sinh.",
+    m02ClassroomsGoAdmissions: "Đến tab Tuyển sinh",
+    m02ClassroomsComingTitle: "Tính năng đang được phát triển",
+    m02ClassroomsComingSchedule:
+      "Xếp lịch từng buổi học từ lịch dự kiến, đổi giờ và học bù.",
+    m02ClassroomsComingAttendance:
+      "Điểm danh từng buổi và theo dõi chuyên cần của học viên.",
+    m02ClassroomsComingJournal:
+      "Ghi nội dung đã dạy và bài về nhà cho từng buổi.",
+    m02ClassroomsComingMaterials: "Chia sẻ tài liệu học cho cả lớp.",
+    m02ClassroomsComingAssignments: "Giao bài tập, nhận bài nộp và chấm điểm.",
+    m02ClassroomsComingGrades: "Tổng hợp điểm và kết quả học tập của lớp.",
+    m02ClassroomsComingTuition: "Theo dõi học phí phải thu và đã thu của lớp.",
+    m02ClassroomsPlannedScheduleHint:
+      "Đây là lịch dự kiến dùng cho tuyển sinh. Xếp lịch từng buổi học sẽ có trong bản cập nhật tới.",
+    m02ClassroomsLoadingClass: "Đang tải lớp học",
+    m02ClassroomsNavDelivery: "Hình thức & học phí",
   },
   en: {
     m02ClassroomsQuotaExceeded: "Workspace storage is full.",
@@ -408,6 +465,69 @@ export const m02Classrooms = {
     m02ClassroomsRecalcEnd: "Recalculate",
     m02ClassroomsPlannedSessions: "Planned sessions",
     m02ClassroomsClassNamePlaceholder: "e.g. HSK1 Mon/Wed/Fri evening",
+    m02ClassroomsNextSteps: "Next steps",
+    m02ClassroomsStepAddSchedule: "Add a planned schedule",
+    m02ClassroomsStepAddImage: "Upload a class image",
+    m02ClassroomsStepActivate: "Activate the class to start admissions",
+    m02ClassroomsStepOpenAdmission: "Open admissions for the class",
+    m02ClassroomsStepReviewApplications: "Review {count} pending applications",
+    m02ClassroomsStepAllDone:
+      "The class is ready. Nothing needs your attention.",
+    m02ClassroomsStepDone: "Done",
+    m02ClassroomsEnrollment: "Enrollment",
+    m02ClassroomsEnrollmentValue: "{occupied} of {capacity} seats taken",
+    m02ClassroomsSeatsLeft: "{count} seats left",
+    m02ClassroomsClassInfo: "Class info",
+    m02ClassroomsEditSchedule: "Edit schedule",
+    m02ClassroomsEditInfo: "Edit details",
+    m02ClassroomsOpenMeeting: "Open meeting link",
+    m02ClassroomsActivateHint:
+      "The class becomes active and can open admissions. After this the course can no longer be changed.",
+    m02ClassroomsDeleteHint:
+      "Permanently delete this draft class. This cannot be undone.",
+    m02ClassroomsArchiveHint:
+      "Hide the class from the default list. Data is kept and can be restored.",
+    m02ClassroomsRestoreHint: "Move the class back to Completed.",
+    m02ClassroomsReopenHint:
+      "Reopen the completed class. Pick the students who continue and give a reason.",
+    m02ClassroomsSettingsGeneral: "General",
+    m02ClassroomsSettingsDelivery: "Format, capacity and fee",
+    m02ClassroomsSettingsSections: "Settings sections",
+    m02ClassroomsUnsavedChanges: "You have unsaved changes",
+    m02ClassroomsDiscard: "Discard",
+    m02ClassroomsSaveChanges: "Save changes",
+    m02ClassroomsReadOnlyClass:
+      "This class is completed or archived, so its settings are read-only.",
+    m02ClassroomsCourseLocked:
+      "The course can only be changed while the class is a draft.",
+    m02ClassroomsNoteHint:
+      "Only teachers see this note; students and visitors cannot.",
+    m02ClassroomsImageHint:
+      "JPG, PNG or WebP, up to 5 MB. Images are scanned before they appear.",
+    m02ClassroomsNoImage: "No class image yet",
+    m02ClassroomsStudentsCount: "{count} students",
+    m02ClassroomsStudentsEmpty: "No students yet",
+    m02ClassroomsStudentsEmptyHint:
+      "Students join when they accept an invitation sent from the Admissions tab.",
+    m02ClassroomsGoAdmissions: "Go to Admissions",
+    m02ClassroomsComingTitle: "This feature is on the way",
+    m02ClassroomsComingSchedule:
+      "Schedule each session from the planned schedule, reschedule and add make-up sessions.",
+    m02ClassroomsComingAttendance:
+      "Take attendance per session and track student attendance.",
+    m02ClassroomsComingJournal:
+      "Log what was taught and homework for each session.",
+    m02ClassroomsComingMaterials: "Share learning materials with the class.",
+    m02ClassroomsComingAssignments:
+      "Assign work, collect submissions and grade them.",
+    m02ClassroomsComingGrades:
+      "Summarise grades and learning results for the class.",
+    m02ClassroomsComingTuition:
+      "Track tuition due and collected for the class.",
+    m02ClassroomsPlannedScheduleHint:
+      "This is the planned schedule used for admissions. Scheduling individual sessions is coming in a later update.",
+    m02ClassroomsLoadingClass: "Loading class",
+    m02ClassroomsNavDelivery: "Format & fee",
   },
   "zh-CN": {
     m02ClassroomsQuotaExceeded: "工作区存储空间已满。",
@@ -601,5 +721,56 @@ export const m02Classrooms = {
     m02ClassroomsRecalcEnd: "重新计算",
     m02ClassroomsPlannedSessions: "计划课次",
     m02ClassroomsClassNamePlaceholder: "例如：HSK1 周一三五晚班",
+    m02ClassroomsNextSteps: "下一步",
+    m02ClassroomsStepAddSchedule: "添加计划课表",
+    m02ClassroomsStepAddImage: "上传班级图片",
+    m02ClassroomsStepActivate: "激活班级以开始招生",
+    m02ClassroomsStepOpenAdmission: "为班级开放招生",
+    m02ClassroomsStepReviewApplications: "审核 {count} 份待处理申请",
+    m02ClassroomsStepAllDone: "班级已就绪，暂无待办事项。",
+    m02ClassroomsStepDone: "已完成",
+    m02ClassroomsEnrollment: "班级人数",
+    m02ClassroomsEnrollmentValue: "已占 {occupied}/{capacity} 个名额",
+    m02ClassroomsSeatsLeft: "剩余 {count} 个名额",
+    m02ClassroomsClassInfo: "班级信息",
+    m02ClassroomsEditSchedule: "修改课表",
+    m02ClassroomsEditInfo: "修改信息",
+    m02ClassroomsOpenMeeting: "打开上课链接",
+    m02ClassroomsActivateHint:
+      "班级将变为进行中并可开放招生。之后无法再更换课程。",
+    m02ClassroomsDeleteHint: "永久删除此草稿班级，无法撤销。",
+    m02ClassroomsArchiveHint: "从默认列表隐藏该班级。数据会保留，可随时恢复。",
+    m02ClassroomsRestoreHint: "将班级恢复为已结课状态。",
+    m02ClassroomsReopenHint:
+      "重新开放已结课班级。请选择继续学习的学员并填写原因。",
+    m02ClassroomsSettingsGeneral: "基本信息",
+    m02ClassroomsSettingsDelivery: "形式、人数与学费",
+    m02ClassroomsSettingsSections: "设置分区",
+    m02ClassroomsUnsavedChanges: "有未保存的更改",
+    m02ClassroomsDiscard: "放弃更改",
+    m02ClassroomsSaveChanges: "保存更改",
+    m02ClassroomsReadOnlyClass: "班级已结课或归档，设置仅可查看。",
+    m02ClassroomsCourseLocked: "仅草稿班级可以更换课程。",
+    m02ClassroomsNoteHint: "仅教师可见此备注，学员和访客无法查看。",
+    m02ClassroomsImageHint:
+      "JPG、PNG 或 WebP，最大 5 MB。图片显示前会经过安全扫描。",
+    m02ClassroomsNoImage: "暂无班级图片",
+    m02ClassroomsStudentsCount: "{count} 名学员",
+    m02ClassroomsStudentsEmpty: "暂无学员",
+    m02ClassroomsStudentsEmptyHint:
+      "学员接受“招生”标签中发出的邀请后即加入班级。",
+    m02ClassroomsGoAdmissions: "前往招生",
+    m02ClassroomsComingTitle: "功能开发中",
+    m02ClassroomsComingSchedule: "根据计划课表排每一节课，可调课和补课。",
+    m02ClassroomsComingAttendance: "按课次点名并跟踪学员出勤。",
+    m02ClassroomsComingJournal: "记录每节课的教学内容和作业。",
+    m02ClassroomsComingMaterials: "向全班分享学习资料。",
+    m02ClassroomsComingAssignments: "布置作业、收取提交并评分。",
+    m02ClassroomsComingGrades: "汇总班级成绩和学习结果。",
+    m02ClassroomsComingTuition: "跟踪班级应收和已收学费。",
+    m02ClassroomsPlannedScheduleHint:
+      "这是用于招生的计划课表。逐节排课将在后续更新中提供。",
+    m02ClassroomsLoadingClass: "正在加载班级",
+    m02ClassroomsNavDelivery: "形式与学费",
   },
 } as const;

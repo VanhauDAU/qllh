@@ -6,12 +6,12 @@ export default async function ClassDetailPage({
   searchParams,
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; muc?: string }>;
 }) {
-  const [{ classId }, { tab }] = await Promise.all([params, searchParams]);
+  const [{ classId }, { tab, muc }] = await Promise.all([params, searchParams]);
   return (
     <PortalFrame portal="teacher">
-      <ClassDetailScreen classId={classId} tab={tab} />
+      <ClassDetailScreen classId={classId} tab={tab} section={muc} />
     </PortalFrame>
   );
 }

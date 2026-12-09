@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
@@ -113,7 +113,6 @@ export function BackButton({
   className?: string;
 }) {
   const t = useTranslations();
-  const router = useRouter();
   const pathname = usePathname();
   const raw = useSyncExternalStore(
     subscribe,
@@ -129,18 +128,13 @@ export function BackButton({
       return null;
     }
   }, [raw, pathname]);
+  // Đi thẳng tới URL của trang trước (giữ bộ lọc trong URL) thay vì lùi lịch sử:
+  // chuyển tab (`?tab=`) cũng tạo mục lịch sử, lùi lịch sử sẽ chỉ về tab trước.
   const href = previous?.url ?? fallbackHref;
   const label = previous ? (previous.label ?? t("navBack")) : fallbackLabel;
   return (
     <Link
       href={href}
-      onClick={(event) => {
-        // Có trang trước trong cùng tab thì lùi lịch sử để giữ trạng thái trang đó.
-        if (previous && window.history.length > 1) {
-          event.preventDefault();
-          router.back();
-        }
-      }}
       className={cn(
         "group mb-4 inline-flex h-8 max-w-full items-center gap-2 rounded-full border bg-card py-1 pr-3.5 pl-1 text-sm font-medium text-muted-foreground shadow-xs transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
         className,

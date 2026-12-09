@@ -156,6 +156,11 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("link", { name: "Cài đặt lớp" })
     .click();
   await expect(page).toHaveURL(/tab=cai-dat/);
+  // Cài đặt chia mục: chỉ hiện mục đang chọn ở menu bên trái.
+  const sections = page.getByRole("navigation", { name: "Các mục cài đặt" });
+  await expect(page.getByLabel("Giờ bắt đầu")).toHaveCount(0);
+  await sections.getByRole("link", { name: "Lịch dự kiến" }).click();
+  await expect(page).toHaveURL(/muc=lich-hoc/);
   // Lịch dự kiến (kể cả tổng số buổi) được lưu cùng lớp.
   await expect(page.getByLabel("Giờ bắt đầu")).toHaveValue("18:30");
   await expect(page.getByLabel("Số buổi dự kiến")).toHaveValue("4");
@@ -163,21 +168,52 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     "aria-pressed",
     "true",
   );
+  await sections.getByRole("link", { name: "Ảnh lớp" }).click();
   await page
     .getByLabel("Tải ảnh lớp")
     .setInputFiles({ name: "class.png", mimeType: "image/png", buffer: png() });
   await expect(
     page.getByRole("status").filter({ hasText: "Ảnh đang được kiểm tra" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Kích hoạt" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
-  await expect(
-    page.getByRole("button", { name: "Kết thúc lớp" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Kết thúc lớp" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  // Cài đặt: một thanh "Lưu thay đổi" chung, chỉ hiện khi có thay đổi.
+  const unsaved = page.getByRole("region", {
+    name: "Bạn có thay đổi chưa lưu",
+  });
+  await expect(unsaved).toHaveCount(0);
+  await sections.getByRole("link", { name: "Hình thức & học phí" }).click();
+  await page.getByRole("spinbutton", { name: "Sức chứa" }).fill("25");
+  await expect(unsaved).toBeVisible();
+  await unsaved.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(page.getByRole("spinbutton", { name: "Sức chứa" })).toHaveValue(
+    "25",
+  );
+  // Vòng đời: một hành động chính ở đầu trang, còn lại trong menu "⋯";
+  // hộp xác nhận có nút mang tên hành động.
+  const more = page.getByRole("button", {
+    name: `Thêm thao tác cho Lớp E2E ${suffix}`,
+  });
+  await page.getByRole("button", { name: "Kích hoạt", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Kích hoạt", exact: true })
+    .click();
+  await expect(page.getByText("Đang hoạt động").first()).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Kết thúc lớp" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Kết thúc lớp" })
+    .click();
   await expect(page.getByRole("button", { name: "Mở lại lớp" })).toBeVisible();
-  await page.getByRole("button", { name: "Lưu trữ" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Lưu" }).click();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Lưu trữ" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lưu trữ" })
+    .click();
   await expect(page.getByRole("button", { name: "Khôi phục" })).toBeVisible();
+  // Đã chuyển qua nhiều tab, nút Quay lại vẫn về danh sách lớp.
+  await page.getByRole("link", { name: "Quay lại Lớp học" }).click();
+  await expect(page).toHaveURL(/\/giaovien\/lop-hoc(\?.*)?$/);
 });
