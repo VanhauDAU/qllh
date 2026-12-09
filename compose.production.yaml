@@ -1,22 +1,33 @@
 name: qllh
+# Production: tệp lưu trên Cloudflare R2 (không chạy RustFS), không có ClamAV
+# (VIRUS_SCANNER=none, ADR 0005), không Mailpit, không publish DB. Caddy cấp
+# HTTPS. Biến bắt buộc nằm trong backend/.env và frontend/.env trên server;
+# hướng dẫn: docs/06-deployment/README.md.
+x-production: &production
+  NODE_ENV: production
+  BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set BETTER_AUTH_URL=https://<domain>}
+  SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  S3_ENDPOINT: ${DOCKER_S3_ENDPOINT:?Set DOCKER_S3_ENDPOINT to the R2 endpoint}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${DOCKER_S3_ENDPOINT}}
+  S3_REGION: ${S3_REGION:?Set S3_REGION=auto for R2}
+  S3_BUCKET: ${S3_BUCKET:?Set the production R2 bucket}
+  STORAGE_CORS_ORIGINS: ${STORAGE_CORS_ORIGINS:-}
+  VIRUS_SCANNER: none
+  CLAMAV_HOST: ""
 include: []
 services:
   db:
     extends: { file: compose.yaml, service: db }
     ports: !reset []
-  storage:
-    extends: { file: compose.yaml, service: storage }
-    ports: !reset []
   migrate:
     extends: { file: compose.yaml, service: migrate }
     build: { context: ., target: tools }
+    environment: *production
   web:
     extends: { file: compose.yaml, service: web }
     build: { context: ., target: web }
-    environment:
-      NODE_ENV: production
-      SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT:-587}
+    environment: *production
     ports: !reset []
     volumes: !reset []
     read_only: true
@@ -25,11 +36,10 @@ services:
     extends: { file: compose.yaml, service: worker }
     build: { context: ., target: worker }
     command: ["pnpm", "--filter", "@qllh/backend", "start"]
+    environment: *production
     volumes: !reset []
-    environment:
-      NODE_ENV: production
-      SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT:-587}
+    depends_on: !override
+      migrate: { condition: service_completed_successfully }
     read_only: true
     tmpfs: ["/tmp"]
   caddy:
@@ -47,6 +57,5 @@ services:
     restart: unless-stopped
 volumes:
   database:
-  objects:
   caddy_data:
   caddy_config:

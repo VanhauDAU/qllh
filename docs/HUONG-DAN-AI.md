@@ -2,21 +2,31 @@
 
 ## Phạm vi hiện tại
 
-Chỉ dựng khung. Không tự thêm nghiệp vụ tuyển sinh, lớp học, tài liệu, bài tập, học phí, tài khoản demo hoặc thanh toán. Màn hình mẫu phải ghi rõ là bản xem trước. Thương hiệu “Lớp nhỏ” chỉ là tên làm việc, chưa phải tên chính thức.
+Khung và M01 nền tảng danh tính/workspace đã hoàn thành ngày 09/12/2026 theo ADR 0003 ([trạng thái và bằng chứng](02-tong-quan/m01-trang-thai-trien-khai.md)). Milestone tiếp theo là M02 (khóa học, lớp học, tuyển sinh, lời mời/danh sách chờ; SRS nhóm 07–09, AT-009–013). Không tự thêm nghiệp vụ tuyển sinh, lớp học, kho tài liệu, bài tập, học phí, tài khoản demo hoặc thanh toán khi thiết kế/ADR của milestone đó chưa được chủ dự án phê duyệt. Màn hình mẫu còn lại phải ghi rõ là bản xem trước. Thương hiệu “Lớp nhỏ” chỉ là tên làm việc, chưa phải tên chính thức.
 
 ## Ranh giới mã nguồn
 
 - `frontend/src`: routes, components và server adapters mỏng.
+- `frontend/src/app/(portals)`: route của ba cổng; `frontend/src/features/portals`: UI và đường dẫn dùng chung.
 - `frontend/ui`: primitives từ Base UI, kiểu shadcn Nova, CSS tokens.
 - `frontend/i18n`: từ điển locale.
 - `backend/src`: adapter auth, worker và các module nghiệp vụ tương lai.
+- `backend/src/portals`: adapter truy cập theo vai trò; service M01 vẫn nằm theo miền nghiệp vụ tại `backend/services/src/m01`.
 - `backend/domain`: shared contracts an toàn để import vào browser.
 - `backend/database`, `backend/services`: server-only. Không import trực tiếp vào client component.
 - Env chỉ ở hai thư mục frontend/backend; `.env.example` là mẫu để commit, `.env` không commit. Compose dùng `--env-file`, không đặt `.env` tại root.
 
 ## Khi phát triển tiếp
 
-Đọc nhóm docs liên quan và ADR. Triển khai nghiệp vụ chỉ khi người dùng yêu cầu. Chỉ tách API server khi có quyết định mới. Dùng transaction cho thay đổi cần đồng nhất; không tin workspace ID do client gửi. UI phải có Việt/Trung giản thể, cả hai theme và kiểm tra mobile.
+Đọc nhóm docs liên quan và ADR. Triển khai nghiệp vụ chỉ khi người dùng yêu cầu. Chỉ tách API server khi có quyết định mới. Dùng transaction cho thay đổi cần đồng nhất; không tin workspace ID do client gửi. UI phải có Việt/Anh/Trung giản thể, cả hai theme và kiểm tra mobile.
+
+## Quy tắc lưu trữ bắt buộc
+
+Đọc và tuân thủ toàn bộ [Quy tắc lưu trữ V1](01-phan-tich/quy-tac-luu-tru-v1.md) trước khi sửa các phần tệp/media, upload, tài liệu, bài tập/bài nộp, quota, phân quyền tệp, CDN hoặc backup. Các bảng giới hạn trong đó là nguồn quyết định của dự án; không thay bằng mặc định thư viện hoặc chỉ kiểm tra ở frontend.
+
+R2 Standard lưu tệp thật, PostgreSQL lưu metadata/quyền/phiên bản; tách bucket public/private. Tệp mặc định riêng tư, kiểm tra extension/MIME/chữ ký/nội dung/dung lượng và quét mã độc trước truy cập; quota khởi điểm 5 GB/không gian kiểm tra tại backend. Signed URL 1–5 phút, quyền theo workspace/lớp/trạng thái học/từng bài. Luôn áp dụng giới hạn thấp hơn giữa loại tệp và chức năng, giữ đúng quy tắc phiên bản/bài nộp và sao lưu độc lập.
+
+Production giai đoạn đầu chạy không có ClamAV (`VIRUS_SCANNER=none`, [ADR 0005](adr/0005-production-deploy-r2-no-scanner.md)); phải triển khai lại máy quét trước khi mở upload tài liệu/bài tập/bài nộp. RustFS hiện tại chỉ là hạ tầng local/test. [ADR 0002](adr/0002-storage-policy-v1.md) thay thế lựa chọn lưu trữ cũ. M01 chỉ triển khai pipeline hẹp cho avatar/ảnh support; kho tài liệu/bài tập chưa được mở. Không coi pipeline local là chứng nhận R2 production.
 
 ## Xác minh
 

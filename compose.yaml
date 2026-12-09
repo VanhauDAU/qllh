@@ -3,17 +3,28 @@ x-runtime: &runtime
   DATABASE_URL: postgresql://qllh_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/qllh
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
-  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  # backend/.env đặt SMTP_HOST/S3_ENDPOINT cho tiến trình chạy trên máy
+  # (localhost). Trong container dùng biến DOCKER_* riêng; bỏ trống = dịch vụ
+  # local trong Docker. Gửi Gmail/lưu R2 thật: docs/05-huong-dan/r2-va-gmail.md.
+  SMTP_HOST: ${DOCKER_SMTP_HOST:-mailpit}
   SMTP_PORT: ${SMTP_PORT:-1025}
   SMTP_USER: ${SMTP_USER:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:-QLLH <hello@qllh.local>}
   SMTP_SECURE: ${SMTP_SECURE:-false}
-  S3_ENDPOINT: http://storage:9000
-  S3_REGION: us-east-1
-  S3_BUCKET: qllh-private
+  S3_ENDPOINT: ${DOCKER_S3_ENDPOINT:-http://storage:9000}
+  # Signed URL do web ký phải mở được từ trình duyệt trên máy (storage chỉ
+  # là tên nội bộ của mạng Docker). Ký URL không gửi request tới địa chỉ này.
+  # Dùng R2: mặc định lấy DOCKER_S3_ENDPOINT (URL R2).
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-${DOCKER_S3_ENDPOINT:-http://localhost:9000}}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  S3_BUCKET: ${S3_BUCKET:-qllh-private}
+  # Origin được CORS cho PUT ảnh; bỏ trống = BETTER_AUTH_URL.
+  STORAGE_CORS_ORIGINS: ${STORAGE_CORS_ORIGINS:-}
   S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
   S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+  CLAMAV_HOST: scanner
+  CLAMAV_PORT: 3310
 services:
   db:
     image: postgres:18-bookworm
@@ -46,6 +57,17 @@ services:
     image: axllent/mailpit:v1.28
     ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
     restart: unless-stopped
+  scanner:
+    image: clamav/clamav-debian:1.5.4
+    volumes: ["virusdb:/var/lib/clamav"]
+    ports: ["127.0.0.1:3310:3310"]
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 15s
+      timeout: 10s
+      start_period: 90s
+      retries: 20
+    restart: unless-stopped
   migrate:
     env_file: [backend/.env]
     build: { context: ., target: development }
@@ -64,6 +86,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ./frontend/src:/app/frontend/src:ro
+      - ./frontend/public:/app/frontend/public:ro
       - ./frontend/ui/src:/app/frontend/ui/src:ro
       - ./frontend/i18n/src:/app/frontend/i18n/src:ro
       - ./backend/src:/app/backend/src:ro
@@ -97,6 +120,7 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       storage: { condition: service_started }
+      scanner: { condition: service_healthy }
     healthcheck:
       test:
         [
@@ -112,3 +136,4 @@ services:
 volumes:
   database:
   objects:
+  virusdb:

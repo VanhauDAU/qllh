@@ -1,6 +1,8 @@
 # Điểm mở rộng nghiệp vụ
 
-Chưa triển khai nghiệp vụ trong bộ khung. Tạo module tương ứng khi bắt đầu từng đợt:
+M01 đã triển khai nền `identity`, `profiles`, `workspaces` và `admin` trong `@qllh/services/src/m01`, với adapter auth/composition ở `backend/src`. Các module milestone sau vẫn chưa triển khai:
+
+`backend/src/portals` giữ các adapter truy cập theo cổng: học viên dùng session/role M01, giáo viên có guard riêng, Admin có guard TOTP. Quy tắc dữ liệu và transaction vẫn thuộc service theo miền nghiệp vụ; không nhân bản service cho mỗi cổng.
 
 | Module      | Trách nhiệm dự kiến                              |
 | ----------- | ------------------------------------------------ |

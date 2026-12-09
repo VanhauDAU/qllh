@@ -1,0 +1,279 @@
+/**
+ * Thông báo web tối thiểu (Q07, thiết kế 5.7): chuông trong khung cổng giáo
+ * viên/học viên. Chỉ chủ sở hữu đọc/đánh dấu (RLS `notification_owner*`).
+ * Mở thông báo luôn kiểm tra lại quyền với đối tượng (NOTIFY-005): thông báo
+ * chỉ là con trỏ, không cấp quyền.
+ */
+import { z } from "zod";
+import {
+  actorTransaction,
+  studentTransaction,
+  type Prisma,
+} from "@qllh/database";
+import { DomainError, M02_LIMITS } from "@qllh/domain";
+import { teacherTransaction } from "../shared/context";
+
+export type NotificationActor = {
+  id: string;
+  role: "TEACHER" | "STUDENT";
+  /** Bắt buộc với học viên: RLS lời mời so theo email tài khoản. */
+  email?: string;
+  requestId: string;
+};
+
+const listSchema = z.object({
+  cursor: z.string().max(400).optional(),
+  limit: z.coerce.number().int().min(1).max(M02_LIMITS.pageSizeMax).optional(),
+});
+
+const readSchema = z.union([
+  z.object({ id: z.string().min(1).max(191) }).strict(),
+  z.object({ ids: z.array(z.string().min(1).max(191)).min(1).max(100) }),
+  z.object({ all: z.literal(true) }),
+]);
+
+type Cursor = { createdAt: string; id: string };
+
+function encodeCursor(row: { createdAt: Date; id: string }) {
+  return Buffer.from(
+    JSON.stringify({ createdAt: row.createdAt.toISOString(), id: row.id }),
+  ).toString("base64url");
+}
+
+function decodeCursor(value?: string): Cursor | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(value, "base64url").toString("utf8"),
+    ) as Cursor;
+    if (
+      typeof parsed.id !== "string" ||
+      Number.isNaN(Date.parse(parsed.createdAt))
+    )
+      throw new Error("bad cursor");
+    return parsed;
+  } catch {
+    throw new DomainError("INVALID_CURSOR", undefined, 400);
+  }
+}
+
+/** Đọc dưới quyền chính người dùng: RLS chỉ trả thông báo của họ. */
+function own<T>(
+  actor: NotificationActor,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return actorTransaction(
+    { id: actor.id, role: actor.role, requestId: actor.requestId },
+    work,
+  );
+}
+
+/** Tên lớp đọc dưới quyền người xem; lớp ngoài quyền thì không có tên. */
+async function classNames(actor: NotificationActor, classIds: string[]) {
+  if (!classIds.length) return new Map<string, string>();
+  const query = (tx: Prisma.TransactionClient) =>
+    tx.classroom.findMany({
+      where: { id: { in: classIds } },
+      select: { id: true, name: true },
+    });
+  const rows =
+    actor.role === "TEACHER"
+      ? await teacherTransaction(actor, { write: false }, ({ tx }) => query(tx))
+      : await studentTransaction(
+          { id: actor.id, role: "STUDENT", email: actor.email ?? "" },
+          query,
+        );
+  return new Map(rows.map((row) => [row.id, row.name]));
+}
+
+export async function listNotifications(
+  actor: NotificationActor,
+  rawInput: unknown,
+) {
+  const input = listSchema.parse(rawInput ?? {});
+  const limit = input.limit ?? M02_LIMITS.pageSizeDefault;
+  const cursor = decodeCursor(input.cursor);
+  const { rows, unread } = await own(actor, async (tx) => {
+    const where: Prisma.NotificationWhereInput = { userId: actor.id };
+    const page = await tx.notification.findMany({
+      where: cursor
+        ? {
+            ...where,
+            OR: [
+              { createdAt: { lt: new Date(cursor.createdAt) } },
+              { createdAt: new Date(cursor.createdAt), id: { lt: cursor.id } },
+            ],
+          }
+        : where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      select: {
+        id: true,
+        category: true,
+        kind: true,
+        params: true,
+        readAt: true,
+        createdAt: true,
+      },
+    });
+    const count = await tx.notification.count({
+      where: { ...where, readAt: null },
+    });
+    return { rows: page, unread: count };
+  });
+  const items = rows.slice(0, limit);
+  const params = (row: (typeof items)[number]) =>
+    (row.params ?? {}) as Record<string, unknown>;
+  const names = await classNames(actor, [
+    ...new Set(
+      items
+        .map((row) => params(row).classId)
+        .filter((value): value is string => typeof value === "string"),
+    ),
+  ]);
+  return {
+    items: items.map((row) => {
+      const values = params(row);
+      const classId = typeof values.classId === "string" ? values.classId : "";
+      return {
+        id: row.id,
+        category: row.category,
+        kind: row.kind,
+        // Chỉ trả tham số hiển thị; không id kỹ thuật của đối tượng.
+        params: {
+          className: names.get(classId) ?? null,
+          count: typeof values.count === "number" ? values.count : null,
+        },
+        readAt: row.readAt?.toISOString() ?? null,
+        createdAt: row.createdAt.toISOString(),
+      };
+    }),
+    unread,
+    nextCursor: rows.length > limit ? encodeCursor(items.at(-1)!) : null,
+  };
+}
+
+/** Đường dẫn mở đối tượng nếu người xem vẫn còn quyền; null nếu không. */
+async function resolveTarget(
+  actor: NotificationActor,
+  target: { targetType: string; targetId: string; workspaceId: string | null },
+): Promise<string | null> {
+  if (actor.role === "TEACHER") {
+    return teacherTransaction(
+      actor,
+      { write: false },
+      async ({ tx, workspaceId }) => {
+        if (target.workspaceId && target.workspaceId !== workspaceId)
+          return null;
+        const id = target.targetId;
+        switch (target.targetType) {
+          case "Workspace":
+            return id === workspaceId ? "/giaovien/tuyen-sinh" : null;
+          case "Application":
+            return (await tx.application.findFirst({
+              where: { id, workspaceId, status: { not: "UNVERIFIED" } },
+              select: { id: true },
+            }))
+              ? "/giaovien/tuyen-sinh"
+              : null;
+          case "Invitation":
+            return (await tx.invitation.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/tuyen-sinh?tab=invitations"
+              : null;
+          case "Classroom":
+            return (await tx.classroom.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? `/giaovien/lop-hoc/${encodeURIComponent(id)}`
+              : null;
+          default:
+            return null;
+        }
+      },
+    );
+  }
+  return studentTransaction(
+    { id: actor.id, role: "STUDENT", email: actor.email ?? "" },
+    async (tx) => {
+      const id = target.targetId;
+      switch (target.targetType) {
+        case "Application":
+          return (await tx.application.findFirst({
+            where: { id },
+            select: { id: true },
+          }))
+            ? "/hocvien/lop-hoc#don-dang-ky"
+            : null;
+        case "Invitation":
+          return (await tx.invitation.findFirst({
+            where: { id },
+            select: { id: true },
+          }))
+            ? "/hocvien/lop-hoc"
+            : null;
+        case "Classroom":
+          // Chỉ học viên còn membership mới mở được lớp.
+          return (await tx.membership.findFirst({
+            where: { classId: id },
+            select: { id: true },
+          }))
+            ? "/hocvien/lop-hoc"
+            : null;
+        default:
+          return null;
+      }
+    },
+  );
+}
+
+/**
+ * `{ id }`: mở một thông báo — đánh dấu đã đọc rồi kiểm tra lại quyền, trả
+ * `href` hoặc null. `{ ids }`/`{ all: true }`: chỉ đánh dấu đã đọc.
+ */
+export async function readNotifications(
+  actor: NotificationActor,
+  rawInput: unknown,
+) {
+  const input = readSchema.parse(rawInput ?? {});
+  if ("id" in input) {
+    const row = await own(actor, async (tx) => {
+      const found = await tx.notification.findFirst({
+        where: { id: input.id, userId: actor.id },
+        select: {
+          id: true,
+          targetType: true,
+          targetId: true,
+          workspaceId: true,
+          readAt: true,
+        },
+      });
+      if (found && !found.readAt)
+        await tx.notification.updateMany({
+          where: { id: found.id, userId: actor.id, readAt: null },
+          data: { readAt: new Date() },
+        });
+      return found;
+    });
+    // Thông báo của người khác trông như không tồn tại.
+    if (!row) throw new DomainError("NOT_FOUND", undefined, 404);
+    return {
+      updated: row.readAt ? 0 : 1,
+      href: await resolveTarget(actor, row),
+    };
+  }
+  const updated = await own(actor, (tx) =>
+    tx.notification.updateMany({
+      where: {
+        userId: actor.id,
+        readAt: null,
+        ...("ids" in input ? { id: { in: input.ids } } : {}),
+      },
+      data: { readAt: new Date() },
+    }),
+  );
+  return { updated: updated.count, href: null };
+}

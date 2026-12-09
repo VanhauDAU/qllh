@@ -3,11 +3,24 @@ import { db } from "@qllh/database";
 import { ensureBucket } from "@qllh/services";
 const boss = new PgBoss({ connectionString: process.env.DATABASE_URL });
 await boss.start();
-await boss.createQueue("email", {
-  retryLimit: 5,
-  retryDelay: 15,
-  retryBackoff: true,
-});
+for (const queueName of [
+  "email",
+  "outbox-dispatch",
+  "media-process-avatar",
+  "media-process-support",
+  "m01-lifecycle-sweep",
+  // M02: hết hạn/nhắc lời mời, dọn đơn chưa xác minh (thiết kế 8.9).
+  "m02-admission-sweep",
+  // M02: xử lý ảnh lớp (m02.class.image_uploaded) và job hằng ngày (thiết kế 14).
+  "m02-class-image",
+  "m02-daily",
+]) {
+  await boss.createQueue(queueName, {
+    retryLimit: 5,
+    retryDelay: 15,
+    retryBackoff: true,
+  });
+}
 await db.$executeRawUnsafe("GRANT USAGE ON SCHEMA pgboss TO qllh_app");
 await db.$executeRawUnsafe(
   "GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA pgboss TO qllh_app",
@@ -18,6 +31,16 @@ await db.$executeRawUnsafe(
 await db.$executeRawUnsafe(
   "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO qllh_app",
 );
-await ensureBucket();
+try {
+  const { cors } = await ensureBucket();
+  if (cors === "skipped")
+    console.warn(
+      "CORS chưa được đặt tự động: đặt CORS cho bucket trên dashboard R2.",
+    );
+} catch (err) {
+  // Thông điệp đã nêu bucket/host/HTTP và cách sửa, không chứa bí mật.
+  console.error(err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+}
 await boss.stop();
 await db.$disconnect();

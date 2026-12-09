@@ -1,12 +1,15 @@
 # QLLH · Lớp nhỏ
 
-Khung hệ thống quản lý lớp học Việt–Trung. **Chỉ dựng khung**: giao diện xem trước, theme/i18n, adapter xác thực, database nền, email worker và kho S3. Chưa triển khai các cổng nghiệp vụ, tuyển sinh, điểm danh, bài tập hay học phí. Dữ liệu trên giao diện là mẫu, nút đăng nhập chưa kích hoạt.
+Hệ thống quản lý lớp học Việt–Trung. **M01 — nền tảng danh tính/workspace đã hoàn thành (09/12/2026)**: ba cổng Admin/Giáo viên/Học viên với đăng nhập, kích hoạt, TOTP Admin, hồ sơ, workspace, quản trị giáo viên, cấu hình, nhật ký, email và ảnh qua pipeline quét/xử lý; xem [trạng thái M01](docs/02-tong-quan/m01-trang-thai-trien-khai.md). Chưa triển khai khóa/lớp, tuyển sinh, điểm danh, bài tập hay học phí; milestone tiếp theo là M02 (khóa học, lớp học, tuyển sinh, lời mời), chỉ code sau khi thiết kế được phê duyệt.
+
+Mọi lần code liên quan tệp/media phải tuân thủ [Quy tắc lưu trữ QLLH V1](docs/01-phan-tich/quy-tac-luu-tru-v1.md). Đích triển khai thật là **Cloudflare R2 Standard**; RustFS và các template backup hiện tại chỉ phục vụ scaffold local, cần điều chỉnh trước khi chạy dữ liệu thật.
 
 ## Cấu trúc đã chốt
 
 ```text
 frontend/                Next.js, giao diện và HTTP adapters mỏng
-  src/app/               Routes và màn hình mẫu
+  src/app/(portals)/     Routes học viên, giáo viên, admin
+  src/features/portals/  Form và luồng dùng chung của ba cổng
   src/components/        Component của ứng dụng
   ui/                    UI dùng chung trên Base UI
   i18n/                  Từ điển Việt / Trung giản thể
@@ -15,6 +18,7 @@ backend/                 Mã máy chủ của cùng modular monolith
   src/auth.ts            Better Auth adapter
   src/index.ts           Email worker, health
   src/modules/           Điểm mở rộng nghiệp vụ
+  src/portals/           Adapter quyền truy cập theo cổng
   database/              Prisma, migration, tenant context
   domain/                Kiểu và hợp đồng dùng chung, không phụ thuộc máy chủ
   services/              Email, queue, S3, logging
@@ -36,7 +40,7 @@ cp backend/.env.example backend/.env
 bash scripts/compose.sh up --build -d
 ```
 
-Mở [giao diện mẫu](http://localhost:3000), [Mailpit](http://localhost:8025) và [RustFS console](http://localhost:9001). Container database và kho chỉ bind localhost trong môi trường phát triển. Không có tài khoản demo hoặc dữ liệu nghiệp vụ được seed.
+Mở các cổng [học viên](http://localhost:3000/hocvien), [giáo viên](http://localhost:3000/giaovien), [admin](http://localhost:3000/admin), cùng [Mailpit](http://localhost:8025) và [RustFS console](http://localhost:9001). Container database và kho chỉ bind localhost trong môi trường phát triển. Không có tài khoản demo hoặc dữ liệu nghiệp vụ được seed.
 
 ## Phát triển trực tiếp
 
@@ -63,4 +67,4 @@ pnpm test:integration
 pnpm test:e2e
 ```
 
-Integration cần hạ tầng đã migrate. E2E tự chạy Next.js local và chỉ kiểm tra bộ khung. Đọc [mục lục docs](docs/README.md), [hướng dẫn AI](docs/HUONG-DAN-AI.md) và [triển khai](docs/06-deployment/README.md) trước khi phát triển thêm.
+Integration cần hạ tầng đã migrate. E2E tự chạy Next.js local. Đọc [mục lục docs](docs/README.md), [hướng dẫn AI](docs/HUONG-DAN-AI.md), [quy ước Git](docs/05-huong-dan/quy-uoc-git.md) và [triển khai](docs/06-deployment/README.md) trước khi phát triển thêm.

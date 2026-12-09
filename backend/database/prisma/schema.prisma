@@ -1,79 +1,1247 @@
 generator client {
   provider = "prisma-client"
-  output = "../src/generated/prisma"
+  output   = "../src/generated/prisma"
 }
+
 datasource db {
   provider = "postgresql"
 }
+
 enum Role {
   ADMIN
   TEACHER
   STUDENT
 }
+
+enum UserStatus {
+  PENDING_ACTIVATION
+  ACTIVE
+  LOCKED
+  DELETION_PENDING
+  DELETED
+}
+
+enum ThemePreference {
+  LIGHT
+  DARK
+  SYSTEM
+}
+
+enum WorkspaceStatus {
+  ACTIVE
+  LOCKED
+  CLOSURE_PENDING
+  ARCHIVED
+}
+
+enum ProvisioningStatus {
+  PENDING
+  SENT
+  ACTIVATED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReferralStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum RoleChangeStatus {
+  DRAFT
+  CHECKED
+  AWAITING_USER_CONSENT
+  READY
+  EXECUTED
+  REJECTED
+  BLOCKED
+  EXPIRED
+  CANCELLED
+}
+
+enum DeletionRequestStatus {
+  PENDING
+  CANCELLED
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+enum MediaPurpose {
+  AVATAR
+  SUPPORT_ATTACHMENT
+  CLASS_IMAGE
+}
+
+enum MediaStatus {
+  PENDING
+  UPLOADED
+  SCANNING
+  READY
+  REJECTED
+  ORPHANED
+  DELETED
+}
+
+enum SupportStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum AnnouncementAudience {
+  ALL
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum MaintenanceMode {
+  OFF
+  READ_ONLY
+  BLOCK_ALL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  SKIPPED
+  FAILED_RETRYABLE
+  FAILED_FINAL
+}
+
+enum SettingScope {
+  SYSTEM
+  WORKSPACE
+}
+
 model User {
-  id String @id
-  name String
-  email String @unique
-  emailVerified Boolean @default(false)
-  image String?
-  role Role @default(STUDENT)
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
-  sessions Session[]
-  accounts Account[]
-  workspaces Workspace[]
+  id                String     @id
+  name              String
+  email             String     @unique
+  emailVerified     Boolean    @default(false)
+  image             String?
+  phoneE164         String?    @db.VarChar(16)
+  role              Role       @default(STUDENT)
+  status            UserStatus @default(PENDING_ACTIVATION)
+  credentialVersion Int        @default(1)
+  twoFactorEnabled  Boolean    @default(false)
+  createdAt         DateTime   @default(now()) @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @db.Timestamptz
+
+  sessions                Session[]
+  accounts                Account[]
+  twoFactors              TwoFactor[]
+  profile                 UserProfile?
+  publicProfileDraft      TeacherPublicProfileDraft?
+  workspaces              Workspace[]
+  accountLocks            AccountLock[]              @relation("LockedUser")
+  createdAccountLocks     AccountLock[]              @relation("LockCreator")
+  releasedAccountLocks    AccountLock[]              @relation("LockReleaser")
+  roleChanges             RoleChangeRequest[]        @relation("RoleChangeTarget")
+  createdRoleChanges      RoleChangeRequest[]        @relation("RoleChangeCreator")
+  deletionRequests        AccountDeletionRequest[]
+  teacherProvisionings    TeacherProvisioning[]      @relation("ProvisionedUser")
+  createdProvisionings    TeacherProvisioning[]      @relation("ProvisioningCreator")
+  teacherReferrals        TeacherReferral[]          @relation("ReferralCreator")
+  reviewedReferrals       TeacherReferral[]          @relation("ReferralReviewer")
+  auditEvents             AuditEvent[]               @relation("AuditActor")
+  mediaAssets             MediaAsset[]
+  supportRequests         SupportRequest[]           @relation("SupportRequester")
+  assignedSupportRequests SupportRequest[]           @relation("SupportAssignee")
+  createdAnnouncements    SystemAnnouncement[]
+  createdSettings         SystemSettingOverride[]    @relation("SettingCreator")
+
+  // M02
+  applications      Application[]
+  classInvitations  Invitation[]
+  workspaceStudents WorkspaceStudent[]
+  notifications     Notification[]
+  ageAssessments    AgeAssessment[]
+  consentRecords    ConsentRecord[]
+
+  @@index([role, status])
+  @@index([status, createdAt])
 }
+
+model UserProfile {
+  userId        String          @id
+  chineseName   String?         @db.VarChar(50)
+  birthDate     DateTime?       @db.Date
+  bio           String?         @db.VarChar(2000)
+  locale        String          @default("vi") @db.VarChar(10)
+  timezone      String          @default("Asia/Ho_Chi_Minh") @db.VarChar(64)
+  theme         ThemePreference @default(SYSTEM)
+  avatarAssetId String?         @unique
+  createdAt     DateTime        @default(now()) @db.Timestamptz
+  updatedAt     DateTime        @updatedAt @db.Timestamptz
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatarAsset MediaAsset? @relation("ActiveAvatar", fields: [avatarAssetId], references: [id], onDelete: SetNull)
+}
+
+model TeacherPublicProfileDraft {
+  userId            String   @id
+  introduction      String?  @db.VarChar(2000)
+  experience        String?  @db.VarChar(5000)
+  credentials       Json?
+  specialties       Json?
+  teachingLanguages Json?
+  publicContact     Json?
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
 model Session {
-  id String @id
-  expiresAt DateTime @db.Timestamptz
-  token String @unique
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
-  ipAddress String?
-  userAgent String?
-  userId String
+  id                String    @id
+  expiresAt         DateTime  @db.Timestamptz
+  token             String    @unique
+  createdAt         DateTime  @default(now()) @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @db.Timestamptz
+  ipAddress         String?
+  userAgent         String?
+  lastActivityAt    DateTime  @default(now()) @db.Timestamptz
+  revokedAt         DateTime? @db.Timestamptz
+  revokedReason     String?   @db.VarChar(100)
+  credentialVersion Int       @default(1)
+  userId            String
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
+  @@index([userId, expiresAt])
 }
+
 model Account {
-  id String @id
-  accountId String
-  providerId String
-  userId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken String?
-  refreshToken String?
-  idToken String?
-  accessTokenExpiresAt DateTime? @db.Timestamptz
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz
   refreshTokenExpiresAt DateTime? @db.Timestamptz
-  scope String?
-  password String?
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
   @@index([userId])
 }
+
 model Verification {
-  id String @id
+  id         String   @id
   identifier String
-  value String
-  expiresAt DateTime @db.Timestamptz
-  createdAt DateTime @default(now()) @db.Timestamptz
-  updatedAt DateTime @updatedAt @db.Timestamptz
+  value      String
+  expiresAt  DateTime @db.Timestamptz
+  createdAt  DateTime @default(now()) @db.Timestamptz
+  updatedAt  DateTime @updatedAt @db.Timestamptz
+
   @@index([identifier])
 }
+
+model TwoFactor {
+  id                      String    @id @default(cuid())
+  secret                  String
+  backupCodes             String
+  userId                  String
+  verified                Boolean   @default(false)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@index([userId])
+}
+
+model AccountLock {
+  id                        String           @id @default(cuid())
+  userId                    String
+  kind                      String           @db.VarChar(50)
+  reason                    String           @db.VarChar(1000)
+  startsAt                  DateTime         @default(now()) @db.Timestamptz
+  expiresAt                 DateTime?        @db.Timestamptz
+  releasedAt                DateTime?        @db.Timestamptz
+  createdById               String
+  releasedById              String?
+  releaseReason             String?          @db.VarChar(1000)
+  workspaceStatusBeforeLock WorkspaceStatus?
+
+  user       User  @relation("LockedUser", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy  User  @relation("LockCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  releasedBy User? @relation("LockReleaser", fields: [releasedById], references: [id], onDelete: Restrict)
+
+  @@index([userId, releasedAt, expiresAt])
+}
+
+model RoleChangeRequest {
+  id               String           @id @default(cuid())
+  userId           String
+  fromRole         Role
+  toRole           Role
+  status           RoleChangeStatus @default(DRAFT)
+  reason           String           @db.VarChar(1000)
+  checks           Json?
+  consentTokenHash String?
+  expiresAt        DateTime?        @db.Timestamptz
+  consentedAt      DateTime?        @db.Timestamptz
+  executedAt       DateTime?        @db.Timestamptz
+  createdById      String
+  createdAt        DateTime         @default(now()) @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @db.Timestamptz
+
+  user      User @relation("RoleChangeTarget", fields: [userId], references: [id], onDelete: Restrict)
+  createdBy User @relation("RoleChangeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
+model AccountDeletionRequest {
+  id               String                @id @default(cuid())
+  userId           String
+  status           DeletionRequestStatus @default(PENDING)
+  requestedAt      DateTime              @default(now()) @db.Timestamptz
+  cancelUntil      DateTime              @db.Timestamptz
+  cancelledAt      DateTime?             @db.Timestamptz
+  processedAt      DateTime?             @db.Timestamptz
+  legalHoldSummary String?               @db.VarChar(1000)
+  reason           String?               @db.VarChar(1000)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
 model Workspace {
-  id String @id @default(cuid())
-  name String
-  slug String @unique
-  ownerId String
-  owner User @relation(fields: [ownerId], references: [id])
-  locked Boolean @default(false)
-  createdAt DateTime @default(now()) @db.Timestamptz
+  id                 String          @id @default(cuid())
+  name               String          @db.VarChar(100)
+  slug               String          @unique @db.VarChar(50)
+  ownerId            String          @unique
+  status             WorkspaceStatus @default(ACTIVE)
+  slugChangedAt      DateTime?       @db.Timestamptz
+  closureRequestedAt DateTime?       @db.Timestamptz
+  closureEffectiveAt DateTime?       @db.Timestamptz
+  createdAt          DateTime        @default(now()) @db.Timestamptz
+  updatedAt          DateTime        @updatedAt @db.Timestamptz
+
+  owner            User                    @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  profile          WorkspaceProfile?
+  slugHistory      WorkspaceSlugHistory[]
+  limits           WorkspaceLimit?
+  usage            WorkspaceUsage?
+  provisionings    TeacherProvisioning[]
+  mediaAssets      MediaAsset[]
+  settingOverrides SystemSettingOverride[]
+  auditEvents      AuditEvent[]
+
+  // M02
+  codeCounters         CodeCounter[]
+  courses              Course[]
+  classrooms           Classroom[]
+  classNotes           ClassPrivateNote[]
+  formVersions         AdmissionFormVersion[]
+  applications         Application[]
+  applicationRevisions ApplicationRevision[]
+  applicationTokens    ApplicationToken[]
+  waitlistEntries      WaitlistEntry[]
+  invitations          Invitation[]
+  seatHolds            SeatHold[]
+  workspaceStudents    WorkspaceStudent[]
+  memberships          Membership[]
+  membershipChanges    MembershipChange[]
+  completionSnapshots  CompletionSnapshot[]
+  receivables          Receivable[]
+
+  @@index([status, createdAt])
+}
+
+model WorkspaceProfile {
+  workspaceId      String   @id
+  shortDescription String?  @db.VarChar(500)
+  introduction     String?  @db.VarChar(10000)
+  contactEmail     String?  @db.VarChar(254)
+  contactPhone     String?  @db.VarChar(16)
+  address          String?  @db.VarChar(300)
+  socialLinks      Json?
+  publicFields     Json?
+  brandColor       String?  @db.VarChar(20)
+  logoAssetId      String?
+  coverAssetId     String?
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WorkspaceSlugHistory {
+  id          String   @id @default(cuid())
+  workspaceId String
+  slug        String   @unique @db.VarChar(50)
+  validUntil  DateTime @db.Timestamptz
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([validUntil])
+}
+
+model WorkspaceLimit {
+  workspaceId        String   @id
+  courseLimit        Int      @default(100)
+  classLimit         Int      @default(50)
+  studentsPerClass   Int      @default(100)
+  activeStudentLimit Int      @default(500)
+  storageBytes       BigInt   @default(5000000000)
+  version            Int      @default(1)
+  updatedAt          DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WorkspaceUsage {
+  workspaceId     String    @id
+  courseCount     Int       @default(0)
+  classCount      Int       @default(0)
+  studentCount    Int       @default(0)
+  readyBytes      BigInt    @default(0)
+  reservedBytes   BigInt    @default(0)
+  mediaBytes      BigInt    @default(0)
+  documentBytes   BigInt    @default(0)
+  submissionBytes BigInt    @default(0)
+  version         Int       @default(1)
+  reconciledAt    DateTime? @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model TeacherProvisioning {
+  id           String             @id @default(cuid())
+  userId       String
+  workspaceId  String
+  status       ProvisioningStatus @default(PENDING)
+  tokenHash    String             @unique
+  tokenVersion Int                @default(1)
+  expiresAt    DateTime           @db.Timestamptz
+  sentAt       DateTime?          @db.Timestamptz
+  activatedAt  DateTime?          @db.Timestamptz
+  cancelledAt  DateTime?          @db.Timestamptz
+  createdById  String
+  createdAt    DateTime           @default(now()) @db.Timestamptz
+  updatedAt    DateTime           @updatedAt @db.Timestamptz
+
+  user      User      @relation("ProvisionedUser", fields: [userId], references: [id], onDelete: Restrict)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  createdBy User      @relation("ProvisioningCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([expiresAt, status])
+}
+
+model TeacherReferral {
+  id             String         @id @default(cuid())
+  referrerUserId String
+  name           String         @db.VarChar(100)
+  email          String         @db.VarChar(254)
+  phoneE164      String         @db.VarChar(16)
+  workspaceName  String         @db.VarChar(100)
+  status         ReferralStatus @default(PENDING)
+  reason         String?        @db.VarChar(1000)
+  reviewedById   String?
+  reviewedAt     DateTime?      @db.Timestamptz
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @db.Timestamptz
+
+  referrer   User  @relation("ReferralCreator", fields: [referrerUserId], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("ReferralReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+
+  @@index([referrerUserId, status])
+  @@index([email, status])
+}
+
+model AuditEvent {
+  id          String   @id @default(cuid())
+  actorId     String?
+  action      String   @db.VarChar(100)
+  targetType  String   @db.VarChar(100)
+  targetId    String?  @db.VarChar(191)
+  workspaceId String?
+  before      Json?
+  after       Json?
+  reason      String?  @db.VarChar(1000)
+  requestId   String   @db.VarChar(100)
+  ipHash      String?  @db.VarChar(128)
+  userAgent   String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  actor     User?      @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([targetType, targetId, createdAt])
+}
+
+model OutboxEvent {
+  id          String    @id @default(cuid())
+  type        String    @db.VarChar(100)
+  payload     Json
+  dedupeKey   String    @unique @db.VarChar(191)
+  occurredAt  DateTime  @default(now()) @db.Timestamptz
+  publishedAt DateTime? @db.Timestamptz
+  attempts    Int       @default(0)
+  lastError   String?   @db.VarChar(500)
+
+  @@index([publishedAt, occurredAt])
+}
+
+model IdempotencyRecord {
+  id          String   @id @default(cuid())
+  actorId     String
+  operation   String   @db.VarChar(100)
+  key         String   @db.VarChar(191)
+  requestHash String   @db.VarChar(128)
+  result      Json?
+  expiresAt   DateTime @db.Timestamptz
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  @@unique([actorId, operation, key])
+  @@index([expiresAt])
+}
+
+model SystemSettingOverride {
+  id          String       @id @default(cuid())
+  key         String       @db.VarChar(100)
+  scope       SettingScope @default(SYSTEM)
+  scopeId     String?
+  value       Json
+  version     Int          @default(1)
+  reason      String       @db.VarChar(1000)
+  createdById String
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  updatedAt   DateTime     @updatedAt @db.Timestamptz
+
+  createdBy User       @relation("SettingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  workspace Workspace? @relation(fields: [scopeId], references: [id], onDelete: Cascade)
+
+  @@unique([key, scope, scopeId])
+}
+
+model MediaAsset {
+  id               String       @id @default(cuid())
+  ownerUserId      String?
+  workspaceId      String?
+  purpose          MediaPurpose
+  status           MediaStatus  @default(PENDING)
+  objectKey        String       @unique @db.VarChar(500)
+  derivedObjectKey String?      @unique @db.VarChar(500)
+  originalName     String?      @db.VarChar(255)
+  extension        String       @db.VarChar(20)
+  declaredMime     String       @db.VarChar(100)
+  detectedMime     String?      @db.VarChar(100)
+  bytes            BigInt?
+  checksumSha256   String?      @db.VarChar(64)
+  width            Int?
+  height           Int?
+  scanResult       String?      @db.VarChar(100)
+  rejectionCode    String?      @db.VarChar(100)
+  createdAt        DateTime     @default(now()) @db.Timestamptz
+  updatedAt        DateTime     @updatedAt @db.Timestamptz
+  readyAt          DateTime?    @db.Timestamptz
+
+  ownerUser        User?               @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  workspace        Workspace?          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  activeForProfile UserProfile?        @relation("ActiveAvatar")
+  supportLinks     SupportAttachment[]
+  classImages      Classroom[]         @relation("ClassImage")
+
+  @@index([ownerUserId, purpose, status])
+  @@index([workspaceId, status])
+}
+
+model SupportRequest {
+  id           String        @id @default(cuid())
+  requesterId  String
+  subject      String        @db.VarChar(200)
+  content      String        @db.VarChar(10000)
+  status       SupportStatus @default(OPEN)
+  assignedToId String?
+  createdAt    DateTime      @default(now()) @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @db.Timestamptz
+  resolvedAt   DateTime?     @db.Timestamptz
+
+  requester   User                @relation("SupportRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedTo  User?               @relation("SupportAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  attachments SupportAttachment[]
+
+  @@index([requesterId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SupportAttachment {
+  supportRequestId String
+  mediaAssetId     String   @unique
+  createdAt        DateTime @default(now()) @db.Timestamptz
+
+  supportRequest SupportRequest @relation(fields: [supportRequestId], references: [id], onDelete: Cascade)
+  mediaAsset     MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@id([supportRequestId, mediaAssetId])
+}
+
+model SystemAnnouncement {
+  id          String               @id @default(cuid())
+  audience    AnnouncementAudience @default(ALL)
+  content     Json
+  startsAt    DateTime             @db.Timestamptz
+  expiresAt   DateTime             @db.Timestamptz
+  createdById String
+  createdAt   DateTime             @default(now()) @db.Timestamptz
+  updatedAt   DateTime             @updatedAt @db.Timestamptz
+
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([audience, startsAt, expiresAt])
+}
+
+model MaintenanceState {
+  id          Int             @id @default(1)
+  mode        MaintenanceMode @default(OFF)
+  message     Json?
+  startsAt    DateTime?       @db.Timestamptz
+  endsAt      DateTime?       @db.Timestamptz
+  changedById String?
+  reason      String?         @db.VarChar(1000)
+  version     Int             @default(1)
+  updatedAt   DateTime        @updatedAt @db.Timestamptz
+}
+
+model EmailDelivery {
+  id            String         @id @default(cuid())
+  outboxEventId String
+  templateKey   String         @db.VarChar(100)
+  recipientHash String         @db.VarChar(128)
+  recipientMask String         @db.VarChar(254)
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextRetryAt   DateTime?      @db.Timestamptz
+  lastErrorCode String?        @db.VarChar(100)
+  createdAt     DateTime       @default(now()) @db.Timestamptz
+  updatedAt     DateTime       @updatedAt @db.Timestamptz
+
+  @@unique([outboxEventId, templateKey, recipientHash])
+  @@index([status, nextRetryAt])
+}
+
+model BackupRunSummary {
+  id             String    @id
+  startedAt      DateTime  @db.Timestamptz
+  completedAt    DateTime? @db.Timestamptz
+  status         String    @db.VarChar(50)
+  manifestStatus String?   @db.VarChar(50)
+  checksumStatus String?   @db.VarChar(50)
+  locationAlias  String?   @db.VarChar(100)
+  createdAt      DateTime  @default(now()) @db.Timestamptz
+
+  @@index([startedAt])
 }
 
 model RateLimit {
-  id String @id
-  key String @unique
-  count Int
+  id          String @id
+  key         String @unique
+  count       Int
   lastRequest BigInt
+}
+
+// ===========================================================================
+// M02 — khóa học, lớp học, tuyển sinh, lời mời
+// Thiết kế: docs/02-tong-quan/m02-thiet-ke-chi-tiet.md (mục 5). Ràng buộc
+// partial unique, trigger, RLS nằm trong migration 202612100001_m02_foundation.
+// Cột *ById là ID người thao tác (đối chiếu AuditEvent), không khai báo FK.
+// ===========================================================================
+
+enum CourseStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum ClassStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum AdmissionStatus {
+  NOT_OPEN
+  OPEN
+  CLOSED
+}
+
+enum LessonMode {
+  ONLINE
+  IN_PERSON
+}
+
+enum SeatDisplay {
+  EXACT
+  STATUS_ONLY
+}
+
+enum CompletionMode {
+  RESULTS_ONLY
+  MATERIALS_AND_RESULTS
+}
+
+enum ApplicationStatus {
+  UNVERIFIED
+  PENDING
+  WAITLISTED
+  INVITED
+  ENROLLED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+  CANCELLED
+}
+
+enum ApplicationTokenPurpose {
+  VERIFY
+  ACCESS
+}
+
+enum WaitlistStatus {
+  WAITING
+  INVITED
+  WITHDRAWN
+  CANCELLED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVOKED
+}
+
+enum InvitationSource {
+  APPLICATION
+  DIRECT
+  WAITLIST
+  EXISTING_STUDENT
+  REJOIN
+}
+
+enum InvitationDeliveryStatus {
+  QUEUED
+  SENT
+  RETRYING
+  FAILED
+}
+
+enum SeatHoldStatus {
+  HELD
+  CONSUMED
+  RELEASED
+  EXPIRED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  PAUSED
+  TRANSFERRED
+  WITHDRAWN
+  COMPLETED
+}
+
+enum AgeBand {
+  SELF_CONSENT_ELIGIBLE
+  GUARDIAN_REQUIRED
+  UNKNOWN
+}
+
+enum ConsentPurpose {
+  ADMISSION_TERMS
+  PRIVACY
+  MARKETING
+  CLASS_ENROLMENT
+  GUARDIAN_ENROLMENT
+}
+
+enum ConsentStatus {
+  GRANTED
+  REVOKED
+  DENIED
+}
+
+model CodeCounter {
+  workspaceId String
+  series      String   @db.VarChar(8)
+  nextValue   Int      @default(1)
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@id([workspaceId, series])
+}
+
+model Course {
+  id             String       @id @default(cuid())
+  workspaceId    String
+  code           String       @db.VarChar(20)
+  name           String       @db.VarChar(150)
+  normalizedName String       @db.VarChar(150)
+  searchText     String       @db.VarChar(400)
+  description    String?      @db.VarChar(5000)
+  status         CourseStatus @default(ACTIVE)
+  createdById    String
+  archivedAt     DateTime?    @db.Timestamptz
+  version        Int          @default(0)
+  createdAt      DateTime     @default(now()) @db.Timestamptz
+  updatedAt      DateTime     @updatedAt @db.Timestamptz
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classrooms Classroom[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@index([workspaceId, status, normalizedName])
+}
+
+model Classroom {
+  id                String          @id @default(cuid())
+  workspaceId       String
+  courseId          String
+  code              String          @db.VarChar(20)
+  name              String          @db.VarChar(150)
+  normalizedName    String          @db.VarChar(150)
+  searchText        String          @db.VarChar(600)
+  description       String?         @db.VarChar(5000)
+  imageAssetId      String?
+  capacity          Int
+  mode              LessonMode
+  location          String?         @db.VarChar(300)
+  meetingUrlCipher  Bytes?
+  meetingUrlKeyVer  Int?
+  expectedStart     DateTime?       @db.Date
+  expectedEnd       DateTime?       @db.Date
+  baseFee           BigInt          @default(0)
+  timezone          String          @db.VarChar(64)
+  /// Lịch dự kiến (gợi ý cho tuyển sinh; lịch buổi học thật thuộc M03): 0 = Chủ nhật … 6 = Thứ bảy.
+  plannedWeekdays   Int[]           @default([])
+  plannedStartTime  String?         @db.VarChar(5)
+  plannedEndTime    String?         @db.VarChar(5)
+  plannedSessions   Int?
+  status            ClassStatus     @default(DRAFT)
+  admissionStatus   AdmissionStatus @default(NOT_OPEN)
+  admissionOpensAt  DateTime?       @db.Timestamptz
+  admissionClosesAt DateTime?       @db.Timestamptz
+  publicEnabled     Boolean         @default(false)
+  seatDisplay       SeatDisplay     @default(STATUS_ONLY)
+  showFee           Boolean         @default(false)
+  completionMode    CompletionMode?
+  completedAt       DateTime?       @db.Timestamptz
+  archivedAt        DateTime?       @db.Timestamptz
+  createdById       String
+  version           Int             @default(0)
+  createdAt         DateTime        @default(now()) @db.Timestamptz
+  updatedAt         DateTime        @updatedAt @db.Timestamptz
+
+  workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  course          Course                 @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
+  imageAsset      MediaAsset?            @relation("ClassImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
+  note            ClassPrivateNote?
+  formVersions    AdmissionFormVersion[]
+  applications    Application[]
+  waitlistEntries WaitlistEntry[]
+  invitations     Invitation[]
+  seatHolds       SeatHold[]
+  memberships     Membership[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@index([workspaceId, courseId, status])
+  @@index([workspaceId, status, admissionStatus])
+  @@index([imageAssetId])
+}
+
+model ClassPrivateNote {
+  classId     String   @id
+  workspaceId String
+  body        String   @db.VarChar(5000)
+  updatedById String
+  version     Int      @default(0)
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, classId])
+}
+
+model AdmissionFormVersion {
+  id          String   @id @default(cuid())
+  workspaceId String
+  classId     String
+  version     Int
+  config      Json
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom    Classroom     @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  applications Application[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, classId, version])
+}
+
+model Application {
+  id               String            @id @default(cuid())
+  workspaceId      String
+  classId          String
+  formVersionId    String
+  code             String?           @db.VarChar(20)
+  userId           String?
+  emailNormalized  String            @db.VarChar(254)
+  name             String            @db.VarChar(100)
+  phoneE164        String            @db.VarChar(16)
+  chineseName      String?           @db.VarChar(50)
+  birthDate        DateTime?         @db.Date
+  level            String?           @db.VarChar(20)
+  goals            String?           @db.VarChar(1000)
+  experience       String?           @db.VarChar(1000)
+  availability     String?           @db.VarChar(500)
+  questions        String?           @db.VarChar(1000)
+  customAnswers    Json?
+  searchText       String            @db.VarChar(600)
+  privacyVersion   String            @db.VarChar(50)
+  termsAcceptedAt  DateTime          @db.Timestamptz
+  marketingConsent Boolean           @default(false)
+  locale           String            @default("vi") @db.VarChar(10)
+  status           ApplicationStatus @default(UNVERIFIED)
+  verifiedAt       DateTime?         @db.Timestamptz
+  submittedAt      DateTime          @default(now()) @db.Timestamptz
+  reviewedAt       DateTime?         @db.Timestamptz
+  reviewedById     String?
+  publicReason     String?           @db.VarChar(1000)
+  internalReason   String?           @db.VarChar(1000)
+  privateNote      String?           @db.VarChar(2000)
+  version          Int               @default(0)
+  createdAt        DateTime          @default(now()) @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @db.Timestamptz
+
+  workspace     Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom     Classroom             @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  formVersion   AdmissionFormVersion  @relation(fields: [workspaceId, formVersionId], references: [workspaceId, id], onDelete: Restrict)
+  user          User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
+  revisions     ApplicationRevision[]
+  tokens        ApplicationToken[]
+  waitlistEntry WaitlistEntry?
+  invitations   Invitation[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@index([workspaceId, classId, status, submittedAt])
+  @@index([workspaceId, classId, emailNormalized])
+  @@index([workspaceId, formVersionId])
+  @@index([userId])
+  @@index([status, submittedAt])
+}
+
+model ApplicationRevision {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  applicationId String
+  revision      Int
+  kind          String   @db.VarChar(20)
+  payload       Json
+  actorId       String?
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  application Application @relation(fields: [workspaceId, applicationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, applicationId, revision])
+}
+
+model ApplicationToken {
+  id            String                  @id @default(cuid())
+  workspaceId   String
+  applicationId String
+  purpose       ApplicationTokenPurpose
+  tokenHash     String?                 @unique @db.VarChar(64)
+  tokenVersion  Int                     @default(1)
+  expiresAt     DateTime                @db.Timestamptz
+  usedAt        DateTime?               @db.Timestamptz
+  lastSentAt    DateTime?               @db.Timestamptz
+  createdAt     DateTime                @default(now()) @db.Timestamptz
+
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  application Application @relation(fields: [workspaceId, applicationId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, applicationId, purpose])
+  @@index([expiresAt])
+}
+
+model WaitlistEntry {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  classId       String
+  applicationId String         @unique
+  positionKey   BigInt
+  status        WaitlistStatus @default(WAITING)
+  joinedAt      DateTime       @default(now()) @db.Timestamptz
+  endedAt       DateTime?      @db.Timestamptz
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom   Classroom    @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  application Application  @relation(fields: [workspaceId, applicationId], references: [workspaceId, id], onDelete: Restrict)
+  invitations Invitation[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, applicationId])
+  @@index([workspaceId, classId, status, positionKey])
+}
+
+model Invitation {
+  id                   String                   @id @default(cuid())
+  workspaceId          String
+  classId              String
+  applicationId        String?
+  waitlistEntryId      String?
+  replacesId           String?                  @unique
+  code                 String                   @db.VarChar(20)
+  source               InvitationSource
+  emailNormalized      String                   @db.VarChar(254)
+  recipientName        String?                  @db.VarChar(100)
+  userId               String?
+  message              String?                  @db.VarChar(1000)
+  feeSnapshot          BigInt
+  feeReason            String?                  @db.VarChar(1000)
+  waitlistBypassReason String?                  @db.VarChar(1000)
+  status               InvitationStatus         @default(PENDING)
+  issuedAt             DateTime                 @db.Timestamptz
+  expiresAt            DateTime                 @db.Timestamptz
+  tokenHash            String?                  @unique @db.VarChar(64)
+  tokenVersion         Int                      @default(1)
+  tokenUsedAt          DateTime?                @db.Timestamptz
+  manualResendCount    Int                      @default(0)
+  lastSentAt           DateTime?                @db.Timestamptz
+  deliveryStatus       InvitationDeliveryStatus @default(QUEUED)
+  acceptedAt           DateTime?                @db.Timestamptz
+  endedAt              DateTime?                @db.Timestamptz
+  endReason            String?                  @db.VarChar(1000)
+  issuedById           String
+  version              Int                      @default(0)
+  createdAt            DateTime                 @default(now()) @db.Timestamptz
+  updatedAt            DateTime                 @updatedAt @db.Timestamptz
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom     Classroom      @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  application   Application?   @relation(fields: [workspaceId, applicationId], references: [workspaceId, id], onDelete: Restrict)
+  waitlistEntry WaitlistEntry? @relation(fields: [workspaceId, waitlistEntryId], references: [workspaceId, id], onDelete: Restrict)
+  replaces      Invitation?    @relation("InvitationReissue", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy    Invitation?    @relation("InvitationReissue")
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  seatHold      SeatHold?
+  membership    Membership?
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@index([workspaceId, classId, status, expiresAt])
+  @@index([workspaceId, classId, emailNormalized, status])
+  @@index([workspaceId, applicationId])
+  @@index([status, expiresAt])
+  @@index([emailNormalized, status])
+  @@index([userId])
+}
+
+model SeatHold {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  classId         String
+  invitationId    String?        @unique
+  transferId      String?        @unique
+  personKey       String         @db.VarChar(300)
+  emailNormalized String         @db.VarChar(254)
+  userId          String?
+  status          SeatHoldStatus @default(HELD)
+  expiresAt       DateTime       @db.Timestamptz
+  endedAt         DateTime?      @db.Timestamptz
+  createdAt       DateTime       @default(now()) @db.Timestamptz
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom  Classroom   @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  invitation Invitation? @relation(fields: [workspaceId, invitationId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, invitationId])
+  @@index([workspaceId, classId, status, expiresAt])
+  @@index([workspaceId, status, expiresAt])
+}
+
+model WorkspaceStudent {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  userId       String?
+  code         String    @db.VarChar(20)
+  joinedAt     DateTime  @db.Timestamptz
+  anonymizedAt DateTime? @db.Timestamptz
+  createdAt    DateTime  @default(now()) @db.Timestamptz
+
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  memberships Membership[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, userId])
+  @@unique([workspaceId, code])
+  @@index([userId])
+}
+
+model Membership {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  classId        String
+  studentId      String
+  invitationId   String?          @unique
+  status         MembershipStatus
+  keepSeat       Boolean          @default(false)
+  alias          String?          @db.VarChar(100)
+  joinedAt       DateTime         @db.Timestamptz
+  endedAt        DateTime?        @db.Timestamptz
+  completionMode CompletionMode?
+  version        Int              @default(0)
+  createdAt      DateTime         @default(now()) @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @db.Timestamptz
+
+  workspace  Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom  Classroom            @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  student    WorkspaceStudent     @relation(fields: [workspaceId, studentId], references: [workspaceId, id], onDelete: Restrict)
+  invitation Invitation?          @relation(fields: [workspaceId, invitationId], references: [workspaceId, id], onDelete: Restrict)
+  changes    MembershipChange[]
+  snapshots  CompletionSnapshot[]
+  receivable Receivable?
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, invitationId])
+  @@index([workspaceId, classId, status])
+  @@index([workspaceId, studentId, status])
+}
+
+model MembershipChange {
+  id           String            @id @default(cuid())
+  workspaceId  String
+  membershipId String
+  fromStatus   MembershipStatus?
+  toStatus     MembershipStatus
+  keepSeat     Boolean           @default(false)
+  reason       String?           @db.VarChar(1000)
+  source       String            @db.VarChar(50)
+  effectiveAt  DateTime          @db.Timestamptz
+  recordedAt   DateTime          @default(now()) @db.Timestamptz
+  actorId      String?
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@index([workspaceId, membershipId, effectiveAt])
+}
+
+model CompletionSnapshot {
+  id           String         @id @default(cuid())
+  workspaceId  String
+  membershipId String
+  completedAt  DateTime       @db.Timestamptz
+  mode         CompletionMode
+  createdAt    DateTime       @default(now()) @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@index([workspaceId, membershipId, completedAt])
+}
+
+model Receivable {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  membershipId String
+  code         String   @db.VarChar(20)
+  originalFee  BigInt
+  currency     String   @default("VND") @db.VarChar(3)
+  feeReason    String?  @db.VarChar(1000)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, membershipId])
+  @@unique([workspaceId, code])
+}
+
+model AgeAssessment {
+  id            String   @id @default(cuid())
+  userId        String?
+  applicationId String?
+  band          AgeBand
+  policyVersion String   @db.VarChar(50)
+  method        String   @default("SELF_DECLARED") @db.VarChar(30)
+  assessedAt    DateTime @default(now()) @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, assessedAt])
+  @@index([applicationId])
+}
+
+model ConsentRecord {
+  id                    String         @id @default(cuid())
+  userId                String?
+  applicationId         String?
+  invitationId          String?
+  purpose               ConsentPurpose
+  policyVersion         String         @db.VarChar(50)
+  status                ConsentStatus
+  guardianName          String?        @db.VarChar(100)
+  guardianContactCipher Bytes?
+  guardianRelationship  String?        @db.VarChar(50)
+  createdAt             DateTime       @default(now()) @db.Timestamptz
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, purpose, createdAt])
+  @@index([applicationId])
+  @@index([invitationId])
+}
+
+model Notification {
+  id            String    @id @default(cuid())
+  userId        String
+  workspaceId   String?
+  category      String    @db.VarChar(30)
+  kind          String    @db.VarChar(100)
+  targetType    String    @db.VarChar(50)
+  targetId      String    @db.VarChar(191)
+  params        Json?
+  outboxEventId String
+  readAt        DateTime? @db.Timestamptz
+  createdAt     DateTime  @default(now()) @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([outboxEventId, userId, kind])
+  @@index([userId, readAt, createdAt])
 }

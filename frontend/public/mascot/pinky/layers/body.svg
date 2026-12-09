@@ -1,0 +1,20 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 03 Body">
+<g id="03 Body">
+<path id="Vector" d="M159 291C223 257.667 287.667 258 353 292C396 348 365 432 312 444C274.667 454.667 238 454.667 202 444C142 426 119 346 159 291Z" fill="url(#paint0_linear_7_37)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#D36A96"/>
+<path id="Vector_2" d="M256 439C297.974 439 332 407.66 332 369C332 330.34 297.974 299 256 299C214.026 299 180 330.34 180 369C180 407.66 214.026 439 256 439Z" fill="url(#paint1_linear_7_37)"/>
+<path id="Vector_3" d="M190 352C202.667 369.333 216.667 369.667 232 353C247.333 373.667 263 373.667 279 353C293.667 369.667 308.333 369 323 351M204 382C219.333 398.667 234.333 398.667 249 382C265 398.667 280.667 398.667 296 382M228 409C246.667 423.667 265 423.667 283 409" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke="#E9B1BD"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_37" x1="139.026" y1="266.248" x2="184.614" y2="457.872" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFB9D6"/>
+<stop offset="0.5" stop-color="#F89BBD"/>
+<stop offset="1" stop-color="#D95487"/>
+</linearGradient>
+<linearGradient id="paint1_linear_7_37" x1="180" y1="299" x2="205.941" y2="439.821" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFF9F1"/>
+<stop offset="1" stop-color="#F7D4CE"/>
+</linearGradient>
+</defs>
+</svg>

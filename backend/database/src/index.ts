@@ -13,14 +13,113 @@ export const db =
       "postgresql://qllh_app:local_application_password@localhost:55432/qllh",
   );
 if (process.env.NODE_ENV !== "production") globalDb.qllhDb = db;
-export type Actor = { id: string; role: "ADMIN" | "TEACHER" | "STUDENT" };
+export type Actor = {
+  id: string;
+  role: "ADMIN" | "TEACHER" | "STUDENT";
+  requestId?: string;
+};
+
+async function setActorContext(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  workspaceId?: string,
+) {
+  await tx.$executeRaw`SELECT
+    set_config('app.user_id', ${actor.id}, true),
+    set_config('app.actor_role', ${actor.role}, true),
+    set_config('app.workspace_id', ${workspaceId ?? ""}, true),
+    set_config('app.request_id', ${actor.requestId ?? ""}, true)`;
+}
+
+export async function actorTransaction<T>(
+  actor: Actor,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await setActorContext(tx, actor);
+    return work(tx);
+  });
+}
+
 export async function tenantTransaction<T>(
   actor: Actor,
   workspaceId: string,
   work: (tx: Prisma.TransactionClient) => Promise<T>,
 ) {
   return db.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.user_id', ${actor.id}, true), set_config('app.workspace_id', ${workspaceId}, true)`;
+    await setActorContext(tx, actor, workspaceId);
+    return work(tx);
+  });
+}
+
+/**
+ * Ngữ cảnh cho tác vụ nền của hệ thống (worker), không gắn với người dùng.
+ * RLS chỉ cấp cho 'SYSTEM' các quyền hẹp khai báo trong migration
+ * `202612090001_media_system_maintenance`. Không dùng trong request web.
+ */
+export async function systemTransaction<T>(
+  requestId: string,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('app.user_id', '', true),
+      set_config('app.actor_role', 'SYSTEM', true),
+      set_config('app.workspace_id', '', true),
+      set_config('app.request_id', ${requestId}, true)`;
+    return work(tx);
+  });
+}
+
+/**
+ * Ngữ cảnh RLS hẹp của M02 (ADR 0004, thiết kế M02 mục 6.3). Chỉ service đặt
+ * sau khi đã xác thực/resolve: workspaceId không bao giờ lấy từ client.
+ * - PUBLIC_ADMISSION: khách gửi đơn vào workspace resolve từ slug công khai.
+ * - APPLICANT: người nộp đã mở liên kết email, gắn đúng một applicationId.
+ * - INVITATION_ACCEPT: coordinator nhận lời mời (userId + email của tài khoản).
+ * - SYSTEM: worker xử lý trong một workspace (khác systemTransaction quét chung).
+ */
+export type M02Context =
+  | { role: "PUBLIC_ADMISSION"; workspaceId: string; requestId: string }
+  | {
+      role: "APPLICANT";
+      workspaceId: string;
+      applicationId: string;
+      requestId: string;
+    }
+  | {
+      role: "INVITATION_ACCEPT";
+      workspaceId: string;
+      userId: string;
+      userEmail: string;
+      requestId: string;
+    }
+  | { role: "SYSTEM"; workspaceId: string; requestId: string };
+
+export async function m02ContextTransaction<T>(
+  context: M02Context,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT
+      set_config('app.user_id', ${"userId" in context ? context.userId : ""}, true),
+      set_config('app.user_email', ${"userEmail" in context ? context.userEmail : ""}, true),
+      set_config('app.actor_role', ${context.role}, true),
+      set_config('app.workspace_id', ${context.workspaceId}, true),
+      set_config('app.application_id', ${"applicationId" in context ? context.applicationId : ""}, true),
+      set_config('app.request_id', ${context.requestId}, true)`;
+    return work(tx);
+  });
+}
+
+/** Học viên đọc dữ liệu của chính mình (lời mời theo email tài khoản). */
+export async function studentTransaction<T>(
+  actor: Actor & { email: string },
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+) {
+  return db.$transaction(async (tx) => {
+    await setActorContext(tx, actor);
+    await tx.$executeRaw`SELECT set_config('app.user_email', ${actor.email.trim().toLowerCase()}, true)`;
     return work(tx);
   });
 }

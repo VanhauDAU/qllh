@@ -7,17 +7,26 @@
     "start": "node --env-file-if-exists=.env --import tsx src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "infra:init": "node --env-file-if-exists=.env --import tsx scripts/init.ts"
+    "infra:init": "node --env-file-if-exists=.env --import tsx scripts/init.ts",
+    "admin:bootstrap": "node --env-file-if-exists=.env --import tsx scripts/bootstrap-admin.ts",
+    "admin:reset-totp": "node --env-file-if-exists=.env --import tsx scripts/reset-admin-totp.ts"
   },
   "dependencies": {
-    "@qllh/services": "workspace:*",
     "@qllh/database": "workspace:*",
-    "tsx": "^4.21.0",
+    "@qllh/domain": "workspace:*",
+    "@qllh/services": "workspace:*",
     "better-auth": "1.7.30",
     "pg-boss": "12.41.0",
-    "@qllh/domain": "workspace:*"
+    "tsx": "^4.21.0",
+    "zod": "^4.1.13"
   },
   "exports": {
-    "./auth": "./src/auth.ts"
+    "./auth": "./src/auth.ts",
+    "./m01": "./src/m01.ts",
+    "./m02": "./src/m02.ts",
+    "./portals/access": "./src/portals/access.ts",
+    "./portals/admin": "./src/portals/admin.ts",
+    "./portals/teacher": "./src/portals/teacher.ts",
+    "./sign-in-throttle": "./src/sign-in-throttle.ts"
   }
 }

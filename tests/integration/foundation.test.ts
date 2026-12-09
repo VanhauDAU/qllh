@@ -1,7 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { db, createDatabaseClient, tenantTransaction } from "@qllh/database";
-import { ensureBucket, storage, bucket, queue, logger } from "@qllh/services";
+import {
+  actorTransaction,
+  db,
+  createDatabaseClient,
+  tenantTransaction,
+} from "@qllh/database";
+import {
+  ensureBucket,
+  storage,
+  bucket,
+  queue,
+  logger,
+  getTeacherWorkspace,
+} from "@qllh/services";
 import {
   PutObjectCommand,
   GetObjectCommand,
@@ -16,6 +28,7 @@ const one = `test-one-${suffix}`,
   two = `test-two-${suffix}`,
   ws1 = `ws-one-${suffix}`,
   ws2 = `ws-two-${suffix}`;
+const provisioningId = `provisioning-${suffix}`;
 beforeAll(async () => {
   await admin.user.createMany({
     data: [
@@ -39,12 +52,31 @@ beforeAll(async () => {
       { id: ws2, ownerId: two, slug: ws2, name: "Test 2" },
     ],
   });
+  await admin.teacherProvisioning.create({
+    data: {
+      id: provisioningId,
+      userId: one,
+      workspaceId: ws1,
+      createdById: two,
+      tokenHash: `token-${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      status: "ACTIVATED",
+    },
+  });
 });
 afterAll(async () => {
+  await admin.teacherProvisioning.deleteMany({ where: { id: provisioningId } });
   await admin.workspace.deleteMany({ where: { id: { in: [ws1, ws2] } } });
   await admin.user.deleteMany({ where: { id: { in: [one, two] } } });
   await admin.$disconnect();
   await db.$disconnect();
+});
+it("resolves a teacher workspace through provisioning before entering tenant RLS", async () => {
+  const workspace = await getTeacherWorkspace({ id: one, role: "TEACHER" });
+  expect(workspace.id).toBe(ws1);
+  await expect(
+    getTeacherWorkspace({ id: two, role: "TEACHER" }),
+  ).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
 });
 it("uses a non-owner runtime role and denies missing/cross-tenant context", async () => {
   const [role] = await db.$queryRaw<
@@ -78,6 +110,61 @@ it("uses a non-owner runtime role and denies missing/cross-tenant context", asyn
   ).toBe(0);
   expect(await db.workspace.findMany()).toEqual([]);
 });
+
+it("enforces M01 profile RLS and the single-Admin invariant", async () => {
+  const adminOne = `admin-one-${suffix}`;
+  const adminTwo = `admin-two-${suffix}`;
+  await admin.userProfile.createMany({
+    data: [
+      { userId: one, locale: "vi", timezone: "Asia/Ho_Chi_Minh" },
+      { userId: two, locale: "zh-CN", timezone: "Asia/Shanghai" },
+    ],
+  });
+  try {
+    expect(
+      await actorTransaction({ id: one, role: "TEACHER" }, (tx) =>
+        tx.userProfile.findMany({ orderBy: { userId: "asc" } }),
+      ),
+    ).toEqual([expect.objectContaining({ userId: one, locale: "vi" })]);
+
+    const existingAdmin = await admin.user.findFirst({
+      where: { role: "ADMIN", status: { not: "DELETED" } },
+      select: { id: true },
+    });
+    if (!existingAdmin)
+      await admin.user.create({
+        data: {
+          id: adminOne,
+          name: "Admin test",
+          email: `${adminOne}@example.invalid`,
+          emailVerified: true,
+          phoneE164: "+84900000001",
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      });
+    await expect(
+      admin.user.create({
+        data: {
+          id: adminTwo,
+          name: "Admin test 2",
+          email: `${adminTwo}@example.invalid`,
+          emailVerified: true,
+          phoneE164: "+84900000002",
+          role: "ADMIN",
+          status: "ACTIVE",
+        },
+      }),
+    ).rejects.toThrow();
+  } finally {
+    await admin.userProfile.deleteMany({
+      where: { userId: { in: [one, two] } },
+    });
+    await admin.user.deleteMany({
+      where: { id: { in: [adminOne, adminTwo] } },
+    });
+  }
+});
 it("round-trips a private S3 object", async () => {
   await ensureBucket();
   const key = `integration/${suffix}.txt`;
@@ -100,28 +187,43 @@ it("round-trips a private S3 object", async () => {
     await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   }
 });
-it("delivers a queued email through the worker to Mailpit", async () => {
-  const boss = await queue();
-  const subject = `QLLH smoke ${suffix}`;
-  const id = await boss.send("email", {
-    to: "smoke@example.invalid",
-    subject,
-    text: "Infrastructure test only",
-  });
-  expect(id).toBeTruthy();
-  try {
-    await expect
-      .poll(
-        async () => {
-          const r = await fetch("http://localhost:8025/api/v1/messages");
-          const data = (await r.json()) as { messages: { Subject: string }[] };
-          return data.messages.some((m) => m.Subject === subject);
-        },
-        { timeout: 20000 },
-      )
-      .toBe(true);
-  } finally {
-    await boss.stop();
-  }
-  logger.info("integration mail verified");
-});
+it(
+  "delivers a queued email through the worker to Mailpit",
+  { timeout: 60_000 },
+  async () => {
+    const boss = await queue();
+    const subject = `QLLH smoke ${suffix}`;
+    // Các file M02 chạy trước đẩy nhiều thư outbox vào cùng queue; ưu tiên thư
+    // kiểm tra để không phải xếp sau cả hàng đợi (worker lấy job theo priority).
+    const id = await boss.send(
+      "email",
+      {
+        to: "smoke@example.invalid",
+        subject,
+        text: "Infrastructure test only",
+      },
+      { priority: 10 },
+    );
+    expect(id).toBeTruthy();
+    try {
+      await expect
+        .poll(
+          async () => {
+            // Tìm theo tiêu đề: danh sách mặc định chỉ có 50 thư mới nhất.
+            const r = await fetch(
+              `http://localhost:8025/api/v1/search?query=${encodeURIComponent(`subject:"${subject}"`)}`,
+            );
+            const data = (await r.json()) as {
+              messages: { Subject: string }[];
+            };
+            return data.messages.some((m) => m.Subject === subject);
+          },
+          { timeout: 45_000 },
+        )
+        .toBe(true);
+    } finally {
+      await boss.stop();
+    }
+    logger.info("integration mail verified");
+  },
+);

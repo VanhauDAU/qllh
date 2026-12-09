@@ -1,0 +1,43 @@
+/** Mã hành động nhật ký đã biết; nhãn dịch ở khóa `auditAction_*`. */
+export const AUDIT_ACTIONS = [
+  "account.deletion.cancelled",
+  "account.deletion.requested",
+  "account.lock.expired",
+  "account.lock.released",
+  "account.locked",
+  "account.password-reset.sent",
+  "admin.activated",
+  "admin.bootstrapped",
+  "admin.student.emergency-lookup",
+  "avatar.updated",
+  "avatar.upload.reserved",
+  "email.delivery.resent",
+  "profile.identity.updated",
+  "role-change.executed",
+  "role-change.requested",
+  "session.revoked",
+  "support.request.created",
+  "support.request.status-changed",
+  "system.announcement.created",
+  "system.announcement.expired",
+  "system.maintenance.updated",
+  "system.setting.updated",
+  "teacher.activated",
+  "teacher.provisioned",
+  "teacher.provisioning.cancelled",
+  "teacher.provisioning.resent",
+  "teacher.public-profile-draft.updated",
+  "teacher.referral.approved",
+  "teacher.referral.created",
+  "teacher.referral.rejected",
+  "workspace.closure.cancelled",
+  "workspace.closure.requested",
+  "workspace.profile.updated",
+  "workspace.quota.updated",
+  "workspace.slug.changed",
+  "workspace.theme.updated",
+] as const;
+
+export function auditActionKey(action: string) {
+  return `auditAction_${action.replace(/[.-]/g, "_")}`;
+}

@@ -1,0 +1,18 @@
+name: Branch name
+
+on:
+  pull_request:
+    branches: [dev]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check branch convention
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [[ ! "$HEAD_REF" =~ ^(feat|fix|refactor|docs|chore)/[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+            echo "Branch must match <type>/<scope>-<slug>, for example feat/m01-identity-portals"
+            exit 1
+          fi

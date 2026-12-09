@@ -1,9 +1,13 @@
 # Tổng quan kỹ thuật
 
-Next.js 16, React 19.3, TypeScript strict, Node 26 LTS trong Docker, pnpm workspace/Turborepo, PostgreSQL 18, Prisma 7, Better Auth, pg-boss, RustFS/S3 và Nodemailer. UI: Tailwind 4, Base UI/shadcn Nova, Lucide, next-intl.
+Next.js 16, React 19.3, TypeScript strict, Node 26 LTS trong Docker, pnpm workspace/Turborepo, PostgreSQL 18, Prisma 7, Better Auth, pg-boss và Nodemailer. UI: Tailwind 4, Base UI/shadcn Nova, Lucide, next-intl. Đích lưu trữ triển khai thật là Cloudflare R2 Standard; RustFS/S3 trong scaffold chỉ dùng local/test. Xem [quy tắc lưu trữ V1](../01-phan-tich/quy-tac-luu-tru-v1.md) và [ADR 0002](../adr/0002-storage-policy-v1.md).
 
 `frontend/` sở hữu trình bày và HTTP entrypoints. `backend/` sở hữu cấu hình auth, database, worker, services và nghiệp vụ tương lai. Đây là **một modular monolith**: web gọi trực tiếp backend package, worker dùng cùng package, không có API server NestJS riêng.
 
 Luồng nền: browser → Next Route Handler/Server Action → backend service → PostgreSQL/S3. Email: backend service → pg-boss trong PostgreSQL → backend worker → SMTP.
 
 Database runtime dùng role không sở hữu bảng. Migration dùng role quản trị riêng. Frontend client chỉ import domain/UI/i18n; server secrets không đi vào bundle browser.
+
+Milestone nền tảng: [thiết kế chi tiết M01](m01-thiet-ke-chi-tiet.md), [sơ đồ tuần tự](m01-so-do-tuan-tu.md) và [trạng thái triển khai](m01-trang-thai-trien-khai.md). M01 đã hoàn thành ngày 09/12/2026 (Accepted with evidence, kèm ngoại lệ ghi trong trạng thái triển khai). Milestone tiếp theo: M02.
+
+Milestone khóa học/lớp/tuyển sinh: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md) (**Accepted** 09/12/2026, ADR 0004), đã vào `dev` (PR #8–#12), đang nghiệm thu — xem [trạng thái triển khai M02](m02-trang-thai-trien-khai.md) và [phân công M02](m02-phan-cong.md).
