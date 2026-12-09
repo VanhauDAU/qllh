@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Bell } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -55,6 +55,8 @@ const POLL_MS = 60_000;
 export function NotificationBell() {
   const t = useTranslations();
   const format = useFormatter();
+  // Mốc "bây giờ" chung, cập nhật mỗi phút để "x phút trước" không bị đứng yên.
+  const now = useNow({ updateInterval: 60_000 });
   const errorText = useErrorText();
   const router = useRouter();
   const [page, setPage] = useState<NotificationPage | null>(null);
@@ -209,7 +211,7 @@ export function NotificationBell() {
                     dateTime={item.createdAt}
                     className="text-xs text-muted-foreground"
                   >
-                    {format.relativeTime(new Date(item.createdAt))}
+                    {format.relativeTime(new Date(item.createdAt), now)}
                   </time>
                 </span>
               </DropdownMenuItem>
