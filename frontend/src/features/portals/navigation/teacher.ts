@@ -70,7 +70,12 @@ export const teacherNavigation: PortalNavigation = {
       icon: UserRoundPlus,
       href: "/giaovien/tuyen-sinh",
     },
-    { type: "link", label: "navStudents", icon: UsersRound },
+    {
+      type: "link",
+      label: "navStudents",
+      icon: UsersRound,
+      href: "/giaovien/hoc-vien",
+    },
     {
       type: "group",
       id: "learning",
