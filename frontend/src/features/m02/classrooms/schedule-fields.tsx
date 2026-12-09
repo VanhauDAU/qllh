@@ -353,3 +353,22 @@ export function scheduleLines(
     });
   return lines;
 }
+
+/** Lịch gọn cho thẻ/bảng lớp, ví dụ "Th 2, Th 4, Th 6 · 18:30–20:00" (null nếu chưa có). */
+export function compactSchedule(
+  locale: string,
+  row: {
+    plannedWeekdays?: number[] | null;
+    plannedStartTime?: string | null;
+    plannedEndTime?: string | null;
+  },
+) {
+  const days = row.plannedWeekdays?.length
+    ? weekdayNames(locale, row.plannedWeekdays, "short")
+    : "";
+  const time =
+    row.plannedStartTime && row.plannedEndTime
+      ? `${row.plannedStartTime}–${row.plannedEndTime}`
+      : "";
+  return [days, time].filter(Boolean).join(" · ") || null;
+}

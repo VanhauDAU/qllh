@@ -198,7 +198,7 @@ export function ClassDetailScreen({
         sessions: result.data.plannedSessions
           ? String(result.data.plannedSessions)
           : "",
-        weekdays: result.data.plannedWeekdays,
+        weekdays: result.data.plannedWeekdays ?? [],
         startTime: result.data.plannedStartTime ?? "",
         endTime: result.data.plannedEndTime ?? "",
         timezone: result.data.timezone,

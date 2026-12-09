@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   BookOpen,
   CalendarDays,
   ChevronRight,
+  Clock,
   GraduationCap,
   MapPin,
   Users,
@@ -24,6 +25,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { accentFor, type ViewMode } from "./view-mode";
+import { compactSchedule } from "./schedule-fields";
 
 export type ClassListItem = {
   id: string;
@@ -36,6 +38,11 @@ export type ClassListItem = {
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
+  timezone?: string;
+  plannedWeekdays?: number[];
+  plannedStartTime?: string | null;
+  plannedEndTime?: string | null;
+  plannedSessions?: number | null;
   admissionStatus: "NOT_OPEN" | "OPEN" | "CLOSED";
   admissionOpensAt: string | null;
   admissionClosesAt: string | null;
@@ -55,6 +62,8 @@ export function ClassCollection({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const locale = useLocale();
+  const schedule = (row: Classroom) => compactSchedule(locale, row);
   const classHref = (row: Classroom) =>
     `/giaovien/lop-hoc/${encodeURIComponent(row.id)}`;
   const dates = (row: Classroom) =>
@@ -146,9 +155,22 @@ export function ClassCollection({
                           .join(" · ")}
                   </span>
                 </li>
-                <li className="flex items-center gap-2">
+                {schedule(row) && (
+                  <li className="flex min-w-0 items-center gap-2">
+                    <Clock aria-hidden className="size-4 shrink-0" />
+                    <span className="truncate font-medium text-foreground">
+                      {schedule(row)}
+                    </span>
+                  </li>
+                )}
+                <li className="flex min-w-0 items-center gap-2">
                   <CalendarDays aria-hidden className="size-4 shrink-0" />
-                  {dates(row)}
+                  <span className="truncate">
+                    {dates(row)}
+                    {row.plannedSessions
+                      ? ` · ${t("m02ClassroomsSessionsCount", { count: row.plannedSessions })}`
+                      : ""}
+                  </span>
                 </li>
               </ul>
               <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
@@ -174,6 +196,7 @@ export function ClassCollection({
             <TableHead className="text-right">
               {t("m02ClassroomsCapacity")}
             </TableHead>
+            <TableHead>{t("m02ClassroomsStepSchedule")}</TableHead>
             <TableHead>{t("m02ClassroomsSortStart")}</TableHead>
             <TableHead className="text-right">
               {t("m02ClassroomsFee")}
@@ -222,6 +245,18 @@ export function ClassCollection({
               </TableCell>
               <TableCell className="text-right tabular-nums">
                 {row.capacity}
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
+                {schedule(row) ?? (
+                  <span className="text-muted-foreground">—</span>
+                )}
+                {row.plannedSessions ? (
+                  <span className="block text-xs text-muted-foreground">
+                    {t("m02ClassroomsSessionsCount", {
+                      count: row.plannedSessions,
+                    })}
+                  </span>
+                ) : null}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {row.expectedStart
