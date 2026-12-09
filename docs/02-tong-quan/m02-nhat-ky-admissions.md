@@ -30,7 +30,7 @@ Nhánh `feat/m02-admissions` (Claude), phạm vi M02-03, M02-04, M02-05, M02-06 
   - Nhận lời trong ngữ cảnh `INVITATION_ACCEPT`: idempotent, có guard trẻ em (Q06). Tạo WorkspaceStudent (HV), Membership, MembershipChange, Receivable (HP), ConsentRecord `CLASS_ENROLMENT`. Hold chuyển CONSUMED, đơn chuyển ENROLLED, cập nhật `WorkspaceUsage`.
   - Từ chối lời mời, xem lớp/đơn/lời mời của tôi, sửa/rút đơn của tôi, và gửi đơn khi đã đăng nhập (không cần xác minh, cấp DK ngay).
 - **Worker** (`dispatch.ts`, `backend/src/index.ts`, phần M02):
-  - Email M02 dựng tại thời điểm dispatch. Token thô sinh ở đây và chỉ gắn hash khi `tokenVersion` còn khớp, nên token không bao giờ nằm trong outbox.
+  - Email M02 dựng tại thời điểm dispatch, theo quy tắc F-01 của M01 (#7). Token thô là HMAC tất định của (loại, id, `tokenVersion`). Dispatch chỉ gắn hash khi `tokenVersion` còn khớp; nội dung email mang chỗ đặt `M02_LINK` kèm `tokenRef`. Job email dựng link bằng `m02TokenLink` lúc gửi, nên mã thô không nằm trong outbox lẫn job email. Link lời mời đã dùng không sống lại khi phát lại cùng phiên bản.
   - Thông báo trong ứng dụng cho giáo viên.
   - Job `m02-admission-sweep` mỗi phút: hết hạn lời mời, nhắc một lần trước hạn 12 giờ (xoay token), xóa đơn UNVERIFIED quá 7 ngày.
 - **Migration** `202612100301_m02_admissions_lookups`:
@@ -58,7 +58,7 @@ Nhánh `feat/m02-admissions` (Claude), phạm vi M02-03, M02-04, M02-05, M02-06 
 
 1. **Ghi dưới SYSTEM có workspace.** Xác minh, rút đơn và mở liên kết ghi dưới `SYSTEM` kèm workspace, nhưng chỉ sau khi server đã kiểm tra token hoặc phiên. Lý do: policy `PUBLIC_ADMISSION`/`APPLICANT` không cho ghi CodeCounter/WaitlistEntry, và việc đọc vẫn đi qua ngữ cảnh hẹp.
 2. **Revision của khách ghi bằng `createMany`.** Khách không có quyền SELECT revision, nên `INSERT … RETURNING` bị RLS chặn.
-3. **Outbox M02 chỉ chứa id + `workspaceId` + `tokenVersion`.** Email tra dữ liệu dưới SYSTEM tại thời điểm gửi. Sự kiện có `tokenVersion` cũ thì bỏ qua (link cũ vô hiệu khi gửi lại).
+3. **Outbox M02 chỉ chứa id + `workspaceId` + `tokenVersion`.** Email tra dữ liệu dưới SYSTEM tại thời điểm gửi. Sự kiện có `tokenVersion` cũ thì bỏ qua (link cũ vô hiệu khi gửi lại). Sau khi merge `dev` (#7), token M02 đổi sang HMAC tất định giống M01 để job email cũng không chứa mã thô.
 4. **Xóa đơn UNVERIFIED sau 7 ngày.** Revision xóa theo FK cascade. ConsentRecord (append-only) được giữ lại, chỉ còn id đơn, không chứa dữ liệu cá nhân.
 5. **Hold đổi khóa người khi tạo Student.** Khi tạo Student từ lời mời, `personKey` của hold đổi từ `e:` sang `u:` để không đếm một người hai lần.
 6. **Lời mời mở bằng POST.** Trang `/loi-moi` và `/don-dang-ky/*` gửi token bằng POST, không đặt token vào URL API.
