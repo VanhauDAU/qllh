@@ -143,6 +143,9 @@ export async function listNotifications(
         params: {
           className: names.get(classId) ?? null,
           count: typeof values.count === "number" ? values.count : null,
+          // M03: giờ bắt đầu buổi (ISO) để hiển thị theo múi giờ người xem.
+          startsAt:
+            typeof values.startsAt === "string" ? values.startsAt : null,
         },
         readAt: row.readAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
@@ -190,6 +193,32 @@ async function resolveTarget(
             }))
               ? `/giaovien/lop-hoc/${encodeURIComponent(id)}`
               : null;
+          // M03: buổi học → tab Lịch học của lớp; học viên → hồ sơ học viên.
+          case "Lesson": {
+            const lesson = await tx.lesson.findFirst({
+              where: { id, workspaceId },
+              select: { classId: true },
+            });
+            return lesson
+              ? `/giaovien/lop-hoc/${encodeURIComponent(lesson.classId)}?tab=lich-hoc`
+              : null;
+          }
+          case "Membership": {
+            const membership = await tx.membership.findFirst({
+              where: { id, workspaceId },
+              select: { studentId: true },
+            });
+            return membership
+              ? `/giaovien/hoc-vien/${encodeURIComponent(membership.studentId)}`
+              : null;
+          }
+          case "MembershipRequest":
+            return (await tx.membershipRequest.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/hoc-vien?tab=yeu-cau"
+              : null;
           default:
             return null;
         }
@@ -222,6 +251,17 @@ async function resolveTarget(
             select: { id: true },
           }))
             ? "/hocvien/lop-hoc"
+            : null;
+        // M03: không đọc bảng Lesson (M03-D08) — mở Lịch học; trang lịch tự
+        // lọc buổi theo quyền qua hàm projection.
+        case "Lesson":
+          return "/hocvien/lich-hoc";
+        case "Membership":
+          return (await tx.membership.findFirst({
+            where: { id },
+            select: { id: true },
+          }))
+            ? `/hocvien/lop-hoc/${encodeURIComponent(id)}`
             : null;
         default:
           return null;
