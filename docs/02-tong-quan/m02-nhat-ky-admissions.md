@@ -107,6 +107,14 @@ Nền đã cập nhật ở commit `680935f` trên `feat/m02-foundation`. Codex 
 - Áp dụng cho avatar/ảnh hỗ trợ M01 và ảnh lớp M02 (sửa đúng một lời gọi `getSignedUrl` trong `m02/classrooms/media.ts`).
 - R2 Standard (triển khai) để trống biến này: URL ký bằng `S3_ENDPOINT` như cũ. Không đổi giới hạn/quyền của quy tắc lưu trữ V1; bucket vẫn private.
 
+### R2 và Gmail khi chạy Docker (yêu cầu chủ dự án)
+
+- Mọi `S3Client` tạo qua `createStorageClient` (`storage-presign.ts`), có `requestChecksumCalculation`/`responseChecksumValidation: "WHEN_REQUIRED"`. Trước đây URL ký sẵn mang `x-amz-checksum-crc32=AAAAAA==` (CRC của body rỗng), R2/S3 thật sẽ từ chối khi PUT tệp. Ký URL qua `signStorageUrl` (M01 avatar/ảnh hỗ trợ, ảnh lớp M02; với `m02/classrooms/media.ts` chỉ đổi client và lời gọi ký).
+- `ensureBucket`: bucket thiếu mà token không tạo được, sai quyền hoặc không kết nối → `StorageSetupError` nêu bucket, host, mã HTTP (không chứa khóa). Thiếu quyền đặt CORS (token không có Admin) → chỉ cảnh báo. Worker bắt lỗi, ghi `storage setup failed` và chạy tiếp; `infra:init` in thông báo và thoát mã 1.
+- `compose.yaml`: `S3_REGION`, `S3_BUCKET`, `STORAGE_CORS_ORIGINS` lấy từ env. **Lệch so với đề xuất** `${S3_ENDPOINT:-…}`/`${SMTP_HOST:-…}`: `scripts/compose.sh` nội suy từ `backend/.env`, nơi hai biến này là `localhost` cho tiến trình chạy trên máy, nên container sẽ mất RustFS/Mailpit (đã thử bằng `docker compose config`). Dùng `DOCKER_S3_ENDPOINT`/`DOCKER_SMTP_HOST` riêng; bỏ trống = RustFS/Mailpit. `S3_PUBLIC_ENDPOINT` mặc định lấy `DOCKER_S3_ENDPOINT` khi có.
+- Mẫu R2/Gmail trong `backend/.env.example`; hướng dẫn `docs/05-huong-dan/r2-va-gmail.md`. Chưa thử với bucket R2/Gmail thật (chủ dự án tự điền khóa).
+- Kiểm thử: unit 49 (thêm `tests/unit/storage-setup.test.ts`, và bài URL ký không còn `x-amz-checksum-*` — bài này lỗi nếu bỏ `WHEN_REQUIRED`); integration 74 (PUT thật qua URL ký mới vào RustFS cho avatar M01 và ảnh lớp M02); lint/typecheck/format/build đạt. E2E cổng 3400: 19 đạt, 4 bỏ qua, `account-recovery` chập chờn, `m02-classrooms` lỗi ở bước tải ảnh do CORS RustFS chỉ cho `localhost:3000` (như trên; lần này không đổi CORS tạm vì không đọc mật khẩu DB).
+
 ### Quyết định nhỏ
 
 7. **Đối soát chỉ phủ workspace từng có lời mời/đơn.** Policy SYSTEM chỉ cho quét chung `Invitation`/`Application`. Mọi người chiếm hạn mức đều vào qua lời mời, nên workspace khác có số người thật bằng 0. Không thêm migration chỉ để quét `WorkspaceUsage`.

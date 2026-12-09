@@ -31,6 +31,16 @@ await db.$executeRawUnsafe(
 await db.$executeRawUnsafe(
   "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA pgboss TO qllh_app",
 );
-await ensureBucket();
+try {
+  const { cors } = await ensureBucket();
+  if (cors === "skipped")
+    console.warn(
+      "CORS chưa được đặt tự động: đặt CORS cho bucket trên dashboard R2.",
+    );
+} catch (err) {
+  // Thông điệp đã nêu bucket/host/HTTP và cách sửa, không chứa bí mật.
+  console.error(err instanceof Error ? err.message : err);
+  process.exitCode = 1;
+}
 await boss.stop();
 await db.$disconnect();

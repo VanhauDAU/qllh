@@ -5,9 +5,7 @@ import {
   DeleteObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
-  S3Client,
 } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
 import {
   actorTransaction,
@@ -16,18 +14,12 @@ import {
   systemTransaction,
 } from "@qllh/database";
 import { avatarUploadSchema, DomainError, M01_LIMITS } from "@qllh/domain";
-import { presignStorage } from "../storage-presign";
+import { createStorageClient, signStorageUrl } from "../storage-presign";
 import { type M01Actor, writeAudit, writeOutbox } from "./shared";
 
-const mediaStorage = new S3Client({
-  endpoint: process.env.S3_ENDPOINT ?? "http://localhost:9000",
-  region: process.env.S3_REGION ?? "us-east-1",
-  forcePathStyle: true,
-  credentials: {
-    accessKeyId: process.env.S3_ACCESS_KEY ?? "",
-    secretAccessKey: process.env.S3_SECRET_KEY ?? "",
-  },
-});
+const mediaStorage = createStorageClient(
+  process.env.S3_ENDPOINT ?? "http://localhost:9000",
+);
 const mediaBucket = process.env.S3_BUCKET ?? "qllh-private";
 
 class ScanUnavailableError extends Error {}
@@ -121,8 +113,7 @@ export async function createAvatarUpload(actor: M01Actor, rawInput: unknown) {
       requestId: actor.requestId,
     });
   });
-  const uploadUrl = await getSignedUrl(
-    presignStorage,
+  const uploadUrl = await signStorageUrl(
     new PutObjectCommand({
       Bucket: mediaBucket,
       Key: objectKey,
@@ -130,7 +121,7 @@ export async function createAvatarUpload(actor: M01Actor, rawInput: unknown) {
       ContentLength: input.bytes,
       Metadata: { purpose: "avatar", owner: actor.id },
     }),
-    { expiresIn: 300 },
+    300,
   );
   return { id, uploadUrl, expiresInSeconds: 300 };
 }
@@ -202,8 +193,7 @@ export async function createSupportAttachmentUpload(
       },
     }),
   );
-  const uploadUrl = await getSignedUrl(
-    presignStorage,
+  const uploadUrl = await signStorageUrl(
     new PutObjectCommand({
       Bucket: mediaBucket,
       Key: objectKey,
@@ -211,7 +201,7 @@ export async function createSupportAttachmentUpload(
       ContentLength: input.bytes,
       Metadata: { purpose: "support", owner: actor.id },
     }),
-    { expiresIn: 300 },
+    300,
   );
   return { id, uploadUrl, expiresInSeconds: 300 };
 }
@@ -281,10 +271,9 @@ export async function createMediaDownloadUrl(actor: M01Actor, assetId: string) {
     throw new DomainError("MEDIA_ASSET_NOT_FOUND", undefined, 404);
   if (actor.role !== "ADMIN" && asset.ownerUserId !== actor.id)
     throw new DomainError("FORBIDDEN", undefined, 403);
-  const downloadUrl = await getSignedUrl(
-    presignStorage,
+  const downloadUrl = await signStorageUrl(
     new GetObjectCommand({ Bucket: mediaBucket, Key: asset.derivedObjectKey }),
-    { expiresIn: 60 },
+    60,
   );
   return {
     assetId: asset.id,

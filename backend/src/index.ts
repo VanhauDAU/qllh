@@ -29,7 +29,11 @@ import {
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
 await boss.start();
-await ensureBucket();
+// Kho lỗi cấu hình (thiếu bucket/quyền) không làm sập worker: email, outbox và
+// job khác vẫn chạy; job ảnh sẽ thử lại theo pg-boss.
+await ensureBucket().catch((err: Error) =>
+  logger.error({ error: err.message }, "storage setup failed"),
+);
 
 const mediaRoles = ["ADMIN", "TEACHER", "STUDENT"] as const;
 
