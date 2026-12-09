@@ -1,0 +1,356 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import { X } from "lucide-react";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
+import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
+import { Input } from "@qllh/ui/components/input";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { apiRequest } from "@/lib/api-client";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { DataPanel } from "@/features/portals/shared/data-panel";
+import { useFormSubmit } from "@/features/portals/account/form-status";
+import { AdmissionBadge } from "../admission-badge";
+
+export type ApplicationDetailData = {
+  id: string;
+  code: string | null;
+  status: string;
+  version: number;
+  name: string;
+  email: string;
+  phone: string;
+  chineseName: string | null;
+  birthDate: string | null;
+  level: string | null;
+  goals: string | null;
+  experience: string | null;
+  availability: string | null;
+  questions: string | null;
+  customAnswers: Record<string, string>;
+  customQuestions: { id: string; label: string }[];
+  privateNote: string | null;
+  internalReason: string | null;
+  publicReason: string | null;
+  classLabel: string;
+  submittedAt: string;
+  waitlistPosition: number | null;
+  marketingConsent: boolean;
+  invitations: {
+    id: string;
+    code: string;
+    status: string;
+    expiresAt: string;
+  }[];
+};
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  if (value === null || value === undefined || value === "") return null;
+  return (
+    <div className="grid gap-0.5 py-2 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-3">
+      <dt className="text-xs text-muted-foreground sm:text-sm">{label}</dt>
+      <dd className="text-sm break-words whitespace-pre-line">{value}</dd>
+    </div>
+  );
+}
+
+/** Chi tiết đơn + thao tác theo trạng thái (ADMISSION-024→035). */
+export function ApplicationDetail({
+  application: app,
+  closeHref,
+}: {
+  application: ApplicationDetailData;
+  closeHref: string;
+}) {
+  const t = useTranslations();
+  const { pending, run } = useFormSubmit();
+  const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
+  const open = app.status === "PENDING" || app.status === "WAITLISTED";
+  const action = (name: string, body: unknown = {}) =>
+    apiRequest(`/api/m02/applications/${app.id}/${name}`, { body });
+  const level = app.level ? t(`m02AdmissionsLevel_${app.level}`) : null;
+
+  return (
+    <DataPanel
+      title={
+        <span className="flex items-center gap-2">
+          {app.name}
+          <AdmissionBadge kind="Application" status={app.status} />
+        </span>
+      }
+      description={`${app.code ?? ""} · ${app.classLabel}`}
+      actions={
+        <Link
+          href={closeHref}
+          scroll={false}
+          aria-label={t("modalClose")}
+          className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+        >
+          <X aria-hidden />
+        </Link>
+      }
+    >
+      <div className="space-y-4 p-4">
+        {open || app.status === "REJECTED" ? (
+          <div className="flex flex-wrap gap-2">
+            {open ? (
+              <Button size="sm" onClick={() => setDialog("approve")}>
+                {t("m02AdmissionsApproveInvite")}
+              </Button>
+            ) : null}
+            {app.status === "PENDING" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() =>
+                  void run(
+                    () => action("waitlist"),
+                    t("m02AdmissionsMovedToWaitlist"),
+                  )
+                }
+              >
+                {t("m02AdmissionsMoveToWaitlist")}
+              </Button>
+            ) : null}
+            {open ? (
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => setDialog("reject")}
+              >
+                {t("m02AdmissionsReject")}
+              </Button>
+            ) : null}
+            {app.status === "REJECTED" ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={() =>
+                  void run(() => action("restore"), t("m02AdmissionsRestored"))
+                }
+              >
+                {t("m02AdmissionsRestore")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        <dl className="divide-y">
+          <Row label={t("m02AdmissionsEmail")} value={app.email} />
+          <Row label={t("m02AdmissionsPhone")} value={app.phone} />
+          <Row label={t("m02AdmissionsChineseName")} value={app.chineseName} />
+          <Row label={t("m02AdmissionsBirthDate")} value={app.birthDate} />
+          <Row label={t("m02AdmissionsLevel")} value={level} />
+          <Row label={t("m02AdmissionsGoals")} value={app.goals} />
+          <Row label={t("m02AdmissionsExperience")} value={app.experience} />
+          <Row
+            label={t("m02AdmissionsAvailability")}
+            value={app.availability}
+          />
+          <Row label={t("m02AdmissionsQuestions")} value={app.questions} />
+          {app.customQuestions.map((question) => (
+            <Row
+              key={question.id}
+              label={question.label}
+              value={app.customAnswers[question.id]}
+            />
+          ))}
+          <Row label={t("m02AdmissionsSubmittedAt")} value={app.submittedAt} />
+          <Row
+            label={t("m02AdmissionsWaitlist")}
+            value={
+              app.waitlistPosition
+                ? t("m02AdmissionsWaitlistPosition", {
+                    position: app.waitlistPosition,
+                  })
+                : null
+            }
+          />
+          <Row
+            label={t("m02AdmissionsMarketing")}
+            value={
+              app.marketingConsent
+                ? t("m02AdmissionsYes")
+                : t("m02AdmissionsNo")
+            }
+          />
+          <Row
+            label={t("m02AdmissionsInternalReason")}
+            value={app.internalReason}
+          />
+          <Row
+            label={t("m02AdmissionsPublicReason")}
+            value={app.publicReason}
+          />
+        </dl>
+        {app.invitations.length ? (
+          <div className="space-y-2">
+            <h3 className="text-sm font-medium">{t("navClassInvites")}</h3>
+            <ul className="space-y-1 text-sm">
+              {app.invitations.map((invitation) => (
+                <li
+                  key={invitation.id}
+                  className="flex items-center justify-between gap-2"
+                >
+                  <span>
+                    {invitation.code} · {t("m02AdmissionsExpiresAt")}{" "}
+                    {invitation.expiresAt}
+                  </span>
+                  <AdmissionBadge
+                    kind="Invitation"
+                    status={invitation.status}
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <form
+          className="space-y-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void run(
+              () =>
+                action("note", {
+                  privateNote: String(form.get("privateNote") ?? ""),
+                  expectedVersion: app.version,
+                }),
+              t("m02AdmissionsNoteSaved"),
+            );
+          }}
+        >
+          <Field>
+            <FieldLabel htmlFor="application-note">
+              {t("m02AdmissionsPrivateNote")}
+            </FieldLabel>
+            <Textarea
+              id="application-note"
+              name="privateNote"
+              rows={3}
+              maxLength={2000}
+              defaultValue={app.privateNote ?? ""}
+            />
+            <FieldDescription>
+              {t("m02AdmissionsPrivateNoteHint")}
+            </FieldDescription>
+          </Field>
+          <Button type="submit" size="sm" variant="outline" disabled={pending}>
+            {t("m02AdmissionsSaveNote")}
+          </Button>
+        </form>
+      </div>
+      <ActionDialog
+        open={dialog === "approve"}
+        onOpenChange={(value) => setDialog(value ? "approve" : null)}
+        title={t("m02AdmissionsApproveInvite")}
+        description={t("m02AdmissionsApproveHint")}
+        submitLabel={t("m02AdmissionsSendInvitation")}
+        successText={t("m02AdmissionsInvitationSent")}
+        reason={false}
+        onSubmit={(form) => {
+          const text = (key: string) =>
+            String(form.get(key) ?? "").trim() || undefined;
+          return action("approve", {
+            message: text("message"),
+            feeOverride: text("feeOverride") ?? null,
+            feeReason: text("feeReason"),
+            waitlistBypassReason: text("waitlistBypassReason"),
+          });
+        }}
+      >
+        <InvitationExtraFields />
+      </ActionDialog>
+      <ActionDialog
+        open={dialog === "reject"}
+        onOpenChange={(value) => setDialog(value ? "reject" : null)}
+        title={t("m02AdmissionsReject")}
+        description={t("m02AdmissionsRejectHint")}
+        submitLabel={t("m02AdmissionsReject")}
+        destructive
+        reasonHint={t("m02AdmissionsInternalReasonHint")}
+        onSubmit={(form) =>
+          action("reject", {
+            internalReason: String(form.get("reason") ?? ""),
+            publicReason:
+              String(form.get("publicReason") ?? "").trim() || undefined,
+            expectedVersion: app.version,
+          })
+        }
+      >
+        <Field>
+          <FieldLabel htmlFor="reject-public-reason">
+            {t("m02AdmissionsPublicReason")}
+          </FieldLabel>
+          <Textarea
+            id="reject-public-reason"
+            name="publicReason"
+            rows={2}
+            maxLength={1000}
+          />
+          <FieldDescription>
+            {t("m02AdmissionsPublicReasonHint")}
+          </FieldDescription>
+        </Field>
+      </ActionDialog>
+    </DataPanel>
+  );
+}
+
+/** Lời nhắn, học phí riêng (kèm lý do) và lý do vượt hàng chờ. */
+export function InvitationExtraFields() {
+  const t = useTranslations();
+  return (
+    <>
+      <Field>
+        <FieldLabel htmlFor="invite-message">
+          {t("m02AdmissionsInvitationMessage")}
+        </FieldLabel>
+        <Textarea
+          id="invite-message"
+          name="message"
+          rows={3}
+          maxLength={1000}
+        />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="invite-fee">
+            {t("m02AdmissionsFeeOverride")}
+          </FieldLabel>
+          <Input
+            id="invite-fee"
+            name="feeOverride"
+            inputMode="numeric"
+            pattern="\d{1,15}"
+          />
+          <FieldDescription>
+            {t("m02AdmissionsFeeOverrideHint")}
+          </FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="invite-fee-reason">
+            {t("m02AdmissionsFeeReason")}
+          </FieldLabel>
+          <Input id="invite-fee-reason" name="feeReason" maxLength={1000} />
+        </Field>
+      </div>
+      <Field>
+        <FieldLabel htmlFor="invite-bypass">
+          {t("m02AdmissionsBypassReason")}
+        </FieldLabel>
+        <Input
+          id="invite-bypass"
+          name="waitlistBypassReason"
+          maxLength={1000}
+        />
+        <FieldDescription>
+          {t("m02AdmissionsBypassReasonHint")}
+        </FieldDescription>
+      </Field>
+    </>
+  );
+}

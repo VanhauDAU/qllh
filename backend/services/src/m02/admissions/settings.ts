@@ -250,3 +250,28 @@ export async function publishFormVersion(
     },
   );
 }
+
+/** Lớp để chọn trong màn tuyển sinh/lời mời (không gồm lớp đã lưu trữ/xóa). */
+export async function listAdmissionClasses(actor: M02Actor) {
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) =>
+      tx.classroom.findMany({
+        where: {
+          workspaceId,
+          status: { in: ["DRAFT", "ACTIVE", "COMPLETED"] },
+        },
+        orderBy: [{ status: "asc" }, { code: "asc" }],
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          status: true,
+          capacity: true,
+          baseFee: true,
+        },
+        take: 500,
+      }),
+  );
+}

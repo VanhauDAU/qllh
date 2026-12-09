@@ -36,7 +36,7 @@ export async function getOptionalSessionUser(headers: Headers) {
   const session = await getAuth().api.getSession({ headers });
   if (!session) return null;
   const user = session.user as typeof session.user & { role: string };
-  return { id: user.id, email: user.email, role: user.role };
+  return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
 
 export function requestId(headers: Headers) {
