@@ -6,6 +6,8 @@ import { db } from "@qllh/database";
 import {
   acceptInvitation,
   activateStudentFromInvitation,
+  addStudentsToClass,
+  listAddableStudents,
   approveApplication,
   completeClass,
   completeClassImageUpload,
@@ -476,7 +478,7 @@ describe("M02 worker", () => {
       readAt: null,
     });
     const opened = await readNotifications(student, { id: inbox.items[0].id });
-    expect(opened.href).toBe("/hocvien/loi-moi");
+    expect(opened.href).toBe("/hocvien/lop-hoc");
   });
 
   it("sends one daily digest per workspace for stale applications and waitlists", async () => {
@@ -1060,27 +1062,95 @@ describe("M02 admissions acceptance", () => {
     }
   });
 
-  it("AT-035: accepting without the required consent is blocked", async () => {
+  it("one-tap join: accepting needs no fee/terms ticks and still records the join", async () => {
+    // Quyết định chủ dự án 09/12/2026: bấm "Vào lớp" là đồng ý, không còn ô xác nhận.
     const classroom = await openClass(a, 1);
     const inv = await inviteOne(a, classroom.id, "at35");
     const student = await studentFromInvitation(inv.id, inv.emailNormalized);
-    await expect(
-      acceptInvitation(student, inv.id, { confirmFee: true }),
-    ).rejects.toBeTruthy();
-    await expect(
-      acceptInvitation(student, inv.id, {
-        confirmFee: true,
-        acceptTerms: false,
-      }),
-    ).rejects.toBeTruthy();
-    expect(
-      await owner.membership.count({ where: { classId: classroom.id } }),
-    ).toBe(0);
+    const joined = await acceptInvitation(student, inv.id);
+    expect(joined.classId).toBe(classroom.id);
     expect(
       await owner.consentRecord.count({
         where: { invitationId: inv.id, purpose: "CLASS_ENROLMENT" },
       }),
+    ).toBe(1);
+    // Payload cũ (client trước đây) vẫn được nhận và vẫn idempotent.
+    await expect(
+      acceptInvitation(student, inv.id, consent),
+    ).resolves.toMatchObject({ membershipId: joined.membershipId });
+  });
+
+  it("teacher adds existing students straight into a new class (no accept step)", async () => {
+    const first = await openClass(a, 5);
+    const inv = await inviteOne(a, first.id, "existing");
+    const student = await studentFromInvitation(inv.id, inv.emailNormalized);
+    await acceptInvitation(student, inv.id);
+    const known = await owner.workspaceStudent.findFirstOrThrow({
+      where: { workspaceId: a.workspaceId, userId: student.id },
+    });
+
+    const second = await openClass(a, 1);
+    const candidates = await listAddableStudents(actor(), second.id);
+    expect(candidates.map((row) => row.id)).toContain(known.id);
+    // Học viên đang ở lớp đầu thì không hiện trong danh sách thêm của lớp đó.
+    expect(
+      (await listAddableStudents(actor(), first.id)).map((row) => row.id),
+    ).not.toContain(known.id);
+    // Giáo viên khác không thấy học viên của workspace này.
+    await expect(listAddableStudents(actorOf(b), second.id)).rejects.toThrow();
+
+    const { results } = await addStudentsToClass(actor(), second.id, {
+      studentIds: [known.id, "missing-student-id"],
+    });
+    expect(results).toEqual([
+      { studentId: known.id, outcome: "ADDED", code: known.code },
+      { studentId: "missing-student-id", outcome: "NOT_FOUND" },
+    ]);
+    const membership = await owner.membership.findFirstOrThrow({
+      where: { classId: second.id, studentId: known.id },
+      include: { invitation: true, receivable: true, changes: true },
+    });
+    expect(membership.status).toBe("ACTIVE");
+    expect(membership.invitation).toMatchObject({
+      status: "ACCEPTED",
+      source: "EXISTING_STUDENT",
+    });
+    expect(membership.receivable?.originalFee).toBe(900_000n);
+    expect(membership.changes[0]?.source).toBe("TEACHER_ADDED");
+    // Giáo viên thêm thì không ghi đồng ý thay học viên.
+    expect(
+      await owner.consentRecord.count({
+        where: { invitationId: membership.invitationId },
+      }),
     ).toBe(0);
+    // Học viên nhận thư "đã vào lớp", không nhận thư lời mời; giáo viên không bị báo lại.
+    expect(
+      await mailFor("m02.invitation.issued", membership.invitationId!),
+    ).toBeNull();
+    const accepted = await latestEvent(
+      "m02.invitation.accepted",
+      membership.invitationId!,
+    );
+    expect((await m02EmailForOutbox(accepted!))?.to).toBe(inv.emailNormalized);
+    expect(await m02NotificationsForOutbox(accepted!)).toBe(0);
+    await expect(listMyClasses(student)).resolves.toHaveLength(2);
+
+    // Lớp 1 chỗ đã đủ: thêm người nữa báo CLASS_FULL; thêm lại báo lỗi đã trong lớp.
+    const otherInv = await inviteOne(a, first.id, "existing-2");
+    const other = await studentFromInvitation(
+      otherInv.id,
+      otherInv.emailNormalized,
+    );
+    await acceptInvitation(other, otherInv.id);
+    const otherKnown = await owner.workspaceStudent.findFirstOrThrow({
+      where: { workspaceId: a.workspaceId, userId: other.id },
+    });
+    await expect(
+      addStudentsToClass(actor(), second.id, { studentIds: [otherKnown.id] }),
+    ).rejects.toMatchObject({ code: "CLASS_FULL" });
+    await expect(
+      addStudentsToClass(actor(), second.id, { studentIds: [known.id] }),
+    ).rejects.toMatchObject({ code: "ALREADY_MEMBER" });
   });
 
   it("AT-036: stored script text stays inert, CSV injection escaped, worker stays in its tenant", async () => {

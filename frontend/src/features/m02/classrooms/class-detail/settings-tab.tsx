@@ -26,7 +26,8 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
-import { MediaLink } from "@/features/portals/shared/media-link";
+import { MediaImage } from "@/features/portals/shared/media-image";
+import { DefaultClassCover } from "../default-class-cover";
 import { FormField, MoneyInput, UrlInput } from "../form-fields";
 import {
   capacityError,
@@ -626,6 +627,14 @@ function ImageSection({
   const errorText = useErrorText();
   const [busy, setBusy] = useState(false);
   const [assetId, setAssetId] = useState<string | null>(null);
+  // Xem trước ngay ảnh vừa chọn (blob: chỉ trong trình duyệt, không tải lên đâu).
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview],
+  );
   const [status, setStatus] = useState<
     "UPLOADED" | "SCANNING" | "READY" | "REJECTED" | null
   >(null);
@@ -647,6 +656,8 @@ function ImageSection({
       return;
     }
     setBusy(true);
+    setStatus(null);
+    setPreview(URL.createObjectURL(file));
     const reserved = await apiRequest<{ id: string; uploadUrl: string }>(url, {
       method: "POST",
       body: {
@@ -658,6 +669,7 @@ function ImageSection({
     });
     if (!reserved.ok) {
       setBusy(false);
+      setPreview(null);
       toast.error(errorText(reserved.code));
       return;
     }
@@ -670,6 +682,7 @@ function ImageSection({
       if (!put.ok) throw new Error("UPLOAD_FAILED");
     } catch {
       setBusy(false);
+      setPreview(null);
       toast.error(errorText("UPLOAD_FAILED"));
       return;
     }
@@ -679,6 +692,7 @@ function ImageSection({
     });
     setBusy(false);
     if (!completed.ok) {
+      setPreview(null);
       toast.error(
         completed.details?.quota
           ? t("m02ClassroomsQuotaExceeded")
@@ -711,57 +725,66 @@ function ImageSection({
       description={t("m02ClassroomsImageHint")}
       single
     >
-      <div className="flex flex-wrap items-center gap-3">
-        {detail.imageAssetId ? (
-          <MediaLink
-            assetId={detail.imageAssetId}
-            label={t("m02ClassroomsImageView")}
-          />
-        ) : (
-          <span className="text-sm text-muted-foreground">
-            {t("m02ClassroomsNoImage")}
-          </span>
-        )}
-        {editable && (
-          <label
-            className={cn(
-              "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50",
-              busy && "pointer-events-none opacity-60",
-            )}
-          >
-            {busy ? (
-              <Loader2 aria-hidden className="size-4 animate-spin" />
-            ) : (
-              <Upload aria-hidden className="size-4" />
-            )}
-            {t("m02ClassroomsImageUpload")}
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              disabled={busy}
-              onChange={(event) => {
-                void upload(event.target.files?.[0]);
-                event.target.value = "";
-              }}
-            />
-          </label>
-        )}
-      </div>
-      {(status === "UPLOADED" || status === "SCANNING") && (
-        <p
-          role="status"
-          className="flex items-center gap-2 text-sm text-muted-foreground"
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,20rem)_1fr] sm:items-start">
+        <MediaImage
+          assetId={detail.imageAssetId}
+          src={status === "REJECTED" ? null : preview}
+          alt={t("m02ClassroomsImageAlt", { name: detail.name })}
+          className="aspect-video w-full rounded-xl border"
+          fallback={
+            <DefaultClassCover sizes="(min-width: 640px) 320px, 100vw" />
+          }
         >
-          <Loader2 aria-hidden className="size-4 animate-spin" />
-          {t("m02ClassroomsImageProcessing")}
-        </p>
-      )}
-      {status === "REJECTED" && (
-        <p role="alert" className="text-sm text-destructive">
-          {t("m02ClassroomsImageRejected")}
-        </p>
-      )}
+          {busy || status === "UPLOADED" || status === "SCANNING" ? (
+            <p
+              role="status"
+              className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-background/85 px-3 py-2 text-xs font-medium backdrop-blur-sm"
+            >
+              <Loader2 aria-hidden className="size-4 animate-spin" />
+              {busy
+                ? t("m02ClassroomsImageUploading")
+                : t("m02ClassroomsImageProcessing")}
+            </p>
+          ) : null}
+        </MediaImage>
+        <div className="grid gap-3 text-sm">
+          <p className="text-muted-foreground">
+            {t("m02ClassroomsImageUsage")}
+          </p>
+          {editable && (
+            <label
+              className={cn(
+                "relative inline-flex h-8 w-fit cursor-pointer items-center gap-1.5 rounded-lg border bg-background px-2.5 text-sm font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50",
+                busy && "pointer-events-none opacity-60",
+              )}
+            >
+              {busy ? (
+                <Loader2 aria-hidden className="size-4 animate-spin" />
+              ) : (
+                <Upload aria-hidden className="size-4" />
+              )}
+              {detail.imageAssetId || preview
+                ? t("m02ClassroomsImageChange")
+                : t("m02ClassroomsImageUpload")}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={busy}
+                onChange={(event) => {
+                  void upload(event.target.files?.[0]);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          )}
+          {status === "REJECTED" && (
+            <p role="alert" className="text-destructive">
+              {t("m02ClassroomsImageRejected")}
+            </p>
+          )}
+        </div>
+      </div>
     </Section>
   );
 }

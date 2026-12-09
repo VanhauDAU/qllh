@@ -1,0 +1,153 @@
+"use client";
+import { useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Card } from "@qllh/ui";
+import {
+  MASCOT_ACTIONS,
+  MASCOT_SIZES,
+  MASCOT_STATES,
+  Mascot,
+  MascotFeedback,
+  MascotLoader,
+  STATE_ANIMATIONS,
+  type MascotHandle,
+  type MascotSize,
+} from "@/features/mascot";
+
+// Bảng QA: không gọi API, không lưu dữ liệu. Tác vụ "4 giây" chỉ để quan sát loader.
+export function MascotGallery() {
+  const t = useTranslations("mascot.preview");
+  const [still, setStill] = useState(false);
+  const [plays, setPlays] = useState<Record<string, number>>({});
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState(0);
+  const actor = useRef<MascotHandle>(null);
+  const motion = still ? "none" : "auto";
+
+  return (
+    <div className="mascot-gallery">
+      <label className="mascot-gallery-toggle">
+        <input
+          type="checkbox"
+          checked={still}
+          onChange={(e) => setStill(e.target.checked)}
+        />
+        {t("motion")}
+      </label>
+
+      <h2>{t("states")}</h2>
+      <div className="mascot-gallery-grid">
+        {MASCOT_STATES.map((state) => {
+          const entry = STATE_ANIMATIONS[state];
+          return (
+            <Card key={state} className="mascot-gallery-card" data-mascot-area>
+              <Mascot
+                state={state}
+                size="lg"
+                motion={motion}
+                interactive
+                playKey={plays[state]}
+              />
+              <code>{state}</code>
+              <small className="muted">
+                {entry.level} · {entry.loop ? "loop" : `${entry.durationMs}ms`}
+              </small>
+              {!entry.supported && (
+                <small className="badge rose">{t("pending")}</small>
+              )}
+              {!entry.loop && (
+                <button
+                  type="button"
+                  className="button button-ghost"
+                  onClick={() =>
+                    setPlays((p) => ({ ...p, [state]: (p[state] ?? 0) + 1 }))
+                  }
+                >
+                  {t("replay")}
+                </button>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      <h2>{t("actions")}</h2>
+      <Card className="mascot-gallery-row" data-mascot-area>
+        <Mascot
+          ref={actor}
+          state="idle"
+          size="xl"
+          motion={motion}
+          interactive
+        />
+        <div className="mascot-gallery-buttons">
+          {MASCOT_ACTIONS.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className="button button-secondary"
+              onClick={() => actor.current?.play(action)}
+            >
+              {action}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <h2>{t("sizes")}</h2>
+      <Card className="mascot-gallery-row mascot-gallery-sizes">
+        {(Object.keys(MASCOT_SIZES) as MascotSize[]).map((size) => (
+          <div key={size} className="mascot-gallery-size">
+            <Mascot state="idle" size={size} motion={motion} />
+            <code>
+              {size} · {MASCOT_SIZES[size]}px
+            </code>
+          </div>
+        ))}
+      </Card>
+
+      <h2>{t("adapters")}</h2>
+      <Card className="mascot-gallery-row">
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={pending}
+          onClick={() => {
+            setPending(true);
+            setTimeout(() => setPending(false), 4000);
+          }}
+        >
+          {t("startLoading")}
+        </button>
+        <MascotLoader active={pending} messageKey="mascot.loading.schedule" />
+      </Card>
+      <div className="mascot-gallery-buttons">
+        <button
+          type="button"
+          className="button button-ghost"
+          onClick={() => setFeedback((n) => n + 1)}
+        >
+          {t("replay")}
+        </button>
+      </div>
+      <div className="mascot-gallery-grid">
+        <MascotFeedback
+          status="success"
+          messageKey="mascot.success.attendance"
+          eventId={feedback}
+        />
+        <MascotFeedback
+          status="celebrate"
+          messageKey="mascot.success.submission"
+          eventId={feedback}
+        />
+        <MascotFeedback
+          status="error"
+          messageKey="mascot.error.network"
+          eventId={feedback}
+          onRetry={() => setFeedback((n) => n + 1)}
+        />
+      </div>
+    </div>
+  );
+}

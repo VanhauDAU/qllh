@@ -1,0 +1,794 @@
+/*
+ * Pinky (粉粉) — animation rig cho SVG inline (viewBox 0 0 512 512).
+ * Đơn vị px trong transform/transform-origin = đơn vị SVG (tỷ lệ theo kích thước mascot).
+ * Mỗi tầng chuyển động có nhóm riêng: root-fx/head-fx/*-fx (action), root/head/wing (state),
+ * head-hover (hover), pupil (transform = nhìn theo chuột, translate = hướng nhìn theo state).
+ * Pivot lấy từ manifest Figma; xem docs/08-frontend/mascot-pinky.md.
+ */
+.pinky {
+  --pk-ease: cubic-bezier(0.2, 0, 0, 1);
+  --pk-ease-io: cubic-bezier(0.45, 0, 0.55, 1);
+  --pk-ease-out-back: cubic-bezier(0.34, 1.4, 0.64, 1);
+  display: inline-block;
+  flex: none;
+  width: var(--mascot-size, 160px);
+  max-width: 100%;
+  aspect-ratio: 1;
+  line-height: 0;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+}
+.pinky svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pinky [data-rig] {
+  transform-box: view-box;
+}
+.pinky [data-rig="root-fx"],
+.pinky [data-rig="root"] {
+  transform-origin: 256px 462px;
+}
+.pinky [data-rig="torso"] {
+  transform-origin: 256px 430px;
+}
+.pinky [data-rig^="head"] {
+  transform-origin: 256px 300px;
+}
+.pinky [data-rig^="wing-left"] {
+  transform-origin: 151px 324px;
+}
+.pinky [data-rig^="wing-right"] {
+  transform-origin: 361px 324px;
+}
+.pinky [data-rig="scarf-tail"] {
+  transform-origin: 176px 309px;
+}
+.pinky [data-rig^="eye-left"] {
+  transform-origin: 184px 223px;
+}
+.pinky [data-rig="eye-right"] {
+  transform-origin: 328px 223px;
+}
+.pinky [data-rig="brows"] {
+  transform-origin: 256px 170px;
+  transition: translate 260ms var(--pk-ease);
+}
+.pinky [data-rig="tassel"] {
+  transform-origin: 104px 84px;
+}
+.pinky [data-rig="pupil"] {
+  transform: translate(var(--pk-look-x, 0px), var(--pk-look-y, 0px));
+  transition:
+    transform 140ms var(--pk-ease),
+    translate 420ms var(--pk-ease);
+}
+.pinky [data-rig="head-hover"] {
+  transition: transform 300ms var(--pk-ease);
+}
+
+/* ---------- Nền: thở, tua mũ và khăn chuyển động phụ ---------- */
+.pinky [data-rig="torso"] {
+  animation: pk-breathe 3000ms var(--pk-ease-io) infinite;
+}
+.pinky [data-rig="tassel"] {
+  animation: pk-tassel-idle 3000ms var(--pk-ease-io) infinite;
+}
+.pinky [data-rig="scarf-tail"] {
+  animation: pk-scarf-idle 3000ms var(--pk-ease-io) -1200ms infinite;
+}
+
+/* ---------- Chớp mắt (JS đổi a/b để phát lại, mỗi 3–7s) ---------- */
+.pinky[data-blink="a"] [data-rig="eye-left"],
+.pinky[data-blink="a"] [data-rig="eye-right"] {
+  animation: pk-blink-a 180ms var(--pk-ease-io);
+}
+.pinky[data-blink="b"] [data-rig="eye-left"],
+.pinky[data-blink="b"] [data-rig="eye-right"] {
+  animation: pk-blink-b 180ms var(--pk-ease-io);
+}
+
+/* ---------- Hover (interactive) ---------- */
+@media (hover: hover) and (pointer: fine) {
+  .pinky[data-interactive="true"]:hover [data-rig="head-hover"] {
+    transform: rotate(-5deg);
+  }
+}
+
+/* ---------- welcome / goodbye / reminder: vẫy cánh ---------- */
+.pinky[data-anim="welcome"] [data-rig="wing-right"] {
+  animation: pk-wave-right 1500ms var(--pk-ease-io);
+}
+.pinky[data-anim="welcome"] [data-rig="head"] {
+  animation: pk-head-hello 1500ms var(--pk-ease-io);
+}
+.pinky[data-anim="welcome"] [data-rig="tassel"] {
+  animation: pk-tassel-swing 1500ms var(--pk-ease-io);
+}
+.pinky[data-anim="goodbye"] [data-rig="wing-left"] {
+  animation: pk-wave-left 1500ms var(--pk-ease-io);
+}
+.pinky[data-anim="goodbye"] [data-rig="head"] {
+  animation: pk-head-bye 1500ms var(--pk-ease-io);
+}
+.pinky[data-anim="goodbye"] [data-rig="tassel"] {
+  animation: pk-tassel-swing 1500ms var(--pk-ease-io) reverse;
+}
+.pinky[data-anim="reminder"] [data-rig="wing-right"] {
+  animation: pk-wave-quick 1200ms var(--pk-ease-io);
+}
+.pinky[data-anim="reminder"] [data-rig="root"] {
+  animation: pk-nudge 1200ms var(--pk-ease);
+}
+.pinky[data-anim="reminder"] [data-rig="head"] {
+  animation: pk-head-hello 1200ms var(--pk-ease-io);
+}
+.pinky[data-anim="reminder"] [data-rig="brows"] {
+  translate: 0 -4px;
+}
+
+/* ---------- loading: nhún nhẹ, cánh cử động (khi pending) ---------- */
+.pinky[data-anim="loading"] [data-rig="root"] {
+  animation: pk-bob 1600ms var(--pk-ease-io) infinite;
+}
+.pinky[data-anim="loading"] [data-rig="wing-left"] {
+  animation: pk-flap-left 800ms var(--pk-ease-io) infinite alternate;
+}
+.pinky[data-anim="loading"] [data-rig="wing-right"] {
+  animation: pk-flap-right 800ms var(--pk-ease-io) infinite alternate;
+}
+.pinky[data-anim="loading"] [data-rig="head"] {
+  animation: pk-head-sway 1600ms var(--pk-ease-io) infinite;
+}
+.pinky[data-anim="loading"] [data-rig="pupil"] {
+  translate: 2px -3px;
+}
+
+/* ---------- success: bật lên, đáp mềm, cánh giơ ---------- */
+.pinky[data-anim="success"] [data-rig="root"] {
+  animation: pk-hop 600ms var(--pk-ease);
+}
+.pinky[data-anim="success"] [data-rig="wing-left"] {
+  animation: pk-cheer-left 1000ms var(--pk-ease);
+}
+.pinky[data-anim="success"] [data-rig="wing-right"] {
+  animation: pk-cheer-right 1000ms var(--pk-ease);
+}
+.pinky[data-anim="success"] [data-rig="tassel"] {
+  animation: pk-tassel-swing 1000ms var(--pk-ease-io);
+}
+.pinky[data-anim="success"] [data-rig="brows"] {
+  translate: 0 -5px;
+}
+
+/* ---------- celebrate: 2 nhịp nhảy + hoa giấy nhẹ ---------- */
+.pinky[data-anim="celebrate"] [data-rig="root"] {
+  animation: pk-hop-big 900ms var(--pk-ease) 2;
+}
+.pinky[data-anim="celebrate"] [data-rig="wing-left"] {
+  animation: pk-flutter-left 450ms var(--pk-ease-io) 4 alternate;
+}
+.pinky[data-anim="celebrate"] [data-rig="wing-right"] {
+  animation: pk-flutter-right 450ms var(--pk-ease-io) 4 alternate;
+}
+.pinky[data-anim="celebrate"] [data-rig="tassel"] {
+  animation: pk-tassel-swing 900ms var(--pk-ease-io) 2;
+}
+.pinky[data-anim="celebrate"] [data-rig="brows"] {
+  translate: 0 -5px;
+}
+.pinky .pk-confetti {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: pk-confetti 1500ms var(--pk-ease) var(--delay, 0ms) both;
+}
+
+/* ---------- error: lắc đầu nhẹ, rũ cánh ---------- */
+.pinky[data-anim="error"] [data-rig="head"] {
+  animation: pk-shake 700ms var(--pk-ease-io);
+}
+.pinky[data-anim="error"] [data-rig="wing-left"] {
+  animation: pk-droop-left 700ms var(--pk-ease-io);
+}
+.pinky[data-anim="error"] [data-rig="wing-right"] {
+  animation: pk-droop-right 700ms var(--pk-ease-io);
+}
+.pinky[data-anim="error"] [data-rig="root"] {
+  animation: pk-slump 700ms var(--pk-ease-io);
+}
+.pinky[data-anim="error"] [data-rig="brows"] {
+  translate: 0 3px;
+}
+
+/* ---------- thinking: nghiêng đầu, nhìn lên, cánh chống cằm ---------- */
+.pinky[data-anim="thinking"] [data-rig="head"] {
+  animation: pk-ponder 2500ms var(--pk-ease-io) infinite;
+}
+.pinky[data-anim="thinking"] [data-rig="wing-right"] {
+  animation: pk-chin 2500ms var(--pk-ease-io) infinite;
+}
+.pinky[data-anim="thinking"] [data-rig="pupil"] {
+  translate: 3px -4px;
+}
+.pinky[data-anim="thinking"] [data-rig="brows"] {
+  translate: 0 -3px;
+}
+
+/* ---------- empty: nghiêng đầu chậm, nhìn xuống nội dung trống ---------- */
+.pinky[data-anim="empty"] [data-rig="head"] {
+  animation: pk-wonder 4000ms var(--pk-ease-io) infinite;
+}
+.pinky[data-anim="empty"] [data-rig="pupil"] {
+  translate: -2px 3px;
+}
+
+/* ---------- Action theo lệnh (tầng *-fx, không đụng state) ---------- */
+.pinky[data-action="wave"] [data-rig="wing-right-fx"] {
+  animation: pk-wave-right 1500ms var(--pk-ease-io);
+}
+.pinky[data-action="wink"] [data-rig="eye-left-fx"] {
+  animation: pk-wink 400ms var(--pk-ease-io);
+}
+.pinky[data-action="head_tilt"] [data-rig="head-fx"] {
+  animation: pk-tilt 600ms var(--pk-ease-io);
+}
+.pinky[data-action="jump"] [data-rig="root-fx"] {
+  animation: pk-hop 600ms var(--pk-ease);
+}
+.pinky[data-action="blink"] [data-rig="eye-left-fx"],
+.pinky[data-action="blink"] [data-rig="eye-right"] {
+  animation: pk-blink-a 180ms var(--pk-ease-io);
+}
+
+/* ---------- Tối ưu & trợ năng ---------- */
+.pinky[data-compact="true"] [data-rig="torso"],
+.pinky[data-compact="true"] [data-rig="tassel"],
+.pinky[data-compact="true"] [data-rig="scarf-tail"] {
+  animation: none;
+}
+.pinky[data-paused="true"],
+.pinky[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+.pinky[data-motion="none"] *,
+.pinky[data-motion="none"] {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pinky,
+  .pinky * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Keyframes ---------- */
+@keyframes pk-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.012, 1.026);
+  }
+}
+@keyframes pk-tassel-idle {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes pk-scarf-idle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes pk-blink-a {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  45%,
+  60% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes pk-blink-b {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  45%,
+  60% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes pk-wink {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  25%,
+  70% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes pk-wave-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14% {
+    transform: rotate(-40deg);
+  }
+  28% {
+    transform: rotate(-24deg);
+  }
+  42% {
+    transform: rotate(-40deg);
+  }
+  56% {
+    transform: rotate(-24deg);
+  }
+  72% {
+    transform: rotate(-38deg);
+  }
+}
+@keyframes pk-wave-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14% {
+    transform: rotate(40deg);
+  }
+  28% {
+    transform: rotate(24deg);
+  }
+  42% {
+    transform: rotate(40deg);
+  }
+  56% {
+    transform: rotate(24deg);
+  }
+  72% {
+    transform: rotate(38deg);
+  }
+}
+@keyframes pk-wave-quick {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20%,
+  60% {
+    transform: rotate(-36deg);
+  }
+  40%,
+  80% {
+    transform: rotate(-20deg);
+  }
+}
+@keyframes pk-head-hello {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20%,
+  75% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes pk-head-bye {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20%,
+  75% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes pk-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  40%,
+  60% {
+    transform: rotate(8deg);
+  }
+}
+@keyframes pk-tassel-swing {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+  75% {
+    transform: rotate(-4deg);
+  }
+}
+@keyframes pk-bob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  15% {
+    transform: translateY(0) scale(1.025, 0.975);
+  }
+  50% {
+    transform: translateY(-10px) scale(0.99, 1.012);
+  }
+  80% {
+    transform: translateY(0) scale(1.015, 0.985);
+  }
+}
+@keyframes pk-flap-left {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+@keyframes pk-flap-right {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-16deg);
+  }
+}
+@keyframes pk-head-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes pk-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(0) scale(1.06, 0.92);
+  }
+  48% {
+    transform: translateY(-34px) scale(0.96, 1.05);
+  }
+  74% {
+    transform: translateY(0) scale(1.05, 0.94);
+  }
+  88% {
+    transform: translateY(0) scale(0.99, 1.01);
+  }
+}
+@keyframes pk-hop-big {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  16% {
+    transform: translateY(0) scale(1.07, 0.9);
+  }
+  46% {
+    transform: translateY(-40px) scale(0.95, 1.06);
+  }
+  72% {
+    transform: translateY(0) scale(1.06, 0.93);
+  }
+  86% {
+    transform: translateY(0) scale(0.99, 1.01);
+  }
+}
+@keyframes pk-cheer-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  65% {
+    transform: rotate(34deg);
+  }
+}
+@keyframes pk-cheer-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  65% {
+    transform: rotate(-34deg);
+  }
+}
+@keyframes pk-flutter-left {
+  from {
+    transform: rotate(12deg);
+  }
+  to {
+    transform: rotate(42deg);
+  }
+}
+@keyframes pk-flutter-right {
+  from {
+    transform: rotate(-12deg);
+  }
+  to {
+    transform: rotate(-42deg);
+  }
+}
+@keyframes pk-confetti {
+  0% {
+    opacity: 0;
+    transform: translate(0, 24px) rotate(0deg) scale(0.3);
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+    transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) + 56px))
+      rotate(calc(var(--rot) * 1.6)) scale(0.8);
+  }
+}
+@keyframes pk-shake {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  15% {
+    transform: rotate(-7deg);
+  }
+  35% {
+    transform: rotate(6deg);
+  }
+  55% {
+    transform: rotate(-4deg);
+  }
+  75% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes pk-droop-left {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  75% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes pk-droop-right {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30%,
+  75% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes pk-slump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  30%,
+  75% {
+    transform: translateY(3px) scale(1.01, 0.985);
+  }
+}
+@keyframes pk-ponder {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35%,
+  70% {
+    transform: rotate(7deg);
+  }
+}
+@keyframes pk-chin {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35%,
+  70% {
+    transform: rotate(-14deg);
+  }
+}
+@keyframes pk-wonder {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes pk-nudge {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  18%,
+  52% {
+    transform: translateY(-8px);
+  }
+  35%,
+  70% {
+    transform: translateY(0);
+  }
+}
+
+/* ---------- Bố cục adapter (màu chữ/nền theo theme, mascot giữ màu gốc) ---------- */
+.mascot-loader[data-visible],
+.mascot-empty,
+.mascot-feedback {
+  color: var(--foreground);
+}
+.mascot-loader.mascot-block[data-visible],
+.mascot-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 32px 16px;
+}
+.mascot-loader.mascot-inline[data-visible],
+.mascot-feedback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.mascot-copy {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.mascot-block .mascot-copy {
+  justify-items: center;
+}
+.mascot-message,
+.mascot-hint,
+.mascot-empty p {
+  margin: 0;
+}
+.mascot-message {
+  font-weight: 600;
+}
+.mascot-empty .mascot-title {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.mascot-empty p {
+  color: var(--muted-foreground);
+  max-width: 460px;
+}
+.mascot-action {
+  margin-top: 8px;
+}
+.mascot-feedback {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.mascot-error {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+/* Vị trí tích hợp: đầu thẻ đăng nhập/404/lỗi, tiêu đề dashboard. */
+.auth-mascot {
+  display: flex;
+  justify-content: center;
+  margin: -8px 0 12px;
+}
+.portal-heading-mascot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.portal-heading-mascot > .pinky {
+  margin-block: -12px;
+}
+@media (max-width: 640px) {
+  .portal-heading-mascot > .pinky {
+    --mascot-size: 64px !important;
+  }
+}
+
+/* ---------- Trang xem trước /preview/mascot ---------- */
+.mascot-gallery-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+.mascot-gallery-page .topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mascot-gallery-page .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.mascot-gallery h2 {
+  margin: 32px 0 14px;
+  font-size: 18px;
+}
+.mascot-gallery-toggle {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+.mascot-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 16px;
+}
+.mascot-gallery-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 20px 12px;
+}
+.mascot-gallery-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  padding: 20px;
+}
+.mascot-gallery-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.mascot-gallery-sizes {
+  align-items: flex-end;
+}
+.mascot-gallery-size {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mascot-gallery-page h1 {
+  font-size: clamp(24px, 3vw, 32px);
+  margin: 24px 0 8px;
+}

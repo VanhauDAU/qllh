@@ -20,9 +20,12 @@ import { tabHref, type ClassDetail, type ClassStudent } from "./types";
 export function StudentsTab({
   classId,
   students,
+  addAction,
 }: {
   classId: string;
   students: ClassStudent[] | null;
+  /** Nút "Thêm học viên" (chỉ khi lớp đang mở). */
+  addAction?: React.ReactNode;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -44,16 +47,19 @@ export function StudentsTab({
           : t("m02ClassroomsTabStudents")
       }
       aside={
-        students?.length ? (
-          <a
-            href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-            download
-          >
-            <Download aria-hidden />
-            {t("m02ClassroomsExportStudents")}
-          </a>
-        ) : null
+        <div className="flex flex-wrap gap-2">
+          {students?.length ? (
+            <a
+              href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
+              className={buttonVariants({ variant: "ghost", size: "sm" })}
+              download
+            >
+              <Download aria-hidden />
+              {t("m02ClassroomsExportStudents")}
+            </a>
+          ) : null}
+          {addAction}
+        </div>
       }
     >
       {students === null ? (

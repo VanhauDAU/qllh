@@ -9,3 +9,5 @@ UI primitives lấy từ registry shadcn/ui style `base-nova` (Base UI + Tailwin
 Ba cổng `/hocvien`, `/giaovien`, `/admin` nằm dưới `frontend/src/app/(portals)/`, dùng chung form đăng nhập tại `frontend/src/features/portals/shared/`. Route group không đổi URL. Mỗi URL hiển thị form khi chưa xác thực, shell đúng vai trò khi đã xác thực; không có thanh chuyển cổng. `/` chuyển về `/hocvien`. Các luồng kích hoạt nằm tại `/giaovien/activate` và `/admin/activate`; TOTP tại `/admin/two-factor`. `/account` và các URL auth cũ chỉ chuyển hướng tương thích. Đường dẫn `/login?portal=...` chuyển về cổng tương ứng. Giao diện M01 bên trong ba cổng đã hoàn thành và có E2E với tài khoản đăng nhập tạm; mục nghiệp vụ của milestone sau hiển thị "Sắp có". Kiểm tra ba locale × hai theme ở mobile/desktop, bao gồm bộ gõ Trung và nội dung dài.
 
 [Layout ba cổng M01](m01-layout-ba-cong.md) chốt header, điều hướng, vùng nội dung và menu theo vai trò (đã triển khai trong M01).
+
+Mascot Pinky: xem [mascot-pinky.md](mascot-pinky.md) — asset Figma, API component, animation, bảng QA `/preview/mascot`.

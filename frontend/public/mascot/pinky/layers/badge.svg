@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 16 Badge">
+<g id="16 Badge">
+<path id="Vector" d="M256 358C268.703 358 279 347.255 279 334C279 320.745 268.703 310 256 310C243.297 310 233 320.745 233 334C233 347.255 243.297 358 256 358Z" fill="url(#paint0_linear_7_106)" stroke-width="2" stroke="#C68A41"/>
+<path id="Vector_2" d="M256 352C265.389 352 273 343.941 273 334C273 324.059 265.389 316 256 316C246.611 316 239 324.059 239 334C239 343.941 246.611 352 256 352Z" fill="#A74670"/>
+<path id="Vector_3" d="M244 326C248 324 252 325 256 329C260 325 264 324 268 326V339C264 337.667 260 339 256 343C252 339 248 337.667 244 339V326Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#FFF4EA"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_106" x1="233" y1="310" x2="252.792" y2="357.419" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFE39A"/>
+<stop offset="1" stop-color="#E5A34F"/>
+</linearGradient>
+</defs>
+</svg>

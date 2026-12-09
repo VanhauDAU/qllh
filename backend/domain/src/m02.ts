@@ -132,6 +132,8 @@ export const M02_LIMITS = {
   availabilityMax: 500,
   customQuestionsMax: 5,
   customQuestionMax: 200,
+  /** Lời nhắn của giáo viên hiện ở đầu form đăng ký (ví dụ kênh liên hệ thêm). */
+  formNoteMax: 500,
   customAnswerMax: 1000,
   applicationNoteMax: 2000,
   reasonMax: 1000,
@@ -549,6 +551,8 @@ export const admissionFormConfigSchema = z.object({
       }),
     )
     .max(M02_LIMITS.customQuestionsMax),
+  /** Tùy chọn, không bắt buộc với form version cũ. Hiển thị dạng văn bản thuần. */
+  teacherNote: optionalText(M02_LIMITS.formNoteMax).optional(),
 });
 export type AdmissionFormConfig = z.infer<typeof admissionFormConfigSchema>;
 
@@ -628,7 +632,24 @@ export const invitationRevokeSchema = z.object({ reason: reasonSchema });
 export const invitationDeclineSchema = z.object({
   reason: optionalText(M02_LIMITS.declineReasonMax),
 });
-export const invitationAcceptSchema = z.object({
-  confirmFee: z.literal(true),
-  acceptTerms: z.literal(true),
+/**
+ * Nhận lời một chạm (quyết định chủ dự án 09/12/2026): bấm "Vào lớp" là đồng ý
+ * vào lớp với học phí đã hiện trên lời mời, không còn ô xác nhận riêng.
+ * Trường cũ vẫn được nhận để client cũ không lỗi.
+ */
+export const invitationAcceptSchema = z
+  .object({
+    confirmFee: z.boolean().optional(),
+    acceptTerms: z.boolean().optional(),
+  })
+  .optional();
+/** Giáo viên thêm thẳng học viên đã có trong workspace vào lớp. */
+export const classMemberAddSchema = z.object({
+  studentIds: z
+    .array(z.string().min(1).max(64))
+    .min(1)
+    .max(M02_LIMITS.bulkInviteMax),
+  feeOverride: vndAmountSchema.nullable().optional(),
+  feeReason: optionalText(M02_LIMITS.reasonMax),
+  waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });

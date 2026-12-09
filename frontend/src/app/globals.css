@@ -13,4 +13,5 @@
 @import "@fontsource/noto-sans-sc/700.css";
 @import "@qllh/ui/theme.css";
 @import "@qllh/ui/legacy.css" layer(components);
+@import "../features/mascot/animation/pinky.css";
 @source "../../ui/src";

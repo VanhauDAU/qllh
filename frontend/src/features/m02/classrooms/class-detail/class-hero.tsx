@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  GraduationCap,
   MapPin,
   MoreHorizontal,
   Play,
@@ -32,6 +31,8 @@ import { cn } from "@qllh/ui/lib/utils";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { urlHost } from "../form-logic";
 import { compactSchedule } from "../schedule-fields";
+import { MediaImage } from "@/features/portals/shared/media-image";
+import { DefaultClassCover } from "../default-class-cover";
 import type { ClassDetail, LifecycleAction } from "./types";
 
 /** Hành động chính theo trạng thái: chỉ một nút nổi bật, còn lại trong menu "⋯". */
@@ -135,9 +136,26 @@ export function ClassHero({
   return (
     <section className="mb-6 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
       <div className="flex flex-col gap-4 border-b bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-5 sm:flex-row sm:items-start sm:p-6">
-        <span className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-xs">
-          <GraduationCap aria-hidden className="size-7" />
-        </span>
+        {detail.imageAssetId ? (
+          <MediaImage
+            assetId={detail.imageAssetId}
+            alt={t("m02ClassroomsImageAlt", { name: detail.name })}
+            className="size-20 shrink-0 rounded-xl shadow-xs ring-1 ring-foreground/10 sm:size-24"
+            fallback={
+              <DefaultClassCover
+                sizes="96px"
+                className="object-cover object-right"
+              />
+            }
+          />
+        ) : (
+          <span className="relative size-20 shrink-0 overflow-hidden rounded-xl shadow-xs ring-1 ring-foreground/10 sm:size-24">
+            <DefaultClassCover
+              sizes="96px"
+              className="object-cover object-right"
+            />
+          </span>
+        )}
         <div className="min-w-0 flex-1 space-y-1.5">
           <Link
             href={`/giaovien/khoa-hoc/${encodeURIComponent(detail.course.id)}`}

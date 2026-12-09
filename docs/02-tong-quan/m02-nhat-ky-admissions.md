@@ -51,7 +51,7 @@ Nhánh `feat/m02-admissions` (Claude), phạm vi M02-03, M02-04, M02-05, M02-06 
   - `ClassAdmissionTab`: cài đặt, link công khai, trình sửa form.
   - Menu "Đơn đăng ký" và "Lời mời" đã có `href`.
 - **Công khai:** `/[slug]/lop/[classCode]`, `/don-dang-ky` (xin liên kết, xem/sửa/rút đơn), `/don-dang-ky/xac-minh`, `/don-dang-ky/truy-cap`, `/loi-moi` (tạo tài khoản Student / đăng nhập).
-- **Học viên:** `/hocvien/lop-hoc`, `/hocvien/loi-moi` (nhận lời: xác nhận học phí và điều khoản; hoặc từ chối), `/hocvien/don-dang-ky`.
+- **Học viên:** một trang `/hocvien/lop-hoc` gồm lời mời đang chờ (nút “Vào lớp” một chạm hoặc từ chối), lớp đang học và đơn đăng ký; `/hocvien/loi-moi` và `/hocvien/don-dang-ky` chỉ còn chuyển hướng về trang này (09/12/2026).
 - Chuỗi vi/en/zh-CN ở `frontend/i18n/src/m02-admissions.ts` (tiền tố `m02Admissions`). Trang công khai dùng header chung có chọn Sáng/Tối/Theo thiết bị và ngôn ngữ.
 
 ## Quyết định nhỏ (trong khuôn thiết kế)
@@ -132,7 +132,7 @@ Nền đã cập nhật ở commit `680935f` trên `feat/m02-foundation`. Codex 
 - `pnpm test`: PASS (44), gồm `tests/unit/m02-admissions-storage.test.ts` (ký URL bằng `S3_PUBLIC_ENDPOINT`, rơi về `S3_ENDPOINT` cho R2).
 - `pnpm test:integration`: PASS (12 file, 74 bài). File mới `tests/integration/m02-admissions-acceptance.test.ts` (15 bài):
   - worker ảnh lớp qua job → `READY`; ảnh giả → `REJECTED`, retry không lỗi; payload thiếu chủ sở hữu bị bỏ qua;
-  - kết thúc lớp: một thư mỗi người theo locale (en, zh-CN, cả ba khi không rõ), không gửi đơn chưa xác minh, thông báo dedupe, mở thông báo → `/hocvien/loi-moi`;
+  - kết thúc lớp: một thư mỗi người theo locale (en, zh-CN, cả ba khi không rõ), không gửi đơn chưa xác minh, thông báo dedupe, mở thông báo → `/hocvien/lop-hoc`;
   - nhắc hằng ngày đơn > 48 giờ và chờ > 30 ngày: một sự kiện/workspace/ngày, thông báo tổng hợp có `count`;
   - đối soát `studentCount` báo lệch, không sửa;
   - API thông báo: chỉ chủ sở hữu, NOTIFY-005, không lộ tên lớp ngoài quyền, cursor sai → `INVALID_CURSOR`;

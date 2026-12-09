@@ -175,6 +175,10 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "Ảnh đang được kiểm tra" }),
   ).toBeVisible();
+  // Xem trước ngay ảnh vừa chọn, trước khi kiểm tra xong.
+  await expect(
+    page.getByRole("img", { name: `Ảnh lớp Lớp E2E ${suffix}` }).first(),
+  ).toBeVisible();
   // Cài đặt: một thanh "Lưu thay đổi" chung, chỉ hiện khi có thay đổi.
   const unsaved = page.getByRole("region", {
     name: "Bạn có thay đổi chưa lưu",

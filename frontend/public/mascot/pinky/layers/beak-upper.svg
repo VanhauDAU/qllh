@@ -1,0 +1,13 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Pinky / 12 Beak upper">
+<g id="12 Beak upper">
+<path id="Vector" d="M239 242C250.333 232.667 261.667 232.667 273 242C269 251.333 263.333 256.667 256 258C248.667 256 243 250.667 239 242Z" fill="url(#paint0_linear_7_88)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke="#C98947"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_7_88" x1="239" y1="235" x2="245.727" y2="259.86" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFE39A"/>
+<stop offset="1" stop-color="#E5A34F"/>
+</linearGradient>
+</defs>
+</svg>

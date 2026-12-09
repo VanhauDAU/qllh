@@ -6,7 +6,7 @@ export default async function NotFound() {
   const t = await getTranslations();
 
   return (
-    <AuthShell>
+    <AuthShell mascot="thinking">
       <div className="auth-card-header">
         <span className="badge">404</span>
         <h1>{t("notFoundTitle")}</h1>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { LoaderCircle } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
@@ -14,6 +15,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { authClient } from "@/lib/auth-client";
 import { formatFee } from "../admission-badge";
 
 type Invitation = {
@@ -35,6 +37,7 @@ export function InvitationLink({ token }: { token: string }) {
   const t = useTranslations();
   const locale = useLocale();
   const errorText = useErrorText();
+  const router = useRouter();
   const sent = useRef(false);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,8 +137,17 @@ export function InvitationLink({ token }: { token: string }) {
                 },
               },
             );
+            if (!result.ok) {
+              setPending(false);
+              return toast.error(errorText(result.code));
+            }
+            // Tạo xong là đã vào lớp: đăng nhập luôn rồi mở "Lớp của tôi".
+            const signedIn = await authClient.signIn.email({
+              email: invitation.email,
+              password: String(form.get("password") ?? ""),
+            });
+            if (!signedIn.error) return router.replace("/hocvien/lop-hoc");
             setPending(false);
-            if (!result.ok) return toast.error(errorText(result.code));
             setCreated(true);
           }}
         >
@@ -166,8 +178,7 @@ export function InvitationLink({ token }: { token: string }) {
                 name="phoneE164"
                 type="tel"
                 required
-                placeholder="+84901234567"
-                pattern="\+[1-9][0-9]{7,14}"
+                placeholder={t("phonePlaceholder")}
                 autoComplete="tel"
               />
             </Field>
@@ -186,7 +197,10 @@ export function InvitationLink({ token }: { token: string }) {
               <FieldDescription>{t("passwordHint")}</FieldDescription>
             </Field>
             <Button type="submit" disabled={pending}>
-              {t("m02AdmissionsCreateAccount")}
+              {pending ? (
+                <LoaderCircle className="animate-spin" aria-hidden />
+              ) : null}
+              {t("m02AdmissionsCreateAccountAndJoin")}
             </Button>
           </FieldGroup>
         </form>

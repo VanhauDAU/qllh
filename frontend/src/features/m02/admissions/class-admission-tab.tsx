@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import {
+  M02_LIMITS,
   optionalApplicationFields,
   type AdmissionFormConfig,
 } from "@qllh/domain";
@@ -15,6 +16,7 @@ import {
   FieldLabel,
 } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
+import { Textarea } from "@qllh/ui/components/textarea";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -307,6 +309,26 @@ function FormEditor({
       description={t("m02AdmissionsFormVersion", { version })}
     >
       <fieldset disabled={readOnly || pending} className="grid gap-4 p-4">
+        <label className="grid gap-1.5">
+          <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
+            {t("m02AdmissionsTeacherNoteLabel")}
+            <span className="text-xs font-normal text-muted-foreground tabular-nums">
+              {(config.teacherNote ?? "").length}/{M02_LIMITS.formNoteMax}
+            </span>
+          </span>
+          <Textarea
+            rows={3}
+            maxLength={M02_LIMITS.formNoteMax}
+            placeholder={t("m02AdmissionsTeacherNotePlaceholder")}
+            value={config.teacherNote ?? ""}
+            onChange={(event) =>
+              setConfig({ ...config, teacherNote: event.target.value })
+            }
+          />
+          <FieldDescription>
+            {t("m02AdmissionsTeacherNoteHint")}
+          </FieldDescription>
+        </label>
         <div className="grid gap-2 sm:grid-cols-2">
           {optionalApplicationFields.map((field) => (
             <label key={field} className="flex items-center gap-2 text-sm">

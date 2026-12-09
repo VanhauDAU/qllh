@@ -10,6 +10,7 @@ import {
 } from "@qllh/services";
 import { formatBytes } from "@/lib/format";
 import { type PortalKey } from "../paths";
+import { Mascot } from "@/features/mascot";
 
 export async function PortalHome({ portal }: { portal: PortalKey }) {
   const t = await getTranslations();
@@ -74,9 +75,12 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
     }
     return (
       <>
-        <header className="portal-page-heading">
-          <h1>{workspace?.name ?? heading}</h1>
-          <p>{t("dashboardIntro")}</p>
+        <header className="portal-page-heading portal-heading-mascot">
+          <div>
+            <h1>{workspace?.name ?? heading}</h1>
+            <p>{t("dashboardIntro")}</p>
+          </div>
+          <Mascot state="idle" size="md" interactive />
         </header>
         <div className="portal-grid">
           <Metric
@@ -107,9 +111,12 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
   const profile = await getOwnProfile(actor);
   return (
     <>
-      <header className="portal-page-heading">
-        <h1>{heading}</h1>
-        <p>{t("navComingLater")}</p>
+      <header className="portal-page-heading portal-heading-mascot">
+        <div>
+          <h1>{heading}</h1>
+          <p>{t("navComingLater")}</p>
+        </div>
+        <Mascot state="idle" size="md" interactive />
       </header>
       <div className="portal-grid">
         <section className="portal-panel">

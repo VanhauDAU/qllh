@@ -15,18 +15,69 @@ import { AdmissionBadge, formatFee } from "../admission-badge";
 import { MyApplication } from "../public/my-application";
 import { InvitationRespond } from "./invitation-respond";
 
-/** Lớp của tôi (thiết kế 8.8): thông tin lớp, mã học viên, học phí ghi nhận. */
+/**
+ * Lớp của tôi: một trang duy nhất cho học viên — lời mời đang chờ ở trên cùng
+ * (một chạm "Vào lớp"), rồi các lớp đang học, cuối cùng là đơn đăng ký nếu có.
+ */
 export async function MyClassesScreen() {
   const t = await getTranslations();
-  const { locale } = await getViewer();
+  const { locale, timeZone } = await getViewer();
   const actor = await getStudentActor(await headers());
-  const classes = await listMyClasses(actor);
+  const [classes, invitations, applications] = await Promise.all([
+    listMyClasses(actor),
+    listMyInvitations(actor),
+    listMyApplications(actor),
+  ]);
+  const pending = invitations.filter((row) => row.status === "PENDING");
   return (
     <>
       <PageHeader
         title={t("navMyClasses")}
         description={t("m02AdmissionsMyClassesDescription")}
       />
+      {pending.length ? (
+        <section
+          aria-labelledby="pending-invitations"
+          className="mb-6 grid gap-3"
+        >
+          <h2
+            id="pending-invitations"
+            className="flex items-center gap-2 text-sm font-semibold"
+          >
+            <MailOpen aria-hidden className="size-4 text-primary" />
+            {t("m02AdmissionsPendingInvitations", { count: pending.length })}
+          </h2>
+          {pending.map((row) => (
+            <article
+              key={row.id}
+              className="grid gap-3 rounded-2xl border border-primary/30 bg-primary/5 p-4 sm:grid-cols-[1fr_auto] sm:items-center"
+            >
+              <div className="grid min-w-0 gap-1">
+                <p className="text-xs text-muted-foreground">
+                  {row.workspaceName}
+                </p>
+                <p className="font-semibold break-words">
+                  {row.courseName} · {row.className}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t("m02AdmissionsFee")}:{" "}
+                  <strong className="text-foreground">
+                    {formatFee(row.fee, locale)}
+                  </strong>{" "}
+                  · {t("m02AdmissionsExpiresAt")}{" "}
+                  {formatDateTime(row.expiresAt, locale, timeZone)}
+                </p>
+                {row.message ? (
+                  <p className="mt-1 rounded-lg bg-background/70 px-3 py-2 text-sm whitespace-pre-line">
+                    {row.message}
+                  </p>
+                ) : null}
+              </div>
+              <InvitationRespond id={row.id} />
+            </article>
+          ))}
+        </section>
+      ) : null}
       {classes.length ? (
         <div className="grid gap-3 md:grid-cols-2">
           {classes.map((row) => (
@@ -79,80 +130,28 @@ export async function MyClassesScreen() {
             </DataPanel>
           ))}
         </div>
-      ) : (
+      ) : pending.length ? null : (
         <DataPanel>
-          <EmptyState icon={School} title={t("m02AdmissionsNoClasses")} />
+          <EmptyState
+            icon={School}
+            mascot="empty"
+            title={t("m02AdmissionsNoClasses")}
+          />
         </DataPanel>
       )}
-    </>
-  );
-}
-
-/** Lời mời của tôi: nhận (xác nhận học phí + điều khoản) hoặc từ chối. */
-export async function MyInvitationsScreen() {
-  const t = await getTranslations();
-  const { locale, timeZone } = await getViewer();
-  const actor = await getStudentActor(await headers());
-  const invitations = await listMyInvitations(actor);
-  return (
-    <>
-      <PageHeader
-        title={t("m02AdmissionsNavInvitations")}
-        description={t("m02AdmissionsMyInvitationsDescription")}
-      />
-      {invitations.length ? (
-        <div className="grid gap-3">
-          {invitations.map((row) => (
-            <DataPanel
-              key={row.id}
-              title={`${row.courseName} · ${row.className}`}
-              description={row.workspaceName}
-              actions={<AdmissionBadge kind="Invitation" status={row.status} />}
-            >
-              <div className="grid gap-3 p-4 text-sm">
-                <p>
-                  {t("m02AdmissionsFee")}:{" "}
-                  <strong>{formatFee(row.fee, locale)}</strong> ·{" "}
-                  {t("m02AdmissionsExpiresAt")}{" "}
-                  {formatDateTime(row.expiresAt, locale, timeZone)}
-                </p>
-                {row.message ? (
-                  <p className="rounded-lg bg-muted px-3 py-2 whitespace-pre-line">
-                    {row.message}
-                  </p>
-                ) : null}
-                {row.status === "PENDING" ? (
-                  <InvitationRespond
-                    id={row.id}
-                    fee={formatFee(row.fee, locale)}
-                  />
-                ) : null}
-              </div>
-            </DataPanel>
-          ))}
-        </div>
-      ) : (
-        <DataPanel>
-          <EmptyState icon={MailOpen} title={t("m02AdmissionsNoInvitations")} />
-        </DataPanel>
-      )}
-    </>
-  );
-}
-
-/** Đơn của tôi (học viên đã đăng nhập): sửa trường bổ sung, rút đơn. */
-export async function MyApplicationsScreen() {
-  const t = await getTranslations();
-  const actor = await getStudentActor(await headers());
-  const applications = await listMyApplications(actor);
-  return (
-    <>
-      <PageHeader
-        title={t("m02AdmissionsNavApplications")}
-        description={t("m02AdmissionsMyApplicationsDescription")}
-      />
       {applications.length ? (
-        <div className="grid gap-3">
+        <section
+          id="don-dang-ky"
+          aria-labelledby="my-applications"
+          className="mt-8 grid gap-3"
+        >
+          <h2
+            id="my-applications"
+            className="flex items-center gap-2 text-sm font-semibold"
+          >
+            <FileText aria-hidden className="size-4 text-muted-foreground" />
+            {t("m02AdmissionsNavApplications")}
+          </h2>
           {applications.map((row) => (
             <DataPanel
               key={row.id}
@@ -172,15 +171,8 @@ export async function MyApplicationsScreen() {
               </div>
             </DataPanel>
           ))}
-        </div>
-      ) : (
-        <DataPanel>
-          <EmptyState
-            icon={FileText}
-            title={t("m02AdmissionsNoApplications")}
-          />
-        </DataPanel>
-      )}
+        </section>
+      ) : null}
     </>
   );
 }
