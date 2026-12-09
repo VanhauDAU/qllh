@@ -19,12 +19,17 @@ const settingRegistry = {
   "workspace.default_student_limit": z.coerce.number().int().min(1).max(5000),
   "ui.default_page_size": z.coerce.number().int().min(10).max(100),
   "auth.activation_hours": z.coerce.number().int().min(1).max(168),
+  // Tắt = bỏ qua ClamAV (vẫn kiểm tra định dạng/kích thước); xem quy tắc lưu trữ V1.
+  "media.virus_scan_enabled": z.union([
+    z.boolean(),
+    z.enum(["true", "false"]).transform((value) => value === "true"),
+  ]),
 } as const;
 
 export type SettingKey = keyof typeof settingRegistry;
 
 /** Giá trị mặc định khi chưa có bản ghi ghi đè (ADMIN-017/019). */
-export const settingDefaults: Record<SettingKey, string | number> = {
+export const settingDefaults: Record<SettingKey, string | number | boolean> = {
   "workspace.default_storage_bytes":
     M01_LIMITS.workspaceStorageBytes.toString(),
   "workspace.default_course_limit": 100,
@@ -32,6 +37,7 @@ export const settingDefaults: Record<SettingKey, string | number> = {
   "workspace.default_student_limit": 500,
   "ui.default_page_size": 20,
   "auth.activation_hours": 72,
+  "media.virus_scan_enabled": true,
 };
 
 export async function getAdminDashboard(actor: M01Actor) {
@@ -142,7 +148,7 @@ export async function updateSystemSetting(
       ? await tx.systemSettingOverride.update({
           where: { id: current.id },
           data: {
-            value: value as string | number,
+            value: value as string | number | boolean,
             version: { increment: 1 },
             reason: input.reason.trim(),
             createdById: actor.id,
@@ -152,7 +158,7 @@ export async function updateSystemSetting(
           data: {
             key: input.key,
             scope: "SYSTEM",
-            value: value as string | number,
+            value: value as string | number | boolean,
             reason: input.reason.trim(),
             createdById: actor.id,
           },

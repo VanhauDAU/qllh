@@ -11,6 +11,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
 import {
   actorTransaction,
+  db,
   type Prisma,
   systemTransaction,
 } from "@qllh/database";
@@ -29,6 +30,46 @@ const mediaStorage = new S3Client({
 const mediaBucket = process.env.S3_BUCKET ?? "qllh-private";
 
 class ScanUnavailableError extends Error {}
+
+export const VIRUS_SCAN_SETTING = "media.virus_scan_enabled";
+/** Ghi vào `scanResult` khi Admin đã tắt quét virus lúc ảnh được xử lý. */
+export const SCAN_SKIPPED = "SKIPPED_SCAN_DISABLED";
+
+/**
+ * Admin có thể tắt quét virus (ADMIN-017). Mặc định bật; đọc lỗi hoặc giá trị
+ * lạ đều coi là bật để không vô tình bỏ qua quét.
+ */
+export async function isVirusScanEnabled() {
+  try {
+    const setting = await db.systemSettingOverride.findFirst({
+      where: { key: VIRUS_SCAN_SETTING, scope: "SYSTEM", scopeId: null },
+      select: { value: true },
+    });
+    return setting?.value !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Trạng thái máy quét cho trang Admin; không ném lỗi. */
+export async function getScannerStatus(): Promise<
+  "ok" | "unreachable" | "not_configured"
+> {
+  if (!process.env.CLAMAV_HOST) return "not_configured";
+  try {
+    await scannerReady();
+    return "ok";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/** Quét nếu đang bật; trả về kết quả ghi vào `scanResult`. */
+async function scanIfEnabled(bytes: Buffer) {
+  if (!(await isVirusScanEnabled())) return SCAN_SKIPPED;
+  await scanWithClamAv(bytes);
+  return "CLEAN";
+}
 
 export async function scannerReady() {
   const host = process.env.CLAMAV_HOST;
@@ -336,7 +377,7 @@ export async function processAvatarAsset(
     );
     const bytes = Buffer.from(await object.Body!.transformToByteArray());
     if (bytes.length > M01_LIMITS.avatarBytes) throw new Error("INVALID_SIZE");
-    await scanWithClamAv(bytes);
+    const scanResult = await scanIfEnabled(bytes);
     const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
     const image = sharp(bytes, { failOn: "warning" }).rotate();
     const metadata = await image.metadata();
@@ -376,7 +417,7 @@ export async function processAvatarAsset(
           bytes: BigInt(output.length),
           width: derivedMetadata.width,
           height: derivedMetadata.height,
-          scanResult: "CLEAN",
+          scanResult,
           checksumSha256,
           readyAt: new Date(),
         },
@@ -452,7 +493,7 @@ export async function processSupportAsset(
     const bytes = Buffer.from(await object.Body!.transformToByteArray());
     if (bytes.length > M01_LIMITS.supportImageBytes)
       throw new Error("INVALID_SIZE");
-    await scanWithClamAv(bytes);
+    const scanResult = await scanIfEnabled(bytes);
     const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
     const image = sharp(bytes, { failOn: "warning" }).rotate();
     const metadata = await image.metadata();
@@ -488,7 +529,7 @@ export async function processSupportAsset(
           bytes: BigInt(output.length),
           width: derivedMetadata.width,
           height: derivedMetadata.height,
-          scanResult: "CLEAN",
+          scanResult,
           checksumSha256,
           readyAt: new Date(),
         },

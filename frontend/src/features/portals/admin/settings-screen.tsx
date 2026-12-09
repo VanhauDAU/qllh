@@ -14,6 +14,7 @@ import { DataPanel } from "../shared/data-panel";
 import { PageHeader } from "../shared/page-header";
 import { getViewer } from "../shared/viewer";
 import { SettingEditAction } from "./setting-actions";
+import { VirusScanCard } from "./virus-scan-card";
 
 const SETTINGS = [
   {
@@ -39,6 +40,11 @@ export async function SettingsScreen() {
       <PageHeader
         title={t("navSettings")}
         description={t("settingsPageDescription")}
+      />
+      <VirusScanCard
+        override={overrides.get("media.virus_scan_enabled")}
+        locale={locale}
+        timeZone={timeZone}
       />
       <DataPanel>
         <Table>

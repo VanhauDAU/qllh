@@ -741,6 +741,29 @@ export const messages = {
     emailTemplate_support_request_created: "Báo có yêu cầu hỗ trợ mới",
     auditActionFilter: "Hành động",
     auditTargetId: "Mã đối tượng: {id}",
+    virusScanTitle: "Quét virus ảnh tải lên",
+    virusScanDescription:
+      "Ảnh đại diện và ảnh hỗ trợ được quét bằng ClamAV trước khi sử dụng.",
+    virusScanOn: "Đang bật",
+    virusScanOff: "Đang tắt",
+    virusScanOnHint: "Mọi ảnh mới đều được quét trước khi hiển thị.",
+    virusScanOffHint:
+      "Ảnh mới chỉ được kiểm tra định dạng và kích thước, không quét virus. Các ảnh này được đánh dấu để rà soát sau.",
+    virusScanChangedAt: "Đổi lúc {date} · Lý do: {reason}",
+    virusScanTurnOff: "Tắt quét virus",
+    virusScanTurnOn: "Bật quét virus",
+    virusScanTurnOffDesc:
+      "Áp dụng ngay cho ảnh được xử lý từ bây giờ. Ảnh đã quét trước đó không bị ảnh hưởng.",
+    virusScanTurnOnDesc:
+      "Ảnh mới sẽ được quét lại trước khi sử dụng. Cần máy quét ClamAV đang hoạt động; nếu không, ảnh sẽ chờ tới khi máy quét sẵn sàng.",
+    virusScanOffRisk:
+      "Rủi ro: tệp độc hại có thể được lưu và phát tán tới người dùng khác. Chỉ tắt khi bảo trì máy quét và bật lại sớm nhất có thể.",
+    scannerStatus: "Máy quét ClamAV",
+    scanner_ok: "Hoạt động",
+    scanner_unreachable: "Không kết nối được",
+    scanner_not_configured: "Chưa cấu hình",
+    scannerDownHint:
+      "Quét đang bật nhưng máy quét không phản hồi: ảnh mới sẽ chờ quét.",
   },
   en: {
     brand: "Small Class",
@@ -1481,6 +1504,29 @@ export const messages = {
     emailTemplate_support_request_created: "New support request",
     auditActionFilter: "Action",
     auditTargetId: "Target ID: {id}",
+    virusScanTitle: "Virus scanning for uploads",
+    virusScanDescription:
+      "Profile and support images are scanned with ClamAV before use.",
+    virusScanOn: "On",
+    virusScanOff: "Off",
+    virusScanOnHint: "Every new image is scanned before it is shown.",
+    virusScanOffHint:
+      "New images are only checked for format and size, not for viruses. They are flagged for later review.",
+    virusScanChangedAt: "Changed {date} · Reason: {reason}",
+    virusScanTurnOff: "Turn off scanning",
+    virusScanTurnOn: "Turn on scanning",
+    virusScanTurnOffDesc:
+      "Applies immediately to images processed from now on. Images already scanned are not affected.",
+    virusScanTurnOnDesc:
+      "New images will be scanned before use again. ClamAV must be running; otherwise images wait until it is available.",
+    virusScanOffRisk:
+      "Risk: malicious files may be stored and reach other users. Only turn off while maintaining the scanner, and turn it back on as soon as possible.",
+    scannerStatus: "ClamAV scanner",
+    scanner_ok: "Running",
+    scanner_unreachable: "Unreachable",
+    scanner_not_configured: "Not configured",
+    scannerDownHint:
+      "Scanning is on but the scanner is not responding: new images will wait.",
   },
   "zh-CN": {
     brand: "小课堂",
@@ -2166,6 +2212,26 @@ export const messages = {
     emailTemplate_support_request_created: "新支持请求通知",
     auditActionFilter: "操作",
     auditTargetId: "对象编号：{id}",
+    virusScanTitle: "上传图片病毒扫描",
+    virusScanDescription: "头像和支持图片在使用前会经过 ClamAV 扫描。",
+    virusScanOn: "已开启",
+    virusScanOff: "已关闭",
+    virusScanOnHint: "所有新图片在显示前都会被扫描。",
+    virusScanOffHint:
+      "新图片只检查格式和大小，不扫描病毒，并会被标记以便日后复查。",
+    virusScanChangedAt: "修改于 {date} · 原因：{reason}",
+    virusScanTurnOff: "关闭病毒扫描",
+    virusScanTurnOn: "开启病毒扫描",
+    virusScanTurnOffDesc: "立即对之后处理的图片生效，已扫描的图片不受影响。",
+    virusScanTurnOnDesc:
+      "新图片将恢复在使用前扫描。需要 ClamAV 正常运行，否则图片会等待扫描器可用。",
+    virusScanOffRisk:
+      "风险：恶意文件可能被保存并传播给其他用户。仅在维护扫描器时关闭，并尽快重新开启。",
+    scannerStatus: "ClamAV 扫描器",
+    scanner_ok: "运行中",
+    scanner_unreachable: "无法连接",
+    scanner_not_configured: "未配置",
+    scannerDownHint: "扫描已开启但扫描器无响应：新图片将等待扫描。",
   },
 } as const;
 

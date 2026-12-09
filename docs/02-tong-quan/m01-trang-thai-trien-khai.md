@@ -25,6 +25,7 @@ Tài liệu này phân biệt mã đã có với chức năng đã được ch�
 - Workspace Giáo viên chia tab: tổng quan hạn mức, thương hiệu, màu giao diện (WS-019, có audit `workspace.theme.updated`), đường dẫn và đóng workspace.
 - Admin: bảng Giáo viên và Workspace tách riêng, có lọc/sắp xếp/phân trang trên URL; gửi lại/hủy lời mời, đặt lại mật khẩu, khóa có hạn/mở khóa, đổi vai trò; hạn mức workspace đủ năm loại; tra cứu khẩn cấp; duyệt giới thiệu; nhật ký có lọc theo hành động/đối tượng/ngày; email; hộp thư hỗ trợ có ảnh và đổi trạng thái; cấu hình; bảo trì và thông báo (tạo/kết thúc).
 - Hỗ trợ (Giáo viên/Học viên) đính kèm tối đa 5 ảnh, chỉ gửi ảnh đã quét READY.
+- Admin bật/tắt quét virus ClamAV ở trang Cấu hình (có lý do, ghi nhật ký, cảnh báo rủi ro); ảnh xử lý khi tắt được đánh dấu `SKIPPED_SCAN_DISABLED`. Tác vụ dọn ảnh mồ côi chạy với quyền `SYSTEM` hẹp.
 - API trả `400 VALIDATION_FAILED` cho dữ liệu sai thay vì 500.
 - Unit tests cho policy/validator/state/quota và kiểm tra đầy đủ khóa dịch ba locale.
 

@@ -10,6 +10,7 @@ import {
   processSupportAsset,
   cleanupOrphanMedia,
   scannerReady,
+  isVirusScanEnabled,
   runM01LifecycleSweep,
   sha256,
 } from "@qllh/services";
@@ -254,7 +255,8 @@ const server = createServer(async (_req, res) => {
   try {
     await db.$queryRaw`SELECT 1`;
     await boss.getQueue("email");
-    await scannerReady();
+    // Admin tắt quét virus thì có thể dừng ClamAV mà worker vẫn khỏe.
+    if (await isVirusScanEnabled()) await scannerReady();
     res.writeHead(200).end("ok");
   } catch {
     res.writeHead(503).end("unavailable");

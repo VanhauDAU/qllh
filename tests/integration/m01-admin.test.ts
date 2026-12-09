@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabaseClient, db } from "@qllh/database";
 import {
   changeWorkspaceSlug,
+  isVirusScanEnabled,
+  updateSystemSetting,
   listAuditEvents,
   searchTeachers,
   searchWorkspaces,
@@ -231,5 +233,57 @@ describe("workspace limits (optimistic locking)", () => {
         (event) => event.targetId === wsB && event.actorId === adminId,
       ),
     ).toBe(true);
+  });
+});
+
+describe("virus scan switch (ADMIN-017)", () => {
+  const key = "media.virus_scan_enabled";
+  it("lets the admin turn scanning off and on, and restores the old value", async () => {
+    // Cấu hình là toàn hệ thống: giữ lại giá trị hiện tại để trả về sau test.
+    const before = await owner.systemSettingOverride.findFirst({
+      where: { key, scope: "SYSTEM", scopeId: null },
+    });
+    try {
+      const off = await updateSystemSetting(actor(adminId, "ADMIN"), {
+        key,
+        value: false,
+        reason: "Bảo trì máy quét",
+        expectedVersion: before?.version,
+      });
+      expect(await isVirusScanEnabled()).toBe(false);
+      await updateSystemSetting(actor(adminId, "ADMIN"), {
+        key,
+        value: "true",
+        reason: "Máy quét chạy lại",
+        expectedVersion: off.version,
+      });
+      expect(await isVirusScanEnabled()).toBe(true);
+      await expect(
+        updateSystemSetting(actor(teacherA, "TEACHER"), {
+          key,
+          value: false,
+          reason: "Không được phép",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        updateSystemSetting(actor(adminId, "ADMIN"), {
+          key,
+          value: "maybe",
+          reason: "Giá trị lạ",
+        }),
+      ).rejects.toThrow();
+    } finally {
+      if (before)
+        await owner.systemSettingOverride.update({
+          where: { id: before.id },
+          data: {
+            value: before.value ?? true,
+            version: before.version,
+            reason: before.reason,
+            createdById: before.createdById,
+          },
+        });
+      else await owner.systemSettingOverride.deleteMany({ where: { key } });
+    }
   });
 });
