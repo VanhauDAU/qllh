@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -630,6 +630,11 @@ function ImageSection({
   const errorText = useErrorText();
   const [busy, setBusy] = useState(false);
   const [assetId, setAssetId] = useState<string | null>(null);
+  // Giữ callback mới nhất mà không khởi động lại vòng hỏi trạng thái quét.
+  const onReadyRef = useRef(onReady);
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
   // Xem trước ngay ảnh vừa chọn (blob: chỉ trong trình duyệt, không tải lên đâu).
   const [preview, setPreview] = useState<string | null>(null);
   useEffect(
@@ -715,11 +720,11 @@ function ImageSection({
       }>(`${url}?assetId=${encodeURIComponent(assetId)}`).then((result) => {
         if (!result.ok) return;
         setStatus(result.data.status);
-        if (result.data.status === "READY") onReady();
+        if (result.data.status === "READY") onReadyRef.current();
       });
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [assetId, status, url, onReady]);
+  }, [assetId, status, url]);
 
   return (
     <Section
