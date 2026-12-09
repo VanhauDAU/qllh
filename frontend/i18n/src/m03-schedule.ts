@@ -64,6 +64,21 @@ export const m03Schedule = {
     m03ScheduleEnds: "Kết thúc",
     m03ScheduleEndCount: "Sau số buổi",
     m03ScheduleEndUntil: "Vào ngày",
+    m03ScheduleRepeat: "Lặp lại",
+    m03ScheduleEveryWeeks:
+      "{count, plural, =1 {Mỗi tuần} other {Cách # tuần một lần}}",
+    m03SchedulePastStart:
+      "Ngày bắt đầu đã qua. Các buổi trước hôm nay sẽ được ghi nhận như buổi đã có — hãy nhập lý do.",
+    m03SchedulePastWarning:
+      "Có {count} buổi nằm trong quá khứ. Nhập lý do để tạo các buổi này.",
+    m03SchedulePastReasonPlaceholder: "Ví dụ: bổ sung lịch các buổi đã dạy",
+    m03ScheduleNeedRule: "Chọn thứ học, ngày bắt đầu và giờ học để xem trước.",
+    m03ScheduleNeedPreview:
+      "Bấm Xem trước để kiểm tra từng buổi trước khi tạo.",
+    m03ScheduleNeedPastReason:
+      "Nhập lý do cho {count} buổi trong quá khứ để tạo lịch.",
+    m03ScheduleNeedDst:
+      "Chọn cách xử lý giờ cho {count} buổi bị đổi giờ (DST).",
     m03ScheduleSkipHolidays: "Bỏ qua ngày nghỉ (hệ thống và của bạn)",
     m03SchedulePreview: "Xem trước",
     m03SchedulePreviewCount: "{count, plural, other {# buổi sẽ được tạo}}",
@@ -226,6 +241,20 @@ export const m03Schedule = {
     m03ScheduleEnds: "Ends",
     m03ScheduleEndCount: "After lessons",
     m03ScheduleEndUntil: "On date",
+    m03ScheduleRepeat: "Repeat",
+    m03ScheduleEveryWeeks:
+      "{count, plural, =1 {Every week} other {Every # weeks}}",
+    m03SchedulePastStart:
+      "The start date is in the past. Lessons before today will be recorded as already held — please enter a reason.",
+    m03SchedulePastWarning:
+      "{count, plural, =1 {1 lesson is} other {# lessons are}} in the past. Enter a reason to create them.",
+    m03SchedulePastReasonPlaceholder: "e.g. backfilling lessons already taught",
+    m03ScheduleNeedRule: "Pick weekdays, a start date and a time to preview.",
+    m03ScheduleNeedPreview:
+      "Click Preview to check each lesson before creating.",
+    m03ScheduleNeedPastReason:
+      "Enter a reason for {count} past lessons to create the schedule.",
+    m03ScheduleNeedDst: "Choose how to handle {count} lessons affected by DST.",
     m03ScheduleSkipHolidays: "Skip holidays (system and yours)",
     m03SchedulePreview: "Preview",
     m03SchedulePreviewCount:
@@ -385,6 +414,16 @@ export const m03Schedule = {
     m03ScheduleEnds: "结束方式",
     m03ScheduleEndCount: "按课次数",
     m03ScheduleEndUntil: "按日期",
+    m03ScheduleRepeat: "重复",
+    m03ScheduleEveryWeeks: "{count, plural, =1 {每周} other {每 # 周一次}}",
+    m03SchedulePastStart:
+      "开始日期已过。今天之前的课次将记录为已存在的课次，请填写原因。",
+    m03SchedulePastWarning: "有 {count} 节课在过去。请填写原因以创建这些课次。",
+    m03SchedulePastReasonPlaceholder: "例如：补录已上过的课",
+    m03ScheduleNeedRule: "请选择上课星期、开始日期和时间后预览。",
+    m03ScheduleNeedPreview: "点击预览，逐节检查后再创建。",
+    m03ScheduleNeedPastReason: "请为 {count} 节过去的课次填写原因后再创建。",
+    m03ScheduleNeedDst: "请为 {count} 节受夏令时影响的课次选择处理方式。",
     m03ScheduleSkipHolidays: "跳过节假日（系统和您设置的）",
     m03SchedulePreview: "预览",
     m03SchedulePreviewCount: "{count, plural, other {将创建 # 节课}}",

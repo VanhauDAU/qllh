@@ -166,9 +166,13 @@ export async function listMembershipRequests(actor: M02Actor) {
             status: true,
             version: true,
             student: {
-              select: { code: true, user: { select: { name: true } } },
+              select: {
+                id: true,
+                code: true,
+                user: { select: { name: true } },
+              },
             },
-            classroom: { select: { name: true } },
+            classroom: { select: { id: true, code: true, name: true } },
           },
         },
       },
