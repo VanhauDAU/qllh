@@ -1,6 +1,6 @@
 # M02 — Trạng thái triển khai
 
-Trạng thái: **Đang nghiệm thu — chờ chủ dự án xác nhận** (09/12/2026). Mã nghiệp vụ M02 đã vào `dev` qua PR #8–#12 (commit `6a748b1`). M02 chỉ được ghi “đã hoàn thành” khi chủ dự án chốt các mục ở phần “Còn mở trước khi đóng M02”.
+Trạng thái: **Sẵn sàng đóng — chờ chủ dự án xác nhận** (10/12/2026). Mã nghiệp vụ M02 đã vào `dev` qua PR #8–#12 (commit `6a748b1`); giai đoạn 3 qua PR #18, #20, #24 (`7ef7563`). M02 chỉ được ghi “đã hoàn thành” khi chủ dự án chốt các mục ở phần “Còn mở trước khi đóng M02”.
 
 Thiết kế: [thiết kế chi tiết M02](m02-thiet-ke-chi-tiet.md), [ADR 0004](../adr/0004-m02-admissions-capacity.md). Chi tiết từng phần: [nhật ký khóa học/lớp học](m02-nhat-ky-classrooms.md), [nhật ký tuyển sinh/lời mời](m02-nhat-ky-admissions.md), [phân công](m02-phan-cong.md).
 
@@ -28,7 +28,7 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 | AT-005, AT-035 | `tests/integration/m02-admissions-acceptance.test.ts`                                                                                     |
 | AT-036         | Integration hai nhánh (HTML giữ như dữ liệu, CSV injection được escape); E2E màn khóa/lớp                                                 |
 
-Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục “Kiểm thử lần đóng” bên dưới.
+Kiểm thử lần đóng (10/12/2026): xem mục “Kiểm thử bổ sung lần đóng” bên dưới.
 
 ## Còn mở trước khi đóng M02
 
@@ -38,11 +38,14 @@ Ngày 09/12/2026 (nhánh `chore/m02-closeout` trên `dev` `6a748b1`): xem mục 
 - **Phạm vi quét đối soát:** mở rộng cho mọi workspace bằng policy SELECT chỉ-đọc cho SYSTEM không gắn workspace. Đã làm cùng nhánh trên.
 - **Audit lớp cũ thiếu `courseId`:** để sau. Hiện chỉ có dữ liệu thử nghiệm; chỉ viết migration bổ sung dữ liệu khi gặp trường hợp thật (service vẫn chặn xóa khóa cùng workspace một cách thận trọng).
 
-### Chưa kiểm thử
+### Kiểm thử bổ sung lần đóng (10/12/2026, nhánh `chore/m02-close` trên `dev` `7ef7563`)
 
-- Worker thật khởi động với lịch `m02-daily` (mới thử `boss.schedule` riêng).
-- R2 Standard và Gmail bằng khóa thật; `S3_PUBLIC_ENDPOINT` trên web Docker.
-- E2E `account-recovery.spec.ts` chập chờn (axe thấy tương phản thấp khi toast rate limit hiện), chạy lại thì đạt.
+- **Worker thật với lịch `m02-daily`: đạt.** Worker Docker `qllh-worker-1` đã đăng ký lịch trong `pgboss.schedule` (`30 6 * * *`, `Asia/Ho_Chi_Minh`). Đẩy tay một job vào hàng đợi `m02-daily`: worker xử lý xong (`completed`), log `M02 daily jobs completed` với 8 workspace được đối soát và 1 chỗ lệch `studentCount` được tự sửa (log `M02 workspace usage drift corrected`).
+- **E2E `account-recovery.spec.ts` chập chờn: đã sửa gốc.** Không phải lỗi test: toast lỗi `richColors` của Sonner ở theme Sáng chỉ đạt 4,34:1 (cảnh báo 3,07:1, thành công 4,29:1, thông tin 4,35:1). Test trước đây đạt/trượt tùy việc axe chạy khi toast còn mờ dần. Đã làm đậm màu chữ bốn loại toast ở theme Sáng trong `frontend/ui/src/styles/theme.css` (5,7–6,1:1; theme Tối của Sonner vốn đạt), tắt hiệu ứng trước khi toast hiện trong test và thêm ca toast giới hạn tần suất ở Sáng/Tối. Trên bản cũ test trượt 8/8; trên bản mới đạt 24/24 (lặp 3 lần, desktop + mobile).
+
+### Chưa kiểm thử (ngoài local, không chặn đóng M02)
+
+- R2 Standard và Gmail bằng khóa thật; `S3_PUBLIC_ENDPOINT` trên web Docker — kiểm ở staging/production cùng cổng E5.
 
 ## Không thuộc M02
 
