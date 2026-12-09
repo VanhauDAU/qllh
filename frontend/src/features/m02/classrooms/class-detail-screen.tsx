@@ -18,6 +18,7 @@ import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
 import { formatFee } from "@/features/m02/admissions/admission-badge";
 import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
+import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -233,6 +234,12 @@ export function ClassDetailScreen({
         />
       )}
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
+      {active === "diem-danh" && (
+        <ClassAttendanceTab
+          classId={classId}
+          readOnly={detail.status !== "ACTIVE"}
+        />
+      )}
       {active === "cai-dat" && (
         <SettingsTab
           key={`${detail.version}:${detail.note?.version ?? 0}`}

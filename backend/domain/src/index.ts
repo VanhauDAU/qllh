@@ -2,6 +2,7 @@ import { z } from "zod";
 export * from "./m01";
 export * from "./m02";
 export * from "./m02-admissions";
+export * from "./m03";
 export const locales = ["vi", "en", "zh-CN"] as const;
 export type Locale = (typeof locales)[number];
 export type Theme = "light" | "dark" | "system";

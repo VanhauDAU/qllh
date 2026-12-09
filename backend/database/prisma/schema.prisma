@@ -362,6 +362,27 @@ model Workspace {
   completionSnapshots  CompletionSnapshot[]
   receivables          Receivable[]
 
+  // M03
+  membershipRequests     MembershipRequest[]
+  studentNotes           StudentNote[]
+  studentTags            StudentTag[]
+  studentTagLinks        StudentTagLink[]
+  recurrences            Recurrence[]
+  lessons                Lesson[]
+  lessonPrivateNotes     LessonPrivateNote[]
+  lessonRevisions        LessonRevision[]
+  lessonJoinEvents       LessonJoinEvent[]
+  holidays               Holiday[]
+  reminderDispatches     ReminderDispatch[]
+  attendanceRosters      AttendanceRoster[]
+  attendances            Attendance[]
+  attendancePrivateNotes AttendancePrivateNote[]
+  attendanceRevisions    AttendanceRevision[]
+  attendanceDrafts       AttendanceDraft[]
+  absenceRequests        AbsenceRequest[]
+  absenceRevisions       AbsenceRevision[]
+  attendanceDisputes     AttendanceDispute[]
+
   @@index([status, createdAt])
 }
 
@@ -820,43 +841,47 @@ model Course {
 }
 
 model Classroom {
-  id                String          @id @default(cuid())
-  workspaceId       String
-  courseId          String
-  code              String          @db.VarChar(20)
-  name              String          @db.VarChar(150)
-  normalizedName    String          @db.VarChar(150)
-  searchText        String          @db.VarChar(600)
-  description       String?         @db.VarChar(5000)
-  imageAssetId      String?
-  capacity          Int
-  mode              LessonMode
-  location          String?         @db.VarChar(300)
-  meetingUrlCipher  Bytes?
-  meetingUrlKeyVer  Int?
-  expectedStart     DateTime?       @db.Date
-  expectedEnd       DateTime?       @db.Date
-  baseFee           BigInt          @default(0)
-  timezone          String          @db.VarChar(64)
+  id                   String          @id @default(cuid())
+  workspaceId          String
+  courseId             String
+  code                 String          @db.VarChar(20)
+  name                 String          @db.VarChar(150)
+  normalizedName       String          @db.VarChar(150)
+  searchText           String          @db.VarChar(600)
+  description          String?         @db.VarChar(5000)
+  imageAssetId         String?
+  capacity             Int
+  mode                 LessonMode
+  location             String?         @db.VarChar(300)
+  meetingUrlCipher     Bytes?
+  meetingUrlKeyVer     Int?
+  expectedStart        DateTime?       @db.Date
+  expectedEnd          DateTime?       @db.Date
+  baseFee              BigInt          @default(0)
+  timezone             String          @db.VarChar(64)
   /// Lịch dự kiến (gợi ý cho tuyển sinh; lịch buổi học thật thuộc M03): 0 = Chủ nhật … 6 = Thứ bảy.
-  plannedWeekdays   Int[]           @default([])
-  plannedStartTime  String?         @db.VarChar(5)
-  plannedEndTime    String?         @db.VarChar(5)
-  plannedSessions   Int?
-  status            ClassStatus     @default(DRAFT)
-  admissionStatus   AdmissionStatus @default(NOT_OPEN)
-  admissionOpensAt  DateTime?       @db.Timestamptz
-  admissionClosesAt DateTime?       @db.Timestamptz
-  publicEnabled     Boolean         @default(false)
-  seatDisplay       SeatDisplay     @default(STATUS_ONLY)
-  showFee           Boolean         @default(false)
-  completionMode    CompletionMode?
-  completedAt       DateTime?       @db.Timestamptz
-  archivedAt        DateTime?       @db.Timestamptz
-  createdById       String
-  version           Int             @default(0)
-  createdAt         DateTime        @default(now()) @db.Timestamptz
-  updatedAt         DateTime        @updatedAt @db.Timestamptz
+  plannedWeekdays      Int[]           @default([])
+  plannedStartTime     String?         @db.VarChar(5)
+  plannedEndTime       String?         @db.VarChar(5)
+  plannedSessions      Int?
+  status               ClassStatus     @default(DRAFT)
+  admissionStatus      AdmissionStatus @default(NOT_OPEN)
+  admissionOpensAt     DateTime?       @db.Timestamptz
+  admissionClosesAt    DateTime?       @db.Timestamptz
+  publicEnabled        Boolean         @default(false)
+  seatDisplay          SeatDisplay     @default(STATUS_ONLY)
+  showFee              Boolean         @default(false)
+  completionMode       CompletionMode?
+  completedAt          DateTime?       @db.Timestamptz
+  archivedAt           DateTime?       @db.Timestamptz
+  /// M03: số thứ tự mã buổi kế tiếp (B001…), cấp dưới khóa lớp, không tái dùng.
+  nextLessonSeq        Int             @default(1)
+  /// M03: ngưỡng gợi ý đi muộn (phút); null = cấu hình Admin (Q12).
+  lateThresholdMinutes Int?
+  createdById          String
+  version              Int             @default(0)
+  createdAt            DateTime        @default(now()) @db.Timestamptz
+  updatedAt            DateTime        @updatedAt @db.Timestamptz
 
   workspace       Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   course          Course                 @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
@@ -868,6 +893,9 @@ model Classroom {
   invitations     Invitation[]
   seatHolds       SeatHold[]
   memberships     Membership[]
+  studentNotes    StudentNote[]
+  recurrences     Recurrence[]
+  lessons         Lesson[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, code])
@@ -1101,9 +1129,11 @@ model WorkspaceStudent {
   anonymizedAt DateTime? @db.Timestamptz
   createdAt    DateTime  @default(now()) @db.Timestamptz
 
-  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
   memberships Membership[]
+  notes       StudentNote[]
+  tagLinks    StudentTagLink[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, userId])
@@ -1112,20 +1142,24 @@ model WorkspaceStudent {
 }
 
 model Membership {
-  id             String           @id @default(cuid())
-  workspaceId    String
-  classId        String
-  studentId      String
-  invitationId   String?          @unique
-  status         MembershipStatus
-  keepSeat       Boolean          @default(false)
-  alias          String?          @db.VarChar(100)
-  joinedAt       DateTime         @db.Timestamptz
-  endedAt        DateTime?        @db.Timestamptz
-  completionMode CompletionMode?
-  version        Int              @default(0)
-  createdAt      DateTime         @default(now()) @db.Timestamptz
-  updatedAt      DateTime         @updatedAt @db.Timestamptz
+  id                  String           @id @default(cuid())
+  workspaceId         String
+  classId             String
+  studentId           String
+  invitationId        String?          @unique
+  status              MembershipStatus
+  keepSeat            Boolean          @default(false)
+  alias               String?          @db.VarChar(100)
+  joinedAt            DateTime         @db.Timestamptz
+  endedAt             DateTime?        @db.Timestamptz
+  completionMode      CompletionMode?
+  /// M03: tạm nghỉ (STUDENT-009–013). Ngày dự kiến quay lại chỉ để nhắc.
+  pausedSince         DateTime?        @db.Timestamptz
+  expectedReturnAt    DateTime?        @db.Date
+  lastPauseReminderAt DateTime?        @db.Timestamptz
+  version             Int              @default(0)
+  createdAt           DateTime         @default(now()) @db.Timestamptz
+  updatedAt           DateTime         @updatedAt @db.Timestamptz
 
   workspace  Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   classroom  Classroom            @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
@@ -1134,6 +1168,10 @@ model Membership {
   changes    MembershipChange[]
   snapshots  CompletionSnapshot[]
   receivable Receivable?
+  requests   MembershipRequest[]
+  joinEvents LessonJoinEvent[]
+  rosters    AttendanceRoster[]
+  absences   AbsenceRequest[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, invitationId])
@@ -1153,10 +1191,18 @@ model MembershipChange {
   effectiveAt  DateTime          @db.Timestamptz
   recordedAt   DateTime          @default(now()) @db.Timestamptz
   actorId      String?
+  /// M03: sửa sai lịch sử (STUDENT-043) — bản ghi mới trỏ bản bị sửa; bản cũ
+  /// chỉ được đánh dấu voidedAt qua hàm m03_void_membership_change.
+  correctsId   String?
+  voidedAt     DateTime?         @db.Timestamptz
+  voidReason   String?           @db.VarChar(1000)
 
-  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership  Membership         @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+  corrects    MembershipChange?  @relation("MembershipChangeCorrection", fields: [workspaceId, correctsId], references: [workspaceId, id], onDelete: Restrict)
+  correctedBy MembershipChange[] @relation("MembershipChangeCorrection")
 
+  @@unique([workspaceId, id])
   @@index([workspaceId, membershipId, effectiveAt])
 }
 
@@ -1244,4 +1290,531 @@ model Notification {
 
   @@unique([outboxEventId, userId, kind])
   @@index([userId, readAt, createdAt])
+}
+
+// ===========================================================================
+// M03 — học viên, lịch học, điểm danh, báo vắng (ADR 0006,
+// docs/02-tong-quan/m03-thiet-ke-chi-tiet.md mục 5). Ràng buộc/RLS viết tay
+// trong migration 202612110001_m03_foundation.
+// ===========================================================================
+
+enum MembershipRequestKind {
+  PAUSE
+  RETURN
+  WITHDRAW
+}
+
+enum MembershipRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  CANCELLED
+}
+
+enum RecurrenceStatus {
+  ACTIVE
+  ENDED
+}
+
+enum LessonKind {
+  REGULAR
+  MAKEUP
+  EXTRA
+}
+
+enum LessonStatus {
+  DRAFT
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum LessonRevisionKind {
+  CREATED
+  PUBLISHED
+  RESCHEDULED
+  EDITED
+  CANCELLED
+  RESTORED
+  COMPLETED
+  REOPENED
+  CORRECTED
+}
+
+enum LessonChangeScope {
+  THIS
+  THIS_AND_FOLLOWING
+  ALL_FUTURE
+  BULK
+}
+
+enum LessonJoinOutcome {
+  REDIRECTED
+  DENIED_WINDOW
+  DENIED_STATUS
+  NO_LINK
+}
+
+enum ReminderKind {
+  STUDENT_24H_WEB
+  STUDENT_24H_EMAIL
+  STUDENT_15M_WEB
+  TEACHER_LINK_MISSING
+  TEACHER_LOCATION_MISSING
+  TEACHER_ATTENDANCE_30M
+  TEACHER_ATTENDANCE_24H
+}
+
+enum RosterIneligibleReason {
+  PAUSED_AT_START
+  JOINED_AFTER_START
+  LEFT_BEFORE_START
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  EXCUSED_ABSENCE
+  UNEXCUSED_ABSENCE
+}
+
+enum AttendanceRevisionKind {
+  CREATED
+  CORRECTED
+  VOIDED
+  HISTORY_ADJUSTED
+}
+
+enum AbsenceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  CANCELLED
+}
+
+enum AbsenceSource {
+  STUDENT
+  TEACHER_ON_BEHALF
+}
+
+enum AbsenceRevisionKind {
+  SUBMITTED
+  EDITED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  CANCELLED
+  RESCHEDULED
+  DECISION_CHANGED
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED_CHANGED
+  RESOLVED_UNCHANGED
+  WITHDRAWN
+}
+
+model MembershipRequest {
+  id             String                  @id @default(cuid())
+  workspaceId    String
+  membershipId   String
+  kind           MembershipRequestKind
+  status         MembershipRequestStatus @default(PENDING)
+  requestedStart DateTime?               @db.Date
+  expectedReturn DateTime?               @db.Date
+  reason         String?                 @db.VarChar(1000)
+  reviewReason   String?                 @db.VarChar(1000)
+  requestedById  String
+  reviewedById   String?
+  reviewedAt     DateTime?               @db.Timestamptz
+  version        Int                     @default(0)
+  createdAt      DateTime                @default(now()) @db.Timestamptz
+  updatedAt      DateTime                @updatedAt @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, membershipId])
+}
+
+model StudentNote {
+  id          String   @id @default(cuid())
+  workspaceId String
+  studentId   String
+  /// null = ghi chú cấp workspace; có giá trị = ghi chú trong một lớp.
+  classId     String?
+  body        String   @db.VarChar(5000)
+  updatedById String
+  version     Int      @default(0)
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  student   WorkspaceStudent @relation(fields: [workspaceId, studentId], references: [workspaceId, id], onDelete: Restrict)
+  classroom Classroom?       @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, studentId])
+}
+
+model StudentTag {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  label           String   @db.VarChar(30)
+  normalizedLabel String   @db.VarChar(30)
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  links     StudentTagLink[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, normalizedLabel])
+}
+
+model StudentTagLink {
+  workspaceId String
+  studentId   String
+  tagId       String
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  student   WorkspaceStudent @relation(fields: [workspaceId, studentId], references: [workspaceId, id], onDelete: Restrict)
+  tag       StudentTag       @relation(fields: [workspaceId, tagId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@id([workspaceId, studentId, tagId])
+  @@index([workspaceId, tagId])
+}
+
+model Recurrence {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  classId        String
+  timezone       String           @db.VarChar(64)
+  localStartDate DateTime         @db.Date
+  /// { schemaVersion, intervalWeeks, slots[], end, skipHolidays, exclusions[], dstChoices{} }
+  rule           Json
+  status         RecurrenceStatus @default(ACTIVE)
+  splitFromId    String?
+  createdById    String
+  version        Int              @default(0)
+  createdAt      DateTime         @default(now()) @db.Timestamptz
+  updatedAt      DateTime         @updatedAt @db.Timestamptz
+
+  workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom    @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  splitFrom Recurrence?  @relation("RecurrenceSplit", fields: [workspaceId, splitFromId], references: [workspaceId, id], onDelete: Restrict)
+  splits    Recurrence[] @relation("RecurrenceSplit")
+  lessons   Lesson[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, classId, status])
+}
+
+model Lesson {
+  id                 String       @id @default(cuid())
+  workspaceId        String
+  classId            String
+  recurrenceId       String?
+  makeupForId        String?
+  code               String       @db.VarChar(20)
+  title              String?      @db.VarChar(150)
+  startsAt           DateTime     @db.Timestamptz
+  endsAt             DateTime     @db.Timestamptz
+  timezone           String       @db.VarChar(64)
+  /// { localDate, startLocal, endLocal, dstChoice? } — giờ địa phương giáo viên đã chọn.
+  localOrigin        Json
+  mode               LessonMode
+  modeOverridden     Boolean      @default(false)
+  location           String?      @db.VarChar(300)
+  meetingUrlCipher   Bytes?
+  meetingUrlKeyVer   Int?
+  plan               String?      @db.VarChar(5000)
+  kind               LessonKind   @default(REGULAR)
+  status             LessonStatus @default(DRAFT)
+  isSeriesException  Boolean      @default(false)
+  publishedAt        DateTime?    @db.Timestamptz
+  cancelledAt        DateTime?    @db.Timestamptz
+  cancelReason       String?      @db.VarChar(1000)
+  completedAt        DateTime?    @db.Timestamptz
+  completionNote     String?      @db.VarChar(1000)
+  pastCreationReason String?      @db.VarChar(1000)
+  attendanceVersion  Int          @default(0)
+  createdById        String
+  version            Int          @default(0)
+  createdAt          DateTime     @default(now()) @db.Timestamptz
+  updatedAt          DateTime     @updatedAt @db.Timestamptz
+
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom   Classroom          @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  recurrence  Recurrence?        @relation(fields: [workspaceId, recurrenceId], references: [workspaceId, id], onDelete: Restrict)
+  makeupFor   Lesson?            @relation("LessonMakeup", fields: [workspaceId, makeupForId], references: [workspaceId, id], onDelete: Restrict)
+  makeups     Lesson[]           @relation("LessonMakeup")
+  privateNote LessonPrivateNote?
+  revisions   LessonRevision[]
+  joinEvents  LessonJoinEvent[]
+  reminders   ReminderDispatch[]
+  rosters     AttendanceRoster[]
+  draft       AttendanceDraft?
+  absences    AbsenceRequest[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, classId, code])
+  @@index([workspaceId, classId, startsAt])
+  @@index([workspaceId, status, startsAt])
+  @@index([workspaceId, recurrenceId])
+  @@index([status, startsAt])
+}
+
+model LessonPrivateNote {
+  lessonId    String   @id
+  workspaceId String
+  body        String   @db.VarChar(5000)
+  updatedById String
+  version     Int      @default(0)
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, lessonId])
+}
+
+model LessonRevision {
+  id          String             @id @default(cuid())
+  workspaceId String
+  lessonId    String
+  version     Int
+  kind        LessonRevisionKind
+  scope       LessonChangeScope?
+  /// Chỉ chứa cờ "link đã đổi", không bao giờ chứa link/cipher (SCHEDULE-056).
+  before      Json?
+  after       Json?
+  reason      String?            @db.VarChar(1000)
+  actorId     String?
+  createdAt   DateTime           @default(now()) @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, lessonId, version])
+}
+
+model LessonJoinEvent {
+  id           String            @id @default(cuid())
+  workspaceId  String
+  lessonId     String
+  membershipId String
+  outcome      LessonJoinOutcome
+  clickedAt    DateTime          @default(now()) @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson     Lesson     @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@index([workspaceId, lessonId, clickedAt])
+  @@index([clickedAt])
+}
+
+model Holiday {
+  id          String   @id @default(cuid())
+  /// null = ngày nghỉ hệ thống do Admin nhập (Q08).
+  workspaceId String?
+  date        DateTime @db.Date
+  name        String   @db.VarChar(100)
+  createdById String
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@index([date])
+}
+
+model ReminderDispatch {
+  id            String       @id @default(cuid())
+  workspaceId   String
+  lessonId      String
+  kind          ReminderKind
+  lessonVersion Int
+  userId        String
+  outboxEventId String
+  createdAt     DateTime     @default(now()) @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, lessonId, kind, lessonVersion, userId])
+}
+
+model AttendanceRoster {
+  id               String                  @id @default(cuid())
+  workspaceId      String
+  lessonId         String
+  membershipId     String
+  eligible         Boolean
+  ineligibleReason RosterIneligibleReason?
+  exceptionReason  String?                 @db.VarChar(1000)
+  exceptionById    String?
+  asOf             DateTime                @db.Timestamptz
+  createdAt        DateTime                @default(now()) @db.Timestamptz
+  updatedAt        DateTime                @updatedAt @db.Timestamptz
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson     Lesson      @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  membership Membership  @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+  attendance Attendance?
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, lessonId, membershipId])
+  @@index([workspaceId, membershipId])
+}
+
+model Attendance {
+  id                String           @id @default(cuid())
+  workspaceId       String
+  rosterId          String
+  absenceRequestId  String?
+  status            AttendanceStatus
+  lateMinutes       Int?
+  earlyLeaveMinutes Int?
+  studentNote       String?          @db.VarChar(1000)
+  recordedById      String
+  recordedAt        DateTime         @db.Timestamptz
+  firstRecordedAt   DateTime         @db.Timestamptz
+  voidedAt          DateTime?        @db.Timestamptz
+  voidReason        String?          @db.VarChar(1000)
+  version           Int              @default(0)
+  createdAt         DateTime         @default(now()) @db.Timestamptz
+  updatedAt         DateTime         @updatedAt @db.Timestamptz
+
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  roster      AttendanceRoster       @relation(fields: [workspaceId, rosterId], references: [workspaceId, id], onDelete: Restrict)
+  absence     AbsenceRequest?        @relation(fields: [workspaceId, absenceRequestId], references: [workspaceId, id], onDelete: Restrict)
+  privateNote AttendancePrivateNote?
+  revisions   AttendanceRevision[]
+  disputes    AttendanceDispute[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, rosterId])
+}
+
+model AttendancePrivateNote {
+  attendanceId String   @id
+  workspaceId  String
+  body         String   @db.VarChar(2000)
+  updatedById  String
+  version      Int      @default(0)
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attendance Attendance @relation(fields: [workspaceId, attendanceId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, attendanceId])
+}
+
+model AttendanceRevision {
+  id           String                 @id @default(cuid())
+  workspaceId  String
+  attendanceId String
+  version      Int
+  kind         AttendanceRevisionKind
+  before       Json?
+  after        Json?
+  reason       String?                @db.VarChar(1000)
+  actorId      String?
+  createdAt    DateTime               @default(now()) @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attendance Attendance @relation(fields: [workspaceId, attendanceId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, attendanceId, version])
+}
+
+model AttendanceDraft {
+  lessonId       String   @id
+  workspaceId    String
+  /// membershipId → { status, lateMinutes?, earlyLeaveMinutes?, studentNote? }
+  payload        Json
+  basedOnVersion Int
+  updatedById    String
+  updatedAt      DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, lessonId])
+}
+
+model AbsenceRequest {
+  id                  String        @id @default(cuid())
+  workspaceId         String
+  lessonId            String
+  membershipId        String
+  code                String        @db.VarChar(20)
+  status              AbsenceStatus @default(PENDING)
+  reason              String?       @db.VarChar(1000)
+  reviewNote          String?       @db.VarChar(1000)
+  rejectReason        String?       @db.VarChar(1000)
+  source              AbsenceSource
+  lessonVersion       Int
+  needsReconfirm      Boolean       @default(false)
+  afterStartException String?       @db.VarChar(1000)
+  requestedById       String
+  requestedAt         DateTime      @db.Timestamptz
+  reviewedById        String?
+  reviewedAt          DateTime?     @db.Timestamptz
+  version             Int           @default(0)
+  createdAt           DateTime      @default(now()) @db.Timestamptz
+  updatedAt           DateTime      @updatedAt @db.Timestamptz
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson      Lesson            @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  membership  Membership        @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+  revisions   AbsenceRevision[]
+  attendances Attendance[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@index([workspaceId, lessonId, status])
+  @@index([workspaceId, membershipId, status])
+}
+
+model AbsenceRevision {
+  id          String              @id @default(cuid())
+  workspaceId String
+  requestId   String
+  version     Int
+  kind        AbsenceRevisionKind
+  snapshot    Json
+  actorId     String?
+  createdAt   DateTime            @default(now()) @db.Timestamptz
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  request   AbsenceRequest @relation(fields: [workspaceId, requestId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, requestId, version])
+}
+
+model AttendanceDispute {
+  id            String        @id @default(cuid())
+  workspaceId   String
+  attendanceId  String
+  requestedById String
+  body          String        @db.VarChar(1000)
+  status        DisputeStatus @default(OPEN)
+  response      String?       @db.VarChar(1000)
+  resolvedById  String?
+  resolvedAt    DateTime?     @db.Timestamptz
+  version       Int           @default(0)
+  createdAt     DateTime      @default(now()) @db.Timestamptz
+  updatedAt     DateTime      @updatedAt @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attendance Attendance @relation(fields: [workspaceId, attendanceId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
 }
