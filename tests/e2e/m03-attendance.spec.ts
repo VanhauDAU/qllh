@@ -1,0 +1,165 @@
+import { randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { createAbsenceOnBehalf } from "@qllh/services";
+import {
+  activeTeacher,
+  cleanupFixtures,
+  fixtureIds,
+  owner,
+  resetLoopbackSignInLimit,
+} from "../support/m01-fixtures";
+import {
+  m03Class,
+  m03Lesson,
+  m03Membership,
+  m03Student,
+} from "../support/m03-fixtures";
+const suffix = randomUUID().slice(0, 8);
+const ids = fixtureIds(suffix);
+const password = `Diem-danh-${suffix}-Moon!`;
+let classId = "";
+let lessonId = "";
+let studentId = "";
+let teacher: { userId: string; workspaceId: string };
+const screenshotRoot = "tests/e2e/screenshots/m03-attendance";
+async function signIn(page: Page) {
+  await resetLoopbackSignInLimit();
+  await page.goto("/giaovien");
+  await page
+    .getByRole("textbox", { name: "Email" })
+    .fill(ids.email("attendance-ui"));
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Đăng nhập", exact: true }),
+  ).toHaveCount(0);
+}
+async function audit(page: Page) {
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    report.violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+}
+test.beforeAll(async () => {
+  teacher = await activeTeacher(suffix, "attendance-ui", password);
+  const klass = await m03Class(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    tag: suffix,
+  });
+  classId = klass.id;
+  const person = await m03Student(owner, {
+    workspaceId: teacher.workspaceId,
+    suffix,
+    name: "attendance-ui",
+    code: `HV${suffix}`,
+  });
+  studentId = person.student.id;
+  const member = await m03Membership(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    studentId,
+    joinedAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  const past = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    teacherId: teacher.userId,
+    startsAt: new Date(Date.now() - 3_600_000),
+  });
+  lessonId = past.id;
+  const future = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    teacherId: teacher.userId,
+    startsAt: new Date(Date.now() + 7 * 86_400_000),
+  });
+  await createAbsenceOnBehalf(
+    { id: teacher.userId, role: "TEACHER", requestId: ids.requestId },
+    future.id,
+    { membershipId: member.id, reason: "Bận việc gia đình" },
+  );
+});
+test.afterAll(async () => {
+  await cleanupFixtures(suffix);
+  await owner.$disconnect();
+});
+test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px, sáng/tối, Việt/Trung", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  if (info.project.name === "mobile")
+    await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const baseURL = info.project.use.baseURL ?? "http://localhost:3200";
+  for (const [locale, theme] of [
+    ["vi", "light"],
+    ["zh-CN", "dark"],
+  ] as const) {
+    await page.context().addCookies([
+      { name: "locale", value: locale, url: baseURL },
+      { name: "theme", value: theme, url: baseURL },
+    ]);
+    await page.emulateMedia({ colorScheme: theme });
+    const label = locale === "vi" ? "Điểm danh" : "考勤";
+    await page.goto("/giaovien/diem-danh");
+    await expect(
+      page.getByRole("heading", { name: label, exact: true }),
+    ).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-tasks.png`,
+      fullPage: true,
+    });
+    await page.goto(`/giaovien/lop-hoc/${classId}?tab=diem-danh`);
+    await expect(
+      page.getByText(locale === "vi" ? "Ma trận chuyên cần" : "考勤表"),
+    ).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-matrix.png`,
+      fullPage: true,
+    });
+    await page.goto(`/giaovien/diem-danh/${lessonId}`);
+    await expect(
+      page.getByRole("heading", { name: new RegExp(label) }),
+    ).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-lesson.png`,
+      fullPage: true,
+    });
+    await page.goto(`/giaovien/hoc-vien/${studentId}?tab=diem-danh`);
+    await expect(
+      page.getByRole("heading", { name: /Học viên attendance-ui/ }),
+    ).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-student.png`,
+      fullPage: true,
+    });
+    await page.goto("/giaovien/diem-danh");
+    await page
+      .getByRole("button", {
+        name: locale === "vi" ? "Duyệt báo vắng" : "批准请假",
+      })
+      .first()
+      .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-review.png`,
+      fullPage: true,
+    });
+  }
+});

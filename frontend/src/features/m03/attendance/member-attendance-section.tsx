@@ -1,21 +1,482 @@
-import { M03Coming, type MemberSectionProps } from "../shared/coming";
-
-/** Mục Chuyên cần của học viên. Chỗ cắm — phần điểm danh (Codex). */
-export function MemberAttendanceSection({
-  classId,
-  membershipId,
-}: MemberSectionProps) {
-  void classId;
-  void membershipId;
-  return <M03Coming description="m03ComingStudentAttendance" />;
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button } from "@qllh/ui/components/button";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { apiRequest, useErrorText } from "@/lib/api-client";
+import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
+import { MascotLoader, MascotNotice } from "@/features/mascot";
+import type { MemberSectionProps } from "../shared/coming";
+import { StatusBadge, type Mark } from "./status";
+type Lesson = {
+  id: string;
+  code: string;
+  startsAt: string;
+  status: string;
+  timezone: string;
+};
+type Schedule = { now: string; lessons: Lesson[] };
+type Result = {
+  id: string;
+  lessonId: string;
+  status: Mark;
+  recordedAt: string;
+  studentNote: string | null;
+  voidedAt: string | null;
+  eligible: boolean;
+  canDispute: boolean;
+  disputes: { status: string; response: string | null }[];
+};
+type Absence = {
+  id: string;
+  code: string;
+  lessonId: string;
+  status: string;
+  reason: string | null;
+  rejectReason: string | null;
+  needsReconfirm: boolean;
+  version: number;
+};
+function useMemberData(membershipId: string) {
+  const errorText = useErrorText();
+  const [lessons, setLessons] = useState<Schedule | null>(null);
+  const [results, setResults] = useState<Result[] | null>(null);
+  const [absences, setAbsences] = useState<Absence[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const [s, r, a] = await Promise.all([
+      apiRequest<Schedule>(
+        `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
+      ),
+      apiRequest<Result[]>(
+        `/api/m03/me/attendance?membershipId=${encodeURIComponent(membershipId)}`,
+      ),
+      apiRequest<Absence[]>(
+        `/api/m03/me/absences?membershipId=${encodeURIComponent(membershipId)}`,
+      ),
+    ]);
+    if (s.ok && r.ok && a.ok) {
+      setLessons(s.data);
+      setResults(r.data);
+      setAbsences(a.data);
+      setError(null);
+    } else
+      setError(
+        errorText(!s.ok ? s.code : !r.ok ? r.code : !a.ok ? a.code : ""),
+      );
+  }, [membershipId, errorText]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  return { lessons, results, absences, error, load };
 }
-
-/** Mục Báo vắng của học viên. Chỗ cắm — phần điểm danh (Codex). */
-export function MemberAbsencesSection({
-  classId,
-  membershipId,
-}: MemberSectionProps) {
-  void classId;
-  void membershipId;
-  return <M03Coming description="m03ComingStudentAbsences" />;
+function LoadingError({
+  error,
+  onRetry,
+}: {
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const t = useTranslations();
+  return error ? (
+    <MascotNotice
+      variant="error"
+      title={t("m03AttendanceError")}
+      description={error}
+      action={<Button onClick={onRetry}>{t("m03AttendanceRetry")}</Button>}
+    />
+  ) : (
+    <MascotLoader active layout="block" />
+  );
+}
+export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const errorText = useErrorText();
+  const { lessons, results, error, load } = useMemberData(membershipId);
+  const [disputeId, setDisputeId] = useState<string | null>(null);
+  const [body, setBody] = useState("");
+  const [message, setMessage] = useState("");
+  const valid = useMemo(
+    () =>
+      results?.filter(
+        (r) =>
+          !r.voidedAt &&
+          r.eligible &&
+          lessons?.lessons.find((l) => l.id === r.lessonId)?.status !==
+            "CANCELLED",
+      ) ?? [],
+    [results, lessons],
+  );
+  const rate = valid.length
+    ? Math.round(
+        (valid.filter((r) => r.status === "PRESENT" || r.status === "LATE")
+          .length *
+          10000) /
+          valid.length,
+      ) / 100
+    : null;
+  async function submitDispute() {
+    if (!disputeId) return;
+    const r = await apiRequest("/api/m03/me/disputes", {
+      body: { membershipId, attendanceId: disputeId, body },
+    });
+    if (!r.ok) {
+      setMessage(errorText(r.code));
+      return;
+    }
+    setDisputeId(null);
+    setBody("");
+    setMessage(t("m03AttendanceSaved"));
+    void load();
+  }
+  if (!lessons || !results)
+    return <LoadingError error={error} onRetry={() => void load()} />;
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border bg-linear-to-br from-primary/12 to-card p-5">
+        <p className="text-sm text-muted-foreground">
+          {t("m03AttendanceRate")}
+        </p>
+        <p className="text-3xl font-semibold">
+          {rate === null
+            ? t("m03AttendanceNoRate")
+            : `${format.number(rate, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {
+            valid.filter((r) => r.status === "PRESENT" || r.status === "LATE")
+              .length
+          }
+          /{valid.length}
+        </p>
+      </div>
+      <DataPanel title={t("m03AttendanceTitle")}>
+        {!valid.length ? (
+          <EmptyState
+            mascot="empty"
+            title={t("m03AttendanceNoRate")}
+            description={t("m03AttendanceNoDataHint")}
+          />
+        ) : (
+          <div className="divide-y">
+            {valid.map((r) => {
+              const lesson = lessons.lessons.find((l) => l.id === r.lessonId);
+              return (
+                <div
+                  key={r.id}
+                  className="flex flex-wrap items-start justify-between gap-3 p-4"
+                >
+                  <div className="space-y-1">
+                    <p className="font-medium">
+                      {lesson?.code ?? ""} ·{" "}
+                      {lesson
+                        ? format.dateTime(new Date(lesson.startsAt), {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            timeZone: lesson.timezone,
+                          })
+                        : ""}
+                    </p>
+                    <StatusBadge status={r.status} />
+                    {r.studentNote && (
+                      <p className="text-sm">{r.studentNote}</p>
+                    )}
+                    {!r.canDispute && (
+                      <p className="text-sm text-muted-foreground">
+                        {t("m03AttendanceDisputeExpired")}
+                      </p>
+                    )}
+                    {r.disputes.length > 0 && (
+                      <p className="text-sm text-muted-foreground">
+                        {r.disputes[0]?.response ??
+                          t("m03AttendanceDisputesOpen")}
+                      </p>
+                    )}
+                  </div>
+                  {r.canDispute &&
+                    !r.disputes.some((d) => d.status === "OPEN") && (
+                      <Button
+                        variant="outline"
+                        onClick={() => setDisputeId(r.id)}
+                      >
+                        {t("m03AttendanceOpenDispute")}
+                      </Button>
+                    )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </DataPanel>
+      {message && <p role="status">{message}</p>}
+      {disputeId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-card p-5">
+            <h2 className="font-semibold">{t("m03AttendanceDispute")}</h2>
+            <Textarea
+              aria-label={t("m03AttendanceDisputeBody")}
+              placeholder={t("m03AttendanceDisputeBody")}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setDisputeId(null)}>
+                {t("m03AttendanceClose")}
+              </Button>
+              <Button
+                disabled={!body.trim()}
+                onClick={() => void submitDispute()}
+              >
+                {t("m03AttendanceOpenDispute")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const errorText = useErrorText();
+  const { lessons, absences, error, load } = useMemberData(membershipId);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [reason, setReason] = useState("");
+  const [editing, setEditing] = useState<Absence | null>(null);
+  const [message, setMessage] = useState("");
+  const available = useMemo(
+    () =>
+      lessons?.lessons.filter(
+        (l) =>
+          l.status === "SCHEDULED" &&
+          new Date(l.startsAt).getTime() > new Date(lessons.now).getTime() &&
+          !absences?.some(
+            (a) =>
+              a.lessonId === l.id &&
+              (a.status === "PENDING" || a.status === "APPROVED"),
+          ),
+      ) ?? [],
+    [lessons, absences],
+  );
+  async function submit() {
+    const r = await apiRequest("/api/m03/me/absences", {
+      body: { membershipId, lessonIds: selected, reason },
+    });
+    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    if (r.ok) {
+      setSelected([]);
+      setReason("");
+      void load();
+    }
+  }
+  async function editAbsence() {
+    if (!editing) return;
+    const r = await apiRequest(`/api/m03/me/absences/${editing.id}`, {
+      method: "PATCH",
+      body: {
+        membershipId,
+        expectedVersion: editing.version,
+        reason,
+      },
+    });
+    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    if (r.ok) {
+      setEditing(null);
+      setReason("");
+      void load();
+    }
+  }
+  async function reconfirmAbsence(row: Absence) {
+    const r = await apiRequest(`/api/m03/me/absences/${row.id}/reconfirm`, {
+      body: { membershipId, expectedVersion: row.version },
+    });
+    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    if (r.ok) void load();
+  }
+  async function withdrawAbsence(row: Absence) {
+    const r = await apiRequest(`/api/m03/me/absences/${row.id}/withdraw`, {
+      body: {
+        membershipId,
+        expectedVersion: row.version,
+      },
+    });
+    setMessage(r.ok ? t("m03AttendanceSaved") : errorText(r.code));
+    if (r.ok) void load();
+  }
+  if (!lessons || !absences)
+    return <LoadingError error={error} onRetry={() => void load()} />;
+  const label = (s: string) =>
+    t(
+      s === "PENDING"
+        ? "m03AttendanceAbsencePending"
+        : s === "APPROVED"
+          ? "m03AttendanceAbsenceApproved"
+          : s === "REJECTED"
+            ? "m03AttendanceAbsenceRejected"
+            : s === "WITHDRAWN"
+              ? "m03AttendanceAbsenceWithdrawn"
+              : "m03AttendanceAbsenceCancelled",
+    );
+  return (
+    <div className="space-y-5">
+      <DataPanel
+        title={t("m03AttendanceSubmitAbsence")}
+        description={t("m03AttendanceAbsenceSelect")}
+      >
+        <div className="space-y-4 p-4">
+          {available.length ? (
+            <div className="grid gap-2 sm:grid-cols-2">
+              {available.map((l) => (
+                <label
+                  key={l.id}
+                  className="flex min-h-11 items-center gap-2 rounded-lg border p-3 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(l.id)}
+                    onChange={(event) =>
+                      setSelected((prev) =>
+                        event.target.checked
+                          ? [...prev, l.id].slice(0, 10)
+                          : prev.filter((id) => id !== l.id),
+                      )
+                    }
+                  />
+                  <span>
+                    {l.code} ·{" "}
+                    {format.dateTime(new Date(l.startsAt), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: l.timezone,
+                    })}
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("m03AttendanceNoData")}
+            </p>
+          )}
+          <Textarea
+            aria-label={t("m03AttendanceAbsenceReason")}
+            placeholder={t("m03AttendanceAbsenceReason")}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+          <Button
+            disabled={!selected.length || !reason.trim()}
+            onClick={() => void submit()}
+          >
+            {t("m03AttendanceSubmitAbsence")} ({selected.length})
+          </Button>
+        </div>
+      </DataPanel>
+      <DataPanel title={t("m03AttendanceAbsences")}>
+        {!absences.length ? (
+          <EmptyState mascot="empty" title={t("m03AttendanceAbsenceEmpty")} />
+        ) : (
+          <div className="divide-y">
+            {absences.map((a) => {
+              const l = lessons.lessons.find((x) => x.id === a.lessonId);
+              return (
+                <div
+                  key={a.id}
+                  className="flex flex-wrap items-start justify-between gap-3 p-4"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {a.code} · {l?.code ?? ""}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {l
+                        ? format.dateTime(new Date(l.startsAt), {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                            timeZone: l.timezone,
+                          })
+                        : ""}{" "}
+                      · {label(a.status)}
+                    </p>
+                    <p className="mt-1 text-sm">{a.reason}</p>
+                    {a.rejectReason && (
+                      <p className="text-sm">{a.rejectReason}</p>
+                    )}
+                    {a.needsReconfirm && (
+                      <div className="space-y-1">
+                        <p className="text-sm text-amber-700 dark:text-amber-300">
+                          {t("m03AttendanceReconfirm")}
+                        </p>
+                        <Button
+                          variant="outline"
+                          onClick={() => void reconfirmAbsence(a)}
+                        >
+                          {t("m03AttendanceReconfirmAction")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  {a.status === "PENDING" && (
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setEditing(a);
+                          setReason(a.reason ?? "");
+                        }}
+                      >
+                        {t("m03AttendanceEditAbsence")}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => void withdrawAbsence(a)}
+                      >
+                        {t("m03AttendanceWithdrawAbsence")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </DataPanel>
+      {message && <p role="status">{message}</p>}
+      {editing && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-2xl bg-card p-5">
+            <h2 className="font-semibold">
+              {t("m03AttendanceEditAbsence")} · {editing.code}
+            </h2>
+            <Textarea
+              aria-label={t("m03AttendanceAbsenceReason")}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditing(null)}>
+                {t("m03AttendanceClose")}
+              </Button>
+              <Button
+                disabled={!reason.trim()}
+                onClick={() => void editAbsence()}
+              >
+                {t("m03AttendanceEditAbsence")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }

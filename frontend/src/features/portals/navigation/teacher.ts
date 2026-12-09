@@ -63,7 +63,12 @@ export const teacherNavigation: PortalNavigation = {
           href: "/giaovien/lop-hoc",
           mobile: true,
         },
-        { type: "link", label: "navAttendance", icon: ClipboardCheck },
+        {
+          type: "link",
+          label: "navAttendance",
+          icon: ClipboardCheck,
+          href: "/giaovien/diem-danh",
+        },
         { type: "link", label: "navJournal", icon: NotebookPen },
       ],
     },
