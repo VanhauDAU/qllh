@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
+  CalendarOff,
   CalendarPlus,
   CalendarRange,
   MapPin,
@@ -24,6 +25,7 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { ClassTabProps } from "../shared/coming";
+import { holidayLookup, type Holiday } from "./holidays-editor";
 import { LessonDialog, type LessonDialogMode } from "./lesson-dialog";
 import { RecurrenceDialog } from "./recurrence-dialog";
 import {
@@ -34,6 +36,7 @@ import {
   type LessonAction,
 } from "./lesson-actions";
 import {
+  HolidayBadge,
   LessonKindBadge,
   LessonStatusBadge,
   groupByDay,
@@ -46,6 +49,7 @@ type ClassLessons = {
   timezone: string;
   now: string;
   lessons: TeacherLesson[];
+  holidays: Holiday[];
   stats: {
     planned: number | null;
     scheduled: number;
@@ -62,7 +66,8 @@ type Filter = "upcoming" | "past" | "all";
 /**
  * Tab Lịch học của lớp (giáo viên): thống kê số buổi, danh sách theo ngày,
  * tạo lịch lặp/buổi lẻ, công bố, sửa, hủy/bù/khôi phục, hoàn thành/mở lại,
- * xóa nháp (mục 8.11, SCHEDULE-001–047).
+ * xóa nháp (mục 8.11, SCHEDULE-001–047). Buổi rơi vào ngày nghỉ được gắn
+ * nhãn và nhắc ở đầu tab; không tự hủy (Q08).
  */
 export function ClassScheduleTab({
   classId,
@@ -116,6 +121,19 @@ export function ClassScheduleTab({
       )
       .reverse();
   }, [data, filter]);
+
+  const holidayOf = useMemo(() => holidayLookup(data?.holidays ?? []), [data]);
+  // Buổi sắp tới còn hiệu lực rơi vào ngày nghỉ: việc giáo viên cần xem lại.
+  const onHoliday = useMemo(() => {
+    if (!data) return 0;
+    const now = new Date(data.now).getTime();
+    return data.lessons.filter(
+      (row) =>
+        (row.status === "SCHEDULED" || row.status === "DRAFT") &&
+        new Date(row.endsAt).getTime() > now &&
+        holidayOf.has(row.localOrigin.localDate),
+    ).length;
+  }, [data, holidayOf]);
 
   if (error)
     return (
@@ -240,6 +258,12 @@ export function ClassScheduleTab({
           {t("m03ScheduleOverdue", { count: stats.overdue })}
         </p>
       ) : null}
+      {onHoliday > 0 && editable ? (
+        <p className="flex items-start gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-400/10 dark:text-rose-200">
+          <CalendarOff aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {t("m03ScheduleHolidayLessons", { count: onHoliday })}
+        </p>
+      ) : null}
 
       <DataPanel
         title={t("m03ScheduleLessons")}
@@ -333,6 +357,11 @@ export function ClassScheduleTab({
                     <LessonRow
                       key={lesson.id}
                       lesson={lesson}
+                      holiday={
+                        lesson.status !== "CANCELLED"
+                          ? holidayOf.get(lesson.localOrigin.localDate)
+                          : undefined
+                      }
                       now={data.now}
                       editable={editable}
                       canPublish={canPublish}
@@ -368,12 +397,14 @@ export function ClassScheduleTab({
 
 function LessonRow({
   lesson,
+  holiday,
   now,
   editable,
   canPublish,
   onAction,
 }: {
   lesson: TeacherLesson;
+  holiday?: string;
   now: string;
   editable: boolean;
   canPublish: boolean;
@@ -404,6 +435,7 @@ function LessonRow({
             {lesson.title || t("m03ScheduleUntitled")}
           </span>
           <LessonKindBadge kind={lesson.kind} />
+          {holiday ? <HolidayBadge name={holiday} /> : null}
         </span>
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
           <Icon aria-hidden className="size-3" />

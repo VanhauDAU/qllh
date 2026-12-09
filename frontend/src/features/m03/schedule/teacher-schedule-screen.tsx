@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CalendarOff, Trash2, Video, X } from "lucide-react";
+import { AlertTriangle, CalendarOff, Video, X } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -11,16 +11,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@qllh/ui/components/dialog";
-import { Input } from "@qllh/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
-import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
+import { HolidayBadge } from "./schedule-parts";
+import { HolidaysEditor, holidayLookup, type Holiday } from "./holidays-editor";
 import {
   LessonKindBadge,
   LessonStatusBadge,
@@ -54,12 +54,7 @@ type TeacherCalendar = {
   overdue: number;
   classes: CalendarClass[];
   lessons: CalendarLesson[];
-};
-type Holiday = {
-  id: string;
-  date: string;
-  name: string;
-  scope: "SYSTEM" | "WORKSPACE";
+  holidays: Holiday[];
 };
 
 const DAY = 86_400_000;
@@ -68,7 +63,8 @@ const STATUSES = ["SCHEDULED", "COMPLETED", "DRAFT", "CANCELLED"] as const;
 /**
  * Lịch dạy (SCHEDULE-053): lịch tuần mọi lớp của workspace, buổi tiếp theo,
  * lọc Khóa học → Lớp → Trạng thái (lọc ngay trên trình duyệt, kèm số buổi),
- * nhắc buổi đã qua chưa hoàn thành; quản lý ngày nghỉ của workspace.
+ * nhắc buổi đã qua chưa hoàn thành; ngày nghỉ đánh dấu trên lịch và trên
+ * buổi trùng ngày nghỉ (chỉ cảnh báo — Q08); quản lý ngày nghỉ của workspace.
  * Thao tác trên từng buổi làm tại tab Lịch học của lớp.
  */
 export function TeacherScheduleScreen() {
@@ -143,6 +139,8 @@ export function TeacherScheduleScreen() {
     [classes],
   );
   const lessons = data?.lessons ?? [];
+  const holidays = useMemo(() => data?.holidays ?? [], [data]);
+  const holidayOf = useMemo(() => holidayLookup(holidays), [holidays]);
   const count = (pred: (row: CalendarLesson) => boolean) =>
     lessons.filter(pred).length;
   const courses = useMemo(() => {
@@ -170,37 +168,46 @@ export function TeacherScheduleScreen() {
       0,
     );
 
-  const toItem = (row: CalendarLesson): CalendarItem => ({
-    id: row.id,
-    dateKey: row.localOrigin.localDate,
-    startsAt: row.startsAt,
-    endsAt: row.endsAt,
-    timeLabel: `${time.time(row.startsAt, row.timezone)}–${time.time(row.endsAt, row.timezone)}`,
-    title: row.className ?? row.code,
-    subtitle: [row.classCode, row.title || row.code]
-      .filter(Boolean)
-      .join(" · "),
-    mode: row.mode,
-    place:
-      row.mode === "ONLINE"
-        ? row.meetingUrl
-          ? t("m03ScheduleOnline")
-          : t("m03ScheduleNoLink")
-        : row.location || t("m03ScheduleInPerson"),
-    tone: tone.get(row.classId) ?? 0,
-    cancelled: row.status === "CANCELLED",
-    draft: row.status === "DRAFT",
-    onSelect: () => setSelected(row),
-    badge:
-      row.status !== "SCHEDULED" || row.kind !== "REGULAR" ? (
-        <>
-          {row.status !== "SCHEDULED" ? (
-            <LessonStatusBadge status={row.status} />
-          ) : null}
-          <LessonKindBadge kind={row.kind} />
-        </>
-      ) : undefined,
-  });
+  const toItem = (row: CalendarLesson): CalendarItem => {
+    const holiday =
+      row.status !== "CANCELLED"
+        ? holidayOf.get(row.localOrigin.localDate)
+        : undefined;
+    return {
+      id: row.id,
+      dateKey: row.localOrigin.localDate,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      timeLabel: `${time.time(row.startsAt, row.timezone)}–${time.time(row.endsAt, row.timezone)}`,
+      title: row.className ?? row.code,
+      subtitle: [row.classCode, row.title || row.code]
+        .filter(Boolean)
+        .join(" · "),
+      mode: row.mode,
+      place:
+        row.mode === "ONLINE"
+          ? row.meetingUrl
+            ? t("m03ScheduleOnline")
+            : t("m03ScheduleNoLink")
+          : row.location || t("m03ScheduleInPerson"),
+      tone: tone.get(row.classId) ?? 0,
+      cancelled: row.status === "CANCELLED",
+      draft: row.status === "DRAFT",
+      onSelect: () => setSelected(row),
+      badge:
+        row.status !== "SCHEDULED" || row.kind !== "REGULAR" || holiday ? (
+          <>
+            {holiday ? <HolidayBadge name={holiday} /> : null}
+            {row.status !== "SCHEDULED" ? (
+              <LessonStatusBadge status={row.status} />
+            ) : null}
+            {row.kind !== "REGULAR" ? (
+              <LessonKindBadge kind={row.kind} />
+            ) : null}
+          </>
+        ) : undefined,
+    };
+  };
 
   const nextItem = next ? toItem(next) : null;
   // Lấy bản mới nhất của buổi đang mở sau mỗi lần tải lại.
@@ -337,6 +344,7 @@ export function TeacherScheduleScreen() {
           <WeekCalendar
             week={week}
             items={visible.map(toItem)}
+            holidays={holidays}
             empty={
               <MascotNotice
                 variant={filtered ? "thinking" : "empty"}
@@ -354,7 +362,11 @@ export function TeacherScheduleScreen() {
           />
         )}
       </DataPanel>
-      <HolidaysDialog open={holidaysOpen} onOpenChange={setHolidaysOpen} />
+      <HolidaysDialog
+        open={holidaysOpen}
+        onOpenChange={setHolidaysOpen}
+        onChanged={() => void load()}
+      />
       {current ? (
         <LessonDetailDialog
           lesson={current}
@@ -425,65 +437,13 @@ export function FilterSelect({
 function HolidaysDialog({
   open,
   onOpenChange,
+  onChanged,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onChanged: () => void;
 }) {
   const t = useTranslations();
-  const errorText = useErrorText();
-  const time = useLessonTime();
-  const [year, setYear] = useState(() => new Date().getFullYear());
-  const [rows, setRows] = useState<Holiday[] | null>(null);
-  const [date, setDate] = useState("");
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const result = await apiRequest<Holiday[]>(
-      `/api/m03/holidays?year=${year}`,
-    );
-    if (result.ok) setRows(result.data);
-    else toast.error(errorText(result.code));
-  }, [year, errorText]);
-
-  useEffect(() => {
-    if (open) void load();
-  }, [open, load]);
-
-  async function add(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    const result = await apiRequest("/api/m03/holidays", {
-      body: { date, name: name.trim() },
-    });
-    setBusy(false);
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
-    }
-    setDate("");
-    setName("");
-    toast.success(t("m03ScheduleHolidayAdded"));
-    void load();
-  }
-
-  async function remove(holiday: Holiday) {
-    const result = await apiRequest(`/api/m03/holidays/${holiday.id}`, {
-      method: "DELETE",
-      body: {},
-    });
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
-    }
-    void load();
-  }
-
-  const years = useMemo(() => {
-    const now = new Date().getFullYear();
-    return [now - 1, now, now + 1, now + 2];
-  }, []);
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={t("modalClose")} className="sm:max-w-lg">
@@ -491,79 +451,9 @@ function HolidaysDialog({
           <DialogTitle>{t("m03ScheduleHolidays")}</DialogTitle>
           <DialogDescription>{t("m03ScheduleHolidaysHint")}</DialogDescription>
         </DialogHeader>
-        <NativeSelect
-          size="sm"
-          aria-label={t("m03ScheduleYear")}
-          value={String(year)}
-          onChange={(event) => setYear(Number(event.target.value))}
-        >
-          {years.map((value) => (
-            <NativeSelectOption key={value} value={String(value)}>
-              {value}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <ul className="max-h-64 divide-y overflow-y-auto rounded-lg border">
-          {rows === null ? (
-            <li className="p-3 text-sm text-muted-foreground">
-              {t("loading")}
-            </li>
-          ) : rows.length === 0 ? (
-            <li className="p-3 text-sm text-muted-foreground">
-              {t("m03ScheduleHolidaysEmpty")}
-            </li>
-          ) : (
-            rows.map((holiday) => (
-              <li
-                key={holiday.id}
-                className="flex items-center gap-3 px-3 py-2 text-sm"
-              >
-                <span className="w-32 tabular-nums">
-                  {time.localDay(holiday.date)}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{holiday.name}</span>
-                {holiday.scope === "SYSTEM" ? (
-                  <span className="text-xs text-muted-foreground">
-                    {t("m03ScheduleHolidaySystem")}
-                  </span>
-                ) : (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("m03ScheduleHolidayDelete", {
-                      name: holiday.name,
-                    })}
-                    onClick={() => void remove(holiday)}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                )}
-              </li>
-            ))
-          )}
-        </ul>
-        <form onSubmit={add} className="flex flex-wrap gap-2">
-          <Input
-            type="date"
-            required
-            aria-label={t("m03ScheduleDate")}
-            className="w-40"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
-          <Input
-            required
-            maxLength={120}
-            aria-label={t("m03ScheduleHolidayName")}
-            placeholder={t("m03ScheduleHolidayName")}
-            className="min-w-0 flex-1"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <Button type="submit" disabled={busy || !date || !name.trim()}>
-            {t("m03ScheduleHolidayAdd")}
-          </Button>
-        </form>
+        {open ? (
+          <HolidaysEditor endpoint="/api/m03/holidays" onChanged={onChanged} />
+        ) : null}
       </DialogContent>
     </Dialog>
   );

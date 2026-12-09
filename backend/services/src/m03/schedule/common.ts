@@ -303,13 +303,33 @@ export function previewHash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/** Ngày nghỉ (hệ thống + workspace) trong khoảng ngày địa phương. */
-export async function loadHolidays(
+/** Ngày nghỉ trả cho giáo viên: ngày địa phương "YYYY-MM-DD", tên, phạm vi. */
+export function holidayDto(row: {
+  id: string;
+  workspaceId: string | null;
+  date: Date;
+  name: string;
+}) {
+  return {
+    id: row.id,
+    date: row.date.toISOString().slice(0, 10),
+    name: row.name,
+    scope: row.workspaceId ? ("WORKSPACE" as const) : ("SYSTEM" as const),
+  };
+}
+export type HolidayDto = ReturnType<typeof holidayDto>;
+
+/**
+ * Ngày nghỉ (hệ thống + workspace) trong khoảng ngày địa phương [from, to],
+ * xếp theo ngày. Một ngày có cả hai phạm vi thì giữ cả hai (hiện cả hai tên).
+ */
+export async function listHolidaysBetween(
   tx: Tx,
   workspaceId: string,
   from: string,
   to: string,
 ) {
+  if (from > to) return [];
   const rows = await tx.holiday.findMany({
     where: {
       OR: [{ workspaceId: null }, { workspaceId }],
@@ -318,9 +338,34 @@ export async function loadHolidays(
         lte: new Date(`${to}T00:00:00.000Z`),
       },
     },
-    select: { date: true },
+    select: { id: true, workspaceId: true, date: true, name: true },
+    orderBy: [{ date: "asc" }, { id: "asc" }],
   });
-  return new Set(rows.map((row) => row.date.toISOString().slice(0, 10)));
+  return rows.map(holidayDto);
+}
+
+/** Tập ngày nghỉ (hệ thống + workspace) trong khoảng ngày địa phương. */
+export async function loadHolidays(
+  tx: Tx,
+  workspaceId: string,
+  from: string,
+  to: string,
+) {
+  const rows = await listHolidaysBetween(tx, workspaceId, from, to);
+  return new Set(rows.map((row) => row.date));
+}
+
+/**
+ * Khoảng ngày địa phương phủ mọi múi giờ cho khoảng thời điểm [from, to):
+ * nới một ngày mỗi phía (UTC−12…+14) để không sót ngày nghỉ của lớp ở
+ * múi giờ khác người xem.
+ */
+export function localDateSpan(from: Date, to: Date) {
+  const DAY = 86_400_000;
+  return {
+    from: new Date(from.getTime() - DAY).toISOString().slice(0, 10),
+    to: new Date(to.getTime() + DAY).toISOString().slice(0, 10),
+  };
 }
 
 /** Tổng buổi còn hiệu lực của lớp (tính giới hạn mỗi lớp — SCHEDULE-008). */

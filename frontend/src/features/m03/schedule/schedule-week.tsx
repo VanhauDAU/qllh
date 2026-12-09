@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   CalendarDays,
+  CalendarOff,
   ChevronLeft,
   ChevronRight,
   LayoutList,
@@ -290,15 +291,23 @@ function useNow() {
   return now;
 }
 
-/** Lịch 7 cột (màn rộng) hoặc danh sách theo ngày (màn hẹp / kiểu Danh sách). */
+/** Ngày nghỉ hiển thị trên lịch: ngày địa phương "YYYY-MM-DD" và tên. */
+export type CalendarHoliday = { date: string; name: string };
+
+/**
+ * Lịch 7 cột (màn rộng) hoặc danh sách theo ngày (màn hẹp / kiểu Danh sách).
+ * Ngày nghỉ (nếu có) được tô và ghi tên ở đầu cột/ngày — chỉ hiển thị (Q08).
+ */
 export function WeekCalendar({
   week,
   items,
   empty,
+  holidays = [],
 }: {
   week: WeekState;
   items: CalendarItem[];
   empty: React.ReactNode;
+  holidays?: readonly CalendarHoliday[];
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -309,6 +318,18 @@ export function WeekCalendar({
       map.set(item.dateKey, [...(map.get(item.dateKey) ?? []), item]);
     return map;
   }, [items]);
+  const holidayOf = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of holidays) {
+      const current = map.get(row.date);
+      map.set(row.date, current ? `${current} · ${row.name}` : row.name);
+    }
+    return map;
+  }, [holidays]);
+  const weekHolidays = week.days.flatMap((day) => {
+    const name = holidayOf.get(day.key);
+    return name ? [{ day, name }] : [];
+  });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const dayNum = new Intl.DateTimeFormat(locale, { day: "numeric" });
   const longDay = new Intl.DateTimeFormat(locale, {
@@ -317,7 +338,30 @@ export function WeekCalendar({
     month: "long",
   });
 
-  if (!items.length) return <div className="p-4">{empty}</div>;
+  const strip = weekHolidays.length ? (
+    <ul className="flex flex-wrap gap-2 border-b bg-rose-50/60 px-4 py-2 text-sm dark:bg-rose-400/5">
+      {weekHolidays.map(({ day, name }) => (
+        <li
+          key={day.key}
+          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-background px-2.5 py-0.5 text-rose-700 dark:border-rose-400/30 dark:text-rose-300"
+        >
+          <CalendarOff aria-hidden className="size-3.5" />
+          <span className="font-medium first-letter:uppercase">
+            {longDay.format(day.date)}
+          </span>
+          <span>{t("m03ScheduleHolidayTag", { name })}</span>
+        </li>
+      ))}
+    </ul>
+  ) : null;
+
+  if (!items.length)
+    return (
+      <>
+        {strip}
+        <div className="p-4">{empty}</div>
+      </>
+    );
 
   const card = (item: CalendarItem, compact: boolean) => {
     const start = new Date(item.startsAt).getTime();
@@ -404,7 +448,7 @@ export function WeekCalendar({
   const list = (
     <ol className="divide-y">
       {week.days
-        .filter((day) => byDay.has(day.key))
+        .filter((day) => byDay.has(day.key) || holidayOf.has(day.key))
         .map((day) => (
           <li
             key={day.key}
@@ -422,12 +466,20 @@ export function WeekCalendar({
                   {t("m03ScheduleToday")}
                 </span>
               ) : null}
+              {holidayOf.has(day.key) ? (
+                <span className="mt-0.5 flex items-center gap-1 text-xs font-medium text-rose-700 dark:text-rose-300">
+                  <CalendarOff aria-hidden className="size-3 shrink-0" />
+                  {t("m03ScheduleHolidayTag", {
+                    name: holidayOf.get(day.key)!,
+                  })}
+                </span>
+              ) : null}
             </h3>
             <div className="grid gap-3">
               {PERIODS.map((period) => {
-                const rows = byDay
-                  .get(day.key)!
-                  .filter((item) => periodOf(item) === period.id);
+                const rows = (byDay.get(day.key) ?? []).filter(
+                  (item) => periodOf(item) === period.id,
+                );
                 if (!rows.length) return null;
                 const Icon = period.icon;
                 return (
@@ -448,9 +500,16 @@ export function WeekCalendar({
     </ol>
   );
 
-  if (week.view === "list") return list;
+  if (week.view === "list")
+    return (
+      <>
+        {strip}
+        {list}
+      </>
+    );
   return (
     <>
+      {strip}
       <div className="md:hidden">{list}</div>
       <div className="hidden overflow-x-auto md:block">
         <div
@@ -462,14 +521,20 @@ export function WeekCalendar({
             <div role="columnheader" className="border-b" />
             {week.days.map((day) => {
               const today = day.key === week.today;
+              const holiday = holidayOf.get(day.key);
               return (
                 <div
                   key={day.key}
                   role="columnheader"
-                  aria-label={longDay.format(day.date)}
+                  aria-label={
+                    holiday
+                      ? `${longDay.format(day.date)} · ${t("m03ScheduleHolidayTag", { name: holiday })}`
+                      : longDay.format(day.date)
+                  }
                   className={cn(
-                    "flex flex-col items-center gap-0.5 border-b border-l py-2",
+                    "flex min-w-0 flex-col items-center gap-0.5 border-b border-l py-2",
                     today && "bg-primary/5",
+                    holiday && "bg-rose-50 dark:bg-rose-400/10",
                   )}
                 >
                   <span
@@ -488,6 +553,15 @@ export function WeekCalendar({
                   >
                     {dayNum.format(day.date)}
                   </span>
+                  {holiday ? (
+                    <span
+                      title={holiday}
+                      className="flex max-w-full items-center gap-1 truncate px-1 text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                    >
+                      <CalendarOff aria-hidden className="size-3 shrink-0" />
+                      <span className="truncate">{holiday}</span>
+                    </span>
+                  ) : null}
                 </div>
               );
             })}
@@ -529,6 +603,8 @@ export function WeekCalendar({
                         quiet ? "min-h-10" : "min-h-24",
                         !last && "border-b",
                         day.key === week.today && "bg-primary/5",
+                        holidayOf.has(day.key) &&
+                          "bg-rose-50/50 dark:bg-rose-400/5",
                       )}
                     >
                       {rows.map((item) => card(item, true))}

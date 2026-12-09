@@ -20,6 +20,7 @@ import {
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { holidayLookup, type Holiday } from "./holidays-editor";
 import { LabeledInput, Warning } from "./recurrence-dialog";
 import type { TeacherLesson } from "./schedule-parts";
 
@@ -44,6 +45,35 @@ function minutesBetween(start: string, end: string) {
   const [eh, em] = end.split(":").map(Number);
   const diff = eh! * 60 + em! - (sh! * 60 + sm!);
   return diff > 0 ? diff : diff + 24 * 60;
+}
+
+/**
+ * Tên ngày nghỉ (hệ thống + workspace) của ngày địa phương đang chọn; đọc
+ * theo năm và nhớ lại trong phiên của hộp thoại. Chỉ để cảnh báo (Q08).
+ */
+function useHolidayName(localDate: string) {
+  const year = /^\d{4}-\d{2}-\d{2}$/.test(localDate)
+    ? localDate.slice(0, 4)
+    : "";
+  const [byYear, setByYear] = useState<Record<string, Map<string, string>>>({});
+  const loaded = year ? year in byYear : true;
+  useEffect(() => {
+    if (!year || loaded) return;
+    let alive = true;
+    void apiRequest<Holiday[]>(`/api/m03/holidays?year=${year}`).then(
+      (result) => {
+        if (!alive) return;
+        setByYear((current) => ({
+          ...current,
+          [year]: holidayLookup(result.ok ? result.data : []),
+        }));
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [year, loaded]);
+  return year ? byYear[year]?.get(localDate) : undefined;
 }
 
 /**
@@ -118,6 +148,7 @@ export function LessonDialog({
     }
   }, [open, editing, mode]);
 
+  const holidayName = useHolidayName(localDate);
   const series = Boolean(editing?.recurrenceId);
   const dateChanged = editing && localDate !== editing.localOrigin.localDate;
 
@@ -267,6 +298,11 @@ export function LessonDialog({
               }}
             />
           </div>
+          {holidayName ? (
+            <Warning>
+              {t("m03ScheduleLessonOnHoliday", { name: holidayName })}
+            </Warning>
+          ) : null}
           <LabeledInput
             label={t("m03ScheduleTitle")}
             maxLength={120}

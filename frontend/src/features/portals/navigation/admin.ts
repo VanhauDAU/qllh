@@ -1,6 +1,7 @@
 import {
   Activity,
   Building2,
+  CalendarOff,
   CircleUserRound,
   GraduationCap,
   HardDrive,
@@ -97,6 +98,12 @@ export const adminNavigation: PortalNavigation = {
           label: "navSettings",
           icon: SlidersHorizontal,
           href: "/admin/settings",
+        },
+        {
+          type: "link",
+          label: "navHolidays",
+          icon: CalendarOff,
+          href: "/admin/holidays",
         },
         {
           type: "link",
