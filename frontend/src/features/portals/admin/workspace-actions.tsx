@@ -14,7 +14,7 @@ export type WorkspaceLimitsTarget = {
   name: string;
   slug: string;
   limits: {
-    storageGib: number;
+    storageGb: number;
     courseLimit: number;
     classLimit: number;
     studentsPerClass: number;
@@ -23,7 +23,7 @@ export type WorkspaceLimitsTarget = {
   };
 };
 
-const GIB = 1024n ** 3n;
+const GB = 1000n ** 3n;
 
 /** WS-014/ADMIN-018: Admin ghi đè hạn mức từng workspace; không xóa dữ liệu. */
 export function WorkspaceLimitsAction({
@@ -34,7 +34,7 @@ export function WorkspaceLimitsAction({
   const t = useTranslations();
   const [open, setOpen] = useState(false);
   const fields = [
-    { name: "storageGib", label: t("limitStorageGib"), max: 10240 },
+    { name: "storageGb", label: t("limitStorageGb"), max: 10000 },
     { name: "courseLimit", label: t("limitCourses"), max: 1000 },
     { name: "classLimit", label: t("limitClasses"), max: 500 },
     { name: "studentsPerClass", label: t("limitStudentsPerClass"), max: 1000 },
@@ -54,14 +54,14 @@ export function WorkspaceLimitsAction({
         description={t("workspaceLimitsDesc")}
         submitLabel={t("workspaceLimitsSave")}
         onSubmit={(form) => {
-          const gib = String(form.get("storageGib") ?? "");
+          const gb = String(form.get("storageGb") ?? "");
           return apiRequest("/api/m01/admin/quotas", {
             method: "PATCH",
             body: {
               workspaceId: workspace.id,
-              storageBytes: /^\d+$/.test(gib)
-                ? (BigInt(gib) * GIB).toString()
-                : gib,
+              storageBytes: /^\d+$/.test(gb)
+                ? (BigInt(gb) * GB).toString()
+                : gb,
               courseLimit: form.get("courseLimit"),
               classLimit: form.get("classLimit"),
               studentsPerClass: form.get("studentsPerClass"),
@@ -83,7 +83,7 @@ export function WorkspaceLimitsAction({
                 name={field.name}
                 type="number"
                 inputMode="numeric"
-                min={field.name === "storageGib" ? 0 : 1}
+                min={field.name === "storageGb" ? 0 : 1}
                 max={field.max}
                 step={1}
                 defaultValue={workspace.limits[field.name]}

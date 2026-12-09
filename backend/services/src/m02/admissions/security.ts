@@ -5,7 +5,7 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { db } from "@qllh/database";
 import { DomainError, M02_LIMITS } from "@qllh/domain";
-import { randomOpaqueToken, sha256 } from "../../m01/shared";
+import { sha256 } from "../../m01/shared";
 
 function secret() {
   const value = process.env.BETTER_AUTH_SECRET;
@@ -61,11 +61,6 @@ export const rateKeys = {
 };
 
 /** Token mới (256 bit) và hash lưu DB. Token thô chỉ đi vào email. */
-export function newToken() {
-  const token = randomOpaqueToken(32);
-  return { token, hash: sha256(token) };
-}
-
 export function hashToken(token: string) {
   return sha256(token);
 }

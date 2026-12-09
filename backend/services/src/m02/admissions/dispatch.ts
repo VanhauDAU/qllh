@@ -1,8 +1,13 @@
 /**
- * Worker M02 (thiết kế 8.9, 12): dựng email từ outbox (sinh token thô lúc gửi,
- * khớp tokenVersion — token không bao giờ nằm trong outbox), thông báo trong
- * ứng dụng và các tác vụ quét định kỳ.
+ * Worker M02 (thiết kế 8.9, 12): dựng email từ outbox, thông báo trong ứng
+ * dụng và các tác vụ quét định kỳ.
+ *
+ * Token một lần (cùng quy tắc F-01 của M01): mã thô là HMAC tất định của
+ * (loại, id, tokenVersion); database chỉ giữ hash. Outbox và job email chỉ
+ * mang tham chiếu `tokenRef`; mã thô chỉ được dựng trong job email lúc gửi
+ * (`m02TokenLink`). Phiên bản mới (gửi lại, nhắc) làm link cũ vô hiệu.
  */
+import { createHmac } from "node:crypto";
 import { m02ContextTransaction, type Prisma } from "@qllh/database";
 import { M02_LIMITS } from "@qllh/domain";
 import { addSeconds } from "../../m01/shared";
@@ -10,15 +15,63 @@ import { dbNow } from "../shared/coordinator";
 import { M02_EVENTS } from "../shared/events";
 import { record } from "./common";
 import { expireInvitationBySweeper } from "./invitations";
-import { newToken } from "./security";
+import { hashToken } from "./security";
 
-export type M02Email = { to: string; subject: string; text: string };
+export type M02Email = {
+  to: string;
+  subject: string;
+  text: string;
+  /** Có khi email chứa link một lần; job email thay `M02_LINK` bằng link thật. */
+  tokenRef?: { subjectId: string; version: number };
+};
 
-type OutboxLike = { id: string; type: string; payload: unknown };
+/** Chỗ đặt link trong nội dung email; job email thay bằng `m02TokenLink`. */
+export const M02_LINK = "{{m02-link}}";
 
 const appUrl = () => process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const link = (path: string, token: string) =>
   `${appUrl()}${path}?token=${encodeURIComponent(token)}`;
+
+type TokenKind = "APP_VERIFY" | "APP_ACCESS" | "INVITATION";
+
+const TOKEN_PATH: Record<TokenKind, string> = {
+  APP_VERIFY: "/don-dang-ky/xac-minh",
+  APP_ACCESS: "/don-dang-ky/truy-cap",
+  INVITATION: "/loi-moi",
+};
+
+const TOKEN_KIND_BY_EVENT: Record<string, TokenKind> = {
+  [M02_EVENTS.applicationVerificationRequested]: "APP_VERIFY",
+  [M02_EVENTS.applicationAccessRequested]: "APP_ACCESS",
+  [M02_EVENTS.invitationIssued]: "INVITATION",
+  [M02_EVENTS.invitationResent]: "INVITATION",
+  [M02_EVENTS.invitationReissued]: "INVITATION",
+  [M02_EVENTS.invitationReminder]: "INVITATION",
+  [M02_EVENTS.invitationLinkRequested]: "INVITATION",
+};
+
+/** Mã thô tất định; chỉ hash của nó nằm trong database. */
+function m02Token(kind: TokenKind, subjectId: string, version: number) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret || secret.length < 32)
+    throw new Error("BETTER_AUTH_SECRET is required to derive M02 tokens");
+  return createHmac("sha256", secret)
+    .update(`qllh:m02-token:v1:${kind}:${subjectId}:${version}`)
+    .digest("base64url");
+}
+
+/** Link một lần cho job email; null nếu sự kiện không có link. */
+export function m02TokenLink(
+  eventType: string,
+  subjectId: string,
+  version: number,
+) {
+  const kind = TOKEN_KIND_BY_EVENT[eventType];
+  if (!kind) return null;
+  return link(TOKEN_PATH[kind], m02Token(kind, subjectId, version));
+}
+
+type OutboxLike = { id: string; type: string; payload: unknown };
 
 function system<T>(
   workspaceId: string,
@@ -31,14 +84,20 @@ function system<T>(
   );
 }
 
-/** Gắn hash token mới nếu tokenVersion còn hiệu lực; null = đã bị thay thế. */
+/** Gắn hash token nếu tokenVersion còn hiệu lực; false = đã bị thay thế. */
 async function materializeApplicationToken(
   tx: Prisma.TransactionClient,
   applicationId: string,
   purpose: "VERIFY" | "ACCESS",
   tokenVersion: number,
 ) {
-  const { token, hash } = newToken();
+  const hash = hashToken(
+    m02Token(
+      purpose === "VERIFY" ? "APP_VERIFY" : "APP_ACCESS",
+      applicationId,
+      tokenVersion,
+    ),
+  );
   const now = await dbNow(tx);
   const updated = await tx.applicationToken.updateMany({
     where: {
@@ -50,7 +109,7 @@ async function materializeApplicationToken(
     },
     data: { tokenHash: hash, lastSentAt: now },
   });
-  return updated.count === 1 ? token : null;
+  return updated.count === 1;
 }
 
 async function materializeInvitationToken(
@@ -58,7 +117,7 @@ async function materializeInvitationToken(
   invitationId: string,
   tokenVersion: number,
 ) {
-  const { token, hash } = newToken();
+  const hash = hashToken(m02Token("INVITATION", invitationId, tokenVersion));
   const now = await dbNow(tx);
   const updated = await tx.invitation.updateMany({
     where: {
@@ -66,6 +125,12 @@ async function materializeInvitationToken(
       tokenVersion,
       status: "PENDING",
       expiresAt: { gt: now },
+      // Mã tất định: link đã dùng ở phiên bản này không được sống lại khi phát lại.
+      OR: [
+        { tokenUsedAt: null },
+        { tokenHash: null },
+        { tokenHash: { not: hash } },
+      ],
     },
     data: {
       tokenHash: hash,
@@ -74,7 +139,7 @@ async function materializeInvitationToken(
       deliveryStatus: "SENT",
     },
   });
-  return updated.count === 1 ? token : null;
+  return updated.count === 1;
 }
 
 const fmtTime = (date: Date) =>
@@ -110,13 +175,14 @@ export async function m02EmailForOutbox(
           include: { classroom: { select: { name: true } } },
         });
         if (!application) return null;
-        const token = await materializeApplicationToken(
+        const ready = await materializeApplicationToken(
           tx,
           applicationId,
           verify ? "VERIFY" : "ACCESS",
           tokenVersion,
         );
-        if (!token) return null;
+        if (!ready) return null;
+        const tokenRef = { subjectId: applicationId, version: tokenVersion };
         return verify
           ? {
               to: application.emailNormalized,
@@ -124,16 +190,18 @@ export async function m02EmailForOutbox(
               text: [
                 `Bấm liên kết để xác nhận đơn đăng ký lớp ${application.classroom.name} (hiệu lực 24 giờ).`,
                 `请点击链接确认报名（24 小时内有效）。`,
-                link("/don-dang-ky/xac-minh", token),
+                M02_LINK,
               ].join("\n\n"),
+              tokenRef,
             }
           : {
               to: application.emailNormalized,
               subject: `QLLH · Liên kết xem đơn đăng ký / 查看报名链接 · ${application.code ?? ""}`,
               text: [
                 "Liên kết dùng một lần, hiệu lực 60 phút. / 一次性链接，60 分钟内有效。",
-                link("/don-dang-ky/truy-cap", token),
+                M02_LINK,
               ].join("\n\n"),
+              tokenRef,
             };
       }
       case M02_EVENTS.applicationVerified: {
@@ -184,12 +252,12 @@ export async function m02EmailForOutbox(
           },
         });
         if (!invitation) return null;
-        const token = await materializeInvitationToken(
+        const ready = await materializeInvitationToken(
           tx,
           invitationId,
           tokenVersion,
         );
-        if (!token) return null;
+        if (!ready) return null;
         const reminder = event.type === M02_EVENTS.invitationReminder;
         return {
           to: invitation.emailNormalized,
@@ -200,10 +268,11 @@ export async function m02EmailForOutbox(
             `${invitation.workspace.name} mời bạn vào lớp ${invitation.classroom.name}. / 邀请您加入班级。`,
             invitation.message ?? "",
             `Hạn nhận lời / 截止: ${fmtTime(invitation.expiresAt)}`,
-            link("/loi-moi", token),
+            M02_LINK,
           ]
             .filter(Boolean)
             .join("\n\n"),
+          tokenRef: { subjectId: invitationId, version: tokenVersion },
         };
       }
       case M02_EVENTS.invitationRevoked:

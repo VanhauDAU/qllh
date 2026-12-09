@@ -46,9 +46,10 @@ export const M01_LIMITS = {
   signInIpFailures: 50,
   /** Chặn dội request đăng nhập (đúng lẫn sai) từ một IP. */
   signInIpRequests: 300,
-  workspaceStorageBytes: 5n * 1024n * 1024n * 1024n,
-  avatarBytes: 5 * 1024 * 1024,
-  supportImageBytes: 5 * 1024 * 1024,
+  // STORAGE-012: đơn vị thập phân, 1 MB = 1.000.000 byte, 1 GB = 1.000.000.000 byte.
+  workspaceStorageBytes: 5_000_000_000n,
+  avatarBytes: 5_000_000,
+  supportImageBytes: 5_000_000,
   supportImagesPerRequest: 5,
   slugRedirectDays: 90,
   slugChangeCooldownDays: 30,

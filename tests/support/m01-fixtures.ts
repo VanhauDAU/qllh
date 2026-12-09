@@ -1,7 +1,7 @@
 import { loadEnvFile } from "node:process";
 import { signInThrottleKeys } from "@qllh/backend/sign-in-throttle";
 import { createDatabaseClient } from "@qllh/database";
-import { sha256 } from "@qllh/services";
+import { emailTokenFromOutbox, sha256 } from "@qllh/services";
 import { cleanupM02 } from "./m02-fixtures";
 
 /*
@@ -190,7 +190,10 @@ export async function activeTeacher(
     ids.email(name),
   );
   await activateTeacher({
-    token: String(payload?.token ?? ""),
+    token: String(
+      emailTokenFromOutbox("identity.teacher.activation.requested", payload) ??
+        "",
+    ),
     password,
     phone: phone(),
     locale: "vi",

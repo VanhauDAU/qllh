@@ -20,7 +20,7 @@ const SETTINGS = [
   {
     key: "workspace.default_storage_bytes",
     label: "settingDefaultStorage",
-    unit: "gib",
+    unit: "gb",
   },
   { key: "workspace.default_course_limit", label: "settingDefaultCourses" },
   { key: "workspace.default_class_limit", label: "settingDefaultClasses" },

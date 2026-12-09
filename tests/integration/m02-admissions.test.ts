@@ -11,7 +11,9 @@ import {
   issueClassInvitations,
   listApplications,
   listMyClasses,
+  M02_LINK,
   m02EmailForOutbox,
+  m02TokenLink,
   openApplicationAccess,
   openInvitationLink,
   provisionTeacher,
@@ -115,7 +117,18 @@ async function mailFor(type: string, id: string) {
     where: { id: event.id },
     data: { publishedAt: new Date() },
   });
-  return m02EmailForOutbox(event);
+  // Giống job email: thay chỗ đặt bằng link dựng lúc gửi.
+  const mail = await m02EmailForOutbox(event);
+  if (!mail?.tokenRef) return mail;
+  // Quy tắc F-01: nội dung đưa vào job email không chứa mã thô.
+  expect(mail.text).toContain(M02_LINK);
+  expect(mail.text).not.toMatch(/token=/);
+  const href = m02TokenLink(
+    event.type,
+    mail.tokenRef.subjectId,
+    mail.tokenRef.version,
+  );
+  return { ...mail, text: mail.text.replace(M02_LINK, href ?? "") };
 }
 
 const tokenOf = (mail: { text: string } | null) => {

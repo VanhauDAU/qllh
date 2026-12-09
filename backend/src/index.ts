@@ -13,8 +13,13 @@ import {
   isVirusScanEnabled,
   runM01LifecycleSweep,
   sha256,
+  emailToken,
+  emailTokenRef,
+  type EmailTokenType,
+  M02_LINK,
   m02EmailForOutbox,
   m02NotificationsForOutbox,
+  m02TokenLink,
   runM02AdmissionSweep,
 } from "@qllh/services";
 const boss = newQueue();
@@ -48,21 +53,47 @@ function readMediaJob(data: unknown) {
   };
 }
 
-function emailForOutbox(event: { type: string; payload: unknown }) {
+const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+
+const tokenLinkPath: Record<EmailTokenType, string> = {
+  "identity.teacher.activation.requested": "/giaovien/activate",
+  "identity.admin.activation.requested": "/admin/activate",
+  "identity.role-change.consent.requested": "/role-change/consent",
+};
+
+/** Link một lần, dựng lúc gửi: mã không nằm trong outbox lẫn job email. */
+function tokenLink(type: EmailTokenType, subjectId: string, version: number) {
+  const token = emailToken(type, subjectId, version);
+  return `${appUrl}${tokenLinkPath[type]}?token=${encodeURIComponent(token)}`;
+}
+
+function emailForOutbox(event: { id: string; type: string; payload: unknown }) {
   const payload = event.payload as Record<string, unknown>;
-  const appUrl = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
-  if (event.type === "identity.teacher.activation.requested")
+  if (event.type in tokenLinkPath) {
+    const ref = emailTokenRef(event.type, payload);
+    if (!ref || !payload.email) {
+      // Sự kiện cũ (mã thô đã bị xóa) không dựng lại được link: Admin gửi lời mời mới.
+      logger.warn(
+        { outboxEventId: event.id },
+        "token email without reference skipped",
+      );
+      return null;
+    }
+    const subjects: Record<EmailTokenType, string> = {
+      "identity.teacher.activation.requested":
+        "QLLH · Kích hoạt tài khoản giáo viên / 激活教师账号",
+      "identity.admin.activation.requested":
+        "QLLH · Kích hoạt tài khoản quản trị / 激活管理员账号",
+      "identity.role-change.consent.requested":
+        "QLLH · Xác nhận đổi vai trò / 确认角色变更",
+    };
     return {
       to: String(payload.email),
-      subject: "QLLH · Kích hoạt tài khoản giáo viên / 激活教师账号",
-      text: `${appUrl}/giaovien/activate?token=${encodeURIComponent(String(payload.token))}`,
+      subject: subjects[ref.type],
+      text: "",
+      tokenRef: { subjectId: ref.subjectId, version: ref.version },
     };
-  if (event.type === "identity.admin.activation.requested")
-    return {
-      to: String(payload.email),
-      subject: "QLLH · Kích hoạt tài khoản quản trị / 激活管理员账号",
-      text: `${appUrl}/admin/activate?token=${encodeURIComponent(String(payload.token))}`,
-    };
+  }
   if (event.type === "identity.account.locked" && payload.email)
     return {
       to: String(payload.email),
@@ -93,12 +124,6 @@ function emailForOutbox(event: { type: string; payload: unknown }) {
       subject: "QLLH · Đã hủy yêu cầu xóa / 删除申请已取消",
       text: "Yêu cầu xóa tài khoản đã được hủy. / 账号删除申请已取消。",
     };
-  if (event.type === "identity.role-change.consent.requested" && payload.email)
-    return {
-      to: String(payload.email),
-      subject: "QLLH · Xác nhận đổi vai trò / 确认角色变更",
-      text: `${appUrl}/role-change/consent?token=${encodeURIComponent(String(payload.token))}`,
-    };
   return null;
 }
 
@@ -112,9 +137,10 @@ await boss.work("outbox-dispatch", async () => {
     const safePayload = {
       ...(event.payload as Record<string, unknown>),
     };
+    // Sự kiện tạo trước bản sửa F-01 còn mã thô: không giữ lại sau khi phát.
     delete safePayload.token;
     try {
-      // M02: token thô sinh tại đây (khớp tokenVersion), không nằm trong outbox.
+      // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
       const email = emailForOutbox(event) ?? (await m02EmailForOutbox(event));
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
@@ -189,7 +215,25 @@ await boss.work("m02-admission-sweep", async () => {
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
-    const { outboxEventId, templateKey, ...message } = data;
+    const { outboxEventId, templateKey, tokenRef, ...message } = data;
+    if (tokenRef && templateKey?.startsWith("m02.")) {
+      // M02: nội dung có chỗ đặt M02_LINK; mã thô chỉ dựng ở đây, lúc gửi.
+      const href = m02TokenLink(
+        templateKey,
+        tokenRef.subjectId,
+        tokenRef.version,
+      );
+      if (!href) throw new Error("M02 token email without a known template");
+      message.text = message.text.replace(M02_LINK, href);
+    } else if (tokenRef) {
+      if (!templateKey || !(templateKey in tokenLinkPath))
+        throw new Error("token email without a known template");
+      message.text = tokenLink(
+        templateKey as EmailTokenType,
+        tokenRef.subjectId,
+        tokenRef.version,
+      );
+    }
     const recipientHash = sha256(data.to);
     const [local, domain = ""] = data.to.split("@");
     const recipientMask = `${local.slice(0, 2)}***@${domain}`;
