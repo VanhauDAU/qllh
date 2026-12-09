@@ -7,11 +7,14 @@ export async function GET(request: Request) {
   try {
     const actor = await getAdminActor(request.headers);
     const url = new URL(request.url);
-    const cursor = url.searchParams.get("cursor");
     return jsonResponse({
       data: await listAuditEvents(actor, {
-        cursor: cursor ? new Date(cursor) : undefined,
-        take: Number(url.searchParams.get("take") ?? 50),
+        action: url.searchParams.get("action") ?? undefined,
+        targetType: url.searchParams.get("targetType") ?? undefined,
+        from: url.searchParams.get("from") ?? undefined,
+        to: url.searchParams.get("to") ?? undefined,
+        page: Number(url.searchParams.get("page") ?? 1),
+        pageSize: Number(url.searchParams.get("pageSize") ?? 20),
       }),
     });
   } catch (error) {

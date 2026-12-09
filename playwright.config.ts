@@ -1,10 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+const port = Number(process.env.E2E_PORT ?? 3000);
+const baseURL = `http://localhost:${port}`;
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
-  use: { baseURL: "http://localhost:3000", trace: "retain-on-failure" },
+  use: { baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     {
@@ -13,8 +15,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm --filter @qllh/web dev",
-    url: "http://localhost:3000",
+    command: `pnpm --filter @qllh/web exec next ${process.env.E2E_USE_BUILD ? "start" : "dev"} --hostname 127.0.0.1 --port ${port}`,
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
   },

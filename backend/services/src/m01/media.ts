@@ -9,7 +9,12 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
-import { actorTransaction, db } from "@qllh/database";
+import {
+  actorTransaction,
+  db,
+  type Prisma,
+  systemTransaction,
+} from "@qllh/database";
 import { avatarUploadSchema, DomainError, M01_LIMITS } from "@qllh/domain";
 import { type M01Actor, writeAudit, writeOutbox } from "./shared";
 
@@ -25,6 +30,46 @@ const mediaStorage = new S3Client({
 const mediaBucket = process.env.S3_BUCKET ?? "qllh-private";
 
 class ScanUnavailableError extends Error {}
+
+export const VIRUS_SCAN_SETTING = "media.virus_scan_enabled";
+/** Ghi vào `scanResult` khi Admin đã tắt quét virus lúc ảnh được xử lý. */
+export const SCAN_SKIPPED = "SKIPPED_SCAN_DISABLED";
+
+/**
+ * Admin có thể tắt quét virus (ADMIN-017). Mặc định bật; đọc lỗi hoặc giá trị
+ * lạ đều coi là bật để không vô tình bỏ qua quét.
+ */
+export async function isVirusScanEnabled() {
+  try {
+    const setting = await db.systemSettingOverride.findFirst({
+      where: { key: VIRUS_SCAN_SETTING, scope: "SYSTEM", scopeId: null },
+      select: { value: true },
+    });
+    return setting?.value !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Trạng thái máy quét cho trang Admin; không ném lỗi. */
+export async function getScannerStatus(): Promise<
+  "ok" | "unreachable" | "not_configured"
+> {
+  if (!process.env.CLAMAV_HOST) return "not_configured";
+  try {
+    await scannerReady();
+    return "ok";
+  } catch {
+    return "unreachable";
+  }
+}
+
+/** Quét nếu đang bật; trả về kết quả ghi vào `scanResult`. */
+async function scanIfEnabled(bytes: Buffer) {
+  if (!(await isVirusScanEnabled())) return SCAN_SKIPPED;
+  await scanWithClamAv(bytes);
+  return "CLEAN";
+}
 
 export async function scannerReady() {
   const host = process.env.CLAMAV_HOST;
@@ -122,7 +167,12 @@ export async function completeAvatarUpload(actor: M01Actor, assetId: string) {
     await writeOutbox(tx, {
       type: "media.avatar.uploaded",
       dedupeKey: `avatar-uploaded:${asset.id}`,
-      payload: { assetId: asset.id },
+      // Worker không có phiên người dùng: chuyển chủ sở hữu để đọc ảnh dưới RLS.
+      payload: {
+        assetId: asset.id,
+        ownerUserId: actor.id,
+        ownerRole: actor.role,
+      },
     });
     return updated;
   });
@@ -194,7 +244,12 @@ export async function completeSupportAttachmentUpload(
     await writeOutbox(tx, {
       type: "media.support.uploaded",
       dedupeKey: `support-uploaded:${asset.id}`,
-      payload: { assetId: asset.id },
+      // Worker không có phiên người dùng: chuyển chủ sở hữu để đọc ảnh dưới RLS.
+      payload: {
+        assetId: asset.id,
+        ownerUserId: actor.id,
+        ownerRole: actor.role,
+      },
     });
     return updated;
   });
@@ -275,11 +330,32 @@ async function scanWithClamAv(buffer: Buffer) {
   });
 }
 
-export async function processAvatarAsset(assetId: string) {
-  const asset = await db.mediaAsset.findUnique({
-    where: { id: assetId },
-    include: { ownerUser: { select: { role: true } } },
-  });
+/** Chủ sở hữu ảnh do sự kiện outbox chuyển sang; worker đọc ảnh dưới quyền người này. */
+export type MediaJobOwner = {
+  ownerUserId: string;
+  ownerRole: M01Actor["role"];
+};
+
+async function findOwnedAsset(assetId: string, owner: MediaJobOwner) {
+  return actorTransaction(
+    {
+      id: owner.ownerUserId,
+      role: owner.ownerRole,
+      requestId: `media-${assetId}`,
+    },
+    (tx) =>
+      tx.mediaAsset.findFirst({
+        where: { id: assetId, ownerUserId: owner.ownerUserId },
+        include: { ownerUser: { select: { role: true } } },
+      }),
+  );
+}
+
+export async function processAvatarAsset(
+  assetId: string,
+  owner: MediaJobOwner,
+) {
+  const asset = await findOwnedAsset(assetId, owner);
   if (!asset || asset.purpose !== "AVATAR" || asset.status !== "UPLOADED")
     return;
   if (!asset.ownerUserId || !asset.ownerUser)
@@ -301,7 +377,7 @@ export async function processAvatarAsset(assetId: string) {
     );
     const bytes = Buffer.from(await object.Body!.transformToByteArray());
     if (bytes.length > M01_LIMITS.avatarBytes) throw new Error("INVALID_SIZE");
-    await scanWithClamAv(bytes);
+    const scanResult = await scanIfEnabled(bytes);
     const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
     const image = sharp(bytes, { failOn: "warning" }).rotate();
     const metadata = await image.metadata();
@@ -341,7 +417,7 @@ export async function processAvatarAsset(assetId: string) {
           bytes: BigInt(output.length),
           width: derivedMetadata.width,
           height: derivedMetadata.height,
-          scanResult: "CLEAN",
+          scanResult,
           checksumSha256,
           readyAt: new Date(),
         },
@@ -386,11 +462,11 @@ export async function processAvatarAsset(assetId: string) {
   }
 }
 
-export async function processSupportAsset(assetId: string) {
-  const asset = await db.mediaAsset.findUnique({
-    where: { id: assetId },
-    include: { ownerUser: { select: { role: true } } },
-  });
+export async function processSupportAsset(
+  assetId: string,
+  owner: MediaJobOwner,
+) {
+  const asset = await findOwnedAsset(assetId, owner);
   if (
     !asset ||
     asset.purpose !== "SUPPORT_ATTACHMENT" ||
@@ -417,7 +493,7 @@ export async function processSupportAsset(assetId: string) {
     const bytes = Buffer.from(await object.Body!.transformToByteArray());
     if (bytes.length > M01_LIMITS.supportImageBytes)
       throw new Error("INVALID_SIZE");
-    await scanWithClamAv(bytes);
+    const scanResult = await scanIfEnabled(bytes);
     const checksumSha256 = createHash("sha256").update(bytes).digest("hex");
     const image = sharp(bytes, { failOn: "warning" }).rotate();
     const metadata = await image.metadata();
@@ -453,7 +529,7 @@ export async function processSupportAsset(assetId: string) {
           bytes: BigInt(output.length),
           width: derivedMetadata.width,
           height: derivedMetadata.height,
-          scanResult: "CLEAN",
+          scanResult,
           checksumSha256,
           readyAt: new Date(),
         },
@@ -479,46 +555,56 @@ export async function processSupportAsset(assetId: string) {
   }
 }
 
-export async function cleanupOrphanMedia(now = new Date()) {
+/** Điều kiện ảnh được dọn: tải dở > 24 giờ, ảnh thay thế > 7 ngày, ảnh hỗ trợ không gắn > 7 ngày. */
+function orphanWhere(now: Date): Prisma.MediaAssetWhereInput {
   const pendingCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const orphanCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const assets = await db.mediaAsset.findMany({
-    where: {
-      OR: [
-        { status: "PENDING", updatedAt: { lt: pendingCutoff } },
-        { status: "ORPHANED", updatedAt: { lt: orphanCutoff } },
-        {
-          purpose: "SUPPORT_ATTACHMENT",
-          status: "READY",
-          updatedAt: { lt: orphanCutoff },
-          supportLinks: { none: {} },
-        },
-      ],
-    },
-    include: { ownerUser: { select: { role: true } } },
-    take: 100,
-  });
+  return {
+    OR: [
+      { status: "PENDING", updatedAt: { lt: pendingCutoff } },
+      { status: "ORPHANED", updatedAt: { lt: orphanCutoff } },
+      {
+        purpose: "SUPPORT_ATTACHMENT",
+        status: "READY",
+        updatedAt: { lt: orphanCutoff },
+        supportLinks: { none: {} },
+      },
+    ],
+  };
+}
+
+/**
+ * Dọn ảnh không còn dùng. Chạy trong ngữ cảnh SYSTEM (RLS chỉ cho đọc và đánh
+ * dấu DELETED). Đánh dấu trước với đúng điều kiện để không đụng ảnh vừa được
+ * dùng lại, rồi mới xóa object trong kho.
+ */
+export async function cleanupOrphanMedia(now = new Date()) {
+  const requestId = `media-cleanup-${now.toISOString()}`;
+  const candidates = await systemTransaction(requestId, (tx) =>
+    tx.mediaAsset.findMany({
+      where: orphanWhere(now),
+      select: { id: true, objectKey: true, derivedObjectKey: true },
+      orderBy: { updatedAt: "asc" },
+      take: 100,
+    }),
+  );
   let deleted = 0;
-  for (const asset of assets) {
-    if (!asset.ownerUserId || !asset.ownerUser) continue;
+  // Object không xóa được (kho lỗi tạm thời) được trả về để worker ghi log.
+  const failedKeys: string[] = [];
+  for (const asset of candidates) {
+    const marked = await systemTransaction(requestId, (tx) =>
+      tx.mediaAsset.updateMany({
+        where: { AND: [{ id: asset.id }, orphanWhere(now)] },
+        data: { status: "DELETED" },
+      }),
+    );
+    if (marked.count === 0) continue;
+    deleted += 1;
     for (const key of [asset.objectKey, asset.derivedObjectKey])
       if (key)
-        await mediaStorage.send(
-          new DeleteObjectCommand({ Bucket: mediaBucket, Key: key }),
-        );
-    await actorTransaction(
-      {
-        id: asset.ownerUserId,
-        role: asset.ownerUser.role,
-        requestId: `media-cleanup-${asset.id}`,
-      },
-      (tx) =>
-        tx.mediaAsset.update({
-          where: { id: asset.id },
-          data: { status: "DELETED" },
-        }),
-    );
-    deleted += 1;
+        await mediaStorage
+          .send(new DeleteObjectCommand({ Bucket: mediaBucket, Key: key }))
+          .catch(() => failedKeys.push(key));
   }
-  return { deleted };
+  return { deleted, failedKeys };
 }

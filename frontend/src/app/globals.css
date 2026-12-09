@@ -1,15 +1,16 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 @import "@fontsource/noto-sans/latin-400.css";
+@import "@fontsource/noto-sans/latin-500.css";
 @import "@fontsource/noto-sans/latin-600.css";
+@import "@fontsource/noto-sans/latin-700.css";
 @import "@fontsource/noto-sans/vietnamese-400.css";
+@import "@fontsource/noto-sans/vietnamese-500.css";
 @import "@fontsource/noto-sans/vietnamese-600.css";
+@import "@fontsource/noto-sans/vietnamese-700.css";
 @import "@fontsource/noto-sans-sc/400.css";
-@import "@qllh/ui/styles.css";
+@import "@fontsource/noto-sans-sc/500.css";
+@import "@fontsource/noto-sans-sc/700.css";
+@import "@qllh/ui/theme.css";
+@import "@qllh/ui/legacy.css" layer(components);
 @source "../../ui/src";
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-primary: var(--primary);
-  --color-muted: var(--muted);
-  --color-border: var(--border);
-}

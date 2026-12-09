@@ -68,7 +68,7 @@ Video dài: ưu tiên link ngoài. Hỗ trợ âm thanh từ V1 để phục v�
 
 ## 6. Bảo mật, dung lượng và vòng đời
 
-- **Kiểm tra tệp:** allowlist; kiểm tra phần mở rộng, MIME, chữ ký/nội dung và dung lượng; quét mã độc trước khi cho truy cập.
+- **Kiểm tra tệp:** allowlist; kiểm tra phần mở rộng, MIME, chữ ký/nội dung và dung lượng; quét mã độc trước khi cho truy cập. Ngoại lệ do chủ dự án quyết định ngày 09/12/2026: Admin có thể tắt quét virus (xem dưới).
 - **Quota:** khởi điểm 5 GB/không gian giáo viên, có thể cấu hình tăng; kiểm tra ở backend.
 - **Phân quyền:** tệp mặc định riêng tư; chỉ media đã xuất bản được công khai. Kiểm tra workspace, lớp, trạng thái học và quyền từng bài ở máy chủ.
 - **Truy cập:** signed URL 1–5 phút; nếu cần thu hồi tức thì, kiểm tra quyền mỗi yêu cầu qua backend/Worker.
@@ -82,6 +82,9 @@ Phần này ghi trạng thái repo, không bổ sung hoặc thay đổi giới h
 
 - R2 Standard là đích triển khai thật. RustFS/S3 đang có trong Docker chỉ phục vụ phát triển và kiểm thử local; không thay thế quyết định dùng R2.
 - M01 đã triển khai lát cắt avatar/ảnh support: signed upload vào private quarantine, metadata PostgreSQL, kiểm tra byte/MIME/chữ ký ảnh, ClamAV, xử lý ảnh và chỉ gắn tham chiếu sau READY. Phần này còn chờ integration/Docker acceptance và chưa chứng nhận production.
+- Trình duyệt tải ảnh thẳng lên kho bằng signed URL nên bucket cần CORS chỉ cho origin của ứng dụng (`STORAGE_CORS_ORIGINS`, mặc định `BETTER_AUTH_URL`; phương thức PUT/GET/HEAD). `ensureBucket` (worker khởi động và `infra:init`) tự áp dụng; CORS không làm bucket công khai. Khi chuyển sang R2, cấu hình CORS tương đương trên bucket R2.
+- **Công tắc quét virus (quyết định của chủ dự án, 09/12/2026):** Admin bật/tắt ở trang Cấu hình (`media.virus_scan_enabled`, mặc định bật). Mỗi lần đổi phải nhập lý do và được ghi nhật ký `system.setting.updated`. Khi tắt, ảnh mới vẫn qua kiểm tra byte/MIME/chữ ký/kích thước và xử lý Sharp nhưng không qua ClamAV; `scanResult` ghi `SKIPPED_SCAN_DISABLED` để rà soát lại sau. Khi tắt, kiểm tra sức khỏe worker không đòi ClamAV. Rủi ro: tệp độc hại có thể được lưu và phát tán tới người dùng khác; chỉ tắt khi bảo trì máy quét và bật lại sớm nhất có thể. Đọc cấu hình lỗi thì coi như đang bật.
+- Worker đọc ảnh cần quét dưới quyền chủ sở hữu (chuyển qua sự kiện outbox). Tác vụ dọn ảnh mồ côi (tải dở > 24 giờ, ảnh thay thế > 7 ngày, ảnh hỗ trợ không gắn > 7 ngày) chạy với ngữ cảnh `SYSTEM`: RLS chỉ cho đọc metadata/liên kết và chuyển sang `DELETED` (migration `202612090001_media_system_maintenance`).
 - Kho tài liệu, phiên bản/chia sẻ, bài tập/bài nộp và public bucket/CDN chưa triển khai. Workspace quota engine đã có nhưng byte accounting đầy đủ cho các module này chỉ hoàn thiện ở M04/M05.
 - Compose production và scripts backup/restore hiện còn dựa trên volume RustFS; cần điều chỉnh cho R2 và kho sao lưu độc lập trước khi triển khai thật. Lần ghi nhận quy tắc này chưa thay đổi runtime hoặc di chuyển tệp.
 - Khi triển khai upload, kiểm tra toàn bộ mục 1–6 cùng yêu cầu nghiệp vụ. Giới hạn request của framework/proxy, SDK hoặc UI không được âm thầm thay thế giới hạn ở đây.

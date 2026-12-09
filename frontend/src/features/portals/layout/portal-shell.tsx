@@ -1,0 +1,99 @@
+"use client";
+
+import {
+  AnnouncementBanner,
+  type PortalAnnouncement,
+} from "./announcement-banner";
+import { useTranslations } from "next-intl";
+import type { Theme } from "@qllh/domain";
+import { Separator } from "@qllh/ui/components/separator";
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@qllh/ui/components/sidebar";
+import { TooltipProvider } from "@qllh/ui/components/tooltip";
+import { cn } from "@qllh/ui/lib/utils";
+import type { PortalKey } from "../paths";
+import { HeaderClock } from "./header-clock";
+import { LocaleSwitcher } from "./locale-switcher";
+import { PageTitle } from "./page-title";
+import { PortalSidebar } from "./portal-sidebar";
+import { StudentTabBar } from "./student-tab-bar";
+import { ThemeSwitcher } from "./theme-switcher";
+import { UserMenu, type PortalUser } from "./user-menu";
+
+/** Độ rộng nội dung theo cổng: Admin/giáo viên làm việc với bảng nên rộng hơn. */
+const contentWidth: Record<PortalKey, string> = {
+  admin: "max-w-[1440px]",
+  teacher: "max-w-[1440px]",
+  student: "max-w-5xl",
+};
+
+export function PortalShell({
+  portal,
+  user,
+  timezone,
+  workspaceName,
+  initialTheme,
+  defaultSidebarOpen,
+  announcements = [],
+  children,
+}: {
+  portal: PortalKey;
+  user: PortalUser;
+  timezone: string;
+  workspaceName?: string | null;
+  initialTheme: Theme;
+  defaultSidebarOpen: boolean;
+  announcements?: PortalAnnouncement[];
+  children: React.ReactNode;
+}) {
+  const t = useTranslations();
+
+  return (
+    <TooltipProvider delay={300}>
+      <SidebarProvider
+        defaultOpen={defaultSidebarOpen}
+        style={{ "--sidebar-width": "17rem" } as React.CSSProperties}
+      >
+        <a className="skip-link" href="#portal-content">
+          {t("shellSkipToContent")}
+        </a>
+        <PortalSidebar portal={portal} workspaceName={workspaceName} />
+        <SidebarInset className="min-w-0 bg-transparent">
+          <header className="sticky top-0 z-20 px-2 pt-2 md:pl-0">
+            <div className="flex h-14 items-center gap-2 rounded-xl border bg-card/90 px-2 shadow-xs backdrop-blur md:px-3">
+              <SidebarTrigger label={t("shellToggleSidebar")} />
+              <Separator orientation="vertical" className="my-4 mr-1" />
+              <PageTitle portal={portal} />
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                <HeaderClock timezone={timezone} className="hidden xl:flex" />
+                <LocaleSwitcher />
+                <ThemeSwitcher initialTheme={initialTheme} />
+                <Separator
+                  orientation="vertical"
+                  className="mx-1 my-4 hidden sm:block"
+                />
+                <UserMenu portal={portal} user={user} />
+              </div>
+            </div>
+          </header>
+          <div
+            id="portal-content"
+            tabIndex={-1}
+            className={cn(
+              "mx-auto w-full flex-1 px-4 pt-6 pb-12 outline-none md:pr-6 md:pl-4",
+              contentWidth[portal],
+              portal === "student" && "pb-28 md:pb-12",
+            )}
+          >
+            <AnnouncementBanner announcements={announcements} />
+            {children}
+          </div>
+        </SidebarInset>
+        {portal === "student" ? <StudentTabBar /> : null}
+      </SidebarProvider>
+    </TooltipProvider>
+  );
+}

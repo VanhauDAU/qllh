@@ -25,7 +25,12 @@ export async function GET(request: Request) {
       data: await searchTeachers(actor, {
         query: url.searchParams.get("q") ?? undefined,
         status: url.searchParams.get("status") ?? undefined,
-        take: Number(url.searchParams.get("take") ?? 50),
+        source: url.searchParams.get("source") ?? undefined,
+        createdFrom: url.searchParams.get("from") ?? undefined,
+        createdTo: url.searchParams.get("to") ?? undefined,
+        sort: url.searchParams.get("sort") ?? undefined,
+        page: Number(url.searchParams.get("page") ?? 1),
+        pageSize: Number(url.searchParams.get("pageSize") ?? 20),
       }),
     });
   } catch (error) {

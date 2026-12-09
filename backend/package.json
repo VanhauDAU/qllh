@@ -12,12 +12,13 @@
     "admin:reset-totp": "node --env-file-if-exists=.env --import tsx scripts/reset-admin-totp.ts"
   },
   "dependencies": {
-    "@qllh/services": "workspace:*",
     "@qllh/database": "workspace:*",
-    "tsx": "^4.21.0",
+    "@qllh/domain": "workspace:*",
+    "@qllh/services": "workspace:*",
     "better-auth": "1.7.30",
     "pg-boss": "12.41.0",
-    "@qllh/domain": "workspace:*"
+    "tsx": "^4.21.0",
+    "zod": "^4.1.13"
   },
   "exports": {
     "./auth": "./src/auth.ts",

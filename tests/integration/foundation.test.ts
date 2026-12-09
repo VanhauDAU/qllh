@@ -6,7 +6,14 @@ import {
   createDatabaseClient,
   tenantTransaction,
 } from "@qllh/database";
-import { ensureBucket, storage, bucket, queue, logger } from "@qllh/services";
+import {
+  ensureBucket,
+  storage,
+  bucket,
+  queue,
+  logger,
+  getTeacherWorkspace,
+} from "@qllh/services";
 import {
   PutObjectCommand,
   GetObjectCommand,
@@ -21,6 +28,7 @@ const one = `test-one-${suffix}`,
   two = `test-two-${suffix}`,
   ws1 = `ws-one-${suffix}`,
   ws2 = `ws-two-${suffix}`;
+const provisioningId = `provisioning-${suffix}`;
 beforeAll(async () => {
   await admin.user.createMany({
     data: [
@@ -44,12 +52,31 @@ beforeAll(async () => {
       { id: ws2, ownerId: two, slug: ws2, name: "Test 2" },
     ],
   });
+  await admin.teacherProvisioning.create({
+    data: {
+      id: provisioningId,
+      userId: one,
+      workspaceId: ws1,
+      createdById: two,
+      tokenHash: `token-${suffix}`,
+      expiresAt: new Date(Date.now() + 60_000),
+      status: "ACTIVATED",
+    },
+  });
 });
 afterAll(async () => {
+  await admin.teacherProvisioning.deleteMany({ where: { id: provisioningId } });
   await admin.workspace.deleteMany({ where: { id: { in: [ws1, ws2] } } });
   await admin.user.deleteMany({ where: { id: { in: [one, two] } } });
   await admin.$disconnect();
   await db.$disconnect();
+});
+it("resolves a teacher workspace through provisioning before entering tenant RLS", async () => {
+  const workspace = await getTeacherWorkspace({ id: one, role: "TEACHER" });
+  expect(workspace.id).toBe(ws1);
+  await expect(
+    getTeacherWorkspace({ id: two, role: "TEACHER" }),
+  ).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
 });
 it("uses a non-owner runtime role and denies missing/cross-tenant context", async () => {
   const [role] = await db.$queryRaw<

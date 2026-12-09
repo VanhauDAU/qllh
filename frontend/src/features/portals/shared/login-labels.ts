@@ -43,5 +43,7 @@ export async function getPortalLoginLabels(
     devices: t("devices"),
     revoke: t("revoke"),
     unknownDevice: t("unknownDevice"),
+    // Admin dùng quy trình break-glass riêng, không tự đặt lại qua email.
+    forgotPassword: portal === "admin" ? undefined : t("forgotPassword"),
   };
 }

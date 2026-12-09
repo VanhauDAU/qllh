@@ -19,9 +19,26 @@ const settingRegistry = {
   "workspace.default_student_limit": z.coerce.number().int().min(1).max(5000),
   "ui.default_page_size": z.coerce.number().int().min(10).max(100),
   "auth.activation_hours": z.coerce.number().int().min(1).max(168),
+  // Tắt = bỏ qua ClamAV (vẫn kiểm tra định dạng/kích thước); xem quy tắc lưu trữ V1.
+  "media.virus_scan_enabled": z.union([
+    z.boolean(),
+    z.enum(["true", "false"]).transform((value) => value === "true"),
+  ]),
 } as const;
 
 export type SettingKey = keyof typeof settingRegistry;
+
+/** Giá trị mặc định khi chưa có bản ghi ghi đè (ADMIN-017/019). */
+export const settingDefaults: Record<SettingKey, string | number | boolean> = {
+  "workspace.default_storage_bytes":
+    M01_LIMITS.workspaceStorageBytes.toString(),
+  "workspace.default_course_limit": 100,
+  "workspace.default_class_limit": 50,
+  "workspace.default_student_limit": 500,
+  "ui.default_page_size": 20,
+  "auth.activation_hours": 72,
+  "media.virus_scan_enabled": true,
+};
 
 export async function getAdminDashboard(actor: M01Actor) {
   requireAdmin(actor);
@@ -34,67 +51,6 @@ export async function getAdminDashboard(actor: M01Actor) {
     ]);
     return { users, workspaces, outboxPending, lastBackup };
   });
-}
-
-export async function searchTeachers(
-  actor: M01Actor,
-  input: { query?: string; status?: string; take?: number } = {},
-) {
-  requireAdmin(actor);
-  const take = Math.min(Math.max(input.take ?? 50, 1), 100);
-  const query = input.query?.trim();
-  const status = [
-    "PENDING_ACTIVATION",
-    "ACTIVE",
-    "LOCKED",
-    "DELETION_PENDING",
-    "DELETED",
-  ].includes(input.status ?? "")
-    ? (input.status as
-        | "PENDING_ACTIVATION"
-        | "ACTIVE"
-        | "LOCKED"
-        | "DELETION_PENDING"
-        | "DELETED")
-    : undefined;
-  return actorTransaction(actor, (tx) =>
-    tx.user.findMany({
-      where: {
-        role: "TEACHER",
-        ...(status ? { status } : {}),
-        ...(query
-          ? {
-              OR: [
-                { id: { contains: query } },
-                { name: { contains: query, mode: "insensitive" } },
-                { email: { contains: query, mode: "insensitive" } },
-                { phoneE164: { contains: query } },
-              ],
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        phoneE164: true,
-        status: true,
-        createdAt: true,
-        workspaces: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            status: true,
-            limits: true,
-            usage: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
-      take,
-    }),
-  );
 }
 
 export async function emergencyLookupStudent(
@@ -112,8 +68,13 @@ export async function emergencyLookupStudent(
         id: true,
         email: true,
         role: true,
+        name: true,
         status: true,
         createdAt: true,
+        accountLocks: {
+          where: { releasedAt: null },
+          select: { id: true, kind: true, reason: true, expiresAt: true },
+        },
       },
     });
     if (!student || student.role !== "STUDENT")
@@ -128,21 +89,6 @@ export async function emergencyLookupStudent(
     });
     return student;
   });
-}
-
-export async function listAuditEvents(
-  actor: M01Actor,
-  input: { cursor?: Date; take?: number } = {},
-) {
-  requireAdmin(actor);
-  const take = Math.min(Math.max(input.take ?? 50, 1), 100);
-  return actorTransaction(actor, (tx) =>
-    tx.auditEvent.findMany({
-      where: input.cursor ? { createdAt: { lt: input.cursor } } : undefined,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take,
-    }),
-  );
 }
 
 export async function getAdminOperations(actor: M01Actor) {
@@ -202,7 +148,7 @@ export async function updateSystemSetting(
       ? await tx.systemSettingOverride.update({
           where: { id: current.id },
           data: {
-            value: value as string | number,
+            value: value as string | number | boolean,
             version: { increment: 1 },
             reason: input.reason.trim(),
             createdById: actor.id,
@@ -212,7 +158,7 @@ export async function updateSystemSetting(
           data: {
             key: input.key,
             scope: "SYSTEM",
-            value: value as string | number,
+            value: value as string | number | boolean,
             reason: input.reason.trim(),
             createdById: actor.id,
           },
@@ -317,17 +263,6 @@ export async function createSupportRequest(actor: M01Actor, rawInput: unknown) {
     });
     return request;
   });
-}
-
-export async function listSupportRequests(actor: M01Actor) {
-  requireAdmin(actor);
-  return actorTransaction(actor, (tx) =>
-    tx.supportRequest.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: { attachments: true },
-    }),
-  );
 }
 
 export async function createSystemAnnouncement(
