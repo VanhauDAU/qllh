@@ -1,0 +1,1307 @@
+/**
+ * Buổi học: tạo lẻ/bù/bổ sung, sửa theo phạm vi, công bố, hủy/khôi phục,
+ * hoàn thành/mở lại, xóa nháp, ghi chú riêng (thiết kế M03 mục 7.2, 8.4, 8.5;
+ * SCHEDULE-009–037). Mọi lệnh ghi khóa Workspace → lớp → buổi rồi đọc giờ DB.
+ */
+import { z } from "zod";
+import {
+  dstKey,
+  lessonBulkPublishSchema,
+  lessonCancelSchema,
+  lessonCompleteSchema,
+  lessonCreateSchema,
+  lessonNoteSchema,
+  lessonReopenSchema,
+  lessonUpdateSchema,
+  lessonVersionSchema,
+  resolveLessonTime,
+  weekdayOf,
+  type LessonChangeScope,
+  type LessonLocalOrigin,
+  type RecurrenceRule,
+} from "@qllh/domain";
+import type { Prisma } from "@qllh/database";
+import {
+  encryptField,
+  m02Error,
+  teacherTransaction,
+  type M02Actor,
+} from "../../m02/shared";
+import {
+  m03Error,
+  M03_EVENTS,
+  nextLessonCode,
+  readM03Settings,
+  runLessonHooks,
+} from "../shared";
+import {
+  addMonths,
+  assertLessonVersion,
+  assertNoOverlap,
+  emitScheduleEvent,
+  findLesson,
+  liveLessonCount,
+  lockClass,
+  lockLessons,
+  mapScheduleErrors,
+  teacherLesson,
+  writeRevision,
+  type LessonRow,
+  type Tx,
+} from "./common";
+
+const idSchema = z.string().min(1);
+const HOUR = 3_600_000;
+
+function minutesBetween(row: { startsAt: Date; endsAt: Date }) {
+  return Math.round((row.endsAt.getTime() - row.startsAt.getTime()) / 60_000);
+}
+
+function hookContext(
+  tx: Tx,
+  actor: M02Actor,
+  workspaceId: string,
+  now: Date,
+) {
+  return { tx, workspaceId, now, actorId: actor.id, requestId: actor.requestId };
+}
+
+async function classOf(tx: Tx, workspaceId: string, classId: string) {
+  const row = await tx.classroom.findFirst({
+    where: { workspaceId, id: classId },
+    select: {
+      id: true,
+      status: true,
+      timezone: true,
+      mode: true,
+      location: true,
+      meetingUrlCipher: true,
+      meetingUrlKeyVer: true,
+    },
+  });
+  if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
+  return row;
+}
+
+function assertClassWritable(status: string, publish: boolean) {
+  if (status !== "DRAFT" && status !== "ACTIVE")
+    throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_STATE" });
+  if (publish && status !== "ACTIVE")
+    throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
+}
+
+/** Link sau khi áp hình thức: buổi trực tiếp không giữ link (CHECK DB). */
+function linkFields(
+  mode: "ONLINE" | "IN_PERSON",
+  cipher: Uint8Array | null,
+  keyVersion: number | null,
+) {
+  return mode === "ONLINE" && cipher
+    ? {
+        meetingUrlCipher: cipher as Uint8Array<ArrayBuffer>,
+        meetingUrlKeyVer: keyVersion,
+      }
+    : { meetingUrlCipher: null, meetingUrlKeyVer: null };
+}
+
+function sameBytes(a: Uint8Array | null, b: Uint8Array | null) {
+  if (a === null || b === null) return a === b;
+  return Buffer.from(a).equals(Buffer.from(b));
+}
+
+// ---------------------------------------------------------------------------
+// Đọc
+// ---------------------------------------------------------------------------
+
+/** Tab Lịch học của lớp: danh sách buổi + thống kê số buổi (mục 8.11). */
+export async function listClassLessons(actor: M02Actor, classId: string) {
+  idSchema.parse(classId);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const classroom = await tx.classroom.findFirst({
+        where: { workspaceId, id: classId },
+        select: {
+          id: true,
+          status: true,
+          timezone: true,
+          plannedSessions: true,
+        },
+      });
+      if (!classroom) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
+      const [rows, recurrences, [clock]] = await Promise.all([
+        tx.lesson.findMany({
+          where: { workspaceId, classId },
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        }),
+        tx.recurrence.findMany({
+          where: { workspaceId, classId, status: "ACTIVE" },
+          select: { id: true, rule: true, timezone: true, localStartDate: true },
+        }),
+        tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`,
+      ]);
+      const lessons = rows.map(teacherLesson);
+      const count = (predicate: (row: LessonRow) => boolean) =>
+        rows.filter(predicate).length;
+      const scheduled = count(
+        (row) => row.status === "SCHEDULED" || row.status === "COMPLETED",
+      );
+      const completed = count((row) => row.status === "COMPLETED");
+      return {
+        classId,
+        classStatus: classroom.status,
+        timezone: classroom.timezone,
+        now: clock!.now,
+        lessons,
+        recurrences: recurrences.map((item) => ({
+          id: item.id,
+          timezone: item.timezone,
+          localStartDate: item.localStartDate.toISOString().slice(0, 10),
+          rule: item.rule as RecurrenceRule,
+        })),
+        stats: {
+          planned: classroom.plannedSessions,
+          scheduled,
+          completed,
+          cancelled: count((row) => row.status === "CANCELLED"),
+          makeup: count(
+            (row) => row.kind === "MAKEUP" && row.status !== "CANCELLED",
+          ),
+          drafts: count((row) => row.status === "DRAFT"),
+          /** Đã qua giờ kết thúc mà chưa hoàn thành (việc cần làm — Q04). */
+          overdue: count(
+            (row) =>
+              row.status === "SCHEDULED" &&
+              row.endsAt.getTime() <= clock!.now.getTime(),
+          ),
+        },
+      };
+    },
+  );
+}
+
+/** Chi tiết một buổi cho giáo viên: link, ghi chú riêng, lịch sử thay đổi. */
+export async function getLesson(actor: M02Actor, lessonId: string) {
+  idSchema.parse(lessonId);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const row = await findLesson(tx, workspaceId, lessonId);
+      const [note, revisions, makeup, absences, classroom] = await Promise.all([
+        tx.lessonPrivateNote.findFirst({ where: { workspaceId, lessonId } }),
+        tx.lessonRevision.findMany({
+          where: { workspaceId, lessonId },
+          orderBy: { version: "desc" },
+          take: 50,
+          select: {
+            version: true,
+            kind: true,
+            scope: true,
+            before: true,
+            after: true,
+            reason: true,
+            createdAt: true,
+          },
+        }),
+        tx.lesson.findFirst({
+          where: {
+            workspaceId,
+            makeupForId: lessonId,
+            status: { not: "CANCELLED" },
+          },
+          select: { id: true, code: true, startsAt: true, status: true },
+        }),
+        tx.absenceRequest.count({
+          where: {
+            workspaceId,
+            lessonId,
+            status: { in: ["PENDING", "APPROVED"] },
+          },
+        }),
+        tx.classroom.findFirst({
+          where: { workspaceId, id: row.classId },
+          select: { id: true, code: true, name: true, status: true },
+        }),
+      ]);
+      return {
+        lesson: teacherLesson(row),
+        classroom,
+        note: note ? { body: note.body, version: note.version } : null,
+        revisions,
+        makeup,
+        currentAbsences: absences,
+      };
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tạo buổi lẻ / bù / bổ sung (SCHEDULE-009–012, 033, 035)
+// ---------------------------------------------------------------------------
+
+export async function createLesson(
+  actor: M02Actor,
+  classId: string,
+  rawInput: unknown,
+) {
+  idSchema.parse(classId);
+  const input = lessonCreateSchema.parse(rawInput);
+  return mapScheduleErrors(() =>
+    teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+      lockClass(tx, workspaceId, [classId], async (lock) => {
+        const classroom = await classOf(tx, workspaceId, classId);
+        assertClassWritable(classroom.status, input.publish);
+        if (input.makeupForId) {
+          const original = await findLesson(tx, workspaceId, input.makeupForId);
+          if (original.classId !== classId || original.status !== "CANCELLED")
+            throw m03Error("LESSON_STATE_INVALID", {
+              reason: "MAKEUP_NOT_CANCELLED",
+            });
+        }
+        const time = resolveLessonTime({
+          localDate: input.localDate,
+          startLocal: input.startLocal,
+          durationMin: input.durationMin,
+          timezone: classroom.timezone,
+          dstChoice: input.dstChoice,
+        });
+        if (!time.ok)
+          throw m03Error("DST_CHOICE_REQUIRED", {
+            dates: [
+              {
+                localDate: input.localDate,
+                startLocal: input.startLocal,
+                dst: time.dst,
+              },
+            ],
+          });
+        const past = time.startsAt.getTime() < lock.now.getTime();
+        if (past && !input.pastReason) throw m03Error("PAST_REASON_REQUIRED");
+        const settings = await readM03Settings(tx, [
+          "schedule.max_lessons_per_class",
+          "schedule.horizon_months",
+        ]);
+        if (
+          (await liveLessonCount(tx, workspaceId, classId)) + 1 >
+          settings["schedule.max_lessons_per_class"]
+        )
+          throw m03Error("LESSON_LIMIT_REACHED");
+        if (
+          time.startsAt.getTime() >
+          addMonths(lock.now, settings["schedule.horizon_months"]).getTime()
+        )
+          throw m03Error("LESSON_HORIZON_EXCEEDED");
+        if (input.publish)
+          await assertNoOverlap(tx, workspaceId, [time], []);
+
+        const overridden =
+          input.mode !== undefined ||
+          input.location !== undefined ||
+          input.meetingUrl !== undefined;
+        const mode = input.mode ?? classroom.mode;
+        const encrypted =
+          input.meetingUrl === undefined
+            ? {
+                cipher: classroom.meetingUrlCipher,
+                keyVersion: classroom.meetingUrlKeyVer,
+              }
+            : input.meetingUrl
+              ? encryptField(input.meetingUrl)
+              : { cipher: null, keyVersion: null };
+        const code = await nextLessonCode(tx, classId);
+        const created = await tx.lesson.create({
+          data: {
+            workspaceId,
+            classId,
+            makeupForId: input.makeupForId ?? null,
+            code,
+            title: input.title ?? null,
+            plan: input.plan ?? null,
+            startsAt: time.startsAt,
+            endsAt: time.endsAt,
+            timezone: classroom.timezone,
+            localOrigin: {
+              localDate: input.localDate,
+              startLocal: input.startLocal,
+              endLocal: time.endLocal,
+              ...(time.dstChoice ? { dstChoice: time.dstChoice } : {}),
+            },
+            mode,
+            modeOverridden: overridden,
+            location:
+              input.location !== undefined
+                ? input.location
+                : classroom.location,
+            ...linkFields(mode, encrypted.cipher, encrypted.keyVersion),
+            kind: input.kind,
+            status: input.publish ? "SCHEDULED" : "DRAFT",
+            publishedAt: input.publish ? lock.now : null,
+            pastCreationReason: past ? input.pastReason! : null,
+            createdById: actor.id,
+            version: input.publish ? 1 : 0,
+          },
+        });
+        await writeRevision(tx, {
+          workspaceId,
+          lesson: { ...created, version: 0, status: "DRAFT" },
+          kind: "CREATED",
+          scope: "THIS",
+          reason: created.pastCreationReason,
+          actorId: actor.id,
+        });
+        if (input.publish)
+          await writeRevision(tx, {
+            workspaceId,
+            lesson: created,
+            kind: "PUBLISHED",
+            scope: "THIS",
+            actorId: actor.id,
+          });
+        await emitScheduleEvent(tx, {
+          actor,
+          workspaceId,
+          event: M03_EVENTS.lessonCreated,
+          classId,
+          lessonIds: [created.id],
+          dedupe: created.id,
+          extra: { kind: input.kind },
+          outbox: false,
+        });
+        if (input.publish)
+          await emitScheduleEvent(tx, {
+            actor,
+            workspaceId,
+            event: M03_EVENTS.lessonsPublished,
+            classId,
+            lessonIds: [created.id],
+            dedupe: `${created.id}:${created.version}`,
+          });
+        return teacherLesson(created);
+      }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Sửa buổi theo phạm vi (SCHEDULE-027–031, 038, 045)
+// ---------------------------------------------------------------------------
+
+type PlannedChange = {
+  before: LessonRow;
+  data: Prisma.LessonUncheckedUpdateInput & {
+    startsAt: Date;
+    endsAt: Date;
+    localOrigin: LessonLocalOrigin;
+  };
+  timeChanged: boolean;
+  linkChanged: boolean;
+  fieldChanged: boolean;
+};
+
+/** Áp các trường không phải thời gian (hình thức, địa điểm, link, tiêu đề, nội dung). */
+function applyFields(
+  row: LessonRow,
+  input: z.infer<typeof lessonUpdateSchema>,
+  encrypted: { cipher: Uint8Array; keyVersion: number } | null,
+) {
+  const mode = input.mode ?? row.mode;
+  const nextCipher =
+    input.meetingUrl === undefined
+      ? row.meetingUrlCipher
+      : (encrypted?.cipher ?? null);
+  const nextKey =
+    input.meetingUrl === undefined
+      ? row.meetingUrlKeyVer
+      : (encrypted?.keyVersion ?? null);
+  const link = linkFields(mode, nextCipher, nextKey);
+  const location =
+    input.location !== undefined ? input.location : row.location;
+  const title = input.title !== undefined ? input.title : row.title;
+  const plan = input.plan !== undefined ? input.plan : row.plan;
+  const linkChanged =
+    !sameBytes(link.meetingUrlCipher, row.meetingUrlCipher) ||
+    mode !== row.mode;
+  const fieldChanged =
+    linkChanged ||
+    location !== row.location ||
+    title !== row.title ||
+    plan !== row.plan;
+  return {
+    data: {
+      mode,
+      location,
+      title,
+      plan,
+      ...link,
+      ...(input.mode !== undefined ||
+      input.location !== undefined ||
+      input.meetingUrl !== undefined
+        ? { modeOverridden: true }
+        : {}),
+    },
+    linkChanged,
+    fieldChanged,
+  };
+}
+
+function planTime(
+  row: LessonRow,
+  target: { localDate: string; startLocal: string; durationMin: number },
+  dstChoices: Record<string, string>,
+) {
+  const choice = dstChoices[dstKey(target.localDate, target.startLocal)] as
+    | Parameters<typeof resolveLessonTime>[0]["dstChoice"]
+    | undefined;
+  const origin = row.localOrigin as LessonLocalOrigin;
+  const unchanged =
+    target.localDate === origin.localDate &&
+    target.startLocal === origin.startLocal &&
+    target.durationMin === minutesBetween(row);
+  if (unchanged)
+    return {
+      ok: true as const,
+      startsAt: row.startsAt,
+      endsAt: row.endsAt,
+      origin,
+    };
+  const time = resolveLessonTime({
+    ...target,
+    timezone: row.timezone,
+    dstChoice: choice ?? null,
+  });
+  if (!time.ok) return { ok: false as const, dst: time.dst, ...target };
+  return {
+    ok: true as const,
+    startsAt: time.startsAt,
+    endsAt: time.endsAt,
+    origin: {
+      localDate: target.localDate,
+      startLocal: target.startLocal,
+      endLocal: time.endLocal,
+      ...(time.dstChoice ? { dstChoice: time.dstChoice } : {}),
+    } as LessonLocalOrigin,
+  };
+}
+
+export async function updateLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  idSchema.parse(lessonId);
+  const input = lessonUpdateSchema.parse(rawInput);
+  const encrypted = input.meetingUrl ? encryptField(input.meetingUrl) : null;
+  return mapScheduleErrors(() =>
+    teacherTransaction(
+      actor,
+      { write: true },
+      async ({ tx, workspaceId }) => {
+        const probe = await findLesson(tx, workspaceId, lessonId);
+        return lockClass(tx, workspaceId, [probe.classId], async (lock) => {
+          const now = lock.now;
+          const anchor = (await lockLessons(tx, workspaceId, [lessonId])).get(
+            lessonId,
+          )!;
+          assertLessonVersion(anchor, input.expectedVersion);
+          if (anchor.status === "CANCELLED")
+            throw m03Error("LESSON_STATE_INVALID", { reason: "CANCELLED" });
+          const anchorOrigin = anchor.localOrigin as LessonLocalOrigin;
+          const scope: LessonChangeScope = input.scope;
+
+          // --- chọn các buổi chịu ảnh hưởng
+          let targets: LessonRow[] = [anchor];
+          if (scope !== "THIS") {
+            if (!anchor.recurrenceId)
+              throw m03Error("LESSON_STATE_INVALID", { reason: "NOT_SERIES" });
+            if (input.localDate && input.localDate !== anchorOrigin.localDate)
+              throw m03Error("LESSON_STATE_INVALID", {
+                reason: "SERIES_DATE_CHANGE",
+              });
+            const from =
+              scope === "THIS_AND_FOLLOWING" &&
+              anchor.startsAt.getTime() > now.getTime()
+                ? anchor.startsAt
+                : now;
+            const series = await tx.lesson.findMany({
+              where: {
+                workspaceId,
+                recurrenceId: anchor.recurrenceId,
+                status: { in: ["DRAFT", "SCHEDULED"] },
+                startsAt: { gte: from },
+                ...(input.overrideExceptions
+                  ? {}
+                  : { OR: [{ isSeriesException: false }, { id: lessonId }] }),
+              },
+              orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+            });
+            const locked = await lockLessons(
+              tx,
+              workspaceId,
+              series.map((row) => row.id),
+            );
+            targets = series
+              .map((row) => locked.get(row.id)!)
+              .filter((row) => row.startsAt.getTime() > now.getTime());
+            if (!targets.some((row) => row.id === lessonId)) {
+              // Buổi đang chọn đã bắt đầu: chỉ áp cho các buổi sau.
+              if (targets.length === 0)
+                throw m03Error("LESSON_STATE_INVALID", {
+                  reason: "NO_FUTURE_LESSONS",
+                });
+            }
+          }
+
+          // --- giờ mới: cả chuỗi chỉ đổi buổi cùng "khung" (thứ + giờ bắt đầu)
+          const timeRequested =
+            input.localDate !== undefined ||
+            input.startLocal !== undefined ||
+            input.durationMin !== undefined;
+          const sameSlot = (row: LessonRow) => {
+            const origin = row.localOrigin as LessonLocalOrigin;
+            return (
+              weekdayOf(origin.localDate) === weekdayOf(anchorOrigin.localDate) &&
+              origin.startLocal === anchorOrigin.startLocal
+            );
+          };
+          const plans: PlannedChange[] = [];
+          const dstMissing: Array<{
+            localDate: string;
+            startLocal: string;
+            dst: string;
+          }> = [];
+          for (const row of targets) {
+            const origin = row.localOrigin as LessonLocalOrigin;
+            const applyTime = timeRequested && (scope === "THIS" || sameSlot(row));
+            const time = applyTime
+              ? planTime(
+                  row,
+                  {
+                    localDate:
+                      scope === "THIS"
+                        ? (input.localDate ?? origin.localDate)
+                        : origin.localDate,
+                    startLocal: input.startLocal ?? origin.startLocal,
+                    durationMin: input.durationMin ?? minutesBetween(row),
+                  },
+                  input.dstChoices,
+                )
+              : {
+                  ok: true as const,
+                  startsAt: row.startsAt,
+                  endsAt: row.endsAt,
+                  origin,
+                };
+            if (!time.ok) {
+              dstMissing.push({
+                localDate: time.localDate,
+                startLocal: time.startLocal,
+                dst: time.dst,
+              });
+              continue;
+            }
+            const fields = applyFields(row, input, encrypted);
+            const timeChanged =
+              time.startsAt.getTime() !== row.startsAt.getTime() ||
+              time.endsAt.getTime() !== row.endsAt.getTime();
+            plans.push({
+              before: row,
+              data: {
+                ...fields.data,
+                startsAt: time.startsAt,
+                endsAt: time.endsAt,
+                localOrigin: time.origin,
+              },
+              timeChanged,
+              linkChanged: fields.linkChanged,
+              fieldChanged: fields.fieldChanged,
+            });
+          }
+          if (dstMissing.length > 0)
+            throw m03Error("DST_CHOICE_REQUIRED", { dates: dstMissing });
+
+          // --- lý do: sửa sai buổi đã bắt đầu/đã hoàn thành; sát giờ; đặt vào quá khứ
+          const settings = await readM03Settings(tx, [
+            "schedule.short_notice_hours",
+          ]);
+          const shortNotice = settings["schedule.short_notice_hours"] * HOUR;
+          const correction =
+            scope === "THIS" &&
+            anchor.status !== "DRAFT" &&
+            (anchor.status === "COMPLETED" ||
+              anchor.startsAt.getTime() <= now.getTime());
+          const changed = plans.filter(
+            (plan) => plan.timeChanged || plan.fieldChanged,
+          );
+          if (correction && changed.length > 0 && !input.reason)
+            throw m03Error("CORRECTION_REASON_REQUIRED");
+          const rescheduledLive = changed.filter(
+            (plan) => plan.timeChanged && plan.before.status !== "DRAFT",
+          );
+          if (
+            !correction &&
+            !input.reason &&
+            rescheduledLive.some(
+              (plan) =>
+                plan.before.startsAt.getTime() - now.getTime() < shortNotice ||
+                plan.data.startsAt.getTime() - now.getTime() < shortNotice,
+            )
+          )
+            throw m03Error("SHORT_NOTICE_REASON_REQUIRED");
+          if (
+            !correction &&
+            !input.reason &&
+            changed.some(
+              (plan) =>
+                plan.timeChanged &&
+                plan.data.startsAt.getTime() < now.getTime(),
+            )
+          )
+            throw m03Error("PAST_REASON_REQUIRED");
+
+          // --- trùng lịch (chỉ buổi đã công bố/hoàn thành)
+          const liveRanges = changed
+            .filter((plan) => plan.timeChanged && plan.before.status !== "DRAFT")
+            .map((plan) => ({
+              startsAt: plan.data.startsAt,
+              endsAt: plan.data.endsAt,
+            }));
+          if (liveRanges.length > 0)
+            await assertNoOverlap(
+              tx,
+              workspaceId,
+              liveRanges,
+              targets.map((row) => row.id),
+            );
+
+          const affectedAbsences = await tx.absenceRequest.count({
+            where: {
+              workspaceId,
+              lessonId: { in: rescheduledLive.map((plan) => plan.before.id) },
+              status: { in: ["PENDING", "APPROVED"] },
+            },
+          });
+          if (input.dryRun)
+            return {
+              dryRun: true as const,
+              scope,
+              lessons: changed.map((plan) => ({
+                id: plan.before.id,
+                code: plan.before.code,
+                status: plan.before.status,
+                before: {
+                  startsAt: plan.before.startsAt,
+                  endsAt: plan.before.endsAt,
+                },
+                after: {
+                  startsAt: plan.data.startsAt,
+                  endsAt: plan.data.endsAt,
+                },
+                timeChanged: plan.timeChanged,
+                linkChanged: plan.linkChanged,
+              })),
+              skippedExceptions:
+                scope === "THIS" || input.overrideExceptions
+                  ? 0
+                  : await tx.lesson.count({
+                      where: {
+                        workspaceId,
+                        recurrenceId: anchor.recurrenceId,
+                        isSeriesException: true,
+                        status: { in: ["DRAFT", "SCHEDULED"] },
+                        startsAt: { gt: now },
+                        id: { not: lessonId },
+                      },
+                    }),
+              affectedAbsences,
+            };
+          if (changed.length === 0)
+            return {
+              dryRun: false as const,
+              lessons: targets.map(teacherLesson),
+            };
+
+          // --- tách chuỗi khi đổi giờ cả chuỗi (mục 8.4)
+          let splitId: string | null = null;
+          if (scope !== "THIS" && changed.some((plan) => plan.timeChanged)) {
+            const old = await tx.recurrence.findFirst({
+              where: { workspaceId, id: anchor.recurrenceId! },
+            });
+            if (old) {
+              const rule = old.rule as RecurrenceRule;
+              const slots = rule.slots.map((slot) =>
+                slot.weekday === weekdayOf(anchorOrigin.localDate) &&
+                slot.startLocal === anchorOrigin.startLocal
+                  ? {
+                      ...slot,
+                      startLocal: input.startLocal ?? slot.startLocal,
+                      durationMin: input.durationMin ?? slot.durationMin,
+                    }
+                  : slot,
+              );
+              const first = changed[0]!.data.localOrigin.localDate;
+              const split = await tx.recurrence.create({
+                data: {
+                  workspaceId,
+                  classId: old.classId,
+                  timezone: old.timezone,
+                  localStartDate: new Date(`${first}T00:00:00.000Z`),
+                  rule: {
+                    ...rule,
+                    slots,
+                    dstChoices: { ...rule.dstChoices, ...input.dstChoices },
+                  } as unknown as Prisma.InputJsonObject,
+                  splitFromId: old.id,
+                  createdById: actor.id,
+                },
+              });
+              await tx.recurrence.update({
+                where: { id: old.id },
+                data: { status: "ENDED", version: { increment: 1 } },
+              });
+              splitId = split.id;
+              await emitScheduleEvent(tx, {
+                actor,
+                workspaceId,
+                event: M03_EVENTS.recurrenceSplit,
+                classId: old.classId,
+                lessonIds: changed.map((plan) => plan.before.id),
+                targetType: "Recurrence",
+                targetId: split.id,
+                dedupe: split.id,
+                extra: { recurrenceId: split.id, splitFromId: old.id },
+                outbox: false,
+              });
+            }
+          }
+
+          // --- ghi
+          const results: LessonRow[] = [];
+          for (const plan of changed) {
+            const before = plan.before;
+            const inSeries = before.recurrenceId !== null;
+            const updated = await tx.lesson.update({
+              where: { id: before.id },
+              data: {
+                ...plan.data,
+                localOrigin: plan.data.localOrigin as Prisma.InputJsonObject,
+                ...(scope === "THIS" && inSeries
+                  ? { isSeriesException: true }
+                  : {}),
+                ...(splitId && plan.timeChanged ? { recurrenceId: splitId } : {}),
+                ...(before.status === "DRAFT" &&
+                plan.data.startsAt.getTime() < now.getTime()
+                  ? { pastCreationReason: input.reason ?? null }
+                  : {}),
+                version: { increment: 1 },
+              },
+            });
+            results.push(updated);
+            await writeRevision(tx, {
+              workspaceId,
+              lesson: updated,
+              kind: correction
+                ? "CORRECTED"
+                : plan.timeChanged && before.status !== "DRAFT"
+                  ? "RESCHEDULED"
+                  : "EDITED",
+              scope,
+              before,
+              reason: input.reason ?? null,
+              actorId: actor.id,
+              linkChanged: plan.linkChanged,
+            });
+          }
+          const live = results.filter((row) => row.status !== "DRAFT");
+          const timeIds = changed
+            .filter((plan) => plan.timeChanged && plan.before.status !== "DRAFT")
+            .map((plan) => plan.before.id);
+          const fieldIds = changed
+            .filter(
+              (plan) =>
+                plan.before.status !== "DRAFT" &&
+                !plan.timeChanged &&
+                plan.fieldChanged,
+            )
+            .map((plan) => plan.before.id);
+          const classId = anchor.classId;
+          const stamp = `${lessonId}:${anchor.version + 1}:${scope}`;
+          if (correction && live.length > 0)
+            await emitScheduleEvent(tx, {
+              actor,
+              workspaceId,
+              event: M03_EVENTS.lessonCorrected,
+              classId,
+              lessonIds: live.map((row) => row.id),
+              dedupe: stamp,
+              reason: input.reason,
+              extra: { timeChanged: timeIds.length > 0 },
+            });
+          else {
+            if (timeIds.length > 0)
+              await emitScheduleEvent(tx, {
+                actor,
+                workspaceId,
+                event: M03_EVENTS.lessonRescheduled,
+                classId,
+                lessonIds: timeIds,
+                dedupe: `${stamp}:time`,
+                reason: input.reason,
+                extra: { scope },
+              });
+            if (fieldIds.length > 0)
+              await emitScheduleEvent(tx, {
+                actor,
+                workspaceId,
+                event: M03_EVENTS.lessonUpdated,
+                classId,
+                lessonIds: fieldIds,
+                dedupe: `${stamp}:fields`,
+                extra: {
+                  scope,
+                  linkChanged: changed.some((plan) => plan.linkChanged),
+                },
+              });
+          }
+          const draftIds = results
+            .filter((row) => row.status === "DRAFT")
+            .map((row) => row.id);
+          if (draftIds.length > 0)
+            await emitScheduleEvent(tx, {
+              actor,
+              workspaceId,
+              event: M03_EVENTS.lessonUpdated,
+              classId,
+              lessonIds: draftIds,
+              dedupe: `${stamp}:drafts`,
+              outbox: false,
+            });
+          if (timeIds.length > 0)
+            await runLessonHooks(hookContext(tx, actor, workspaceId, now), {
+              kind: "rescheduled",
+              lessonIds: timeIds,
+            });
+          return { dryRun: false as const, lessons: results.map(teacherLesson) };
+        });
+      },
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Công bố (SCHEDULE-020–026, 047)
+// ---------------------------------------------------------------------------
+
+async function publishIn(
+  tx: Tx,
+  actor: M02Actor,
+  workspaceId: string,
+  items: ReadonlyArray<{ id: string; expectedVersion: number }>,
+) {
+  const probes = await tx.lesson.findMany({
+    where: { workspaceId, id: { in: items.map((item) => item.id) } },
+    select: { id: true, classId: true },
+  });
+  if (probes.length !== new Set(items.map((item) => item.id)).size)
+    throw m03Error("LESSON_NOT_FOUND");
+  const classIds = [...new Set(probes.map((probe) => probe.classId))];
+  return lockClass(tx, workspaceId, classIds, async (lock) => {
+    for (const klass of lock.classes.values())
+      if (klass.status !== "ACTIVE")
+        throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
+    const rows = await lockLessons(
+      tx,
+      workspaceId,
+      items.map((item) => item.id),
+    );
+    for (const item of items) {
+      const row = rows.get(item.id)!;
+      assertLessonVersion(row, item.expectedVersion);
+      if (row.status !== "DRAFT")
+        throw m03Error("LESSON_STATE_INVALID", {
+          reason: "NOT_DRAFT",
+          code: row.code,
+        });
+    }
+    const list = items.map((item) => rows.get(item.id)!);
+    await assertNoOverlap(
+      tx,
+      workspaceId,
+      list,
+      list.map((row) => row.id),
+    );
+    const published: LessonRow[] = [];
+    for (const row of list) {
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: {
+          status: "SCHEDULED",
+          publishedAt: lock.now,
+          version: { increment: 1 },
+        },
+      });
+      published.push(updated);
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "PUBLISHED",
+        scope: items.length > 1 ? "BULK" : "THIS",
+        actorId: actor.id,
+      });
+    }
+    // Gộp theo lớp + lô: một thông báo/học viên (SCHEDULE-047).
+    for (const classId of classIds) {
+      const ids = published
+        .filter((row) => row.classId === classId)
+        .map((row) => row.id);
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonsPublished,
+        classId,
+        lessonIds: ids,
+        dedupe: `${classId}:${ids.join(",")}:${lock.now.getTime()}`,
+      });
+    }
+    return published.map(teacherLesson);
+  });
+}
+
+export async function publishLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  idSchema.parse(lessonId);
+  const input = lessonVersionSchema.parse(rawInput);
+  return mapScheduleErrors(() =>
+    teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
+      const [lesson] = await publishIn(tx, actor, workspaceId, [
+        { id: lessonId, expectedVersion: input.expectedVersion },
+      ]);
+      return lesson!;
+    }),
+  );
+}
+
+export async function publishLessons(actor: M02Actor, rawInput: unknown) {
+  const input = lessonBulkPublishSchema.parse(rawInput);
+  return mapScheduleErrors(() =>
+    teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+      publishIn(tx, actor, workspaceId, input.lessons),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Chuyển trạng thái một buổi
+// ---------------------------------------------------------------------------
+
+async function withLockedLesson<T>(
+  actor: M02Actor,
+  lessonId: string,
+  expectedVersion: number,
+  work: (input: {
+    tx: Tx;
+    workspaceId: string;
+    row: LessonRow;
+    now: Date;
+    classStatus: string;
+  }) => Promise<T>,
+) {
+  idSchema.parse(lessonId);
+  return mapScheduleErrors(() =>
+    teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
+      const probe = await findLesson(tx, workspaceId, lessonId);
+      return lockClass(tx, workspaceId, [probe.classId], async (lock) => {
+        const row = (await lockLessons(tx, workspaceId, [lessonId])).get(
+          lessonId,
+        )!;
+        assertLessonVersion(row, expectedVersion);
+        return work({
+          tx,
+          workspaceId,
+          row,
+          now: lock.now,
+          classStatus: lock.classes.get(row.classId)!.status,
+        });
+      });
+    }),
+  );
+}
+
+/** Hủy buổi đã công bố: lý do bắt buộc (SCHEDULE-032). */
+export async function cancelLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonCancelSchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row, now }) => {
+      if (row.status !== "SCHEDULED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: {
+          status: "CANCELLED",
+          cancelledAt: now,
+          cancelReason: input.reason,
+          version: { increment: 1 },
+        },
+      });
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "CANCELLED",
+        scope: "THIS",
+        before: row,
+        reason: input.reason,
+        actorId: actor.id,
+      });
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonCancelled,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: `${row.id}:${updated.version}`,
+        reason: input.reason,
+      });
+      await runLessonHooks(hookContext(tx, actor, workspaceId, now), {
+        kind: "cancelled",
+        lessonIds: [row.id],
+      });
+      return teacherLesson(updated);
+    },
+  );
+}
+
+/** Khôi phục buổi đã hủy (SCHEDULE-034): không có buổi bù hiệu lực, không trùng. */
+export async function restoreLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonVersionSchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row, now, classStatus }) => {
+      if (row.status !== "CANCELLED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      if (classStatus !== "ACTIVE")
+        throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
+      const makeup = await tx.lesson.findFirst({
+        where: { workspaceId, makeupForId: row.id, status: { not: "CANCELLED" } },
+        select: { code: true },
+      });
+      if (makeup) throw m03Error("MAKEUP_EXISTS", { code: makeup.code });
+      await assertNoOverlap(tx, workspaceId, [row], [row.id]);
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: {
+          status: "SCHEDULED",
+          cancelledAt: null,
+          cancelReason: null,
+          version: { increment: 1 },
+        },
+      });
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "RESTORED",
+        scope: "THIS",
+        before: row,
+        actorId: actor.id,
+      });
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonRestored,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: `${row.id}:${updated.version}`,
+      });
+      await runLessonHooks(hookContext(tx, actor, workspaceId, now), {
+        kind: "restored",
+        lessonIds: [row.id],
+      });
+      return teacherLesson(updated);
+    },
+  );
+}
+
+/** Đánh dấu hoàn thành; trước giờ kết thúc cần lý do (SCHEDULE-036/037). */
+export async function completeLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonCompleteSchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row, now }) => {
+      if (row.status !== "SCHEDULED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      const early = now.getTime() < row.endsAt.getTime();
+      if (early && !input.reason)
+        throw m03Error("LESSON_STATE_INVALID", { reason: "EARLY_NEEDS_REASON" });
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: {
+          status: "COMPLETED",
+          completedAt: now,
+          completionNote: input.note ?? null,
+          version: { increment: 1 },
+        },
+      });
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "COMPLETED",
+        scope: "THIS",
+        reason: early ? input.reason : null,
+        actorId: actor.id,
+      });
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonCompleted,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: `${row.id}:${updated.version}`,
+        reason: early ? input.reason : null,
+        extra: { early },
+        outbox: false,
+      });
+      return teacherLesson(updated);
+    },
+  );
+}
+
+/** Mở lại buổi đã hoàn thành để sửa sai (lý do + audit; join vẫn bị chặn theo giờ). */
+export async function reopenLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonReopenSchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row }) => {
+      if (row.status !== "COMPLETED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: {
+          status: "SCHEDULED",
+          completedAt: null,
+          completionNote: null,
+          version: { increment: 1 },
+        },
+      });
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "REOPENED",
+        scope: "THIS",
+        before: row,
+        reason: input.reason,
+        actorId: actor.id,
+      });
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonReopened,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: `${row.id}:${updated.version}`,
+        reason: input.reason,
+        outbox: false,
+      });
+      return teacherLesson(updated);
+    },
+  );
+}
+
+/** Xóa buổi nháp không phụ thuộc (mã không tái dùng — M03-D13). */
+export async function deleteDraftLesson(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonVersionSchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row }) => {
+      if (row.status !== "DRAFT")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      const dependents = await tx.lesson.count({
+        where: { workspaceId, makeupForId: row.id },
+      });
+      if (dependents > 0) throw m03Error("LESSON_HAS_DEPENDENTS");
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonDeleted,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: row.id,
+        extra: { code: row.code },
+        outbox: false,
+      });
+      // LessonRevision xóa theo FK ON DELETE CASCADE (runtime không có quyền DELETE).
+      await tx.lesson.delete({ where: { id: row.id } });
+      return { id: row.id, deleted: true };
+    },
+  );
+}
+
+/** Ghi chú riêng của giáo viên cho buổi — không vào DTO học viên. */
+export async function saveLessonNote(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  idSchema.parse(lessonId);
+  const input = lessonNoteSchema.parse(rawInput);
+  return teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
+    await findLesson(tx, workspaceId, lessonId);
+    const current = await tx.lessonPrivateNote.findFirst({
+      where: { workspaceId, lessonId },
+    });
+    if ((current?.version ?? null) !== input.expectedVersion)
+      throw m03Error("LESSON_STATE_INVALID", {
+        reason: "STALE_VERSION",
+        expected: input.expectedVersion,
+        actual: current?.version ?? null,
+      });
+    const body = input.body.trim();
+    if (!body) {
+      if (current)
+        await tx.lessonPrivateNote.delete({ where: { lessonId } });
+      return { body: "", version: null };
+    }
+    const saved = current
+      ? await tx.lessonPrivateNote.update({
+          where: { lessonId },
+          data: { body, updatedById: actor.id, version: { increment: 1 } },
+        })
+      : await tx.lessonPrivateNote.create({
+          data: { workspaceId, lessonId, body, updatedById: actor.id },
+        });
+    return { body: saved.body, version: saved.version };
+  });
+}

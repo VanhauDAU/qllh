@@ -1,0 +1,669 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db } from "@qllh/database";
+import { addLocalDays, instantToLocal, type RecurrenceRule } from "@qllh/domain";
+import {
+  cancelLesson,
+  completeClass,
+  completeLesson,
+  createHoliday,
+  createLesson,
+  createSchedule,
+  createScheduleFromPlan,
+  createSystemHoliday,
+  deleteDraftLesson,
+  deleteSystemHoliday,
+  getLesson,
+  joinLesson,
+  listClassLessons,
+  listLessons,
+  memberCalendar,
+  memberCalendarIcs,
+  memberLessonKeys,
+  previewSchedule,
+  provisionTeacher,
+  publishLesson,
+  publishLessons,
+  registerLessonHook,
+  reopenLesson,
+  restoreLesson,
+  saveLessonNote,
+  updateLesson,
+  type LessonChange,
+} from "@qllh/services";
+import {
+  cleanupFixtures,
+  fixtureAdmin,
+  fixtureIds,
+  owner,
+} from "../support/m01-fixtures";
+import { m03Class, m03Membership, m03Student } from "../support/m03-fixtures";
+
+/*
+ * Lịch học M03 (M03-03/04): xem trước/tạo lịch lặp, DST, ngày nghỉ, công bố
+ * chống trùng (kể cả chạy đua), sửa theo phạm vi, hủy/bù/khôi phục, hoàn
+ * thành, lịch và vào lớp của học viên, `.ics`, hiệu ứng kết thúc lớp.
+ */
+const suffix = randomUUID().slice(0, 8);
+const ids = fixtureIds(suffix);
+let seq = 0;
+const tag = () => `${suffix.slice(0, 4)}${String(seq++).padStart(3, "0")}`;
+const phone = () =>
+  `+849${String(Date.now()).slice(-6)}${String(seq++).padStart(2, "0")}`;
+const MEETING = "https://meet.example.invalid/m03-schedule-room";
+const DAY = 86_400_000;
+
+type Teacher = { userId: string; workspaceId: string };
+let a: Teacher;
+let b: Teacher;
+let adminId: string;
+const teacher = (t: Teacher) => ({
+  id: t.userId,
+  role: "TEACHER" as const,
+  requestId: ids.requestId,
+});
+const student = (user: { id: string; email: string }) => ({
+  id: user.id,
+  role: "STUDENT" as const,
+  email: user.email,
+  requestId: ids.requestId,
+});
+const systemHolidayIds: string[] = [];
+
+/** Ngày địa phương (Asia/Ho_Chi_Minh) sau `days` ngày kể từ hôm nay. */
+const localIn = (days: number, tz = "Asia/Ho_Chi_Minh") =>
+  instantToLocal(new Date(Date.now() + days * DAY), tz).date;
+
+function weeklyRule(
+  weekday: number,
+  startLocal: string,
+  count: number,
+  extra: Partial<RecurrenceRule> = {},
+): RecurrenceRule {
+  return {
+    schemaVersion: 1,
+    intervalWeeks: 1,
+    slots: [{ weekday, startLocal, durationMin: 90 }],
+    end: { count },
+    skipHolidays: true,
+    exclusions: [],
+    dstChoices: {},
+    ...extra,
+  };
+}
+
+async function provision(name: string) {
+  return provisionTeacher(
+    { id: adminId, role: "ADMIN", requestId: ids.requestId },
+    {
+      name: `Giáo viên ${name}`,
+      email: ids.email(name),
+      phoneE164: phone(),
+      workspaceName: `M03S ${name} ${suffix}`,
+      workspaceSlug: `it-${name}-${suffix}`,
+    },
+  );
+}
+
+async function previewAndCreate(
+  t: Teacher,
+  classId: string,
+  input: { localStartDate: string; rule: RecurrenceRule; timezone?: string },
+  options: { publish?: boolean; pastReason?: string } = {},
+) {
+  const preview = await previewSchedule(teacher(t), classId, input);
+  return {
+    preview,
+    created: await createSchedule(teacher(t), classId, {
+      ...input,
+      previewHash: preview.hash,
+      ...options,
+    }),
+  };
+}
+
+beforeAll(async () => {
+  adminId = await fixtureAdmin(suffix);
+  a = await provision("m03sa");
+  b = await provision("m03sb");
+});
+
+afterAll(async () => {
+  if (systemHolidayIds.length)
+    await owner.holiday.deleteMany({ where: { id: { in: systemHolidayIds } } });
+  await cleanupFixtures(suffix);
+  await owner.$disconnect();
+  await db.$disconnect();
+});
+
+describe("recurrence preview and create (SCHEDULE-001–023)", () => {
+  it("expands weekly lessons, skips holidays without reducing count and creates drafts", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      meetingUrl: MEETING,
+    });
+    const start = localIn(40);
+    const weekday = new Date(`${start}T00:00:00Z`).getUTCDay();
+    const holiday = addLocalDays(start, 7);
+    await createHoliday(teacher(a), { date: holiday, name: "Nghỉ" });
+    await expect(
+      createHoliday(teacher(a), { date: holiday, name: "Trùng" }),
+    ).rejects.toMatchObject({ code: "HOLIDAY_EXISTS" });
+
+    const input = { localStartDate: start, rule: weeklyRule(weekday, "19:00", 4) };
+    const { preview, created } = await previewAndCreate(a, klass.id, input);
+    expect(preview.rows.map((row) => row.flags)).toEqual([
+      [],
+      ["HOLIDAY_SKIPPED"],
+      [],
+      [],
+      [],
+    ]);
+    expect(preview.lessonCount).toBe(4);
+    expect(created).toMatchObject({ created: 4, drafts: 4, published: 0 });
+
+    const list = await listClassLessons(teacher(a), klass.id);
+    expect(list.lessons.map((lesson) => lesson.code)).toEqual([
+      "B001",
+      "B002",
+      "B003",
+      "B004",
+    ]);
+    // Buổi kế thừa link của lớp; giáo viên thấy link đầy đủ (Q13).
+    expect(list.lessons[0]!.meetingUrl).toBe(MEETING);
+    expect(list.stats).toMatchObject({ drafts: 4, scheduled: 0 });
+    // Revision không bao giờ chứa link (SCHEDULE-056).
+    const revisions = await owner.lessonRevision.findMany({
+      where: { lessonId: list.lessons[0]!.id },
+    });
+    expect(JSON.stringify(revisions)).not.toContain("meet.example");
+
+    // Dữ liệu đổi sau lần xem trước (đã có nháp trùng giờ) → PREVIEW_STALE.
+    await expect(
+      createSchedule(teacher(a), klass.id, { ...input, previewHash: preview.hash }),
+    ).rejects.toMatchObject({ code: "PREVIEW_STALE" });
+  });
+
+  it("requires a DST choice for missing local times (SQ-M03-02)", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      timezone: "America/New_York",
+    });
+    // 14/03/2027: New York nhảy 02:00 → 03:00. Chủ nhật 02:30 không tồn tại.
+    const input = {
+      localStartDate: "2027-03-07",
+      rule: weeklyRule(0, "02:30", 3),
+    };
+    const preview = await previewSchedule(teacher(a), klass.id, input);
+    expect(preview.blocking.dstRequired).toBe(1);
+    expect(preview.rows[1]).toMatchObject({
+      localDate: "2027-03-14",
+      dst: "GAP",
+      flags: ["DST_CHOICE_REQUIRED"],
+    });
+    await expect(
+      createSchedule(teacher(a), klass.id, {
+        ...input,
+        previewHash: preview.hash,
+      }),
+    ).rejects.toMatchObject({ code: "DST_CHOICE_REQUIRED" });
+
+    const chosen = {
+      ...input,
+      rule: weeklyRule(0, "02:30", 3, {
+        dstChoices: { "2027-03-14 02:30": "SHIFT_FORWARD" },
+      }),
+    };
+    const { created } = await previewAndCreate(a, klass.id, chosen);
+    expect(created.created).toBe(3);
+    const lessons = await owner.lesson.findMany({
+      where: { classId: klass.id },
+      orderBy: { startsAt: "asc" },
+    });
+    // Tuần sau vẫn là 02:30 giờ địa phương (không cộng 168 giờ).
+    expect(
+      lessons.map((row) => instantToLocal(row.startsAt, "America/New_York").time),
+    ).toEqual(["02:30", "03:30", "02:30"]);
+  });
+});
+
+describe("publish and overlap (M03-D04, SQ-M03-01)", () => {
+  it("publishes drafts, rejects overlaps with details and lets exactly one racing publish win", async () => {
+    const one = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const two = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const date = localIn(60);
+    const make = (classId: string) =>
+      createLesson(teacher(a), classId, {
+        kind: "EXTRA",
+        localDate: date,
+        startLocal: "08:00",
+        durationMin: 60,
+      });
+    const first = await make(one.id);
+    const second = await make(two.id);
+    const results = await Promise.allSettled([
+      publishLesson(teacher(a), first.id, { expectedVersion: 0 }),
+      publishLesson(teacher(a), second.id, { expectedVersion: 0 }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((r) => r.status === "rejected") as
+      | PromiseRejectedResult
+      | undefined;
+    expect(rejected?.reason).toMatchObject({ code: "LESSON_OVERLAP" });
+
+    // Lô công bố có buổi trùng: không ghi gì, kèm chi tiết buổi trùng.
+    const third = await createLesson(teacher(a), one.id, {
+      kind: "EXTRA",
+      localDate: date,
+      startLocal: "08:30",
+      durationMin: 30,
+    });
+    const free = await createLesson(teacher(a), one.id, {
+      kind: "EXTRA",
+      localDate: date,
+      startLocal: "10:00",
+      durationMin: 30,
+    });
+    const error = await publishLessons(teacher(a), {
+      lessons: [
+        { id: free.id, expectedVersion: 0 },
+        { id: third.id, expectedVersion: 0 },
+      ],
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: "LESSON_OVERLAP" });
+    expect(
+      (error as { details: { conflicts: unknown[] } }).details.conflicts,
+    ).toHaveLength(1);
+    expect(
+      (await owner.lesson.findUniqueOrThrow({ where: { id: free.id } })).status,
+    ).toBe("DRAFT");
+  });
+});
+
+describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
+  it("reschedules, enforces reasons, runs lesson hooks and keeps IDs/codes", async () => {
+    const seen: LessonChange[] = [];
+    registerLessonHook({
+      key: `test.schedule.${suffix}`,
+      async onChange(_ctx, change) {
+        seen.push(change);
+      },
+    });
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const date = localIn(80);
+    const lesson = await createLesson(teacher(a), klass.id, {
+      kind: "REGULAR",
+      localDate: date,
+      startLocal: "14:00",
+      durationMin: 60,
+      publish: true,
+    });
+    expect(lesson.version).toBe(1);
+
+    const moved = await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: 1,
+      startLocal: "15:00",
+    });
+    if (moved.dryRun) throw new Error("unexpected dry run");
+    expect(moved.lessons[0]).toMatchObject({ id: lesson.id, code: lesson.code, version: 2 });
+    expect(seen.at(-1)).toEqual({ kind: "rescheduled", lessonIds: [lesson.id] });
+
+    // Version cũ → không ghi đè.
+    await expect(
+      updateLesson(teacher(a), lesson.id, { expectedVersion: 1, startLocal: "16:00" }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+
+    await expect(
+      cancelLesson(teacher(a), lesson.id, { expectedVersion: 2, reason: " " }),
+    ).rejects.toThrow();
+    const cancelled = await cancelLesson(teacher(a), lesson.id, {
+      expectedVersion: 2,
+      reason: "Giáo viên ốm",
+    });
+    expect(cancelled.status).toBe("CANCELLED");
+    expect(seen.at(-1)).toEqual({ kind: "cancelled", lessonIds: [lesson.id] });
+
+    // Buổi bù → khôi phục bị chặn; bù thứ hai bị chặn.
+    const makeup = await createLesson(teacher(a), klass.id, {
+      kind: "MAKEUP",
+      makeupForId: lesson.id,
+      localDate: addLocalDays(date, 1),
+      startLocal: "15:00",
+      durationMin: 60,
+      publish: true,
+    });
+    await expect(
+      createLesson(teacher(a), klass.id, {
+        kind: "MAKEUP",
+        makeupForId: lesson.id,
+        localDate: addLocalDays(date, 2),
+        startLocal: "15:00",
+        durationMin: 60,
+      }),
+    ).rejects.toMatchObject({ code: "MAKEUP_EXISTS" });
+    await expect(
+      restoreLesson(teacher(a), lesson.id, { expectedVersion: 3 }),
+    ).rejects.toMatchObject({ code: "MAKEUP_EXISTS" });
+    await cancelLesson(teacher(a), makeup.id, {
+      expectedVersion: makeup.version,
+      reason: "Không cần bù",
+    });
+    const restored = await restoreLesson(teacher(a), lesson.id, {
+      expectedVersion: 3,
+    });
+    expect(restored).toMatchObject({ status: "SCHEDULED", cancelReason: null });
+    expect(seen.at(-1)).toEqual({ kind: "restored", lessonIds: [lesson.id] });
+
+    // Hoàn thành sớm cần lý do; mở lại cần lý do.
+    await expect(
+      completeLesson(teacher(a), lesson.id, { expectedVersion: 4 }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    const done = await completeLesson(teacher(a), lesson.id, {
+      expectedVersion: 4,
+      reason: "Dạy bù sớm",
+    });
+    expect(done.status).toBe("COMPLETED");
+    const reopened = await reopenLesson(teacher(a), lesson.id, {
+      expectedVersion: 5,
+      reason: "Đánh dấu nhầm",
+    });
+    expect(reopened.status).toBe("SCHEDULED");
+
+    const detail = await getLesson(teacher(a), lesson.id);
+    expect(detail.revisions.map((row) => row.kind)).toEqual([
+      "REOPENED",
+      "COMPLETED",
+      "RESTORED",
+      "CANCELLED",
+      "RESCHEDULED",
+      "PUBLISHED",
+      "CREATED",
+    ]);
+
+    const note = await saveLessonNote(teacher(a), lesson.id, {
+      body: "Nhớ mang loa",
+      expectedVersion: null,
+    });
+    expect(note.version).toBe(0);
+    await expect(
+      saveLessonNote(teacher(a), lesson.id, { body: "x", expectedVersion: null }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+  });
+
+  it("requires a reason when rescheduling close to start", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const soon = new Date(Date.now() + 60 * 60_000);
+    const local = instantToLocal(soon, "Asia/Ho_Chi_Minh");
+    const lesson = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: local.date,
+      startLocal: local.time,
+      durationMin: 30,
+      publish: true,
+    });
+    await expect(
+      updateLesson(teacher(a), lesson.id, {
+        expectedVersion: 1,
+        durationMin: 45,
+      }),
+    ).rejects.toMatchObject({ code: "SHORT_NOTICE_REASON_REQUIRED" });
+    const ok = await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: 1,
+      durationMin: 45,
+      reason: "Kéo dài ôn tập",
+    });
+    expect(ok.dryRun).toBe(false);
+  });
+
+  it("edits all future lessons of a series, skips exceptions and splits the recurrence", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const start = localIn(100);
+    const weekday = new Date(`${start}T00:00:00Z`).getUTCDay();
+    await previewAndCreate(a, klass.id, {
+      localStartDate: start,
+      rule: weeklyRule(weekday, "07:00", 4),
+    }, { publish: true });
+    const lessons = (await listClassLessons(teacher(a), klass.id)).lessons;
+    expect(lessons.every((row) => row.status === "SCHEDULED")).toBe(true);
+
+    // Buổi 3 sửa riêng → thành ngoại lệ của chuỗi.
+    await updateLesson(teacher(a), lessons[2]!.id, {
+      expectedVersion: lessons[2]!.version,
+      title: "Ôn thi",
+    });
+    const preview = await updateLesson(teacher(a), lessons[0]!.id, {
+      expectedVersion: lessons[0]!.version,
+      scope: "ALL_FUTURE",
+      startLocal: "06:00",
+      dryRun: true,
+    });
+    if (!preview.dryRun) throw new Error("expected dry run");
+    expect(preview.lessons).toHaveLength(3);
+    expect(preview.skippedExceptions).toBe(1);
+
+    await updateLesson(teacher(a), lessons[0]!.id, {
+      expectedVersion: lessons[0]!.version,
+      scope: "ALL_FUTURE",
+      startLocal: "06:00",
+    });
+    const after = (await listClassLessons(teacher(a), klass.id)).lessons;
+    expect(after.map((row) => row.localOrigin.startLocal)).toEqual([
+      "06:00",
+      "06:00",
+      "07:00",
+      "06:00",
+    ]);
+    expect(after.map((row) => row.id)).toEqual(lessons.map((row) => row.id));
+    const recurrences = await owner.recurrence.findMany({
+      where: { classId: klass.id },
+      orderBy: { createdAt: "asc" },
+    });
+    expect(recurrences.map((row) => row.status)).toEqual(["ENDED", "ACTIVE"]);
+    expect(recurrences[1]!.splitFromId).toBe(recurrences[0]!.id);
+  });
+
+  it("deletes drafts only and hides lessons of other workspaces", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const draft = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(120),
+      startLocal: "09:00",
+      durationMin: 60,
+    });
+    await expect(getLesson(teacher(b), draft.id)).rejects.toMatchObject({
+      code: "LESSON_NOT_FOUND",
+    });
+    await expect(
+      deleteDraftLesson(teacher(b), draft.id, { expectedVersion: 0 }),
+    ).rejects.toMatchObject({ code: "LESSON_NOT_FOUND" });
+    await deleteDraftLesson(teacher(a), draft.id, { expectedVersion: 0 });
+    expect(await owner.lesson.count({ where: { id: draft.id } })).toBe(0);
+    // Mã không tái dùng (M03-D13).
+    const next = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(121),
+      startLocal: "09:00",
+      durationMin: 60,
+    });
+    expect(next.code).toBe("B002");
+  });
+});
+
+describe("student calendar, join and ics (M03-D08, M03-D10)", () => {
+  it("shows only published lessons with a whitelisted DTO and gates joining", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      meetingUrl: MEETING,
+    });
+    const me = await m03Student(owner, {
+      workspaceId: a.workspaceId,
+      suffix,
+      name: "sched-me",
+      code: `HV${tag()}`,
+    });
+    const membership = await m03Membership(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      studentId: me.student.id,
+      joinedAt: new Date(Date.now() - 10 * DAY),
+    });
+    const now = new Date(Date.now() + 5 * 60_000);
+    const soon = instantToLocal(now, "Asia/Ho_Chi_Minh");
+    const live = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: soon.date,
+      startLocal: soon.time,
+      durationMin: 30,
+      publish: true,
+    });
+    const later = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(3),
+      startLocal: "20:00",
+      durationMin: 30,
+      publish: true,
+    });
+    await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(4),
+      startLocal: "20:00",
+      durationMin: 30,
+    });
+
+    const calendar = await memberCalendar(student(me.user), {
+      from: new Date(Date.now() - DAY).toISOString(),
+      to: new Date(Date.now() + 30 * DAY).toISOString(),
+    });
+    expect(calendar.lessons.map((row) => row.id)).toEqual([live.id, later.id]);
+    expect(Object.keys(calendar.lessons[0]!).sort()).toEqual(
+      [...memberLessonKeys].sort(),
+    );
+    expect(JSON.stringify(calendar)).not.toContain("meet.example");
+
+    const allowed = await joinLesson(student(me.user), live.id);
+    expect(allowed).toEqual({ outcome: "ALLOWED", url: MEETING });
+    const notOpen = await joinLesson(student(me.user), later.id);
+    expect(notOpen).toEqual({ outcome: "NOT_OPEN", url: null });
+    const events = await owner.lessonJoinEvent.findMany({
+      where: { membershipId: membership.id },
+      orderBy: { clickedAt: "asc" },
+    });
+    expect(events.map((row) => row.outcome)).toEqual([
+      "REDIRECTED",
+      "DENIED_WINDOW",
+    ]);
+    // Vào lớp không tạo điểm danh.
+    expect(await owner.attendance.count({ where: { workspaceId: a.workspaceId } })).toBe(0);
+
+    const ics = await memberCalendarIcs(student(me.user), {
+      baseUrl: "https://qllh.example.invalid",
+      calendarName: "Lịch học",
+    });
+    expect(ics).toContain(`UID:${live.id}@qllh`);
+    expect(ics).not.toContain("meet.example");
+    expect(ics.split("\r\n").every((line) => Buffer.byteLength(line) <= 75)).toBe(
+      true,
+    );
+  });
+});
+
+describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", () => {
+  it("creates drafts from the planned schedule and cancels future lessons on completion", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const start = localIn(30);
+    await owner.classroom.update({
+      where: { id: klass.id },
+      data: {
+        plannedWeekdays: [1, 3],
+        plannedStartTime: "18:00",
+        plannedEndTime: "19:30",
+        plannedSessions: 6,
+        expectedStart: new Date(`${start}T00:00:00Z`),
+      },
+    });
+    const result = await createScheduleFromPlan(teacher(a), klass.id);
+    expect(result).toMatchObject({ status: "CREATED", created: 6, drafts: 6 });
+    expect(await createScheduleFromPlan(teacher(a), klass.id)).toEqual({
+      status: "NEEDS_REVIEW",
+      reason: "HAS_LESSONS",
+    });
+
+    const lessons = (await listClassLessons(teacher(a), klass.id)).lessons;
+    await publishLessons(teacher(a), {
+      lessons: lessons.slice(0, 3).map((row) => ({
+        id: row.id,
+        expectedVersion: row.version,
+      })),
+    });
+    // Lớp fixture tạo thẳng bằng owner: bù bộ đếm lớp để M02 trừ khi hoàn thành.
+    await owner.workspaceUsage.update({
+      where: { workspaceId: a.workspaceId },
+      data: { classCount: { increment: 1 } },
+    });
+    const fresh = await owner.classroom.findUniqueOrThrow({ where: { id: klass.id } });
+    await completeClass(teacher(a), klass.id, {
+      completionMode: "RESULTS_ONLY",
+      confirm: true,
+      expectedVersion: fresh.version,
+    });
+    const after = await owner.lesson.findMany({ where: { classId: klass.id } });
+    expect(after).toHaveLength(3);
+    expect(after.every((row) => row.status === "CANCELLED")).toBe(true);
+    expect(after.every((row) => row.cancelReason === "CLASS_COMPLETED")).toBe(true);
+    expect(
+      (await owner.recurrence.findMany({ where: { classId: klass.id } })).every(
+        (row) => row.status === "ENDED",
+      ),
+    ).toBe(true);
+  });
+
+  it("lets only admins manage system holidays and teachers see them", async () => {
+    const admin = { id: adminId, role: "ADMIN" as const, requestId: ids.requestId };
+    const date = `2099-0${(seq % 9) + 1}-1${seq % 9}`;
+    const holiday = await createSystemHoliday(admin, { date, name: "Tết" });
+    systemHolidayIds.push(holiday.id);
+    await expect(
+      createSystemHoliday(teacher(a), { date, name: "x" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const lessons = await listLessons(teacher(a), {
+      from: new Date().toISOString(),
+      to: new Date(Date.now() + 10 * DAY).toISOString(),
+    });
+    expect(Array.isArray(lessons.lessons)).toBe(true);
+    await deleteSystemHoliday(admin, holiday.id);
+  });
+});
