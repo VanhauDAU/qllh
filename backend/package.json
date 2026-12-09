@@ -23,6 +23,7 @@
   "exports": {
     "./auth": "./src/auth.ts",
     "./m01": "./src/m01.ts",
+    "./m02": "./src/m02.ts",
     "./portals/access": "./src/portals/access.ts",
     "./portals/admin": "./src/portals/admin.ts",
     "./portals/teacher": "./src/portals/teacher.ts",

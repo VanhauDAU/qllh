@@ -67,8 +67,18 @@ export const teacherNavigation: PortalNavigation = {
       label: "navAdmissions",
       icon: UserRoundPlus,
       items: [
-        { type: "link", label: "navApplications", icon: Inbox },
-        { type: "link", label: "navClassInvites", icon: MailPlus },
+        {
+          type: "link",
+          label: "navApplications",
+          icon: Inbox,
+          href: "/giaovien/tuyen-sinh",
+        },
+        {
+          type: "link",
+          label: "navClassInvites",
+          icon: MailPlus,
+          href: "/giaovien/loi-moi",
+        },
       ],
     },
     { type: "link", label: "navStudents", icon: UsersRound },

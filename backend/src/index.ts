@@ -16,6 +16,11 @@ import {
   emailToken,
   emailTokenRef,
   type EmailTokenType,
+  M02_LINK,
+  m02EmailForOutbox,
+  m02NotificationsForOutbox,
+  m02TokenLink,
+  runM02AdmissionSweep,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -129,13 +134,14 @@ await boss.work("outbox-dispatch", async () => {
     take: 25,
   });
   for (const event of events) {
-    const email = emailForOutbox(event);
     const safePayload = {
       ...(event.payload as Record<string, unknown>),
     };
     // Sự kiện tạo trước bản sửa F-01 còn mã thô: không giữ lại sau khi phát.
     delete safePayload.token;
     try {
+      // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
+      const email = emailForOutbox(event) ?? (await m02EmailForOutbox(event));
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -146,7 +152,9 @@ await boss.work("outbox-dispatch", async () => {
         await boss.send("media-process-support", mediaJob(payload), {
           singletonKey: event.id,
         });
-      } else if (email)
+      }
+      if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
+      if (email && !event.type.startsWith("media."))
         await boss.send(
           "email",
           { ...email, outboxEventId: event.id, templateKey: event.type },
@@ -198,11 +206,26 @@ await boss.work("m01-lifecycle-sweep", async () => {
   logger.info({ identity, media }, "M01 lifecycle sweep completed");
 });
 
+// --- M02: hết hạn lời mời, nhắc hạn, dọn đơn chưa xác minh (mỗi phút) ---
+await boss.work("m02-admission-sweep", async () => {
+  const result = await runM02AdmissionSweep();
+  logger.info(result, "M02 admission sweep completed");
+});
+
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
     const { outboxEventId, templateKey, tokenRef, ...message } = data;
-    if (tokenRef) {
+    if (tokenRef && templateKey?.startsWith("m02.")) {
+      // M02: nội dung có chỗ đặt M02_LINK; mã thô chỉ dựng ở đây, lúc gửi.
+      const href = m02TokenLink(
+        templateKey,
+        tokenRef.subjectId,
+        tokenRef.version,
+      );
+      if (!href) throw new Error("M02 token email without a known template");
+      message.text = message.text.replace(M02_LINK, href);
+    } else if (tokenRef) {
       if (!templateKey || !(templateKey in tokenLinkPath))
         throw new Error("token email without a known template");
       message.text = tokenLink(
@@ -281,6 +304,12 @@ const lifecycleTimer = setInterval(() => {
   });
 }, 60_000);
 lifecycleTimer.unref();
+const admissionTimer = setInterval(() => {
+  void boss.send("m02-admission-sweep", null, {
+    singletonKey: "m02-admission-sweep",
+  });
+}, 60_000);
+admissionTimer.unref();
 await boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-start" });
 await boss.send("m01-lifecycle-sweep", null, {
   singletonKey: "m01-lifecycle-start",
@@ -301,6 +330,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     server.close();
     clearInterval(outboxTimer);
     clearInterval(lifecycleTimer);
+    clearInterval(admissionTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);
