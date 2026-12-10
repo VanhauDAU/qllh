@@ -164,6 +164,7 @@ export const coreMessages = {
     rememberMe: "Ghi nhớ đăng nhập 30 ngày",
     orContinueWith: "hoặc",
     signInGoogle: "Tiếp tục với Google",
+    googleFinishing: "Đang hoàn tất đăng nhập Google…",
 
     // Session cap
     devices: "Đã đạt giới hạn 5 thiết bị. Hãy thu hồi một phiên để tiếp tục:",
@@ -995,6 +996,7 @@ export const coreMessages = {
     rememberMe: "Keep me signed in for 30 days",
     orContinueWith: "or",
     signInGoogle: "Continue with Google",
+    googleFinishing: "Finishing Google sign-in…",
 
     // Session cap
     devices: "Maximum 5 active sessions reached. Revoke one to continue:",
@@ -1829,6 +1831,7 @@ export const coreMessages = {
     rememberMe: "保持登录 30 天",
     orContinueWith: "或",
     signInGoogle: "使用 Google 继续",
+    googleFinishing: "正在完成 Google 登录…",
 
     // Session cap
     devices: "已达到 5 台设备登录上限，请先撤销一个会话：",
