@@ -15,6 +15,7 @@ import type { ApiResult } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { toast } from "@qllh/ui/components/sonner";
 import { useFormSubmit } from "./form-status";
+import { PasswordInput } from "@/components/password-input";
 
 type LinkedAccount = { id: string; providerId: string; accountId: string };
 
@@ -64,9 +65,8 @@ export function PasswordForm() {
           <FieldLabel htmlFor={`${id}-current`}>
             {t("securityCurrentPassword")}
           </FieldLabel>
-          <Input
+          <PasswordInput
             id={`${id}-current`}
-            type="password"
             name="currentPassword"
             autoComplete="current-password"
             required
@@ -76,9 +76,8 @@ export function PasswordForm() {
           <FieldLabel htmlFor={`${id}-new`}>
             {t("securityNewPassword")}
           </FieldLabel>
-          <Input
+          <PasswordInput
             id={`${id}-new`}
-            type="password"
             name="newPassword"
             autoComplete="new-password"
             minLength={12}
@@ -91,9 +90,8 @@ export function PasswordForm() {
           <FieldLabel htmlFor={`${id}-confirm`}>
             {t("confirmPassword")}
           </FieldLabel>
-          <Input
+          <PasswordInput
             id={`${id}-confirm`}
-            type="password"
             name="confirmPassword"
             autoComplete="new-password"
             minLength={12}

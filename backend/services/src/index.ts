@@ -13,6 +13,7 @@ export * from "./m02/index";
 export * from "./m03/index";
 export * from "./m04/index";
 export * from "./storage-presign";
+export * from "./email/layout";
 export const logger = pino({
   redact: [
     "password",
@@ -29,6 +30,11 @@ export const mailSchema = z.object({
   text: z.string().max(10000),
   outboxEventId: z.string().optional(),
   templateKey: z.string().max(100).optional(),
+  // Trình bày (khung HTML dựng lúc gửi, xem email/layout.ts).
+  workspaceName: z.string().max(200).optional(),
+  recipientName: z.string().max(200).optional(),
+  actionLabel: z.string().max(120).optional(),
+  securityNote: z.boolean().optional(),
   // Email có link một lần: chỉ mang tham chiếu, worker dựng mã lúc gửi.
   tokenRef: z
     .object({
