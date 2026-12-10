@@ -7,3 +7,5 @@ export * from "./serve";
 export * from "./uploads";
 export * from "./verify";
 export { contentDisposition, uploadKey, verifiedKey } from "./s3";
+export * from "./admin";
+export * from "./jobs";

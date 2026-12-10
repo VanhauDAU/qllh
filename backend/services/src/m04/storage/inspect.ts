@@ -31,6 +31,8 @@ export class VerifyRejection extends Error {
   }
 }
 
+export type Thumbnail = { body: Buffer; width: number; height: number };
+
 export type Inspected = {
   detectedMime: string;
   /** Byte sẽ lưu ở `r/` (ảnh: bản xử lý lại). */
@@ -41,7 +43,7 @@ export type Inspected = {
   /** Ảnh xử lý lại; `null` → copy server-side nguyên bản. */
   output: Buffer | null;
   /** Ảnh thu nhỏ WebP 480 px (chỉ ảnh tài liệu). */
-  thumbnail: Buffer | null;
+  thumbnail: Thumbnail | null;
 };
 
 type Source = {
@@ -148,11 +150,12 @@ const IMAGE_OUTPUT: Record<string, (image: Sharp) => Sharp> = {
   webp: (image) => image.webp({ quality: 90 }),
 };
 
-async function thumbnailOf(input: Buffer) {
-  return sharp(input, { animated: false })
+async function thumbnailOf(input: Buffer): Promise<Thumbnail> {
+  const { data, info } = await sharp(input, { animated: false })
     .resize({ width: M04_LIMITS.thumbnailWidth, withoutEnlargement: true })
     .webp({ quality: 80 })
-    .toBuffer();
+    .toBuffer({ resolveWithObject: true });
+  return { body: data, width: info.width, height: info.height };
 }
 
 /**

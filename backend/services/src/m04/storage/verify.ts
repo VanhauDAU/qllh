@@ -4,6 +4,7 @@
  * lại `FAILED`. Claim nguyên tử `UPLOADED|FAILED → SCANNING`; chỉ `READY` khi
  * object đã nằm ở key `r/` (STORAGE-049).
  */
+import { createHash } from "node:crypto";
 import { M04_LIMITS, type FormatGroup, type MediaPurpose } from "@qllh/domain";
 import { createId, writeAudit, writeOutbox } from "../../m01/shared";
 import {
@@ -13,7 +14,12 @@ import {
   readM04Settings,
 } from "../shared";
 import { objectHooks } from "./hooks";
-import { inspectObject, VerifyRejection, type Inspected } from "./inspect";
+import {
+  inspectObject,
+  VerifyRejection,
+  type Inspected,
+  type Thumbnail,
+} from "./inspect";
 import { chargeDerivedBytes, releaseReservation, settleBytes } from "./quota";
 import { copyObject, deleteObject, putObject, verifiedKey } from "./s3";
 
@@ -87,7 +93,7 @@ export async function processUploadedObject(input: {
     else await copyObject(asset.objectKey, target, inspected.detectedMime);
     written.push(target);
     const thumb = inspected.thumbnail
-      ? { id: createId(), body: inspected.thumbnail }
+      ? { id: createId(), ...inspected.thumbnail }
       : null;
     if (thumb) {
       await putObject(
@@ -176,7 +182,7 @@ async function markReady(input: {
   uploaderId: string | null;
   target: string;
   inspected: Inspected;
-  thumb: { id: string; body: Buffer } | null;
+  thumb: ({ id: string } & Thumbnail) | null;
 }) {
   const { workspaceId, requestId, assetId, inspected } = input;
   return m04SystemWorkspaceTransaction(workspaceId, requestId, async (tx) => {
@@ -224,6 +230,11 @@ async function markReady(input: {
             declaredMime: THUMB_MIME,
             detectedMime: THUMB_MIME,
             bytes,
+            checksumSha256: createHash("sha256")
+              .update(input.thumb.body)
+              .digest("hex"),
+            width: input.thumb.width,
+            height: input.thumb.height,
             expectedBytes: bytes,
             formatGroup: "IMAGE",
             parentAssetId: assetId,

@@ -17,6 +17,10 @@ for (const queueName of [
   // M03: sweeper nhắc lịch (mỗi 5 phút) và job hằng ngày (thiết kế M03 mục 14).
   "m03-reminders",
   "m03-daily",
+  // M04: xác minh đối tượng, quét lưu trữ (5 phút) và job hằng ngày (thiết kế M04 mục 14).
+  "m04-object-process",
+  "m04-storage-sweep",
+  "m04-storage-daily",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,
