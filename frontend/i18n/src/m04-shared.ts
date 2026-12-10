@@ -186,6 +186,26 @@ export const m04Shared = {
     m04PickerTitle: "Chọn từ kho tài liệu",
     m04ComingPicker:
       "Kho tài liệu đang được hoàn thiện. Khi xong, bạn sẽ chọn tệp đã tải lên tại đây.",
+    // Thông báo M04 (worker, thiết kế 12.6): `m04Notify_{kind}`.
+    m04Notify_document_shared: "Lớp {className} có {count} tài liệu mới.",
+    m04Notify_journal_published:
+      "Nhật ký buổi {code} lớp {className} đã được đăng.",
+    m04Notify_journal_republished:
+      "Nhật ký buổi {code} lớp {className} vừa được cập nhật.",
+    m04Notify_journal_unpublished:
+      "Giáo viên đã gỡ nhật ký buổi {code} lớp {className}.",
+    m04Notify_journal_hidden_lesson_cancelled:
+      "Buổi {code} lớp {className} bị hủy nên nhật ký của buổi được ẩn.",
+    m04Notify_journal_schedule_failed:
+      "Chưa đăng được nhật ký buổi {code} lớp {className} theo giờ hẹn. Mở để xem lý do và đăng lại.",
+    m04Notify_object_rejected:
+      "Một tệp bạn tải lên không dùng được. Mở để xem lý do và tải lại.",
+    m04Notify_object_failed:
+      "Một tệp bạn tải lên bị lỗi khi xử lý. Mở để tải lại.",
+    m04Notify_quota_80: "Kho tài liệu đã dùng {count}% dung lượng.",
+    m04Notify_quota_90: "Kho tài liệu đã dùng {count}% dung lượng — sắp đầy.",
+    m04Notify_quota_100:
+      "Kho tài liệu đã đầy. Bạn chưa tải lên được tệp mới cho tới khi dọn bớt tệp.",
   },
   en: {
     m04EditorLabel: "Lesson content",
@@ -364,6 +384,28 @@ export const m04Shared = {
     m04PickerTitle: "Choose from your library",
     m04ComingPicker:
       "The document library is being finished. Soon you'll be able to pick uploaded files here.",
+    // Thông báo M04 (worker, thiết kế 12.6): `m04Notify_{kind}`.
+    m04Notify_document_shared:
+      "{className} has {count, plural, one {# new document} other {# new documents}}.",
+    m04Notify_journal_published:
+      "The journal for lesson {code} of {className} has been posted.",
+    m04Notify_journal_republished:
+      "The journal for lesson {code} of {className} was updated.",
+    m04Notify_journal_unpublished:
+      "Your teacher removed the journal for lesson {code} of {className}.",
+    m04Notify_journal_hidden_lesson_cancelled:
+      "Lesson {code} of {className} was cancelled, so its journal is hidden.",
+    m04Notify_journal_schedule_failed:
+      "The journal for lesson {code} of {className} could not be posted at the scheduled time. Open it to see why and post again.",
+    m04Notify_object_rejected:
+      "A file you uploaded can’t be used. Open to see why and upload again.",
+    m04Notify_object_failed:
+      "A file you uploaded failed to process. Open to upload it again.",
+    m04Notify_quota_80: "Your library has used {count}% of its storage.",
+    m04Notify_quota_90:
+      "Your library has used {count}% of its storage — almost full.",
+    m04Notify_quota_100:
+      "Your library is full. You can’t upload new files until you free up space.",
   },
   "zh-CN": {
     m04EditorLabel: "课程内容",
@@ -524,5 +566,21 @@ export const m04Shared = {
       "各节课的教学日志（课程内容、词汇、语法）将显示在这里。",
     m04PickerTitle: "从资料库选择",
     m04ComingPicker: "资料库正在完善中。完成后即可在此选择已上传的文件。",
+    // Thông báo M04 (worker, thiết kế 12.6): `m04Notify_{kind}`.
+    m04Notify_document_shared: "{className} 有 {count} 份新资料。",
+    m04Notify_journal_published: "{className} 课次 {code} 的课堂日志已发布。",
+    m04Notify_journal_republished: "{className} 课次 {code} 的课堂日志已更新。",
+    m04Notify_journal_unpublished:
+      "老师已撤回 {className} 课次 {code} 的课堂日志。",
+    m04Notify_journal_hidden_lesson_cancelled:
+      "{className} 课次 {code} 已取消，该课次的课堂日志已隐藏。",
+    m04Notify_journal_schedule_failed:
+      "{className} 课次 {code} 的课堂日志未能按预定时间发布。打开查看原因并重新发布。",
+    m04Notify_object_rejected:
+      "您上传的一个文件无法使用。打开查看原因并重新上传。",
+    m04Notify_object_failed: "您上传的一个文件处理失败。打开重新上传。",
+    m04Notify_quota_80: "资料库已使用 {count}% 空间。",
+    m04Notify_quota_90: "资料库已使用 {count}% 空间，即将用完。",
+    m04Notify_quota_100: "资料库空间已满。清理文件之前无法上传新文件。",
   },
 } as const;

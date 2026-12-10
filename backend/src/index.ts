@@ -36,6 +36,10 @@ import {
   readM04ObjectJob,
   runStorageDaily,
   runStorageSweep,
+  M04_WORKER_QUEUES,
+  m04EmailsForOutbox,
+  m04NotificationsForOutbox,
+  runM04JournalPublish,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -148,14 +152,16 @@ function emailForOutbox(event: { id: string; type: string; payload: unknown }) {
 
 // M04: hàng đợi do `pnpm infra:init` tạo; thiếu thì báo rõ, không làm sập worker.
 // Lượt `UPLOADED` bị bỏ qua lúc thiếu hàng đợi được quét lại sau 10 phút.
+const m04Queues = [
+  ...Object.values(M04_STORAGE_QUEUES),
+  ...Object.values(M04_WORKER_QUEUES),
+];
 const m04Ready = (
-  await Promise.all(
-    Object.values(M04_STORAGE_QUEUES).map((name) => boss.getQueue(name)),
-  )
+  await Promise.all(m04Queues.map((name) => boss.getQueue(name)))
 ).every(Boolean);
 if (!m04Ready)
   logger.error(
-    { queues: Object.values(M04_STORAGE_QUEUES) },
+    { queues: m04Queues },
     "M04 queues missing: run `pnpm --filter @qllh/backend infra:init`",
   );
 
@@ -178,7 +184,9 @@ await boss.work("outbox-dispatch", async () => {
         ? [m01Email]
         : event.type.startsWith("m03.")
           ? await m03EmailsForOutbox(event)
-          : await m02EmailsForOutbox(event);
+          : event.type.startsWith("m04.")
+            ? await m04EmailsForOutbox(event)
+            : await m02EmailsForOutbox(event);
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -205,6 +213,8 @@ await boss.work("outbox-dispatch", async () => {
       if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
       // M03: lịch học, học viên, nhắc lịch (thiết kế M03 mục 12.3).
       if (event.type.startsWith("m03.")) await m03NotificationsForOutbox(event);
+      // M04: chia sẻ, nhật ký, tệp bị từ chối, quota (thiết kế M04 mục 12.6).
+      if (event.type.startsWith("m04.")) await m04NotificationsForOutbox(event);
       if (!event.type.startsWith("media."))
         for (const email of emails)
           await boss.send(
@@ -353,6 +363,15 @@ if (m04Ready) {
   await boss.schedule(M04_STORAGE_QUEUES.daily, "40 6 * * *", null, {
     tz: "Asia/Ho_Chi_Minh",
   });
+  // Đăng nhật ký hẹn giờ + báo chia sẻ vừa bắt đầu (thiết kế M04 mục 8.11, 14).
+  await boss.work(M04_WORKER_QUEUES.journalPublish, async (jobs) => {
+    const result = await runM04JournalPublish(
+      `job:${jobs[0]?.id ?? "journal-publish"}`,
+    );
+    if (result.journals.failed)
+      logger.warn(result, "M04 scheduled journals failed to publish");
+    logger.info(result, "M04 journal publish completed");
+  });
 }
 
 await boss.work("email", async (jobs) => {
@@ -467,6 +486,13 @@ const storageTimer = setInterval(() => {
     });
 }, 5 * 60_000);
 storageTimer.unref();
+const journalPublishTimer = setInterval(() => {
+  if (m04Ready)
+    void boss.send(M04_WORKER_QUEUES.journalPublish, null, {
+      singletonKey: M04_WORKER_QUEUES.journalPublish,
+    });
+}, 60_000);
+journalPublishTimer.unref();
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
@@ -494,6 +520,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(admissionTimer);
     clearInterval(reminderTimer);
     clearInterval(storageTimer);
+    clearInterval(journalPublishTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

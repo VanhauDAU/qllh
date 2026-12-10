@@ -28,6 +28,7 @@ Hai phần ghép nhau qua hợp đồng ở mục 4, không sửa file của nha
 | Kho tài liệu và chia sẻ | Claude    | `feat/m04-library`            | M04-03, M04-04 | Thư mục, tài liệu, phiên bản, liên kết, sao chép, nhãn, thùng rác, tìm/lọc/thống kê, hàng loạt; chia sẻ, đổi phiên bản, thu hồi, gắn buổi; trang **Tài liệu**, tab **Tài liệu** của lớp, phần học viên (menu Tài liệu, tab Tài liệu), `DocumentPicker`; completion effect `m04.materials.documents`.                                                                 |
 | Nhật ký buổi học        | **Codex** | `feat/m04-journal`            | M04-05, M04-06 | Toàn bộ thiết kế 5.3, 7.3, 8.10–8.12 (phần nhật ký), 12.3 (nhật ký), 12.4 (nhật ký): tạo/tự lưu/ghi chú riêng/từ vựng/ngữ pháp/ảnh/đính kèm/xem trước/đăng/hẹn/sửa/thu hồi/lịch sử/mẫu/sao chép/in; tab **Nhật ký** của lớp, menu **Nhật ký**, trang soạn, tab Nhật ký của học viên; lesson hook `m04.journal`, completion effect `m04.materials.journals`.          |
 | Worker và thông báo     | Claude    | `feat/m04-worker`             | M04-07         | `m04-object-process`, `m04-sweep`, `m04-daily`; thông báo web/email theo thiết kế 12.6 cho **mọi** sự kiện M04 (kể cả của Codex).                                                                                                                                                                                                                                    |
+| Nhật ký: tệp thật       | **Codex** | `feat/m04-journal-media`      | M04-05, M04-06 | Phần nhật ký còn chờ lưu trữ/kho: ảnh trong nội dung, audio từ vựng, `DocumentPicker` thật, học viên xem/tải ảnh và đính kèm, sao chép nhật ký có ảnh; mở hẹn giờ đăng sau khi `feat/m04-worker` vào `dev`. Giao ở mục 9.2.                                                                                                                                          |
 | Nghiệm thu nhật ký      | **Codex** | `test/m04-acceptance-journal` | M04-08         | AT-023 + phần nhật ký của AT-004/005/036; race 15.2 mục 7, 8, 10.                                                                                                                                                                                                                                                                                                    |
 | Nghiệm thu chung        | Claude    | `test/m04-acceptance`         | M04-08         | AT-019–022 + phần còn lại của AT-004/005/035/036; race 15.2 mục 1–6, 9, 11; E2E chéo; cập nhật trạng thái triển khai M04.                                                                                                                                                                                                                                            |
 
@@ -37,6 +38,7 @@ Thứ tự:
 feat/m04-foundation (Claude) ──► dev
    ├─► feat/m04-storage (Claude) ──► dev ──► feat/m04-library (Claude) ──► dev ──► feat/m04-worker (Claude) ──► dev ─┐
    └─► feat/m04-journal (Codex) ─────────────── (merge dev khi storage/library đã vào) ──────────────────► dev ─────┤
+                                                       feat/m04-journal-media (Codex, từ dev sau PR #69) ──► dev ─┤
                                                                                                                   └─► hai nhánh nghiệm thu
 ```
 
@@ -233,9 +235,118 @@ test:integration cho file của bạn PASS; test race 15.2 mục 7, 8; mở PR v
 test đã/chưa chạy, ảnh chụp màn hình, chỗ lệch thiết kế. Không tự merge.
 ```
 
-### 9.2 `test/m04-acceptance-journal`
+### 9.2 `feat/m04-journal-media`
 
-Giao sau khi `feat/m04-journal` và `feat/m04-worker` đã vào `dev`. Nội dung theo dòng tương ứng ở mục 1 và thiết kế mục 15. Claude bổ sung prompt cụ thể tại đây khi tới giai đoạn này.
+Giao ngày 10/12/2026, sau khi PR #67 (lưu trữ), #70 (kho tài liệu), #69 (nhật ký) đã vào `dev`.
+
+```text
+Bạn tiếp tục phần "Nhật ký buổi học" của M04 trong repo QLLH: nối nhật ký với tệp thật.
+Nhánh feat/m04-journal đã merge (PR #69); lưu trữ (PR #67) và kho tài liệu (PR #70) đã ở dev.
+
+Đọc lại trước khi code: AGENTS.md; docs/02-tong-quan/m04-phan-cong.md (mục 3, 4, 5.1 và mục này);
+docs/02-tong-quan/m04-thiet-ke-chi-tiet.md mục 8.4, 8.10–8.12, 11, 12.3, 12.4;
+docs/02-tong-quan/m04-nhat-ky-claude.md (mục "Lưu trữ" và "Kho tài liệu": hợp đồng
+registerObjectHooks, serveMemberObject, m04FileResponse, DocumentPicker, hook "published").
+
+Worktree MỚI từ origin/dev mới nhất (worktree cũ QLLH-m04-journal đã xong việc, không dùng lại):
+  git fetch origin
+  git worktree add ../QLLH-m04-journal-media -b feat/m04-journal-media origin/dev
+Sao chép backend/.env, frontend/.env từ thư mục gốc, đặt VIRUS_SCANNER=none. Web cổng 3100.
+Không chạy worker. Cần tệp READY trong test thì dùng fixture m04Asset/m04Document hoặc gọi
+processUploadedObject trực tiếp trong test integration (xem tests/integration/m04-storage.test.ts).
+
+Phạm vi (chỉ file thuộc phần Nhật ký theo mục 3; không sửa storage/library/shared):
+1. Ảnh trong nội dung lớp: M04RichTextEditor onImageUpload(file) → tải lên mục đích JOURNAL_IMAGE
+   qua useUploadTransport/FileUploader của nền (POST /api/m04/uploads, context { journalId }),
+   chèn node ảnh với id đối tượng, hiện "Đang kiểm tra…" tới khi READY, bị từ chối thì báo lý do
+   dễ hiểu (upload-reason.ts) và gỡ ảnh. onPasteExternalImage: không tải ảnh từ URL lạ; báo
+   "Hãy tải ảnh lên từ máy" (thiết kế 13). resolveImageSrc: giáo viên → /api/m04/files/{assetId};
+   học viên → route mới của bạn bên dưới. Tối đa 20 ảnh/nhật ký (guard đã có), ảnh 20 MB.
+2. Đính kèm tài liệu: dùng DocumentPicker thật (features/m04/library/document-picker.tsx, có nút
+   "Tải lên mới"); mỗi đính kèm hiện tên, định dạng, dung lượng, trạng thái chia sẻ cho lớp
+   ("Đã chia sẻ" / "Sẽ được chia sẻ khi đăng" / "Đang xử lý" / "Tệp lỗi"); xem trước bằng FilePreview.
+3. Audio từ vựng: chọn audio từ kho (DocumentPicker accept=["AUDIO"]) hoặc tải lên mới; nút phát
+   ngay trong bảng từ vựng (giáo viên, xem trước, học viên); vùng chạm ≥ 44 px.
+4. Học viên: route GET /api/m04/me/journals/{journalId}/files/{assetId}?membershipId=…
+   (thuộc vùng me/journals/** của bạn) gọi serveMemberObject(actor, { membershipId, assetId,
+   allowDownload }, m04ServeOptions(request)) rồi m04FileResponse(...). allowDownload lấy từ chia sẻ
+   của đính kèm; ảnh nội dung chỉ xem. Học viên lớp khác/ID lạ → 404 không metadata (AT-004).
+   Tab Nhật ký học viên: ảnh hiển thị trong RichTextView, đính kèm có Xem/Tải xuống, audio phát được.
+5. Sao chép nhật ký/buổi bù có ảnh (8.12): sao chép object ảnh qua hàm của storage (có dự trữ
+   quota; hết quota → báo QUOTA_EXCEEDED, không chép dở). Thiếu hàm export nào từ storage →
+   ghi "Yêu cầu", không tự viết S3.
+6. Lớp đã kết thúc: sửa sai bản đã đăng không được thêm đính kèm mới (JOURNAL-053) — chặn ở
+   service và ẩn nút trong UI.
+7. Hẹn giờ đăng — CHỈ làm sau khi PR feat/m04-worker vào dev (nó thêm job m04-journal-publish mỗi
+   phút gọi publishDueJournals và thông báo "hẹn đăng thất bại" cho giáo viên). Khi đó: merge dev
+   vào nhánh, mở route POST /api/m04/journals/{id}/schedule (bỏ SCHEDULER_UNAVAILABLE), nút chính
+   "Hẹn giờ đăng" khi chưa tới giờ buổi, hộp thoại chọn giờ (≥ max(bây giờ, giờ bắt đầu buổi)) +
+   xác nhận tài liệu sẽ chia sẻ, chip "Đã hẹn 19:30 thứ Sáu" trên thanh trên và trong bảng, nút
+   "Hủy hẹn". Nếu PR worker chưa merge khi bạn xong 1–6 thì mở PR cho 1–6 trước, mục 7 làm PR sau.
+
+Thông báo web/email cho mọi sự kiện M04 do Claude làm ở feat/m04-worker: bạn KHÔNG viết thông báo,
+chỉ ghi outbox đúng tên M04_EVENTS như hiện tại.
+
+GIAO DIỆN VÀ TRẢI NGHIỆM — phần chủ dự án chấm kỹ nhất. Làm đúng mục 5.1:
+- Ảnh đang tải hiện khung mờ cùng kích thước + chữ "Đang tải ảnh… 45%", không nhảy bố cục.
+- Đính kèm là danh sách thẻ gọn (biểu tượng định dạng, tên, dung lượng, trạng thái chia sẻ bằng
+  StatusBadge), một menu "⋯" (Xem trước, Thay phiên bản, Bỏ khỏi nhật ký). Không bảng nhiều cột.
+- Xem trước "như học viên" phải hiện ảnh, audio, đính kèm đúng như học viên thấy (desktop + mobile).
+- Lỗi tệp ghi bằng chữ dễ hiểu (ví dụ "Ảnh quá 20 MB — hãy giảm kích thước rồi thử lại"),
+  không lộ mã, không lộ "READY/asset/upload".
+- vi/en/zh-CN đủ khóa (m04-journal.ts); Sáng/Tối/Theo thiết bị; mobile 390 px không tràn.
+- Trước khi mở PR: tự mở trình duyệt kiểm từng màn (desktop + 390 px, Sáng + Tối, vi + zh-CN),
+  chụp ảnh vào tests/e2e/screenshots/m04-journal-media-*, chạy axe; đính ảnh trong PR.
+
+Kiểm thử bắt buộc: integration (PostgreSQL + RustFS thật) cho ảnh JOURNAL_IMAGE (guard, 21 ảnh bị
+chặn, ảnh chưa READY chặn đăng), học viên tải đính kèm (cho/không cho tải), học viên lớp khác 404,
+workspace khóa → học viên 404 và lệnh ghi WORKSPACE_LOCKED, sao chép có ảnh tính quota; E2E soạn →
+chèn ảnh → đính kèm → xem trước → đăng → học viên xem ảnh/tải tệp.
+
+Không làm: schema/migration, file của nền/storage/library, worker/thông báo, học phí.
+Cần đổi nền → ghi mục "Yêu cầu" trong docs/02-tong-quan/m04-nhat-ky-codex.md rồi làm phần khác.
+
+Xong khi: đủ mục 6 của m04-phan-cong.md; pnpm lint/typecheck/format:check/test/build và
+test:integration cho file của bạn PASS; mở PR vào dev ghi mã SRS (JOURNAL-011/012/018–021/047/053/
+061), test đã/chưa chạy, ảnh chụp màn hình, chỗ lệch thiết kế. Không tự merge.
+```
+
+### 9.3 `test/m04-acceptance-journal`
+
+Giao sau khi `feat/m04-journal-media` và `feat/m04-worker` đã vào `dev`.
+
+```text
+Bạn làm nghiệm thu phần Nhật ký của M04 (repo QLLH), nhánh test/m04-acceptance-journal.
+Chỉ bắt đầu khi feat/m04-journal-media và feat/m04-worker đã merge vào dev.
+
+Đọc: docs/02-tong-quan/m04-thiet-ke-chi-tiet.md mục 15 (15.1, 15.2), 8.11, 8.12, 13;
+docs/02-tong-quan/m04-phan-cong.md mục 1, 3, 6; nhật ký Claude/Codex M04.
+
+Worktree mới từ origin/dev mới nhất:
+  git worktree add ../QLLH-m04-acceptance-journal -b test/m04-acceptance-journal origin/dev
+
+Phạm vi: chỉ thêm test (tests/{integration,e2e}/m04-journal-acceptance*) và sửa lỗi THẬT tìm thấy
+trong file thuộc phần Nhật ký. Lỗi ở file của Claude → ghi "Yêu cầu" trong m04-nhat-ky-codex.md.
+- AT-023 đủ từng ý: nháp có ghi chú riêng → học viên không thấy (API + whitelist khóa DTO học viên);
+  dán <img onerror>, javascript:, <script>, SVG, style → bị loại khi lưu; tệp chưa chia sẻ → 409
+  SHARES_CONFIRMATION_REQUIRED; tệp chưa READY → chặn đăng; sửa bản đăng → học viên vẫn thấy bản cũ
+  tới khi đăng lại; hủy buổi → nhật ký ẩn + thông báo học viên; khôi phục buổi → không tự đăng lại.
+- AT-004 phần nhật ký: học viên lớp khác gọi ID nhật ký/ảnh/đính kèm → 404, không metadata; giáo
+  viên B gọi nhật ký của A → 404.
+- AT-005 phần nhật ký: workspace khóa → học viên không đọc nhật ký/tệp; mọi lệnh ghi nhật ký →
+  WORKSPACE_LOCKED; publishDueJournals bỏ qua workspace khóa và đăng khi mở khóa.
+- AT-036 phần nhật ký: nội dung chỉ render từ JSON; không dangerouslySetInnerHTML trong
+  features/m04 (test quét mã nguồn).
+- Race 15.2 mục 7 (đăng ∥ hủy buổi), 8 (hai tab lưu nháp), 10 (kết thúc lớp ∥ đăng hẹn giờ):
+  chạy song song thật bằng Promise.all trên PostgreSQL, lặp ≥ 20 lần, kiểm bất biến cuối.
+- Hẹn giờ end-to-end: hẹn → gọi hàm job của worker (runM04JournalPublish) → đã đăng, học viên nhận
+  thông báo; hẹn thất bại (tệp bị xóa) → giữ nháp, xóa hẹn, giáo viên nhận thông báo kèm lý do.
+- E2E Playwright: giáo viên soạn → chèn ảnh → đính kèm → xem trước → đăng; học viên xem nhật ký,
+  phát audio, tải đính kèm; desktop + 390 px, vi + zh-CN, Sáng + Tối, axe không lỗi serious/critical.
+
+Xong khi: mọi ca trên PASS (hoặc ghi rõ lỗi đã tìm + PR sửa), pnpm lint/typecheck/format:check/
+test/build/test:integration PASS; cập nhật m04-nhat-ky-codex.md; mở PR vào dev. Không tự merge.
+```
 
 ## 10. Ghi chú
 

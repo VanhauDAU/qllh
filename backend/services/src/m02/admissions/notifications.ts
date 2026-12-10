@@ -146,6 +146,8 @@ export async function listNotifications(
           // M03: giờ bắt đầu buổi (ISO) để hiển thị theo múi giờ người xem.
           startsAt:
             typeof values.startsAt === "string" ? values.startsAt : null,
+          // M04: mã buổi hiển thị (B003), không phải id kỹ thuật.
+          code: typeof values.code === "string" ? values.code : null,
         },
         readAt: row.readAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
@@ -162,6 +164,13 @@ function memberTab(kind: string) {
   if (kind.startsWith("attendance_") || kind.startsWith("dispute_"))
     return "?tab=chuyen-can";
   return "";
+}
+
+/** M04: thông báo học viên về lớp mở đúng tab Tài liệu/Nhật ký. */
+function m04MemberTab(kind: string) {
+  if (kind === "document_shared") return "?tab=tai-lieu";
+  if (kind.startsWith("journal_")) return "?tab=nhat-ky";
+  return null;
 }
 
 /** Đường dẫn mở đối tượng nếu người xem vẫn còn quyền; null nếu không. */
@@ -255,6 +264,38 @@ async function resolveTarget(
             }))
               ? "/giaovien/diem-danh?tab=doi-soat"
               : null;
+          // M04: hẹn đăng thất bại → trang soạn nhật ký.
+          case "Journal":
+            return (await tx.journal.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? `/giaovien/nhat-ky/${encodeURIComponent(id)}`
+              : null;
+          // M04: tệp bị từ chối → tài liệu (hoặc nhật ký) chứa tệp đó.
+          case "MediaAsset": {
+            const version = await tx.documentVersion.findFirst({
+              where: { workspaceId, assetId: id },
+              select: {
+                document: {
+                  select: { id: true, trashedAt: true, purgedAt: true },
+                },
+              },
+            });
+            const document = version?.document;
+            if (document && !document.trashedAt && !document.purgedAt)
+              return `/giaovien/tai-lieu/${encodeURIComponent(document.id)}`;
+            const image = await tx.journalImage.findFirst({
+              where: { workspaceId, assetId: id },
+              select: { journalId: true },
+            });
+            return image
+              ? `/giaovien/nhat-ky/${encodeURIComponent(image.journalId)}`
+              : "/giaovien/tai-lieu";
+          }
+          // M04: cảnh báo dung lượng → Kho tài liệu.
+          case "WorkspaceStorage":
+            return id === workspaceId ? "/giaovien/tai-lieu" : null;
           default:
             return null;
         }
@@ -280,14 +321,20 @@ async function resolveTarget(
           }))
             ? "/hocvien/lop-hoc"
             : null;
-        case "Classroom":
+        case "Classroom": {
           // Chỉ học viên còn membership mới mở được lớp.
-          return (await tx.membership.findFirst({
+          const tab = m04MemberTab(target.kind);
+          const membership = await tx.membership.findFirst({
             where: { classId: id },
             select: { id: true },
-          }))
-            ? "/hocvien/lop-hoc"
-            : null;
+            orderBy: [{ joinedAt: "desc" }, { id: "asc" }],
+          });
+          if (!membership) return null;
+          // M04: tab tự đọc qua projection nên quyền được kiểm lại khi mở.
+          return tab
+            ? `/hocvien/lop-hoc/${encodeURIComponent(membership.id)}${tab}`
+            : "/hocvien/lop-hoc";
+        }
         // M03: không đọc bảng Lesson (M03-D08) — mở Lịch học; trang lịch tự
         // lọc buổi theo quyền qua hàm projection.
         case "Lesson":
