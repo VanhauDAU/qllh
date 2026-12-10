@@ -287,7 +287,13 @@ async function markRejected(input: {
     await writeOutbox(tx, {
       type: M04_EVENTS.objectRejected,
       dedupeKey: `${M04_EVENTS.objectRejected}:${assetId}`,
-      payload: { assetId, uploaderId: input.uploaderId, code },
+      payload: {
+        workspaceId,
+        assetId,
+        purpose: input.purpose,
+        uploaderId: input.uploaderId,
+        code,
+      },
     });
     await writeAudit(tx, {
       action: "storage.object.rejected",

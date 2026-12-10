@@ -20,6 +20,51 @@ Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" c
 **Quyết định nhỏ:** mục tài liệu dùng bố cục khối (`space-y`) thay vì lưới để tên dài được
 cắt gọn trên mobile, không đẩy nút ra ngoài hộp thoại.
 
+## 10/12/2026 — Worker và thông báo (`feat/m04-worker`, M04-07)
+
+**Đã xong** (`backend/services/src/m04/worker/`):
+
+- `dispatch.ts`: `m04NotificationsForOutbox`, `m04EmailsForOutbox` theo thiết kế 12.6.
+  Mọi người nhận/trạng thái đọc lại lúc gửi:
+  - `m04.document.shared` → học viên ACTIVE/PAUSED của lớp (workspace ACTIVE), chỉ đếm
+    chia sẻ còn hiệu lực; chia sẻ thuộc lượt đăng nhật ký (`actionId = journalId:version`)
+    không báo riêng vì nhật ký đã báo.
+  - `m04.journal.published` (chỉ khi `notify`, đúng bản đăng hiện tại, buổi chưa hủy) →
+    `journal_published` / `journal_republished`; `m04.journal.unpublished` → luôn báo
+    (`journal_unpublished`, hủy buổi → `journal_hidden_lesson_cancelled`).
+  - `m04.journal.schedule_failed` → chủ workspace, mở trang soạn.
+  - `m04.object.rejected` → người tải lên (`object_rejected`, lỗi kỹ thuật
+    `object_failed`), mở trang tài liệu/nhật ký chứa tệp.
+  - `m04.quota.threshold` → web 80/90/100%, email 90/100% (tài khoản ACTIVE), bỏ qua khi
+    đã dọn xuống dưới ngưỡng.
+- `jobs.ts`: hàng đợi `m04-journal-publish` mỗi phút (`runM04JournalPublish`): gọi
+  `publishDueJournals` của Codex rồi `emitShareStarts` — chia sẻ hẹn bắt đầu chỉ báo khi
+  tới giờ, một sự kiện cho mỗi lớp + phút (khóa dedupe), quét bù 24 giờ.
+- Chuông: loại M04 (`m04Notify_*` trong `m04-shared.ts`, đủ vi/en/zh-CN); `resolveTarget`
+  thêm `Journal`, `MediaAsset`, `WorkspaceStorage`; học viên mở `Classroom` của thông báo
+  M04 vào đúng tab Tài liệu/Nhật ký. Tham số hiển thị thêm `code` (mã buổi).
+- Migration `202612140501_m04_worker_scan`: policy chỉ đọc `document_share_system_scan`.
+- Payload `m04.object.rejected` thêm `workspaceId`, `purpose`.
+- Trả lời yêu cầu 1 của Codex: `isCleanJournalContent` so sánh theo cấu trúc
+  (`sameJsonValue`), không còn phụ thuộc thứ tự khóa của `jsonb`.
+
+**Quyết định nhỏ:**
+
+- Đăng hẹn giờ ở hàng đợi riêng mỗi phút thay vì gộp vào `m04-storage-sweep` (5 phút), để
+  lỗi kho tệp không chặn đăng bài. `m04-sweep` của thiết kế 14 vì vậy gồm hai hàng đợi.
+- Chia sẻ coi là "hẹn bắt đầu" khi giờ bắt đầu sau lúc tạo hơn 1 phút; lượt báo lúc chia
+  sẻ bỏ qua chúng để không báo hai lần.
+- Thông báo giáo viên chỉ web; tệp bị từ chối chỉ báo khi người tải lên là chủ workspace.
+
+**Cần làm khi triển khai:** chạy lại `pnpm --filter @qllh/backend infra:init` để tạo hàng
+đợi `m04-journal-publish`; áp migration `202612140501`.
+
+**Chưa làm:** chuyển ảnh lớp M02 sang dự trữ có hạn (hoãn từ nhánh lưu trữ) — vẫn hoãn vì
+đổi luồng M02 đang chạy ổn; ghi vào trạng thái triển khai M04 để chủ dự án quyết.
+
+**Kiểm thử:** `tests/integration/m04-worker.test.ts` (9 ca), unit `m04-journal-content`
+thêm ca thứ tự khóa.
+
 ## 10/12/2026 — Kho tài liệu (`feat/m04-library`, M04-03)
 
 **Đã xong:**
