@@ -68,10 +68,10 @@ export const m02Admissions = {
     m02AdmissionsApplyTitle: "Đăng ký học",
     m02AdmissionsApplyWaitlistHint:
       "Lớp đã đủ chỗ. Đơn hợp lệ sẽ vào danh sách chờ.",
-    m02AdmissionsApprove: "Duyệt và mời",
+    m02AdmissionsApprove: "Duyệt và thêm vào lớp",
     m02AdmissionsApproveHint:
-      "Gửi lời mời qua email và giữ một chỗ cho người này đến khi hết hạn.",
-    m02AdmissionsApproveInvite: "Duyệt và gửi lời mời",
+      "Người này vào lớp ngay, không cần xác nhận. Nếu chưa có tài khoản, hệ thống tự tạo tài khoản với mật khẩu tạm và gửi qua email.",
+    m02AdmissionsApproveInvite: "Duyệt và thêm vào lớp",
     m02AdmissionsAvailability: "Thời gian có thể học",
     m02AdmissionsBirthDate: "Ngày sinh",
     m02AdmissionsBypassReason: "Lý do vượt hàng chờ",
@@ -439,10 +439,10 @@ export const m02Admissions = {
     m02AdmissionsApplyTitle: "Apply",
     m02AdmissionsApplyWaitlistHint:
       "The class is full. Valid applications join the waitlist.",
-    m02AdmissionsApprove: "Approve & invite",
+    m02AdmissionsApprove: "Approve & enrol",
     m02AdmissionsApproveHint:
-      "Send an email invitation and hold a seat until it expires.",
-    m02AdmissionsApproveInvite: "Approve and invite",
+      "This person joins the class right away, no confirmation needed. Without an account, one is created with a temporary password sent by email.",
+    m02AdmissionsApproveInvite: "Approve and enrol",
     m02AdmissionsAvailability: "Availability",
     m02AdmissionsBirthDate: "Date of birth",
     m02AdmissionsBypassReason: "Waitlist bypass reason",
@@ -805,9 +805,10 @@ export const m02Admissions = {
     m02AdmissionsApplyHint: "请填写以下信息，我们会发送验证邮件。",
     m02AdmissionsApplyTitle: "报名",
     m02AdmissionsApplyWaitlistHint: "班级已满，有效报名将进入候补名单。",
-    m02AdmissionsApprove: "通过并邀请",
-    m02AdmissionsApproveHint: "发送邮件邀请，并在过期前为其保留名额。",
-    m02AdmissionsApproveInvite: "通过并发送邀请",
+    m02AdmissionsApprove: "通过并加入班级",
+    m02AdmissionsApproveHint:
+      "此人将直接加入班级，无需确认。如尚无账号，系统会自动创建并通过邮件发送临时密码。",
+    m02AdmissionsApproveInvite: "通过并加入班级",
     m02AdmissionsAvailability: "可上课时间",
     m02AdmissionsBirthDate: "出生日期",
     m02AdmissionsBypassReason: "插队理由",

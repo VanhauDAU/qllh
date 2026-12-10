@@ -3,19 +3,144 @@
  * xem đơn và tạo tài khoản Student từ lời mời (băm mật khẩu bằng Better Auth).
  */
 import { randomUUID } from "node:crypto";
-import { hashPassword } from "better-auth/crypto";
-import { DomainError } from "@qllh/domain";
-import { studentActivationSchema } from "@qllh/domain/server";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { db } from "@qllh/database";
+import { DomainError, M02_LIMITS } from "@qllh/domain";
+import {
+  firstLoginSchema,
+  generateTemporaryPassword,
+  passwordWeakReason,
+  studentActivationSchema,
+} from "@qllh/domain/server";
 import {
   acceptInvitation,
   activateStudentFromInvitation,
   APPLICANT_COOKIE,
+  approveApplication,
+  bulkApplications,
+  completeStudentFirstLogin,
+  provisionStudentsToClass,
   readApplicantSession,
+  reissueStudentCredential,
   requireApplicantSession,
+  type M01Actor,
+  type PreparedCredential,
 } from "@qllh/services";
 import { getAuth } from "./auth";
 import { getM01Actor } from "./m01";
 import { clientIp } from "./sign-in-throttle";
+
+// ---------------------------------------------------------------------------
+// Mật khẩu tạm (ADR 0009): sinh + băm ở đây, ngoài transaction của service.
+// ---------------------------------------------------------------------------
+
+export async function temporaryCredentials(
+  count: number,
+): Promise<PreparedCredential[]> {
+  const size = Math.max(0, Math.min(count, M02_LIMITS.bulkInviteMax));
+  return Promise.all(
+    Array.from({ length: size }, async () => {
+      const password = generateTemporaryPassword();
+      return { password, hash: await hashPassword(password) };
+    }),
+  );
+}
+
+const listLength = (value: unknown) =>
+  Array.isArray(value) ? value.length : 0;
+
+/** Cấp tài khoản + thêm vào lớp (8.11). */
+export async function provisionStudents(
+  actor: M01Actor,
+  classId: string,
+  body: unknown,
+) {
+  const recipients = (body as { recipients?: unknown } | null)?.recipients;
+  return provisionStudentsToClass(
+    actor,
+    classId,
+    body,
+    await temporaryCredentials(listLength(recipients)),
+  );
+}
+
+/** Duyệt đơn = vào lớp ngay; ứng viên mới được cấp tài khoản (Q18). */
+export async function approveApplicationAndEnrol(
+  actor: M01Actor,
+  applicationId: string,
+  body: unknown,
+) {
+  return approveApplication(
+    actor,
+    applicationId,
+    body,
+    await temporaryCredentials(1),
+  );
+}
+
+export async function bulkApplicationsAndEnrol(actor: M01Actor, body: unknown) {
+  const input = body as { action?: unknown; applicationIds?: unknown } | null;
+  const credentials =
+    input?.action === "APPROVE"
+      ? await temporaryCredentials(listLength(input.applicationIds))
+      : [];
+  return bulkApplications(actor, body, credentials);
+}
+
+export async function reissueCredential(
+  actor: M01Actor,
+  classId: string,
+  userId: string,
+  body: unknown,
+) {
+  const [credential] = await temporaryCredentials(1);
+  return reissueStudentCredential(actor, classId, userId, body, credential!);
+}
+
+/**
+ * Đăng nhập lần đầu (ADR 0009): mật khẩu mới phải qua chính sách M01 (kể cả
+ * không chứa email/tên) và khác mật khẩu tạm; giữ phiên hiện tại.
+ */
+export async function completeFirstLogin(rawInput: unknown, headers: Headers) {
+  const actor = await getM01Actor(headers, {
+    mutation: true,
+    allowPasswordChangeRequired: true,
+  });
+  if (actor.role !== "STUDENT")
+    throw new DomainError("FORBIDDEN", undefined, 403);
+  const input = firstLoginSchema.parse(rawInput);
+  const session = await getAuth().api.getSession({ headers });
+  if (!session) throw new DomainError("UNAUTHENTICATED", undefined, 401);
+  const weak = passwordWeakReason(input.newPassword, {
+    email: session.user.email,
+    name: input.name,
+  });
+  if (weak)
+    throw new DomainError(weak, undefined, 400, { fields: ["newPassword"] });
+  const account = await db.account.findFirst({
+    where: { userId: actor.id, providerId: "credential" },
+    select: { password: true },
+  });
+  if (
+    account?.password &&
+    (await verifyPassword({
+      hash: account.password,
+      password: input.newPassword,
+    }))
+  )
+    throw new DomainError("PASSWORD_REUSED", undefined, 400, {
+      fields: ["newPassword"],
+    });
+  return completeStudentFirstLogin(actor, {
+    passwordHash: await hashPassword(input.newPassword),
+    name: input.name,
+    chineseName: input.chineseName,
+    phoneE164: input.phoneE164,
+    locale: input.locale,
+    timezone: input.timezone,
+    currentSessionId: session.session.id,
+  });
+}
 
 export async function getStudentActor(
   headers: Headers,

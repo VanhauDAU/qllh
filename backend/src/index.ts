@@ -17,7 +17,9 @@ import {
   emailTokenRef,
   type EmailTokenType,
   M02_LINK,
+  M02_SECRET,
   M02_QUEUES,
+  studentCredentialSecret,
   m02ClassImageJob,
   m02EmailsForOutbox,
   m02NotificationsForOutbox,
@@ -509,12 +511,26 @@ await boss.work("email", async (jobs) => {
       outboxEventId,
       templateKey,
       tokenRef,
+      secretRef,
       workspaceName,
       recipientName,
       actionLabel,
       securityNote,
       ...message
     } = data;
+    if (secretRef) {
+      // ADR 0009: mật khẩu tạm chỉ giải mã ở đây; hết hiệu lực thì bỏ email.
+      const secret = await studentCredentialSecret(
+        secretRef.workspaceId,
+        secretRef.issueId,
+        `email:${job.id}`,
+      );
+      if (!secret) {
+        logger.info({ jobId: job.id }, "credential email skipped (stale)");
+        continue;
+      }
+      message.text = message.text.replace(M02_SECRET, secret);
+    }
     if (tokenRef && templateKey?.startsWith("m02.")) {
       // M02: nội dung có chỗ đặt M02_LINK; mã thô chỉ dựng ở đây, lúc gửi.
       const href = m02TokenLink(
@@ -543,7 +559,7 @@ await boss.work("email", async (jobs) => {
       workspaceName,
       recipientName,
       actionLabel,
-      securityNote: securityNote ?? Boolean(tokenRef),
+      securityNote: securityNote ?? Boolean(tokenRef || secretRef),
       appUrl,
     });
     const recipientHash = sha256(data.to);

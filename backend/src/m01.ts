@@ -28,6 +28,8 @@ export async function getM01Actor(
     mutation?: boolean;
     allowDeletionPending?: boolean;
     freshMinutes?: number;
+    /** Chỉ màn đăng nhập lần đầu (ADR 0009) được dùng khi còn mật khẩu tạm. */
+    allowPasswordChangeRequired?: boolean;
   } = {},
 ) {
   const auth = getAuth();
@@ -39,12 +41,15 @@ export async function getM01Actor(
     role: "ADMIN" | "TEACHER" | "STUDENT";
     status: string;
     twoFactorEnabled?: boolean;
+    mustChangePassword?: boolean;
   };
   if (
     user.status !== "ACTIVE" &&
     !(options.allowDeletionPending && user.status === "DELETION_PENDING")
   )
     throw new DomainError("ACCOUNT_NOT_ACTIVE", undefined, 403);
+  if (user.mustChangePassword && !options.allowPasswordChangeRequired)
+    throw new DomainError("PASSWORD_CHANGE_REQUIRED", undefined, 403);
   if (options.admin && user.role !== "ADMIN")
     throw new DomainError("FORBIDDEN", undefined, 403);
   if (
@@ -78,6 +83,7 @@ export async function getM01Actor(
     id: user.id,
     role: user.role,
     twoFactorEnabled: user.twoFactorEnabled === true,
+    mustChangePassword: user.mustChangePassword === true,
     requestId: requestHeaders.get("x-request-id") ?? randomUUID(),
   };
 }

@@ -49,6 +49,8 @@ export async function cleanupM02(
   // M04 tham chiếu buổi/lớp/đối tượng, M03 tham chiếu membership/lớp: dọn trước.
   await cleanupM04(owner, workspaceIds);
   await cleanupM03(owner, workspaceIds);
+  // Mật khẩu tạm do giáo viên cấp (ADR 0009) tham chiếu lớp/workspace.
+  await owner.studentCredentialIssue.deleteMany({ where: ws });
   await owner.completionSnapshot.deleteMany({ where: ws });
   await owner.receivable.deleteMany({ where: ws });
   await owner.membershipChange.deleteMany({ where: ws });

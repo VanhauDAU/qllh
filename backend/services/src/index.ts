@@ -42,6 +42,13 @@ export const mailSchema = z.object({
       version: z.number().int().positive(),
     })
     .optional(),
+  // Email chứa mật khẩu tạm (ADR 0009): chỉ tham chiếu, worker giải mã lúc gửi.
+  secretRef: z
+    .object({
+      workspaceId: z.string().min(1).max(100),
+      issueId: z.string().min(1).max(100),
+    })
+    .optional(),
 });
 export const mailer = nodemailer.createTransport({
   host: process.env.SMTP_HOST ?? "localhost",

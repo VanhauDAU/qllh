@@ -12,7 +12,7 @@ Nguồn quyết định:
 
 M01 tạo nền danh tính và tenant đủ chắc để các milestone sau không phải thay lại bất biến cốt lõi. Khi hoàn thành M01, hệ thống phải chứng minh được:
 
-1. Chỉ tài khoản được cấp hợp lệ mới kích hoạt; Google không tạo tài khoản ngoài quy trình.
+1. Chỉ tài khoản được cấp hợp lệ mới kích hoạt; Google không tạo tài khoản ngoài quy trình. Ngoại lệ từ 10/12/2026 (ADR 0009): giáo viên cấp tài khoản Student với mật khẩu tạm do hệ thống sinh; giáo viên xem được mật khẩu tạm đó tới khi học viên đổi (tối đa 7 ngày) và học viên bắt buộc đổi ở lần đăng nhập đầu. Admin/Teacher và mật khẩu do người dùng tự đặt vẫn không ai xem được.
 2. Chỉ có một Admin; Admin bắt buộc TOTP và không impersonate.
 3. Mỗi Teacher có đúng một workspace, không truy cập chéo tenant.
 4. Khóa tài khoản/workspace thu hồi phiên và không xóa dữ liệu.

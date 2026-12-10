@@ -255,8 +255,8 @@ export function ApplicationDetail({
         onOpenChange={(value) => setDialog(value ? "approve" : null)}
         title={t("m02AdmissionsApproveInvite")}
         description={t("m02AdmissionsApproveHint")}
-        submitLabel={t("m02AdmissionsSendInvitation")}
-        successText={t("m02AdmissionsInvitationSent")}
+        submitLabel={t("m02AdmissionsApproveInvite")}
+        successText={t("m02AccountsApproved")}
         reason={false}
         onSubmit={(form) => {
           const text = (key: string) =>
