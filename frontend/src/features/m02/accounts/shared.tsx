@@ -63,14 +63,22 @@ export async function copyToClipboard(text: string, done: string) {
 }
 
 /** Nút sao chép nhỏ: đổi sang dấu tích một lúc sau khi chép. */
-export function CopyButton({ text, label }: { text: string; label: string }) {
+export function CopyButton({
+  text,
+  label,
+  size = "icon-sm",
+}: {
+  text: string;
+  label: string;
+  size?: "icon-sm" | "icon-xs";
+}) {
   const t = useTranslations();
   const [done, setDone] = useState(false);
   return (
     <Button
       type="button"
       variant="ghost"
-      size="icon-sm"
+      size={size}
       aria-label={label}
       title={label}
       onClick={async () => {
@@ -95,6 +103,34 @@ export function PasswordText({
   return (
     <span className="font-mono text-sm tracking-wide tabular-nums">
       {visible ? value : "•".repeat(value.length)}
+    </span>
+  );
+}
+
+/**
+ * Mật khẩu tạm dạng chip gọn (chữ đơn cách + nút sao chép bên trong). Dùng
+ * chung cho hộp kết quả, bảng học viên của lớp và phiếu in để mọi nơi hiển
+ * thị giống nhau.
+ */
+export function TempPassword({
+  value,
+  visible = true,
+  copyText,
+  copyLabel,
+}: {
+  value: string;
+  visible?: boolean;
+  copyText?: string;
+  copyLabel?: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-md bg-muted py-0.5 pl-2 ${copyText ? "pr-0.5" : "pr-2"}`}
+    >
+      <PasswordText value={value} visible={visible} />
+      {copyText ? (
+        <CopyButton text={copyText} label={copyLabel ?? ""} size="icon-xs" />
+      ) : null}
     </span>
   );
 }

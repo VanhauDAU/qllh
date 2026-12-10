@@ -284,8 +284,9 @@ export const m02Classrooms = {
     m02ClassroomsStudentsCount: "{count} học viên",
     m02ClassroomsStudentsEmpty: "Lớp chưa có học viên",
     m02ClassroomsStudentsEmptyHint:
-      "Học viên vào lớp khi nhận lời mời gửi từ tab Tuyển sinh.",
-    m02ClassroomsGoAdmissions: "Đến tab Tuyển sinh",
+      "Thêm học viên bằng tài khoản mới, học viên đã có hoặc link mời; hoặc chia sẻ link đăng ký để học viên tự gửi đơn.",
+    m02ClassroomsShareSignupLink: "Chia sẻ link đăng ký",
+    m02ClassroomsStudentsMore: "Thao tác khác với danh sách học viên",
     m02ClassroomsComingTitle: "Tính năng đang được phát triển",
     m02ClassroomsComingSchedule:
       "Xếp lịch từng buổi học từ lịch dự kiến, đổi giờ và học bù.",
@@ -357,6 +358,7 @@ export const m02Classrooms = {
     m02ClassroomsSessionsPlaceholder: "ví dụ: 24",
     m02ClassroomsSessionsSuffix: "buổi",
     m02ClassroomsSettingsTuition: "Học phí",
+    m02ClassroomsSettingsAdmission: "Tuyển sinh",
     m02ClassroomsStudentsAddNow: "Thêm học viên ngay (không bắt buộc)",
     m02ClassroomsStudentsAddOther: "Thêm học viên khác",
     m02ClassroomsStudentsCapacityLine:
@@ -655,8 +657,9 @@ export const m02Classrooms = {
     m02ClassroomsStudentsCount: "{count} students",
     m02ClassroomsStudentsEmpty: "No students yet",
     m02ClassroomsStudentsEmptyHint:
-      "Students join when they accept an invitation sent from the Admissions tab.",
-    m02ClassroomsGoAdmissions: "Go to Admissions",
+      "Add students with new accounts, existing students or an invitation link — or share the registration link so students can apply.",
+    m02ClassroomsShareSignupLink: "Share registration link",
+    m02ClassroomsStudentsMore: "More student list actions",
     m02ClassroomsComingTitle: "This feature is on the way",
     m02ClassroomsComingSchedule:
       "Schedule each session from the planned schedule, reschedule and add make-up sessions.",
@@ -731,6 +734,7 @@ export const m02Classrooms = {
     m02ClassroomsSessionsPlaceholder: "e.g. 24",
     m02ClassroomsSessionsSuffix: "lessons",
     m02ClassroomsSettingsTuition: "Fees",
+    m02ClassroomsSettingsAdmission: "Admissions",
     m02ClassroomsStudentsAddNow: "Add students now (optional)",
     m02ClassroomsStudentsAddOther: "Add another student",
     m02ClassroomsStudentsCapacityLine:
@@ -1011,8 +1015,9 @@ export const m02Classrooms = {
     m02ClassroomsStudentsCount: "{count} 名学员",
     m02ClassroomsStudentsEmpty: "暂无学员",
     m02ClassroomsStudentsEmptyHint:
-      "学员接受“招生”标签中发出的邀请后即加入班级。",
-    m02ClassroomsGoAdmissions: "前往招生",
+      "可创建新账号、添加已有学员或发送邀请链接；也可分享报名链接让学员自行申请。",
+    m02ClassroomsShareSignupLink: "分享报名链接",
+    m02ClassroomsStudentsMore: "学员列表的更多操作",
     m02ClassroomsComingTitle: "功能开发中",
     m02ClassroomsComingSchedule: "根据计划课表排每一节课，可调课和补课。",
     m02ClassroomsComingAttendance: "按课次点名并跟踪学员出勤。",
@@ -1076,6 +1081,7 @@ export const m02Classrooms = {
     m02ClassroomsSessionsPlaceholder: "例如：24",
     m02ClassroomsSessionsSuffix: "节",
     m02ClassroomsSettingsTuition: "学费",
+    m02ClassroomsSettingsAdmission: "招生",
     m02ClassroomsStudentsAddNow: "立即添加学员（可选）",
     m02ClassroomsStudentsAddOther: "添加其他学员",
     m02ClassroomsStudentsCapacityLine:

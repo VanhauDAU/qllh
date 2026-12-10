@@ -53,8 +53,10 @@ export type ClassStats = {
 
 export type ClassStudent = {
   id: string;
+  userId: string | null;
   code: string;
   name: string;
+  email: string;
   status: string;
   joinedAt: string;
 };
@@ -100,7 +102,7 @@ export const CLASS_TABS = [
 export type ClassTabId = (typeof CLASS_TABS)[number]["id"];
 
 export type SettingsSectionId =
-  "thong-tin" | "lich-hoc" | "hoc-phi" | "anh-lop" | "ghi-chu";
+  "thong-tin" | "lich-hoc" | "hoc-phi" | "anh-lop" | "tuyen-sinh" | "ghi-chu";
 
 /** Link tới tab (và mục trong tab Cài đặt) qua query, giữ được khi tải lại/chia sẻ. */
 export function tabHref(tab: ClassTabId, section?: SettingsSectionId) {

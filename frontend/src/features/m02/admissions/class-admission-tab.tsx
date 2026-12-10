@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { useTranslations } from "next-intl";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useFormatter, useTranslations } from "next-intl";
+import { Copy, Inbox, Plus, Settings2, Trash2 } from "lucide-react";
 import type { AdmissionFormConfig } from "@qllh/domain";
-import { M02_LIMITS, optionalApplicationFields } from "@qllh/domain/client";
-import { Button } from "@qllh/ui/components/button";
+import {
+  M02_LIMITS,
+  optionalApplicationFields,
+  type FeePolicy,
+} from "@qllh/domain/client";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
+import { cn } from "@qllh/ui/lib/utils";
 import {
   Field,
   FieldDescription,
@@ -22,7 +28,15 @@ import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
-import { DataPanel } from "@/features/portals/shared/data-panel";
+import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
+import { QueryLink } from "@/features/portals/shared/query-link";
+import {
+  ApproveDialog,
+  type ApproveTarget,
+} from "./teacher/application-detail";
+import { ApplicationsTable } from "./teacher/applications-table";
+import { ADMISSIONS_PATH } from "./teacher/routes";
+import { tabHref } from "@/features/m02/classrooms/class-detail/types";
 
 /**
  * Điểm ghép giữa hai nhánh M02 (xem docs/02-tong-quan/m02-phan-cong.md):
@@ -62,26 +76,241 @@ function fromLocalInput(value: FormDataEntryValue | null) {
   return text ? new Date(text).toISOString() : null;
 }
 
-/** ADMISSION-001→007: cài đặt tuyển sinh, link công khai, form đăng ký. */
-export function ClassAdmissionTab({
-  classId,
-  readOnly,
-}: ClassAdmissionTabProps) {
-  const t = useTranslations();
+/** Tải cài đặt tuyển sinh của lớp; báo lỗi một lần bằng toast. */
+function useAdmissionSettings(classId: string) {
   const errorText = useErrorText();
-  // Cache: quay lại tab Tuyển sinh hiện cài đặt ngay rồi làm mới ngầm.
+  // Cache: quay lại tab hiện cài đặt ngay rồi làm mới ngầm.
   const query = useApiQuery<Settings>(`/api/m02/classes/${classId}/admission`);
-  const settings = query.data ?? null;
   const failed = query.error?.code;
   useEffect(() => {
     if (failed) toast.error(errorText(failed));
     // Chỉ báo một lần mỗi lỗi; errorText đổi theo locale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [failed]);
-  const load = async () => {
-    await query.refetch();
+  return {
+    settings: query.data ?? null,
+    reload: async () => {
+      await query.refetch();
+    },
   };
+}
 
+type ApplicationItem = {
+  id: string;
+  code: string | null;
+  status: string;
+  name: string;
+  email: string;
+  phoneE164: string;
+  level: string | null;
+  submittedAt: string;
+  waitlistPosition: number | null;
+};
+
+const REVIEW_STATUSES = ["PENDING", "WAITLISTED"] as const;
+
+/**
+ * Tab Tuyển sinh của lớp: duyệt đơn của lớp ngay tại đây (đơn chờ duyệt /
+ * danh sách chờ), kèm link đăng ký công khai để chia sẻ. Cài đặt tuyển sinh
+ * và mẫu đơn nằm ở tab Cài đặt → Tuyển sinh.
+ */
+export function ClassAdmissionTab({
+  classId,
+  readOnly,
+  classFee,
+  onChanged,
+}: ClassAdmissionTabProps & {
+  classFee: { baseFee: string; feePolicy: FeePolicy };
+  /** Gọi sau khi duyệt/từ chối để làm mới số liệu của lớp. */
+  onChanged?: () => void;
+}) {
+  const t = useTranslations();
+  const format = useFormatter();
+  const { settings } = useAdmissionSettings(classId);
+  const [status, setStatus] =
+    useState<(typeof REVIEW_STATUSES)[number]>("PENDING");
+  const [approving, setApproving] = useState<ApproveTarget | null>(null);
+  const list = useApiQuery<{
+    items: ApplicationItem[];
+    counts: Record<string, number>;
+  }>(`/api/m02/applications?${new URLSearchParams({ classId, status })}`, {
+    keepPrevious: true,
+  });
+  const reload = () => {
+    void list.refetch();
+    onChanged?.();
+  };
+  const publicUrl =
+    settings && typeof window !== "undefined"
+      ? `${window.location.origin}/${settings.workspaceSlug}/lop/${settings.classCode}`
+      : "";
+  const counts = list.data?.counts ?? {};
+  const detailHref = (id: string) =>
+    `${ADMISSIONS_PATH}?${new URLSearchParams({ tab: "applications", classId, status, id })}`;
+
+  return (
+    <div className="grid gap-4">
+      <DataPanel
+        title={t("m02AdmissionsTabApplications")}
+        description={
+          settings
+            ? t(`m02AdmissionsEffective_${settings.effective}`)
+            : undefined
+        }
+        actions={
+          <Link
+            href={`${ADMISSIONS_PATH}?${new URLSearchParams({ tab: "applications", classId })}`}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            {t("m02AdmissionsSeeAll")}
+          </Link>
+        }
+      >
+        <nav
+          aria-label={t("m02AdmissionsStatusFilter")}
+          className="border-b px-4 py-3"
+        >
+          <ul className="flex flex-wrap gap-1.5">
+            {REVIEW_STATUSES.map((value) => {
+              const current = value === status;
+              return (
+                <li key={value}>
+                  <button
+                    type="button"
+                    aria-pressed={current}
+                    onClick={() => setStatus(value)}
+                    className={cn(
+                      "flex min-h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                      current
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    {t(`m02AdmissionsStatusApplication_${value}`)}
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 text-xs tabular-nums",
+                        current ? "bg-primary-foreground/20" : "bg-muted",
+                      )}
+                    >
+                      {counts[value] ?? 0}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        {list.data === undefined ? (
+          <div className="grid gap-2 p-4">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        ) : list.data.items.length ? (
+          <ApplicationsTable
+            hideClass
+            onChanged={reload}
+            onApprove={
+              readOnly
+                ? undefined
+                : (row) =>
+                    setApproving({
+                      id: row.id,
+                      name: row.name,
+                      email: row.email,
+                      classId,
+                      classFee,
+                    })
+            }
+            rows={list.data.items.map((row) => ({
+              id: row.id,
+              code: row.code,
+              status: row.status,
+              name: row.name,
+              email: row.email,
+              phone: row.phoneE164,
+              level: row.level,
+              classLabel: "",
+              submittedAt: format.dateTime(new Date(row.submittedAt), {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
+              waitlistPosition: row.waitlistPosition,
+              href: detailHref(row.id),
+              selected: false,
+            }))}
+          />
+        ) : (
+          <EmptyState
+            icon={Inbox}
+            title={
+              status === "PENDING"
+                ? t("m02AdmissionsNoPending")
+                : t("m02AdmissionsNoWaiting")
+            }
+            description={t("m02AdmissionsNoPendingHint")}
+          />
+        )}
+      </DataPanel>
+
+      <DataPanel
+        title={t("m02AdmissionsPublicLink")}
+        description={t("m02AdmissionsPublicLinkHint")}
+        actions={
+          <QueryLink
+            href={tabHref("cai-dat", "tuyen-sinh")}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <Settings2 aria-hidden />
+            {t("m02AdmissionsSettings")}
+          </QueryLink>
+        }
+      >
+        <div className="flex items-center gap-2 p-4">
+          {settings ? (
+            <>
+              <Input
+                readOnly
+                value={publicUrl}
+                aria-label={t("m02AdmissionsPublicLink")}
+              />
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t("m02AdmissionsCopy")}
+                onClick={() => {
+                  void navigator.clipboard.writeText(publicUrl);
+                  toast.success(t("m02AdmissionsCopied"));
+                }}
+              >
+                <Copy aria-hidden />
+              </Button>
+            </>
+          ) : (
+            <Skeleton className="h-9 w-full" />
+          )}
+        </div>
+      </DataPanel>
+
+      <ApproveDialog
+        application={approving}
+        open={approving !== null}
+        onOpenChange={(value) => !value && setApproving(null)}
+        onApproved={reload}
+      />
+    </div>
+  );
+}
+
+/**
+ * Cài đặt tuyển sinh (ADMISSION-001→007) và mẫu đơn đăng ký của lớp. Nằm ở
+ * tab Cài đặt → Tuyển sinh; mỗi khối có nút lưu riêng.
+ */
+export function ClassAdmissionSettings({
+  classId,
+  readOnly,
+}: ClassAdmissionTabProps) {
+  const { settings, reload } = useAdmissionSettings(classId);
   if (!settings)
     return (
       <div className="grid gap-4">
@@ -89,50 +318,21 @@ export function ClassAdmissionTab({
         <Skeleton className="h-64" />
       </div>
     );
-  const publicUrl =
-    typeof window === "undefined"
-      ? ""
-      : `${window.location.origin}/${settings.workspaceSlug}/lop/${settings.classCode}`;
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid gap-4">
       <SettingsForm
         settings={settings}
         classId={classId}
         readOnly={readOnly}
-        onSaved={load}
+        onSaved={reload}
       />
-      <div className="grid content-start gap-4">
-        <DataPanel
-          title={t("m02AdmissionsPublicLink")}
-          description={t("m02AdmissionsPublicLinkHint")}
-        >
-          <div className="flex items-center gap-2 p-4">
-            <Input
-              readOnly
-              value={publicUrl}
-              aria-label={t("m02AdmissionsPublicLink")}
-            />
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={t("m02AdmissionsCopy")}
-              onClick={() => {
-                void navigator.clipboard.writeText(publicUrl);
-                toast.success(t("m02AdmissionsCopied"));
-              }}
-            >
-              <Copy aria-hidden />
-            </Button>
-          </div>
-        </DataPanel>
-        <FormEditor
-          classId={classId}
-          initial={settings.form.config}
-          version={settings.form.version}
-          readOnly={readOnly}
-          onSaved={load}
-        />
-      </div>
+      <FormEditor
+        classId={classId}
+        initial={settings.form.config}
+        version={settings.form.version}
+        readOnly={readOnly}
+        onSaved={reload}
+      />
     </div>
   );
 }

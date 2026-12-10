@@ -11,16 +11,16 @@ import { classCredentialsCsv } from "@qllh/services";
 describe("M02 student accounts (ADR 0009)", () => {
   it("generates readable temporary passwords that pass the password policy", () => {
     const seen = new Set<string>();
-    for (let index = 0; index < 50; index += 1) {
+    for (let index = 0; index < 200; index += 1) {
       const password = generateTemporaryPassword();
-      expect(password).toMatch(/^[A-Z][a-z]{3}-[2-9]{4}-[a-z]{4}$/);
-      expect(password).toHaveLength(14);
+      expect(password).toMatch(/^[A-Z][a-z]{2}-[2-9]{4}-[a-z]{3}$/);
+      expect(password).toHaveLength(12);
       for (const char of TEMP_PASSWORD_AMBIGUOUS)
         expect(password).not.toContain(char);
       expect(passwordWeakReason(password)).toBeNull();
       seen.add(password);
     }
-    expect(seen.size).toBe(50);
+    expect(seen.size).toBe(200);
   });
 
   it("caps a provisioning batch at 20 recipients and emails by default", () => {

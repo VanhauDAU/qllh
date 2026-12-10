@@ -76,8 +76,10 @@ export async function classStudents(actor: M02Actor, classId: string) {
       });
       return rows.map((row) => ({
         id: row.id,
+        userId: row.student.user?.id ?? null,
         code: row.student.code,
         name: row.alias ?? row.student.user?.name ?? "",
+        email: row.student.user?.email ?? "",
         status: row.status,
         joinedAt: row.joinedAt,
         endedAt: row.endedAt,

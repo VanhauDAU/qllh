@@ -447,7 +447,7 @@ Lớp khai báo **hình thức** (`Classroom.feeUnit`), **số tiền cho một 
 
 Quyết định chủ dự án 10/12/2026, ADR 0009.
 
-1. Giáo viên nhập ≤20 email (tên tùy chọn; thiếu tên thì lấy phần trước `@`) cho lớp `ACTIVE`, chọn học phí như 8.5 và có/không gửi email. Mật khẩu tạm (14 ký tự, bỏ `0/O/1/l/I`, qua chính sách M01) được sinh và băm ở adapter trước transaction.
+1. Giáo viên nhập ≤20 email (tên tùy chọn; thiếu tên thì lấy phần trước `@`) cho lớp `ACTIVE`, chọn học phí như 8.5 và có/không gửi email. Mật khẩu tạm (12 ký tự dạng `Abc-2345-xyz`, bỏ `0/O/1/l/I`, qua chính sách M01) được sinh và băm ở adapter trước transaction.
 2. Một transaction giáo viên dưới khóa sức chứa, mỗi dòng một savepoint: email thuộc Teacher/Admin → `ROLE_NOT_ELIGIBLE`; email là Student → 8.7b (`ADDED`); email mới → tạo `User(STUDENT, ACTIVE, emailVerified, mustChangePassword)` + credential + `UserProfile` (locale/timezone của giáo viên) + `StudentCredentialIssue` (mật khẩu mã hóa, hạn 7 ngày), phát hành lời mời rồi ghi danh như 8.7b (`CREATED`). Ghi danh lỗi sau khi đã tạo tài khoản thì giữ tài khoản và lời mời `PENDING` (`CREATED_PENDING`).
 3. Outbox `m02.student.credential_issued` (payload chỉ `issueId`) gửi email riêng: email đăng nhập, mật khẩu tạm, link `/login`, hạn. Job email chỉ mang `secretRef`; worker giải mã lúc gửi và bỏ qua nếu bản ghi đã dùng/thu hồi/hết hạn. Email "Đã vào lớp" không gửi thêm cho tài khoản vừa cấp.
 4. Giáo viên xem danh sách tài khoản của lớp (Chưa đăng nhập / Đã đổi mật khẩu / Hết hạn), xuất CSV, in phiếu, cấp lại mật khẩu (chỉ khi học viên chưa đổi; thu hồi bản cũ, tăng `credentialVersion`). Mỗi lần xem mật khẩu/xuất có audit; route trả `Cache-Control: no-store`.

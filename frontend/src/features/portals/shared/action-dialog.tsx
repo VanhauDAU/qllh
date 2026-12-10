@@ -49,7 +49,8 @@ export function ActionDialog({
   destructive?: boolean;
   reason?: boolean;
   reasonHint?: React.ReactNode;
-  successText?: React.ReactNode;
+  /** `false`: không hiện toast (nơi gọi tự hiện kết quả chi tiết hơn). */
+  successText?: React.ReactNode | false;
   size?: "default" | "wide";
   children?: React.ReactNode;
   onSubmit: (form: FormData) => Promise<ApiResult>;
@@ -71,7 +72,7 @@ export function ActionDialog({
       if (result.code !== "HANDLED") toast.error(errorText(result.code));
       return;
     }
-    toast.success(successText ?? t("actionDone"));
+    if (successText !== false) toast.success(successText ?? t("actionDone"));
     router.refresh();
     onOpenChange(false);
   }

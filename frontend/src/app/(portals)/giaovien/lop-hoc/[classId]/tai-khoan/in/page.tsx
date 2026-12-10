@@ -5,6 +5,7 @@ import { KeyRound, LogIn, Mail } from "lucide-react";
 import { listClassCredentials } from "@qllh/services";
 import { Brand } from "@/components/brand";
 import { PrintActions } from "@/features/m02/accounts/print-actions";
+import { TempPassword } from "@/features/m02/accounts/shared";
 import "@/features/m02/accounts/account-cards-print.css";
 import { PortalGuard } from "@/features/portals/layout/portal-frame";
 import { getViewer } from "@/features/portals/shared/viewer";
@@ -105,8 +106,8 @@ async function AccountCards({ classId }: { classId: string }) {
                     className="size-4 shrink-0 text-primary"
                   />
                   <dt className="sr-only">{t("m02AccountsColPassword")}</dt>
-                  <dd className="rounded-md bg-muted px-2 py-0.5 font-mono text-base tracking-wide">
-                    {row.password}
+                  <dd>
+                    <TempPassword value={row.password} />
                   </dd>
                 </div>
                 <div className="flex items-center gap-2">

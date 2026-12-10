@@ -6,12 +6,10 @@
  */
 export const m02Accounts = {
   vi: {
-    m02AccountsModeCreate: "Tạo tài khoản ngay",
-    m02AccountsModeCreateHint:
-      "Hệ thống tự tạo mật khẩu tạm và thêm học viên vào lớp ngay.",
-    m02AccountsModeInvite: "Chỉ gửi lời mời",
-    m02AccountsModeInviteHint:
-      "Học viên tự tạo tài khoản bằng link trong email rồi mới vào lớp.",
+    m02AccountsModeCreate: "Tạo tài khoản mới",
+    m02AccountsModeCreateHint: "Có mật khẩu tạm, vào lớp ngay.",
+    m02AccountsModeInvite: "Gửi link mời",
+    m02AccountsModeInviteHint: "Học viên tự tạo tài khoản qua email.",
     m02AccountsCreateDescription:
       "Nhập email học viên. Hệ thống tạo tài khoản với mật khẩu tạm và thêm vào lớp ngay; lần đăng nhập đầu học viên phải đổi mật khẩu.",
     m02AccountsSendEmail: "Gửi email thông tin đăng nhập cho từng học viên",
@@ -21,10 +19,19 @@ export const m02Accounts = {
     m02AccountsCreated: "Đã tạo tài khoản và thêm vào lớp.",
     m02AccountsApproved: "Đã duyệt đơn và thêm vào lớp.",
     m02AccountsResultTitle: "Tài khoản đã sẵn sàng",
+    m02AccountsResultTitlePlain: "Kết quả thêm học viên",
+    m02AccountsResultCount: "Kết quả cho {count} người.",
+    m02AccountsColLogin: "Đăng nhập",
+    m02AccountsWaitingCount: "{count} học viên chưa đăng nhập lần đầu.",
+    m02AccountsWaitingHint: "Gửi mật khẩu tạm cho các em.",
+    m02AccountsNotEnrolled: "Chưa vào lớp",
+    m02AccountsRowMenu: "Thao tác với {name}",
+    m02AccountsBulkApprovedHint:
+      "Học viên mới đã nhận mật khẩu tạm qua email. Xem lại ở tab Học viên của lớp.",
     m02AccountsResultDescription:
-      "Gửi thông tin đăng nhập cho học viên. Mật khẩu tạm dùng được 7 ngày hoặc tới khi học viên đổi mật khẩu.",
+      "Gửi thông tin đăng nhập cho học viên. Mật khẩu tạm dùng được 7 ngày; lần đầu đăng nhập học viên sẽ đặt mật khẩu riêng.",
     m02AccountsShareWarning:
-      "Ai có danh sách này đều đăng nhập được cho tới khi học viên đổi mật khẩu. Chỉ chia sẻ trong nhóm lớp.",
+      "Ai có mật khẩu tạm đều đăng nhập được cho tới khi học viên đổi. Chỉ gửi riêng hoặc trong nhóm lớp.",
     m02AccountsColCode: "Mã HV",
     m02AccountsColName: "Họ tên",
     m02AccountsColEmail: "Email đăng nhập",
@@ -43,15 +50,11 @@ export const m02Accounts = {
     m02AccountsShowPasswords: "Hiện mật khẩu",
     m02AccountsHidePasswords: "Ẩn mật khẩu",
     m02AccountsNoPassword: "—",
-    m02AccountsExistingAccount: "Đã có tài khoản, dùng mật khẩu hiện tại",
     m02AdmissionsOutcome_CREATED: "Đã tạo tài khoản và vào lớp",
     m02AdmissionsOutcome_CREATED_PENDING:
       "Đã tạo tài khoản, chưa vào lớp (lời mời vẫn chờ)",
     m02AdmissionsOutcome_ROLE_NOT_ELIGIBLE: "Email thuộc tài khoản giáo viên",
-    m02AccountsPanelTitle: "Tài khoản học viên đã cấp",
-    m02AccountsPanelHint:
-      "Mật khẩu tạm chỉ hiện tới khi học viên đổi mật khẩu hoặc hết hạn 7 ngày.",
-    m02AccountsState_ACTIVE: "Chưa đổi mật khẩu",
+    m02AccountsState_ACTIVE: "Chưa đăng nhập",
     m02AccountsState_CHANGED: "Đã đổi mật khẩu",
     m02AccountsState_EXPIRED: "Mật khẩu tạm hết hạn",
     m02AccountsState_REVOKED: "Đã thu hồi",
@@ -78,8 +81,7 @@ export const m02Accounts = {
     m02AccountsFirstLoginDescription:
       "Giáo viên đã tạo tài khoản cho bạn. Đặt mật khẩu mới thay cho mật khẩu tạm và để lại số điện thoại để vào lớp.",
     m02AccountsNewPassword: "Mật khẩu mới",
-    m02AccountsPasswordHint:
-      "Từ 12 đến 24 ký tự, khác mật khẩu tạm.",
+    m02AccountsPasswordHint: "Từ 12 đến 24 ký tự, khác mật khẩu tạm.",
     m02AccountsFirstLoginSubmit: "Lưu mật khẩu và vào lớp",
     m02AccountsFirstLoginDone: "Đã lưu. Chào mừng bạn vào lớp!",
     m02AccountsSignedInAs: "Tài khoản: {email}.",
@@ -91,12 +93,10 @@ export const m02Accounts = {
       "Không cấp lại được: học viên đã tự đổi mật khẩu hoặc không còn trong lớp. Hãy dùng “Quên mật khẩu” ở trang đăng nhập.",
   },
   en: {
-    m02AccountsModeCreate: "Create accounts now",
-    m02AccountsModeCreateHint:
-      "The system creates a temporary password and adds students to the class right away.",
-    m02AccountsModeInvite: "Send invitation only",
-    m02AccountsModeInviteHint:
-      "Students create their own account from the email link before joining.",
+    m02AccountsModeCreate: "Create new accounts",
+    m02AccountsModeCreateHint: "Temporary password, joins right away.",
+    m02AccountsModeInvite: "Send invitation link",
+    m02AccountsModeInviteHint: "Students create their own account by email.",
     m02AccountsCreateDescription:
       "Enter student emails. The system creates accounts with temporary passwords and adds them to the class right away; students must change the password at first sign-in.",
     m02AccountsSendEmail: "Email sign-in details to each student",
@@ -106,10 +106,19 @@ export const m02Accounts = {
     m02AccountsCreated: "Accounts created and added to the class.",
     m02AccountsApproved: "Application approved and added to the class.",
     m02AccountsResultTitle: "Accounts are ready",
+    m02AccountsResultTitlePlain: "Results",
+    m02AccountsResultCount: "Results for {count} people.",
+    m02AccountsColLogin: "Sign-in",
+    m02AccountsWaitingCount: "{count} students haven't signed in yet.",
+    m02AccountsWaitingHint: "Send them their temporary passwords.",
+    m02AccountsNotEnrolled: "Not enrolled",
+    m02AccountsRowMenu: "Actions for {name}",
+    m02AccountsBulkApprovedHint:
+      "New students got temporary passwords by email. See them in the class Students tab.",
     m02AccountsResultDescription:
-      "Send the sign-in details to your students. Temporary passwords work for 7 days or until the student changes it.",
+      "Send the sign-in details to your students. Temporary passwords work for 7 days; students set their own on first sign-in.",
     m02AccountsShareWarning:
-      "Anyone with this list can sign in until each student changes their password. Share it only with the class.",
+      "Anyone with a temporary password can sign in until the student changes it. Share privately or in the class group only.",
     m02AccountsColCode: "Student ID",
     m02AccountsColName: "Name",
     m02AccountsColEmail: "Sign-in email",
@@ -128,16 +137,12 @@ export const m02Accounts = {
     m02AccountsShowPasswords: "Show passwords",
     m02AccountsHidePasswords: "Hide passwords",
     m02AccountsNoPassword: "—",
-    m02AccountsExistingAccount: "Has an account, uses current password",
     m02AdmissionsOutcome_CREATED: "Account created and enrolled",
     m02AdmissionsOutcome_CREATED_PENDING:
       "Account created, not enrolled yet (invitation pending)",
     m02AdmissionsOutcome_ROLE_NOT_ELIGIBLE:
       "Email belongs to a teacher account",
-    m02AccountsPanelTitle: "Student accounts issued",
-    m02AccountsPanelHint:
-      "Temporary passwords are shown until the student changes it or after 7 days.",
-    m02AccountsState_ACTIVE: "Not changed yet",
+    m02AccountsState_ACTIVE: "Not signed in yet",
     m02AccountsState_CHANGED: "Password changed",
     m02AccountsState_EXPIRED: "Temporary password expired",
     m02AccountsState_REVOKED: "Revoked",
@@ -176,10 +181,10 @@ export const m02Accounts = {
       "Can't reissue: the student already changed their password or is no longer in the class. Use “Forgot password” on the sign-in page.",
   },
   "zh-CN": {
-    m02AccountsModeCreate: "立即创建账号",
-    m02AccountsModeCreateHint: "系统自动生成临时密码，并立即将学员加入班级。",
-    m02AccountsModeInvite: "仅发送邀请",
-    m02AccountsModeInviteHint: "学员通过邮件链接自行创建账号后再加入班级。",
+    m02AccountsModeCreate: "创建新账号",
+    m02AccountsModeCreateHint: "生成临时密码，立即入班。",
+    m02AccountsModeInvite: "发送邀请链接",
+    m02AccountsModeInviteHint: "学员通过邮件自行创建账号。",
     m02AccountsCreateDescription:
       "输入学员邮箱。系统会用临时密码创建账号并立即加入班级；学员首次登录时必须修改密码。",
     m02AccountsSendEmail: "通过邮件分别向每位学员发送登录信息",
@@ -189,10 +194,19 @@ export const m02Accounts = {
     m02AccountsCreated: "账号已创建并加入班级。",
     m02AccountsApproved: "已通过报名并加入班级。",
     m02AccountsResultTitle: "账号已就绪",
+    m02AccountsResultTitlePlain: "添加结果",
+    m02AccountsResultCount: "{count} 人的处理结果。",
+    m02AccountsColLogin: "登录",
+    m02AccountsWaitingCount: "{count} 名学员尚未首次登录。",
+    m02AccountsWaitingHint: "请把临时密码发给他们。",
+    m02AccountsNotEnrolled: "未入班",
+    m02AccountsRowMenu: "{name} 的操作",
+    m02AccountsBulkApprovedHint:
+      "新学员已通过邮件收到临时密码，可在班级的学员标签中查看。",
     m02AccountsResultDescription:
-      "请将登录信息发给学员。临时密码 7 天内有效，或在学员修改密码前有效。",
+      "请把登录信息发给学员。临时密码有效 7 天，学员首次登录时需设置自己的密码。",
     m02AccountsShareWarning:
-      "在学员修改密码前，拿到此名单的人都能登录。请只在班级群内分享。",
+      "在学员修改密码前，任何拿到临时密码的人都能登录。请仅私发或发在班级群。",
     m02AccountsColCode: "学员编号",
     m02AccountsColName: "姓名",
     m02AccountsColEmail: "登录邮箱",
@@ -211,13 +225,10 @@ export const m02Accounts = {
     m02AccountsShowPasswords: "显示密码",
     m02AccountsHidePasswords: "隐藏密码",
     m02AccountsNoPassword: "—",
-    m02AccountsExistingAccount: "已有账号，使用现有密码",
     m02AdmissionsOutcome_CREATED: "已创建账号并入班",
     m02AdmissionsOutcome_CREATED_PENDING: "已创建账号，尚未入班（邀请待处理）",
     m02AdmissionsOutcome_ROLE_NOT_ELIGIBLE: "该邮箱属于教师账号",
-    m02AccountsPanelTitle: "已发放的学员账号",
-    m02AccountsPanelHint: "临时密码仅在学员修改密码前或 7 天内显示。",
-    m02AccountsState_ACTIVE: "尚未修改密码",
+    m02AccountsState_ACTIVE: "尚未登录",
     m02AccountsState_CHANGED: "已修改密码",
     m02AccountsState_EXPIRED: "临时密码已过期",
     m02AccountsState_REVOKED: "已撤销",
@@ -243,8 +254,7 @@ export const m02Accounts = {
     m02AccountsFirstLoginDescription:
       "老师已为您创建账号。请设置新密码替换临时密码，并填写手机号码后进入班级。",
     m02AccountsNewPassword: "新密码",
-    m02AccountsPasswordHint:
-      "12 到 24 个字符，不同于临时密码。",
+    m02AccountsPasswordHint: "12 到 24 个字符，不同于临时密码。",
     m02AccountsFirstLoginSubmit: "保存密码并进入班级",
     m02AccountsFirstLoginDone: "已保存，欢迎加入班级！",
     m02AccountsSignedInAs: "账号：{email}。",
