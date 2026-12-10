@@ -671,44 +671,25 @@ export async function getFirstLoginState(actor: M02Actor) {
   return actorTransaction(actor, async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: actor.id },
-      select: {
-        name: true,
-        email: true,
-        phoneE164: true,
-        mustChangePassword: true,
-        profile: {
-          select: { chineseName: true, locale: true, timezone: true },
-        },
-      },
+      select: { email: true, phoneE164: true, mustChangePassword: true },
     });
     if (!user) throw new DomainError("UNAUTHENTICATED", undefined, 401);
     return {
       required: user.mustChangePassword,
-      name: user.name,
       email: user.email,
       phoneE164: user.phoneE164,
-      chineseName: user.profile?.chineseName ?? null,
-      locale: user.profile?.locale ?? "vi",
-      timezone: user.profile?.timezone ?? "Asia/Ho_Chi_Minh",
     };
   });
 }
 
 /**
- * Hoàn tất đăng nhập lần đầu: mật khẩu mới (băm ở adapter), hồ sơ, tắt cờ,
- * xóa bản mã mật khẩu tạm và thu hồi các phiên khác (giữ phiên hiện tại).
+ * Hoàn tất đăng nhập lần đầu: mật khẩu mới (băm ở adapter), số điện thoại,
+ * tắt cờ, xóa bản mã mật khẩu tạm và thu hồi các phiên khác (giữ phiên hiện
+ * tại). Hồ sơ khác học viên tự bổ sung ở trang hồ sơ.
  */
 export async function completeStudentFirstLogin(
   actor: M02Actor,
-  input: {
-    passwordHash: string;
-    name: string;
-    chineseName?: string | null;
-    phoneE164: string;
-    locale: string;
-    timezone: string;
-    currentSessionId: string;
-  },
+  input: { passwordHash: string; phoneE164: string; currentSessionId: string },
 ) {
   return actorTransaction(actor, async (tx) => {
     const user = await tx.user.findUnique({
@@ -725,25 +706,7 @@ export async function completeStudentFirstLogin(
     });
     await tx.user.update({
       where: { id: actor.id },
-      data: {
-        name: input.name,
-        phoneE164: input.phoneE164,
-        mustChangePassword: false,
-      },
-    });
-    await tx.userProfile.upsert({
-      where: { userId: actor.id },
-      create: {
-        userId: actor.id,
-        chineseName: input.chineseName ?? null,
-        locale: input.locale,
-        timezone: input.timezone,
-      },
-      update: {
-        chineseName: input.chineseName ?? null,
-        locale: input.locale,
-        timezone: input.timezone,
-      },
+      data: { phoneE164: input.phoneE164, mustChangePassword: false },
     });
     await consumeStudentCredentials(tx, actor.id);
     await tx.session.deleteMany({

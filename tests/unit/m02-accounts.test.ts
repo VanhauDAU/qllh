@@ -42,21 +42,17 @@ describe("M02 student accounts (ADR 0009)", () => {
   it("validates the first-login form", () => {
     const valid = {
       newPassword: "Ngay-mai-di-hoc-2026",
-      name: "Nguyễn Văn An",
       phoneE164: "0901 234 567",
-      locale: "zh-CN",
-      timezone: "Asia/Ho_Chi_Minh",
     };
-    const parsed = firstLoginSchema.parse(valid);
-    expect(parsed.phoneE164).toBe("+84901234567");
-    expect(firstLoginSchema.safeParse({ ...valid, name: "A" }).success).toBe(
-      false,
-    );
-    expect(firstLoginSchema.safeParse({ ...valid, locale: "fr" }).success).toBe(
-      false,
+    // Trường hồ sơ cũ bị bỏ qua: bước này chỉ đổi mật khẩu và số điện thoại.
+    expect(firstLoginSchema.parse({ ...valid, name: "Nguyễn Văn An" })).toEqual(
+      { newPassword: "Ngay-mai-di-hoc-2026", phoneE164: "+84901234567" },
     );
     expect(
-      firstLoginSchema.safeParse({ ...valid, timezone: "Mars/Base" }).success,
+      firstLoginSchema.safeParse({ ...valid, newPassword: "" }).success,
+    ).toBe(false);
+    expect(
+      firstLoginSchema.safeParse({ newPassword: valid.newPassword }).success,
     ).toBe(false);
   });
 

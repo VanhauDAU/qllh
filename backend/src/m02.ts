@@ -98,8 +98,8 @@ export async function reissueCredential(
 }
 
 /**
- * Đăng nhập lần đầu (ADR 0009): mật khẩu mới phải qua chính sách M01 (kể cả
- * không chứa email/tên) và khác mật khẩu tạm; giữ phiên hiện tại.
+ * Đăng nhập lần đầu (ADR 0009): đổi mật khẩu và nhập số điện thoại. Mật khẩu mới phải qua chính
+ * sách M01 (kể cả không chứa email/tên) và khác mật khẩu tạm; giữ phiên hiện tại.
  */
 export async function completeFirstLogin(rawInput: unknown, headers: Headers) {
   const actor = await getM01Actor(headers, {
@@ -113,7 +113,7 @@ export async function completeFirstLogin(rawInput: unknown, headers: Headers) {
   if (!session) throw new DomainError("UNAUTHENTICATED", undefined, 401);
   const weak = passwordWeakReason(input.newPassword, {
     email: session.user.email,
-    name: input.name,
+    name: session.user.name,
   });
   if (weak)
     throw new DomainError(weak, undefined, 400, { fields: ["newPassword"] });
@@ -133,11 +133,7 @@ export async function completeFirstLogin(rawInput: unknown, headers: Headers) {
     });
   return completeStudentFirstLogin(actor, {
     passwordHash: await hashPassword(input.newPassword),
-    name: input.name,
-    chineseName: input.chineseName,
     phoneE164: input.phoneE164,
-    locale: input.locale,
-    timezone: input.timezone,
     currentSessionId: session.session.id,
   });
 }
