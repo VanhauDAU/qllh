@@ -141,6 +141,17 @@ export const m04Shared = {
       "Hãy tải xuống rồi mở bằng phần mềm phù hợp đã cập nhật bản mới (ví dụ Microsoft Office, WPS Office hoặc LibreOffice).",
     m04PreviewNoDownload: "Tệp này chưa được phép tải xuống.",
     m04PreviewLoading: "Đang mở tệp…",
+    m04PreviewOfficeNote:
+      "Bản xem nhanh trên trình duyệt: phông chữ và bố cục có thể khác bản gốc. Tải xuống để xem chính xác.",
+    m04PreviewTooLarge:
+      "Tệp quá lớn để xem nhanh trên trình duyệt. Hãy tải xuống để mở.",
+    m04PreviewRowsTruncated:
+      "Chỉ hiện {shown} trên {total} dòng. Tải xuống để xem đầy đủ.",
+    m04PreviewDocTruncated:
+      "Tài liệu dài, chỉ hiện phần đầu. Tải xuống để xem đầy đủ.",
+    m04PreviewEmptyFile: "Tệp không có nội dung để hiển thị.",
+    m04PreviewSlide: "Trang {index}/{total}",
+    m04PreviewSheets: "Trang tính",
     m04PreviewError: "Chưa mở được tệp. Kiểm tra kết nối rồi thử lại.",
     m04PreviewRetry: "Thử lại",
     m04PreviewTextTruncated:
@@ -340,6 +351,17 @@ export const m04Shared = {
       "Download it and open it with suitable, up-to-date software (for example Microsoft Office, WPS Office or LibreOffice).",
     m04PreviewNoDownload: "Downloading this file isn't allowed.",
     m04PreviewLoading: "Opening file…",
+    m04PreviewOfficeNote:
+      "Quick browser preview: fonts and layout may differ from the original. Download for the exact version.",
+    m04PreviewTooLarge:
+      "This file is too large to preview in the browser. Download it to open.",
+    m04PreviewRowsTruncated:
+      "Showing {shown} of {total} rows. Download to see everything.",
+    m04PreviewDocTruncated:
+      "Long document, only the beginning is shown. Download to see everything.",
+    m04PreviewEmptyFile: "This file has no content to show.",
+    m04PreviewSlide: "Slide {index}/{total}",
+    m04PreviewSheets: "Sheets",
     m04PreviewError:
       "The file couldn't be opened. Check your connection and try again.",
     m04PreviewRetry: "Try again",
@@ -526,6 +548,13 @@ export const m04Shared = {
       "请下载后使用合适且已更新的软件打开（例如 Microsoft Office、WPS Office 或 LibreOffice）。",
     m04PreviewNoDownload: "此文件不允许下载。",
     m04PreviewLoading: "正在打开文件…",
+    m04PreviewOfficeNote: "浏览器快速预览：字体和版式可能与原文件不同。下载可查看原样。",
+    m04PreviewTooLarge: "文件太大，无法在浏览器中预览。请下载后打开。",
+    m04PreviewRowsTruncated: "仅显示 {total} 行中的 {shown} 行。下载可查看全部。",
+    m04PreviewDocTruncated: "文档较长，仅显示开头部分。下载可查看全部。",
+    m04PreviewEmptyFile: "文件没有可显示的内容。",
+    m04PreviewSlide: "第 {index}/{total} 页",
+    m04PreviewSheets: "工作表",
     m04PreviewError: "无法打开文件。请检查网络后重试。",
     m04PreviewRetry: "重试",
     m04PreviewTextTruncated: "文件较长，仅显示开头部分。下载即可查看完整内容。",

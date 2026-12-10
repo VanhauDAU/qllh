@@ -2,21 +2,15 @@
 
 import { useMemo, useState } from "react";
 import {
-  BookOpen,
   ChevronDown,
   Download,
   Eye,
-  FileText,
-  Languages,
   Paperclip,
   Printer,
   Search,
-  Sparkles,
-  Target,
-  type LucideIcon,
 } from "lucide-react";
 import { Input } from "@qllh/ui/components/input";
-import { Button } from "@qllh/ui/components/button";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { RichTextView } from "@qllh/ui/components/rich-text/rich-text-view";
 import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
@@ -151,7 +145,9 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
             const documents = row.attachments.filter(
               (item) => item.kind === "DOCUMENT",
             );
-            const chips = [
+            const meta = [
+              row.lessonCode,
+              date(row.lessonStartsAt, false, row.lessonTimezone),
               row.vocabulary.length
                 ? t("vocabCount").replace(
                     "{count}",
@@ -175,23 +171,19 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
               <li
                 key={row.journalId}
                 className={cn(
-                  "overflow-hidden rounded-2xl border bg-card transition-shadow",
-                  open ? "shadow-md ring-1 ring-primary/20" : "shadow-xs",
+                  "overflow-hidden rounded-xl border bg-card transition-colors",
+                  open && "border-primary/30",
                 )}
               >
                 <button
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpened(open ? "" : row.journalId)}
-                  className={cn(
-                    "flex w-full items-start gap-3 p-4 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40",
-                    open &&
-                      "bg-linear-to-br from-primary/10 via-primary/5 to-transparent",
-                  )}
+                  className="flex w-full items-center gap-3 px-3 py-3 text-left outline-none transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 sm:px-4"
                 >
                   <span
                     className={cn(
-                      "grid w-14 shrink-0 justify-items-center rounded-xl border py-1.5 leading-none whitespace-nowrap",
+                      "grid w-12 shrink-0 justify-items-center rounded-lg border py-1 leading-none whitespace-nowrap",
                       open
                         ? "border-primary bg-primary text-primary-foreground"
                         : "bg-background",
@@ -204,87 +196,70 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                       )}
                     >
                       {tile(row.lessonStartsAt, row.lessonTimezone, {
-                        month: "short",
+                        weekday: "short",
                       })}
                     </span>
-                    <span className="mt-0.5 text-xl font-semibold tabular-nums">
+                    <span className="mt-0.5 text-lg font-semibold tabular-nums">
                       {tile(row.lessonStartsAt, row.lessonTimezone, {
                         day: "numeric",
                       })}
                     </span>
                   </span>
-                  <span className="grid min-w-0 flex-1 gap-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-semibold break-words">
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-semibold">
                         {row.title}
                       </span>
                       {row.journalId === latestId ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                          <Sparkles aria-hidden className="size-3" />
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                           {t("latest")}
                         </span>
                       ) : null}
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      <span className="font-mono">{row.lessonCode}</span> ·{" "}
-                      {date(row.lessonStartsAt, false, row.lessonTimezone)}
+                    <span className="truncate text-xs text-muted-foreground">
+                      {meta.join(" · ")}
                     </span>
-                    {row.summary ? (
-                      <span
-                        className={cn(
-                          "text-sm text-foreground/90",
-                          !open && "line-clamp-2",
-                        )}
-                      >
+                    {row.summary && !open ? (
+                      <span className="line-clamp-1 text-sm text-foreground/80">
                         {row.summary}
                       </span>
                     ) : null}
-                    {chips.length ? (
-                      <span className="mt-1 flex flex-wrap gap-1.5">
-                        {chips.map((chip) => (
-                          <span
-                            key={chip}
-                            className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                          >
-                            {chip}
-                          </span>
-                        ))}
-                      </span>
-                    ) : null}
                   </span>
-                  <span className="inline-flex shrink-0 items-center gap-1 self-center text-sm font-medium text-primary">
-                    <span className="hidden sm:inline">
-                      {open ? t("collapse") : t("viewJournal")}
-                    </span>
-                    <ChevronDown
-                      aria-hidden
-                      className={cn(
-                        "size-4 transition-transform motion-reduce:transition-none",
-                        open && "rotate-180",
-                      )}
-                    />
-                  </span>
+                  <ChevronDown
+                    aria-hidden
+                    className={cn(
+                      "size-5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none",
+                      open && "rotate-180 text-primary",
+                    )}
+                  />
                 </button>
                 {open && (
                   <article
                     data-journal-print
-                    className="grid gap-5 border-t p-4 sm:p-5 print:border-0 print:p-0"
+                    className="grid gap-5 border-t px-4 py-4 sm:pr-5 sm:pl-[4.75rem] print:border-0 print:p-0"
                   >
+                    {row.summary ? (
+                      <p className="text-sm text-foreground/90">
+                        {row.summary}
+                      </p>
+                    ) : null}
                     {row.objectives && (
-                      <Section icon={Target} title={t("objectives")}>
-                        <p className="rounded-xl bg-primary/5 px-4 py-3 text-sm whitespace-pre-wrap">
+                      <Section title={t("objectives")}>
+                        <p className="text-sm whitespace-pre-wrap">
                           {row.objectives}
                         </p>
                       </Section>
                     )}
-                    <Section icon={BookOpen} title={t("content")}>
-                      <RichTextView
-                        content={row.body}
-                        resolveImageSrc={(imageId) => fileHref(row, imageId)}
-                      />
-                    </Section>
+                    {hasContent(row.body) ? (
+                      <Section title={t("content")}>
+                        <RichTextView
+                          content={row.body}
+                          resolveImageSrc={(imageId) => fileHref(row, imageId)}
+                        />
+                      </Section>
+                    ) : null}
                     {row.vocabulary.length > 0 && (
-                      <Section icon={Languages} title={t("vocabulary")}>
+                      <Section title={t("vocabulary")}>
                         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                           {row.vocabulary.map((item) => {
                             const audio = row.attachments.find(
@@ -295,16 +270,18 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                             return (
                               <li
                                 key={item.key}
-                                className="grid gap-1 rounded-xl border bg-background p-3"
+                                className="grid gap-0.5 rounded-lg border px-3 py-2"
                               >
-                                <span className="text-2xl leading-tight font-semibold">
-                                  {item.hanzi}
-                                </span>
-                                {item.pinyin ? (
-                                  <span className="text-sm font-medium text-primary">
-                                    {item.pinyin}
+                                <span className="flex items-baseline gap-2">
+                                  <span className="text-xl font-semibold">
+                                    {item.hanzi}
                                   </span>
-                                ) : null}
+                                  {item.pinyin ? (
+                                    <span className="text-sm text-primary">
+                                      {item.pinyin}
+                                    </span>
+                                  ) : null}
+                                </span>
                                 {item.meaning ? (
                                   <span className="text-sm text-muted-foreground">
                                     {item.meaning}
@@ -314,7 +291,7 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                                   <audio
                                     controls
                                     preload="none"
-                                    className="mt-1 h-10 w-full"
+                                    className="mt-1 h-9 w-full"
                                     src={fileHref(row, audio.assetId)}
                                     aria-label={`${t("audio")} ${item.hanzi}`}
                                   />
@@ -326,31 +303,29 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                       </Section>
                     )}
                     {row.grammar.length > 0 && (
-                      <Section icon={FileText} title={t("grammar")}>
-                        <ul className="grid gap-2">
+                      <Section title={t("grammar")}>
+                        <ul className="grid gap-3">
                           {row.grammar.map((item) => (
                             <li
                               key={item.key}
-                              className="rounded-xl border border-l-4 border-l-primary bg-background p-3"
+                              className="border-l-2 border-primary pl-3"
                             >
-                              <p className="font-semibold">{item.title}</p>
+                              <p className="font-medium">{item.title}</p>
                               {item.structure ? (
-                                <p className="mt-1 inline-block rounded-md bg-muted px-2 py-0.5 font-mono text-sm">
+                                <p className="font-mono text-sm">
                                   {item.structure}
                                 </p>
                               ) : null}
                               {item.explanation ? (
-                                <p className="mt-1 text-sm text-muted-foreground">
+                                <p className="text-sm text-muted-foreground">
                                   {item.explanation}
                                 </p>
                               ) : null}
                               {item.examples.length > 0 && (
-                                <ul className="mt-2 grid gap-1 border-t pt-2 text-sm">
+                                <ul className="mt-1 grid gap-0.5 text-sm">
                                   {item.examples.map((example, index) => (
                                     <li key={index}>
-                                      <span className="font-medium">
-                                        {example.text}
-                                      </span>
+                                      {example.text}
                                       {example.meaning ? (
                                         <span className="text-muted-foreground">
                                           {" "}
@@ -367,49 +342,58 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                       </Section>
                     )}
                     {documents.length > 0 && (
-                      <Section icon={Paperclip} title={t("attachments")}>
-                        <ul className="grid gap-2">
+                      <Section title={t("attachments")}>
+                        <ul className="grid gap-1.5">
                           {documents.map((item) => (
                             <li
                               key={item.id}
-                              className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-3 text-sm sm:flex-row sm:items-center"
+                              className="flex min-w-0 items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3 text-sm"
                             >
-                              <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                                  <FileText aria-hidden className="size-4" />
-                                </span>
-                                <span className="min-w-0">
-                                  <span className="block font-medium break-words">
-                                    {item.title}
+                              <Paperclip
+                                aria-hidden
+                                className="size-4 shrink-0 text-muted-foreground"
+                              />
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.title}
+                                {item.bytes != null ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    {" "}
+                                    · {formatBytes(item.bytes, locale)}
                                   </span>
-                                  {item.bytes != null ? (
-                                    <span className="text-xs text-muted-foreground">
-                                      {formatBytes(item.bytes, locale)}
-                                    </span>
-                                  ) : null}
-                                </span>
+                                ) : null}
                               </span>
-                              <span className="flex flex-wrap gap-2">
-                                <Button
-                                  variant="outline"
-                                  className="min-h-11 sm:min-h-9"
-                                  onClick={() =>
-                                    setPreview({ row, attachment: item })
-                                  }
-                                >
-                                  <Eye aria-hidden />
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-11 shrink-0 sm:min-h-8"
+                                onClick={() =>
+                                  setPreview({ row, attachment: item })
+                                }
+                              >
+                                <Eye aria-hidden />
+                                <span className="hidden sm:inline">
                                   {t("preview")}
-                                </Button>
-                                {item.allowDownload && item.assetId && (
-                                  <a
-                                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3 font-medium hover:bg-muted sm:min-h-9"
-                                    href={`${fileHref(row, item.assetId)}&download=1`}
-                                  >
-                                    <Download aria-hidden className="size-4" />
-                                    {t("download")}
-                                  </a>
-                                )}
-                              </span>
+                                </span>
+                                <span className="sr-only sm:hidden">
+                                  {t("preview")}
+                                </span>
+                              </Button>
+                              {item.allowDownload && item.assetId && (
+                                <a
+                                  aria-label={t("download")}
+                                  title={t("download")}
+                                  className={cn(
+                                    buttonVariants({
+                                      variant: "ghost",
+                                      size: "icon-sm",
+                                    }),
+                                    "size-11 shrink-0 sm:size-8",
+                                  )}
+                                  href={`${fileHref(row, item.assetId)}&download=1`}
+                                >
+                                  <Download aria-hidden />
+                                </a>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -417,8 +401,9 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                     )}
                     <div className="flex justify-end print:hidden">
                       <Button
-                        variant="outline"
-                        className="min-h-11 sm:min-h-9"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11 text-muted-foreground sm:min-h-8"
                         onClick={() => window.print()}
                       >
                         <Printer aria-hidden />
@@ -455,23 +440,27 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
 }
 
 function Section({
-  icon: Icon,
   title,
   children,
 }: {
-  icon: LucideIcon;
   title: string;
   children: React.ReactNode;
 }) {
   return (
     <section className="grid gap-2">
-      <h4 className="flex items-center gap-2 text-sm font-semibold">
-        <span className="grid size-7 place-items-center rounded-lg bg-primary/10 text-primary">
-          <Icon aria-hidden className="size-4" />
-        </span>
+      <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
         {title}
       </h4>
       {children}
     </section>
   );
+}
+
+/** Nội dung Tiptap có chữ hoặc ảnh thật (bỏ đoạn trống). */
+function hasContent(node: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  const value = node as { type?: string; text?: string; content?: unknown[] };
+  if (value.type === "text") return Boolean(value.text?.trim());
+  if (value.type === "image") return true;
+  return (value.content ?? []).some(hasContent);
 }
