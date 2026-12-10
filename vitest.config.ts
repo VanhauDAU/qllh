@@ -9,5 +9,12 @@ export default defineConfig({
       ),
     },
   },
-  test: { include: ["tests/unit/**/*.test.{ts,tsx}"], environment: "jsdom" },
+  test: {
+    include: ["tests/unit/**/*.test.{ts,tsx}"],
+    environment: "jsdom",
+    // Node ≥ 25 bật sẵn Web Storage: globalThis.localStorage là getter trả về
+    // undefined khi thiếu --localstorage-file và che mất localStorage của jsdom.
+    // Tắt bản của Node để test dùng localStorage của jsdom như trên trình duyệt.
+    execArgv: ["--no-experimental-webstorage"],
+  },
 });
