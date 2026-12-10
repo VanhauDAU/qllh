@@ -298,6 +298,17 @@ export async function emitScheduleEvent(
   });
 }
 
+/**
+ * Khóa ngắn, cố định 64 ký tự cho một tập buổi, dùng trong khóa dedupe outbox.
+ * Cột `OutboxEvent.dedupeKey` chỉ dài 191 ký tự: nối thẳng ID các buổi sẽ vượt
+ * giới hạn khi công bố từ 4 buổi trở lên.
+ */
+export function lessonSetKey(lessonIds: readonly string[]) {
+  return createHash("sha256")
+    .update([...lessonIds].sort().join(","))
+    .digest("hex");
+}
+
 /** Hash xem trước: đổi dữ liệu (lịch, buổi trùng, ngày nghỉ) thì hash đổi. */
 export function previewHash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");

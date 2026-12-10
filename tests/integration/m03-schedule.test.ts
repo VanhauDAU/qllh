@@ -316,6 +316,46 @@ describe("publish and overlap (M03-D04, SQ-M03-01)", () => {
       (await owner.lesson.findUniqueOrThrow({ where: { id: free.id } })).status,
     ).toBe("DRAFT");
   });
+
+  it("publishes a large batch with one grouped event and a short dedupe key", async () => {
+    // Hồi quy: khóa dedupe từng nối ID mọi buổi, vượt VarChar(191) từ 4 buổi.
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const { created } = await previewAndCreate(a, klass.id, {
+      localStartDate: localIn(400),
+      rule: weeklyRule(2, "19:00", 24, { skipHolidays: false }),
+    });
+    expect(created.created).toBe(24);
+    const drafts = (await listClassLessons(teacher(a), klass.id)).lessons;
+    expect(drafts).toHaveLength(24);
+
+    const published = await publishLessons(teacher(a), {
+      lessons: drafts.map((row) => ({
+        id: row.id,
+        expectedVersion: row.version,
+      })),
+    });
+    expect(published).toHaveLength(24);
+    expect(
+      await owner.lesson.count({
+        where: { classId: klass.id, status: "SCHEDULED" },
+      }),
+    ).toBe(24);
+    const events = await owner.outboxEvent.findMany({
+      where: {
+        type: "m03.lesson.published",
+        dedupeKey: { contains: klass.id },
+      },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]!.dedupeKey.length).toBeLessThanOrEqual(191);
+    expect(
+      (events[0]!.payload as { lessonIds: string[] }).lessonIds,
+    ).toHaveLength(24);
+  });
 });
 
 describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
