@@ -64,6 +64,8 @@ export async function StudentClassScreen({
       label: t("m02ClassroomsDates"),
       value: dates ?? t("m02ClassroomsNoDates"),
       muted: !dates,
+      // Khoảng ngày dài: trên điện thoại chiếm trọn một hàng.
+      wide: true,
     },
     {
       icon: Building2,
@@ -85,34 +87,43 @@ export async function StudentClassScreen({
       />
       <section
         data-mascot-area=""
-        className="mb-6 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs"
+        className="mb-4 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs sm:mb-6"
       >
-        <div className="flex flex-col gap-4 border-b bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-5 sm:flex-row sm:items-start sm:p-6">
+        {/* Điện thoại: Pinky thu nhỏ nằm cạnh tên lớp thay vì một hàng riêng,
+            thông tin nhanh xếp 2 cột, để thanh tab và nội dung lên sớm hơn. */}
+        <div className="flex items-center gap-3 border-b bg-linear-to-br from-primary/12 via-primary/5 to-transparent p-4 sm:items-start sm:gap-4 sm:p-6">
           <MascotStage
             state={mascotStateForStatus(info.status)}
             cheerKey={info.status}
             size={104}
+            className="max-sm:[&>.pinky]:[--mascot-size:64px]!"
           />
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-background/80 px-2.5 py-0.5 text-xs font-medium text-foreground/80 ring-1 ring-foreground/5">
               <BookOpen aria-hidden className="size-3.5 shrink-0" />
               <span className="truncate">{info.courseName}</span>
             </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight break-words text-foreground">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h1 className="text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl">
                 {info.className}
               </h1>
               <AdmissionBadge kind="Membership" status={info.status} />
             </div>
-            <p className="font-mono text-sm text-muted-foreground">
+            <p className="font-mono text-xs text-muted-foreground sm:text-sm">
               {info.classCode}
             </p>
           </div>
         </div>
-        <ul className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6 xl:flex xl:flex-wrap xl:gap-x-8">
-          {facts.map(({ icon: Icon, label, value, muted, mono }) => (
-            <li key={label} className="flex min-w-0 items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:gap-x-6 sm:gap-y-4 sm:p-6 xl:flex xl:flex-wrap xl:gap-x-8">
+          {facts.map(({ icon: Icon, label, value, muted, mono, wide }) => (
+            <li
+              key={label}
+              className={cn(
+                "flex min-w-0 items-center gap-2 sm:gap-2.5",
+                wide && "col-span-2 sm:col-span-1",
+              )}
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:size-8">
                 <Icon aria-hidden className="size-4" />
               </span>
               <div className="min-w-0">

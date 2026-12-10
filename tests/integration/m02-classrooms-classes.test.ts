@@ -395,6 +395,10 @@ describe("M02 classrooms classes", () => {
     expect(listed.find((row) => row.id === member.id)?.name).toBe(
       `Học viên ${suffix}`,
     );
+    // Tab Học viên của lớp mở được trang chi tiết học viên.
+    expect(listed.find((row) => row.id === member.id)?.studentId).toBe(
+      student.id,
+    );
     const csv = await exportClassStudentsCsv(actor(), created.id);
     expect(csv).toContain(`HV${suffix}`);
     expect(csv.startsWith("\uFEFF")).toBe(true);

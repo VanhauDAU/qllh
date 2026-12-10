@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { MapPin, Video } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -19,6 +20,9 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { FormField, UrlInput } from "@/features/m02/classrooms/form-fields";
+import { normalizeUrl, urlError } from "@/features/m02/classrooms/form-logic";
 import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { holidayLookup, type Holiday } from "./holidays-editor";
@@ -93,6 +97,11 @@ export function LessonDialog({
   const [duration, setDuration] = useState("90");
   const [title, setTitle] = useState("");
   const [plan, setPlan] = useState("");
+  const [lessonMode, setLessonMode] = useState<"ONLINE" | "IN_PERSON">(
+    "ONLINE",
+  );
+  const [meetingUrl, setMeetingUrl] = useState("");
+  const [location, setLocation] = useState("");
   const [scope, setScope] = useState<
     "THIS" | "THIS_AND_FOLLOWING" | "ALL_FUTURE"
   >("THIS");
@@ -120,6 +129,9 @@ export function LessonDialog({
       );
       setTitle(editing.title ?? "");
       setPlan(editing.plan ?? "");
+      setLessonMode(editing.mode);
+      setMeetingUrl(editing.meetingUrl ?? "");
+      setLocation(editing.location ?? "");
     } else {
       setLocalDate("");
       setTitle("");
@@ -141,6 +153,8 @@ export function LessonDialog({
   const holidayName = useHolidayName(localDate);
   const series = Boolean(editing?.recurrenceId);
   const dateChanged = editing && localDate !== editing.localOrigin.localDate;
+  const nextUrl = normalizeUrl(meetingUrl);
+  const linkError = lessonMode === "ONLINE" ? urlError(nextUrl) : null;
 
   function editBody(dryRun: boolean) {
     const lesson = editing!;
@@ -158,6 +172,15 @@ export function LessonDialog({
         : {}),
       ...(title !== (lesson.title ?? "") ? { title } : {}),
       ...(plan !== (lesson.plan ?? "") ? { plan } : {}),
+      ...(lessonMode !== lesson.mode ? { mode: lessonMode } : {}),
+      // Chỉ gửi trường đã đổi: gửi lại link cũ cũng bị tính là "đổi link".
+      ...(lessonMode === "ONLINE" && nextUrl !== (lesson.meetingUrl ?? "")
+        ? { meetingUrl: nextUrl || null }
+        : {}),
+      ...(lessonMode === "IN_PERSON" &&
+      location.trim() !== (lesson.location ?? "")
+        ? { location: location.trim() }
+        : {}),
       ...(reason.trim() ? { reason: reason.trim() } : {}),
       dryRun,
     };
@@ -174,6 +197,7 @@ export function LessonDialog({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (linkError) return;
     setBusy(true);
     if (editing) {
       // Lần đầu: xem trước tác động; lần sau (đã có impact): ghi thật.
@@ -320,23 +344,47 @@ export function LessonDialog({
             />
           </div>
           {editing ? (
-            <LessonMeetLink
-              lesson={editing}
-              dirty={
-                localDate !== editing.localOrigin.localDate ||
-                startLocal !== editing.localOrigin.startLocal ||
-                Number(duration) !==
-                  minutesBetween(
-                    editing.localOrigin.startLocal,
-                    editing.localOrigin.endLocal,
-                  ) ||
-                title !== (editing.title ?? "") ||
-                plan !== (editing.plan ?? "")
-              }
-              onChanged={() => {
-                onOpenChange(false);
-                onSaved();
+            <LessonPlaceFields
+              mode={lessonMode}
+              onModeChange={(value) => {
+                setLessonMode(value);
+                setImpact(null);
               }}
+              meetingUrl={meetingUrl}
+              onMeetingUrlChange={(value) => {
+                setMeetingUrl(value);
+                setImpact(null);
+              }}
+              linkError={linkError}
+              location={location}
+              onLocationChange={(value) => {
+                setLocation(value);
+                setImpact(null);
+              }}
+              meetSlot={
+                <LessonMeetLink
+                  lesson={editing}
+                  draftUrl={nextUrl}
+                  dirty={
+                    localDate !== editing.localOrigin.localDate ||
+                    startLocal !== editing.localOrigin.startLocal ||
+                    Number(duration) !==
+                      minutesBetween(
+                        editing.localOrigin.startLocal,
+                        editing.localOrigin.endLocal,
+                      ) ||
+                    title !== (editing.title ?? "") ||
+                    plan !== (editing.plan ?? "") ||
+                    lessonMode !== editing.mode ||
+                    nextUrl !== (editing.meetingUrl ?? "") ||
+                    location.trim() !== (editing.location ?? "")
+                  }
+                  onChanged={() => {
+                    onOpenChange(false);
+                    onSaved();
+                  }}
+                />
+              }
             />
           ) : null}
           {needReason ? (
@@ -366,7 +414,10 @@ export function LessonDialog({
             <DialogClose render={<Button type="button" variant="outline" />}>
               {t("actionCancel")}
             </DialogClose>
-            <Button type="submit" disabled={busy || !localDate}>
+            <Button
+              type="submit"
+              disabled={busy || !localDate || Boolean(linkError)}
+            >
               {editing && !impact
                 ? t("m03ScheduleReviewChanges")
                 : t("m03ScheduleSave")}
@@ -375,6 +426,107 @@ export function LessonDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * Hình thức học của buổi: trực tuyến (link họp) hoặc trực tiếp (địa điểm).
+ * Sửa ở đây là sửa riêng buổi (`modeOverridden`), không đổi mặc định của lớp.
+ */
+function LessonPlaceFields({
+  mode,
+  onModeChange,
+  meetingUrl,
+  onMeetingUrlChange,
+  linkError,
+  location,
+  onLocationChange,
+  meetSlot,
+}: {
+  mode: "ONLINE" | "IN_PERSON";
+  onModeChange: (mode: "ONLINE" | "IN_PERSON") => void;
+  meetingUrl: string;
+  onMeetingUrlChange: (value: string) => void;
+  linkError: ReturnType<typeof urlError>;
+  location: string;
+  onLocationChange: (value: string) => void;
+  /** Nút tạo link Google Meet đặt dưới ô link (ẩn khi tích hợp tắt). */
+  meetSlot?: React.ReactNode;
+}) {
+  const t = useTranslations();
+  const labelId = useId();
+  return (
+    <div className="grid gap-3 rounded-xl border p-3">
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-center"
+      >
+        <span id={labelId} className="text-sm font-medium">
+          {t("m02ClassroomsMode")}
+        </span>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ["ONLINE", Video, t("m02ClassroomsOnline")],
+              ["IN_PERSON", MapPin, t("m02ClassroomsInPerson")],
+            ] as const
+          ).map(([value, Icon, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              onClick={() => onModeChange(value)}
+              className={cn(
+                "flex min-h-10 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                mode === value
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon aria-hidden className="size-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {mode === "ONLINE" ? (
+        <>
+          <FormField
+            label={t("m02ClassroomsMeetingUrlOnline")}
+            hint={t("m03ScheduleLessonLinkHint")}
+            error={linkError}
+          >
+            {(props) => (
+              <UrlInput
+                {...props}
+                value={meetingUrl}
+                valid={!linkError}
+                onChange={onMeetingUrlChange}
+              />
+            )}
+          </FormField>
+          {meetSlot}
+        </>
+      ) : (
+        <FormField
+          label={t("m02ClassroomsLocation")}
+          hint={t("m03ScheduleLessonLinkHint")}
+          counter={{ value: location.trim().length, max: 300 }}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              maxLength={300}
+              autoComplete="street-address"
+              value={location}
+              onChange={(event) => onLocationChange(event.target.value)}
+            />
+          )}
+        </FormField>
+      )}
+    </div>
   );
 }
 
