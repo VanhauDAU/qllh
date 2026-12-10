@@ -18,7 +18,7 @@ import { QuotaMeter } from "../shared/quota-meter";
 import { DocumentList } from "./document-list";
 import { FOLDER_DOT, FolderTree } from "./folder-tree";
 import { LibraryActions, LibraryDropZone } from "./library-actions";
-import { LIBRARY_BASE } from "./library-parts";
+import { LIBRARY_BASE } from "./paths";
 import { TrashList } from "./trash-list";
 import { serializable, type FolderView } from "./types";
 

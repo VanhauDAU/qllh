@@ -155,7 +155,4 @@ export function useVersionPreview() {
   };
 }
 
-/** Đường dẫn trang tài liệu (giáo viên). */
-export const LIBRARY_BASE = "/giaovien/tai-lieu";
-export const documentHref = (id: string) =>
-  `${LIBRARY_BASE}/${encodeURIComponent(id)}`;
+export { LIBRARY_BASE, documentHref } from "./paths";
