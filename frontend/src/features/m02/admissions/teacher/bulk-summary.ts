@@ -15,7 +15,10 @@ export function useBulkSummary() {
       return `${t.has(key) ? t(key) : outcome}: ${count}`;
     });
     const failed = results.some(
-      (row) => !["ISSUED", "WAITLISTED", "REJECTED"].includes(row.outcome),
+      (row) =>
+        !["ISSUED", "ADDED", "CREATED", "WAITLISTED", "REJECTED"].includes(
+          row.outcome,
+        ),
     );
     (failed ? toast.warning : toast.success)(parts.join(" · "), {
       duration: 8000,

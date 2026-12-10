@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   FileText,
+  LayoutDashboard,
   MessageSquareText,
   NotebookPen,
   UserRoundX,
@@ -19,8 +20,10 @@ import { MemberScheduleSection } from "../schedule/member-schedule-section";
 import { MemberRequestsSection } from "../students/member-requests-section";
 import { StudentJournalTab } from "@/features/m04/journal/student-journal-tab";
 import { StudentDocumentsTab } from "@/features/m04/library/student-documents-tab";
+import { StudentClassOverview } from "./student-class-overview";
 
 const TABS = [
+  { id: "tong-quan", icon: LayoutDashboard, label: "m02ClassroomsTabOverview" },
   { id: "lich-hoc", icon: CalendarDays, label: "m03StudentClassTabSchedule" },
   {
     id: "chuyen-can",
@@ -44,9 +47,12 @@ const TABS = [
 export function StudentClassTabs({
   classId,
   membershipId,
+  active: membershipActive,
 }: {
   classId: string;
   membershipId: string;
+  /** Membership đang học: mới hiện lối tắt báo vắng/gửi yêu cầu. */
+  active: boolean;
 }) {
   const t = useTranslations();
   const tabs = TABS.map((item) => ({ ...item, label: t(item.label) }));
@@ -61,6 +67,12 @@ export function StudentClassTabs({
         variant="pills"
         shallow
       />
+      {active === "tong-quan" && (
+        <StudentClassOverview
+          membershipId={membershipId}
+          active={membershipActive}
+        />
+      )}
       {active === "lich-hoc" && <MemberScheduleSection {...props} />}
       {active === "chuyen-can" && <MemberAttendanceSection {...props} />}
       {active === "bao-vang" && <MemberAbsencesSection {...props} />}

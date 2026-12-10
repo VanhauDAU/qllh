@@ -19,6 +19,7 @@ import {
   m02ClassCompletedEmails,
   m02ClassCompletedNotifications,
 } from "./jobs";
+import { purgeExpiredStudentCredentials } from "./provisioning";
 import { hashToken } from "./security";
 
 export type M02Email = {
@@ -27,10 +28,17 @@ export type M02Email = {
   text: string;
   /** Có khi email chứa link một lần; job email thay `M02_LINK` bằng link thật. */
   tokenRef?: { subjectId: string; version: number };
+  /**
+   * Email chứa mật khẩu tạm (ADR 0009): job chỉ mang tham chiếu, worker giải
+   * mã lúc gửi và thay `M02_SECRET`; bản ghi hết hiệu lực thì không gửi.
+   */
+  secretRef?: { workspaceId: string; issueId: string };
 };
 
 /** Chỗ đặt link trong nội dung email; job email thay bằng `m02TokenLink`. */
 export const M02_LINK = "{{m02-link}}";
+/** Chỗ đặt mật khẩu tạm; chỉ job email thay bằng giá trị thật lúc gửi. */
+export const M02_SECRET = "{{m02-secret}}";
 
 const appUrl = () => process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 const link = (path: string, token: string) =>
@@ -298,12 +306,45 @@ export async function m02EmailForOutbox(
             : "Giáo viên đã thu hồi lời mời. / 老师已撤回邀请。",
         };
       }
+      case M02_EVENTS.studentCredentialIssued: {
+        const issueId =
+          typeof payload.issueId === "string" ? payload.issueId : "";
+        const issue = await tx.studentCredentialIssue.findUnique({
+          where: { id: issueId },
+          include: {
+            user: { select: { email: true } },
+            classroom: { select: { name: true } },
+            workspace: { select: { name: true } },
+          },
+        });
+        if (!issue || !issue.emailRequested || !issue.passwordCipher)
+          return null;
+        const className = issue.classroom?.name ?? issue.workspace.name;
+        return {
+          to: issue.user.email,
+          subject: `QLLH · Tài khoản học của bạn / 您的学习账号 · ${className}`,
+          text: [
+            `${issue.workspace.name} đã tạo tài khoản học cho bạn và thêm bạn vào lớp ${className}. / 已为您创建学习账号并加入班级。`,
+            `Email đăng nhập / 登录邮箱: ${issue.user.email}`,
+            `Mật khẩu tạm / 临时密码: ${M02_SECRET}`,
+            `Đăng nhập / 登录: ${appUrl()}/login`,
+            `Mật khẩu tạm dùng được tới / 临时密码有效期至: ${fmtTime(issue.expiresAt)}. Lần đăng nhập đầu tiên bạn sẽ phải đổi mật khẩu. / 首次登录时需修改密码。`,
+          ].join("\n\n"),
+          secretRef: { workspaceId, issueId },
+        };
+      }
       case M02_EVENTS.invitationAccepted: {
         const invitation = await tx.invitation.findUnique({
           where: { id: invitationId },
           include: { classroom: { select: { name: true } } },
         });
         if (!invitation) return null;
+        // Tài khoản vừa được giáo viên cấp: email thông tin đăng nhập đã báo vào lớp.
+        const issued = await tx.studentCredentialIssue.findFirst({
+          where: { invitationId },
+          select: { id: true },
+        });
+        if (issued) return null;
         return {
           to: invitation.emailNormalized,
           subject: `QLLH · Đã vào lớp / 已入班 · ${invitation.classroom.name}`,
@@ -432,7 +473,8 @@ function scan<T>(
 
 export async function runM02AdmissionSweep(now = new Date()) {
   const requestId = `m02-sweep:${now.toISOString()}`;
-  const result = { expired: 0, reminded: 0, purged: 0 };
+  const result = { expired: 0, reminded: 0, purged: 0, credentials: 0 };
+  result.credentials = await purgeExpiredStudentCredentials();
 
   const stale = await scan(requestId, (tx) =>
     tx.invitation.findMany({

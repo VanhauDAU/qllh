@@ -21,6 +21,12 @@ export async function resolvePortalAccess(
       (error.code === "UNAUTHENTICATED" || error.code === "ACCOUNT_NOT_ACTIVE")
     )
       return { kind: "guest" } as const;
+    // Tài khoản Student do giáo viên cấp: đổi mật khẩu tạm trước (ADR 0009).
+    if (
+      error instanceof DomainError &&
+      error.code === "PASSWORD_CHANGE_REQUIRED"
+    )
+      return { kind: "password-change-required" } as const;
     throw error;
   }
 

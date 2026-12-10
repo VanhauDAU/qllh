@@ -21,7 +21,10 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ error?: string | string[] }>;
 }) {
-  const actor = await getM01Actor(await headers()).catch(() => null);
+  const actor = await getM01Actor(await headers(), {
+    allowPasswordChangeRequired: true,
+  }).catch(() => null);
+  if (actor?.mustChangePassword) redirect("/hocvien/bat-dau");
   if (actor) redirect(portalPathForRole(actor.role));
 
   const [t, { error }] = await Promise.all([getTranslations(), searchParams]);

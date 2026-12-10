@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useId, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CalendarDays, Download, Eye, Search } from "lucide-react";
+import { CalendarDays, Download, Eye, School, Search } from "lucide-react";
 import { detectExternalProvider, formatGroups } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
@@ -120,12 +120,12 @@ export function MemberDocumentsList({
       {data?.completed ? (
         <p
           role="status"
-          className="rounded-xl border bg-muted/50 px-4 py-3 text-sm"
+          className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm"
         >
           {t("m04LibraryStudentCompleted")}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3 shadow-xs">
         <div className="grid min-w-48 flex-1 gap-1">
           <label
             htmlFor={ids.q}
@@ -204,102 +204,118 @@ export function MemberDocumentsList({
         </div>
       </div>
       {!data ? (
-        <div className="grid gap-2">
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
+        <div className="grid gap-3 md:grid-cols-2">
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
+          <Skeleton className="h-36 rounded-2xl" />
         </div>
       ) : data.items.length ? (
-        <ul className="grid gap-2" aria-busy={list.isFetching}>
-          {data.items.map((row) => (
-            <li
-              key={row.shareId}
-              className="flex flex-wrap items-start gap-3 rounded-xl border bg-card p-4"
-            >
-              <FormatTile
-                group={row.group ?? (row.kind === "LINK" ? "LINK" : null)}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium break-words">{row.title}</p>
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    groupLabel(
-                      row.group ?? (row.kind === "LINK" ? "LINK" : null),
-                    ),
-                    row.bytes !== null && row.kind === "FILE"
-                      ? formatBytes(row.bytes, locale)
-                      : null,
-                    multipleClasses && !membershipId ? row.className : null,
-                    t("m04LibraryStudentSharedOn", {
-                      date: formatDate(row.sharedAt, locale),
-                    }),
-                    row.expiresAt
-                      ? t("m04LibraryStudentUntil", {
-                          date: formatDate(row.expiresAt, locale),
-                        })
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                {row.description ? (
-                  <p className="mt-1 text-sm whitespace-pre-line">
-                    {row.description}
-                  </p>
-                ) : null}
-                {row.lessons.length ? (
-                  <p className="mt-2 flex flex-wrap gap-1.5">
-                    {row.lessons.map((lesson) => (
-                      <span
-                        key={lesson.id}
-                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-                      >
-                        <CalendarDays aria-hidden className="size-3" />
-                        {lesson.title || lesson.code} ·{" "}
-                        {formatDate(lesson.startsAt, locale)}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex w-full gap-2 sm:w-auto">
-                <Button
-                  variant="outline"
-                  className="min-h-11 flex-1 sm:flex-none"
-                  onClick={() => {
-                    if (
-                      row.kind === "LINK" &&
-                      row.externalUrl &&
-                      !detectExternalProvider(row.externalUrl).embedUrl
-                    ) {
-                      window.open(
-                        row.externalUrl,
-                        "_blank",
-                        "noopener,noreferrer",
-                      );
-                      return;
-                    }
-                    setOpen(row);
-                  }}
-                >
-                  <Eye aria-hidden />
-                  {row.kind === "LINK"
-                    ? t("m04LibraryOpenLink")
-                    : t("m04LibraryOpenPreview")}
-                </Button>
-                {row.kind === "FILE" && row.allowDownload ? (
-                  <a
-                    href={fileSrc(row, true)}
-                    className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium hover:bg-muted sm:flex-none"
+        <div className="grid gap-3">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {t("studentDocumentsCount", { count: data.items.length })}
+          </p>
+          <ul className="grid gap-3 md:grid-cols-2" aria-busy={list.isFetching}>
+            {data.items.map((row) => (
+              <li
+                key={row.shareId}
+                className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-colors hover:border-primary/40"
+              >
+                <div className="flex flex-1 items-start gap-3 p-4">
+                  <FormatTile
+                    group={row.group ?? (row.kind === "LINK" ? "LINK" : null)}
+                  />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <p className="leading-snug font-semibold break-words">
+                      {row.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {[
+                        groupLabel(
+                          row.group ?? (row.kind === "LINK" ? "LINK" : null),
+                        ),
+                        row.bytes !== null && row.kind === "FILE"
+                          ? formatBytes(row.bytes, locale)
+                          : null,
+                        t("m04LibraryStudentSharedOn", {
+                          date: formatDate(row.sharedAt, locale),
+                        }),
+                        row.expiresAt
+                          ? t("m04LibraryStudentUntil", {
+                              date: formatDate(row.expiresAt, locale),
+                            })
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                    {row.description ? (
+                      <p className="line-clamp-3 text-sm whitespace-pre-line text-foreground/90">
+                        {row.description}
+                      </p>
+                    ) : null}
+                    {(multipleClasses && !membershipId) ||
+                    row.lessons.length ? (
+                      <p className="flex flex-wrap gap-1.5 pt-0.5">
+                        {multipleClasses && !membershipId ? (
+                          <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                            <School aria-hidden className="size-3 shrink-0" />
+                            <span className="truncate">{row.className}</span>
+                          </span>
+                        ) : null}
+                        {row.lessons.map((lesson) => (
+                          <span
+                            key={lesson.id}
+                            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+                          >
+                            <CalendarDays aria-hidden className="size-3" />
+                            {lesson.title || lesson.code} ·{" "}
+                            {formatDate(lesson.startsAt, locale)}
+                          </span>
+                        ))}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="flex gap-2 border-t bg-muted/30 px-4 py-2.5">
+                  <Button
+                    variant="outline"
+                    className="min-h-11 flex-1 bg-background sm:min-h-9"
+                    onClick={() => {
+                      if (
+                        row.kind === "LINK" &&
+                        row.externalUrl &&
+                        !detectExternalProvider(row.externalUrl).embedUrl
+                      ) {
+                        window.open(
+                          row.externalUrl,
+                          "_blank",
+                          "noopener,noreferrer",
+                        );
+                        return;
+                      }
+                      setOpen(row);
+                    }}
                   >
-                    <Download aria-hidden className="size-4" />
-                    {t("m04PreviewDownload")}
-                  </a>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
+                    <Eye aria-hidden />
+                    {row.kind === "LINK"
+                      ? t("m04LibraryOpenLink")
+                      : t("m04LibraryOpenPreview")}
+                  </Button>
+                  {row.kind === "FILE" && row.allowDownload ? (
+                    <a
+                      href={fileSrc(row, true)}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted sm:min-h-9"
+                    >
+                      <Download aria-hidden className="size-4" />
+                      {t("m04PreviewDownload")}
+                    </a>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <MascotNotice
           variant="empty"

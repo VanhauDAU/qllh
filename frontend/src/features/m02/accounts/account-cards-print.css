@@ -1,0 +1,24 @@
+/* Phiếu tài khoản (ADR 0009): luôn in chữ đen trên nền trắng, kể cả khi
+   người dùng đang ở giao diện Tối; A4 hai cột, thẻ không bị cắt ngang trang. */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  html:has([data-account-cards]),
+  body:has([data-account-cards]) {
+    background: white !important;
+  }
+
+  [data-account-cards],
+  [data-account-cards] * {
+    color: black !important;
+    background: transparent !important;
+    border-color: #9ca3af !important;
+  }
+
+  [data-account-cards] li {
+    break-inside: avoid;
+  }
+}

@@ -10,3 +10,4 @@
 | [0006](0006-m03-schedule-attendance.md)         | Lịch theo múi giờ, chống trùng, quyền học viên theo lịch sử, điểm danh M03 |
 | [0007](0007-m04-storage-library-journal.md)     | M04: pipeline tệp không máy quét, chia sẻ theo phiên bản, nhật ký JSON     |
 | [0008](0008-google-meet-integration.md)         | Google Meet giai đoạn 1: kết nối Google theo workspace                     |
+| [0009](0009-student-account-provisioning.md)    | Giáo viên cấp tài khoản học viên (mật khẩu tạm), duyệt đơn là vào lớp      |

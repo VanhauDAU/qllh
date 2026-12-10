@@ -1,6 +1,15 @@
 /** Chuỗi riêng cho Nhật ký M04; dùng trực tiếp để không sửa index của nền. */
 export const m04Journal = {
   vi: {
+    upcomingLessons: "Buổi sắp tới",
+    latest: "Mới nhất",
+    vocabCount: "{count} từ vựng",
+    grammarCount: "{count} ngữ pháp",
+    attachmentCount: "{count} tài liệu",
+    viewJournal: "Xem nhật ký",
+    collapse: "Thu gọn",
+    journalCount: "{count} nhật ký",
+    lessonCount: "{count} buổi",
     title: "Nhật ký buổi học",
     subtitle: "Ghi lại điều đã học và chia sẻ với lớp.",
     work: "Việc cần làm",
@@ -73,6 +82,12 @@ export const m04Journal = {
     addGrammar: "Thêm ngữ pháp",
     chooseDocument: "Chọn tài liệu",
     noDocuments: "Chưa có tài liệu đính kèm.",
+    addSection: "Thêm mục:",
+    lessonDocumentsHint:
+      "Đây là tài liệu của buổi {code}: học viên thấy trong chi tiết buổi ngay khi buổi đã công bố, và ở cuối bài nhật ký.",
+    legacyAttachments: "Đính kèm cũ của nhật ký",
+    legacyAttachmentsHint:
+      "Các tệp này được đính kèm theo cách cũ. Tài liệu mới hãy thêm vào tài liệu buổi ở trên.",
     evaluation: "Đánh giá buổi học",
     uncovered: "Chưa kịp học",
     difficulty: "Điểm khó",
@@ -131,6 +146,15 @@ export const m04Journal = {
     leave: "Bạn có thay đổi chưa lưu. Rời trang bây giờ sẽ mất phần vừa nhập.",
   },
   en: {
+    upcomingLessons: "Upcoming lessons",
+    latest: "Latest",
+    vocabCount: "{count} words",
+    grammarCount: "{count} grammar points",
+    attachmentCount: "{count} files",
+    viewJournal: "Read journal",
+    collapse: "Collapse",
+    journalCount: "{count} journals",
+    lessonCount: "{count} lessons",
     title: "Lesson journals",
     subtitle: "Record each lesson and share it with the class.",
     work: "To do",
@@ -205,6 +229,12 @@ export const m04Journal = {
     addGrammar: "Add grammar",
     chooseDocument: "Choose document",
     noDocuments: "No attached documents.",
+    addSection: "Add section:",
+    lessonDocumentsHint:
+      "These are the materials of lesson {code}: students see them in the lesson details as soon as the lesson is published, and at the end of the journal.",
+    legacyAttachments: "Older journal attachments",
+    legacyAttachmentsHint:
+      "These files were attached the old way. Add new materials to the lesson materials above.",
     evaluation: "Lesson evaluation",
     uncovered: "Not covered",
     difficulty: "Difficulties",
@@ -264,6 +294,15 @@ export const m04Journal = {
     leave: "You have unsaved changes. Leaving now will discard them.",
   },
   "zh-CN": {
+    upcomingLessons: "即将上的课",
+    latest: "最新",
+    vocabCount: "{count} 个生词",
+    grammarCount: "{count} 个语法点",
+    attachmentCount: "{count} 份资料",
+    viewJournal: "查看日志",
+    collapse: "收起",
+    journalCount: "{count} 篇日志",
+    lessonCount: "{count} 节课",
     title: "课堂日志",
     subtitle: "记录课堂内容并与班级分享。",
     work: "待办事项",
@@ -336,6 +375,12 @@ export const m04Journal = {
     addGrammar: "添加语法",
     chooseDocument: "选择资料",
     noDocuments: "暂无附件。",
+    addSection: "添加栏目：",
+    lessonDocumentsHint:
+      "这些是课次 {code} 的资料：课次发布后学员即可在课次详情中看到，也会显示在日志末尾。",
+    legacyAttachments: "日志旧附件",
+    legacyAttachmentsHint:
+      "这些文件按旧方式附加。新资料请添加到上方的课次资料中。",
     evaluation: "课堂评价",
     uncovered: "未讲完",
     difficulty: "难点",

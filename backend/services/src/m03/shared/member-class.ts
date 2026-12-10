@@ -3,10 +3,17 @@
  * membership của chính học viên. RLS `membership_student_self` giới hạn hàng;
  * không trả danh sách bạn học hay ghi chú nội bộ (thiết kế M03 mục 13).
  */
-import { studentTransaction } from "@qllh/database";
+import { memberContextTransaction, studentTransaction } from "@qllh/database";
+
+type StudentActor = {
+  id: string;
+  role: "STUDENT";
+  email: string;
+  requestId?: string;
+};
 
 export async function getMemberClass(
-  actor: { id: string; role: "STUDENT"; email: string; requestId?: string },
+  actor: StudentActor,
   membershipId: string,
 ) {
   return studentTransaction(actor, async (tx) => {
@@ -27,6 +34,8 @@ export async function getMemberClass(
             mode: true,
             location: true,
             timezone: true,
+            expectedStart: true,
+            expectedEnd: true,
             course: { select: { name: true } },
             workspace: { select: { name: true } },
           },
@@ -49,6 +58,44 @@ export async function getMemberClass(
       mode: row.classroom.mode,
       location: row.classroom.location,
       timezone: row.classroom.timezone,
+      expectedStart: row.classroom.expectedStart,
+      expectedEnd: row.classroom.expectedEnd,
     };
   });
+}
+
+/**
+ * Màu chủ đạo mà giáo viên cấu hình cho workspace (Cài đặt workspace → Giao
+ * diện), dùng cho cổng học viên để hai bên cùng một bộ màu. Học viên có thể
+ * học ở nhiều workspace: lấy workspace của lớp đang học tham gia gần nhất,
+ * không có lớp đang học thì lấy lớp tham gia gần nhất. Chỉ đọc qua ngữ cảnh
+ * MEMBER (membership đã được xác minh thuộc actor), không đọc hồ sơ khác.
+ */
+export async function getMemberBrandColor(actor: StudentActor) {
+  const membership = await studentTransaction(actor, async (tx) => {
+    const own = { student: { userId: actor.id } };
+    return (
+      (await tx.membership.findFirst({
+        where: { ...own, status: "ACTIVE" },
+        orderBy: { joinedAt: "desc" },
+        select: { id: true },
+      })) ??
+      (await tx.membership.findFirst({
+        where: own,
+        orderBy: { joinedAt: "desc" },
+        select: { id: true },
+      }))
+    );
+  });
+  if (!membership) return null;
+  const result = await memberContextTransaction(
+    actor,
+    membership.id,
+    (tx, { workspaceId }) =>
+      tx.workspaceProfile.findUnique({
+        where: { workspaceId },
+        select: { brandColor: true },
+      }),
+  );
+  return result.found ? (result.value?.brandColor ?? null) : null;
 }

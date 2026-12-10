@@ -20,6 +20,11 @@ import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
+import { ClassAccountsCard } from "@/features/m02/accounts/class-accounts-card";
+import {
+  accountsBase,
+  type ClassCredentialRow,
+} from "@/features/m02/accounts/shared";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ClassJournalTab } from "@/features/m04/journal/class-journal-tab";
 import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
@@ -98,6 +103,11 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
     active === "hoc-vien" || confirm === "reopen" ? `${base}/students` : null,
   );
   const students = studentsQuery.data ?? null;
+  // Tài khoản giáo viên đã cấp (ADR 0009): chứa mật khẩu tạm nên không cache.
+  const accountsQuery = useApiQuery<{ rows: ClassCredentialRow[] }>(
+    active === "hoc-vien" ? accountsBase(classId) : null,
+    { cacheMs: 0 },
+  );
   const coursesQuery = useApiQuery<{
     items: Array<{ id: string; name: string; status: string }>;
   }>(
@@ -108,7 +118,10 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
   const courses = coursesQuery.data?.items ?? [];
   const load = () => detailQuery.refetch();
   const loadStats = () => statsQuery.refetch();
-  const loadStudents = () => studentsQuery.refetch();
+  const loadStudents = () => {
+    void studentsQuery.refetch();
+    void accountsQuery.refetch();
+  };
   useEffect(() => {
     if (confirm !== "complete") return;
     void apiRequest<CompletionPreview>(
@@ -212,6 +225,14 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
               />
             ) : null
           }
+        />
+      )}
+      {active === "hoc-vien" && (
+        <ClassAccountsCard
+          classId={classId}
+          rows={accountsQuery.data?.rows ?? null}
+          readOnly={detail.status !== "ACTIVE"}
+          onChanged={() => void accountsQuery.refetch()}
         />
       )}
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
