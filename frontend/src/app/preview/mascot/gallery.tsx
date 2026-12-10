@@ -4,15 +4,19 @@ import { useTranslations } from "next-intl";
 import { Card } from "@qllh/ui";
 import {
   MASCOT_ACTIONS,
+  MASCOT_CUES,
   MASCOT_SIZES,
   MASCOT_STATES,
   Mascot,
   MascotFeedback,
   MascotLoader,
   MascotNotice,
+  MascotSoundToggle,
   MascotStage,
   STATE_ANIMATIONS,
   mascotStateForStatus,
+  useMascotSound,
+  type MascotCue,
   type MascotHandle,
   type MascotSize,
 } from "@/features/mascot";
@@ -26,6 +30,7 @@ export function MascotGallery() {
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState(0);
   const actor = useRef<MascotHandle>(null);
+  const sound = useMascotSound();
   const motion = still ? "none" : "auto";
 
   return (
@@ -93,6 +98,23 @@ export function MascotGallery() {
               onClick={() => actor.current?.play(action)}
             >
               {action}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <h2>{t("sound")}</h2>
+      <Card className="mascot-gallery-row">
+        <MascotSoundToggle />
+        <div className="mascot-gallery-buttons">
+          {(Object.keys(MASCOT_CUES) as MascotCue[]).map((cue) => (
+            <button
+              key={cue}
+              type="button"
+              className="button button-secondary"
+              onClick={() => void sound.play(cue)}
+            >
+              {cue}
             </button>
           ))}
         </div>

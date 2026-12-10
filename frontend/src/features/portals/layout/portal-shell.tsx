@@ -25,6 +25,7 @@ import { PageTitle } from "./page-title";
 import { PortalShellContext } from "./shell-context";
 import { PortalSidebar } from "./portal-sidebar";
 import { PortalTabBar } from "./portal-tab-bar";
+import { MascotSoundToggle } from "@/features/mascot";
 import { ThemeSwitcher } from "./theme-switcher";
 import { UserMenu, type PortalUser } from "./user-menu";
 
@@ -79,6 +80,7 @@ export function PortalShell({
                   {portal === "admin" ? null : <NotificationBell />}
                   <LocaleSwitcher />
                   <ThemeSwitcher initialTheme={initialTheme} />
+                  <MascotSoundToggle />
                   <Separator
                     orientation="vertical"
                     className="mx-1 my-4 hidden sm:block"
