@@ -104,32 +104,37 @@ describe("M02 domain", () => {
       timezone: "Asia/Ho_Chi_Minh",
     };
     expect(classInputSchema.safeParse(valid).success).toBe(true);
-    // Hình thức học phí: mặc định trọn khóa; theo gói phải có số buổi.
+    // Hình thức học phí lấy từ chính sách thu (Q15); mặc định trọn khóa.
     expect(classInputSchema.parse(valid).feeUnit).toBe("COURSE");
-    for (const feeUnit of ["COURSE", "MONTH", "SESSION"])
-      expect(classInputSchema.safeParse({ ...valid, feeUnit }).success).toBe(
-        true,
-      );
     expect(
-      classInputSchema.safeParse({ ...valid, feeUnit: "PACKAGE" }).success,
-    ).toBe(false);
+      classInputSchema.parse({
+        ...valid,
+        feePolicy: { unit: "MONTH", timing: "PREPAID", period: "CALENDAR" },
+      }),
+    ).toMatchObject({
+      feeUnit: "MONTH",
+      feePolicy: { unit: "MONTH", timing: "PREPAID", dueDays: null },
+    });
     expect(
       classInputSchema.safeParse({
         ...valid,
-        feeUnit: "PACKAGE",
-        feePackageSessions: 8,
+        feePolicy: { unit: "SESSION", timing: "PREPAID", packages: [] },
+      }).success,
+    ).toBe(false);
+    expect(
+      classInputSchema.safeParse({ ...valid, feePolicy: { unit: "YEAR" } })
+        .success,
+    ).toBe(false);
+    // Giờ riêng từng thứ: thứ hợp lệ, giờ HH:MM.
+    expect(
+      classInputSchema.safeParse({
+        ...valid,
+        plannedWeekdays: [1, 3],
+        plannedStartTime: "18:30",
+        plannedEndTime: "20:00",
+        plannedDayTimes: { "3": "19:00" },
       }).success,
     ).toBe(true);
-    expect(
-      classInputSchema.safeParse({
-        ...valid,
-        feeUnit: "PACKAGE",
-        feePackageSessions: 201,
-      }).success,
-    ).toBe(false);
-    expect(
-      classInputSchema.safeParse({ ...valid, feeUnit: "YEAR" }).success,
-    ).toBe(false);
     expect(
       classInputSchema.safeParse({ ...valid, mode: "IN_PERSON" }).success,
     ).toBe(false);

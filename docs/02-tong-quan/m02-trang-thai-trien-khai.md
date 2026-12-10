@@ -18,6 +18,8 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 - **A11y/mobile khóa học và lớp học (giai đoạn 3):** rà danh sách, chi tiết, dạng bảng/thẻ, dialog tạo/sửa/xóa/kết thúc và các tab đang mở trên desktop/mobile 390 px, vi/en/zh-CN và Sáng/Tối/Theo thiết bị; sửa focus, vùng chạm, tương phản và cấu trúc ngữ nghĩa, gồm hai component dùng chung được chủ dự án cho phép.
 - **Đối soát usage hằng ngày:** quét mọi workspace có `WorkspaceUsage` (policy `workspace_usage_system_scan`, migration `202612100501`); đếm lại `studentCount` (người từ membership + hold) và `courseCount`/`classCount` (`classroomUsageCounts`) dưới khóa coordinator, lệch thì **tự ghi số đúng**, tăng `version`, ghi audit `m02.usage.reconciled` (trước/sau) và log `M02 workspace usage drift corrected`.
 
+- **Mở rộng sau khi đóng (10/12/2026, chủ dự án duyệt Q14–Q16):** trang tạo lớp `/giaovien/lop-hoc/moi` 6 bước (Nguồn → Thông tin chung → Lịch học → Học phí → Học viên → Xem lại, chỉ nút “Tạo và mở lớp”); lịch học nhập giờ bắt đầu + thời lượng, giờ riêng từng thứ, không còn ô ngày kết thúc, tổng số buổi để trống là lớp chạy liên tục (sinh trước 8 tuần, job M03 hằng ngày sinh tiếp); 5 hình thức học phí với chính sách thu đầy đủ (`feePolicy`) và lựa chọn cách đóng của từng học viên (`feeChoice`) chụp lên lời mời/khoản phải thu; “Sức chứa” đổi thành “Số học viên tối đa”. Migration `202612130001_m02_tuition_policy`; quy tắc ở mục 8.10 và Q15/Q16 của thiết kế.
+
 ## Bằng chứng nghiệm thu
 
 | Mã              | Bằng chứng                                                                                                                                |

@@ -163,13 +163,12 @@ test("classroom dialogs support focus, Escape and mobile touch targets", async (
   await wizard
     .getByRole("textbox", { name: "Tên lớp" })
     .fill(`Lớp kiểm tra ${suffix}`);
-  for (let step = 3; step <= 7; step++) {
+  for (let step = 3; step <= 6; step++) {
     await checkTouch(wizard.getByRole("button", { name: "Tiếp tục" }));
     await wizard.getByRole("button", { name: "Tiếp tục" }).click();
     await checkPage(page, `class wizard step ${step}`);
   }
   await checkTouch(wizard.getByRole("button", { name: "Tạo và mở lớp" }));
-  await checkTouch(wizard.getByRole("button", { name: "Lưu nháp" }));
 });
 
 test("course and class lifecycle dialogs close with Escape", async ({

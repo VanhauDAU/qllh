@@ -15,6 +15,7 @@ import { teacherTransaction, type M02Actor } from "../shared/context";
 import { dbNow } from "../shared/coordinator";
 import { m02Error } from "../shared/errors";
 import { M02_EVENTS } from "../shared/events";
+import { feeTermsView } from "../shared/fees";
 import { jsonObject, ownedClass, record } from "./common";
 
 function admissionView(
@@ -256,8 +257,8 @@ export async function listAdmissionClasses(actor: M02Actor) {
   return teacherTransaction(
     actor,
     { write: false },
-    async ({ tx, workspaceId }) =>
-      tx.classroom.findMany({
+    async ({ tx, workspaceId }) => {
+      const rows = await tx.classroom.findMany({
         where: {
           workspaceId,
           status: { in: ["DRAFT", "ACTIVE", "COMPLETED"] },
@@ -271,9 +272,11 @@ export async function listAdmissionClasses(actor: M02Actor) {
           capacity: true,
           baseFee: true,
           feeUnit: true,
-          feePackageSessions: true,
+          feePolicy: true,
         },
         take: 500,
-      }),
+      });
+      return rows.map((row) => ({ ...row, ...feeTermsView(row) }));
+    },
   );
 }

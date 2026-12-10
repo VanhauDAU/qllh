@@ -225,11 +225,9 @@ export function ClassDetailScreen({
                   {
                     id: classId,
                     label: `${detail.code} · ${detail.name}`,
-                    fee: feeText(
-                      detail.baseFee,
-                      detail.feeUnit,
-                      detail.feePackageSessions,
-                    ),
+                    fee: feeText(detail.baseFee, detail.feeUnit),
+                    baseFee: detail.baseFee,
+                    feePolicy: detail.feePolicy,
                   },
                 ]}
                 defaultClassId={classId}

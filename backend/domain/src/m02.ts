@@ -7,10 +7,10 @@
 import { z } from "zod";
 import {
   applicationLevels,
-  feeUnits,
   M02_LIMITS,
   optionalApplicationFields,
 } from "./constants";
+import { checkFeePolicy, defaultFeePolicy } from "./m02-tuition";
 import {
   emailSchema,
   personNameSchema,
@@ -143,6 +143,7 @@ export const m02ErrorCodes = [
   "COURSE_HAS_CLASSES",
   "COURSE_ARCHIVED",
   "CLASS_STATE_INVALID",
+  "FEE_CHOICE_INVALID",
   "CLASS_HAS_BUSINESS_DATA",
   "CLASS_FIELDS_INCOMPLETE",
   "CAPACITY_BELOW_OCCUPIED",
@@ -336,16 +337,13 @@ const classFields = {
   meetingUrl: httpsUrlSchema.nullable().optional(),
   expectedStart: calendarDateSchema.nullable().optional(),
   expectedEnd: calendarDateSchema.nullable().optional(),
+  /** Số tiền cho một đơn vị của hình thức (`feePolicy.unit`). */
   baseFee: vndAmountSchema,
-  feeUnit: z.enum(feeUnits).default("COURSE"),
-  /** Chỉ dùng khi `feeUnit = PACKAGE`; loại khác server ghi null. */
-  feePackageSessions: z
-    .number()
-    .int()
-    .min(1)
-    .max(M02_LIMITS.feePackageSessionsMax)
-    .nullable()
-    .optional(),
+  /**
+   * Chính sách thu (Q15), kiểm tra bằng `checkFeePolicy`; không gửi thì là
+   * trọn khóa. Hình thức của lớp (`feeUnit`) lấy từ `feePolicy.unit`.
+   */
+  feePolicy: z.unknown().optional(),
   timezone: timezoneSchema,
   plannedWeekdays: z
     .array(z.number().int().min(0).max(6))
@@ -354,6 +352,14 @@ const classFields = {
     .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
   plannedStartTime: timeOfDaySchema.nullable().optional(),
   plannedEndTime: timeOfDaySchema.nullable().optional(),
+  /**
+   * Giờ bắt đầu riêng từng thứ (Q16), khóa "0"–"6" ⊆ `plannedWeekdays`; thời
+   * lượng chung = plannedEndTime − plannedStartTime. Rỗng/không gửi = cùng giờ.
+   */
+  plannedDayTimes: z
+    .record(z.string().regex(/^[0-6]$/), timeOfDaySchema)
+    .nullable()
+    .optional(),
   plannedSessions: z
     .number()
     .int()
@@ -366,24 +372,54 @@ const classFields = {
 function refineClass(
   value: {
     mode: LessonMode;
-    feeUnit: (typeof feeUnits)[number];
-    feePackageSessions?: number | null;
+    feePolicy?: unknown;
     meetingUrl?: string | null;
     expectedStart?: string | null;
     expectedEnd?: string | null;
     plannedWeekdays: number[];
     plannedStartTime?: string | null;
     plannedEndTime?: string | null;
+    plannedDayTimes?: Record<string, string> | null;
     plannedSessions?: number | null;
   },
   ctx: z.RefinementCtx,
 ) {
-  if (value.feeUnit === "PACKAGE" && value.feePackageSessions == null)
-    ctx.addIssue({
-      code: "custom",
-      path: ["feePackageSessions"],
-      message: "FEE_PACKAGE_SESSIONS_REQUIRED",
-    });
+  const dayTimes = Object.entries(value.plannedDayTimes ?? {});
+  if (dayTimes.length) {
+    const minutes = (time: string) =>
+      Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+    const duration =
+      value.plannedStartTime && value.plannedEndTime
+        ? minutes(value.plannedEndTime) - minutes(value.plannedStartTime)
+        : null;
+    for (const [day, time] of dayTimes) {
+      if (!value.plannedWeekdays.includes(Number(day)))
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedDayTimes", day],
+          message: "DAY_NOT_PLANNED",
+        });
+      else if (duration === null)
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedStartTime"],
+          message: "PLANNED_TIME_PAIR",
+        });
+      else if (minutes(time) + duration > 24 * 60)
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedDayTimes", day],
+          message: "END_AFTER_MIDNIGHT",
+        });
+    }
+  }
+  if (value.feePolicy !== undefined)
+    for (const issue of checkFeePolicy(value.feePolicy).issues)
+      ctx.addIssue({
+        code: "custom",
+        path: ["feePolicy", ...issue.path.split(".")],
+        message: `FEE_POLICY_${issue.code}`,
+      });
   if (Boolean(value.plannedStartTime) !== Boolean(value.plannedEndTime))
     ctx.addIssue({
       code: "custom",
@@ -419,11 +455,35 @@ function refineClass(
 }
 
 /** capacity max 100 là trần SRS; trần thực tế = WorkspaceLimit.studentsPerClass (server). */
-export const classInputSchema = z.object(classFields).superRefine(refineClass);
+/**
+ * Chuẩn hóa sau khi refineClass đã qua: chính sách thu + `feeUnit` suy ra, giờ
+ * từng ngày rỗng thành null.
+ */
+function withFeePolicy<T extends { feePolicy?: unknown }>(value: T) {
+  const feePolicy =
+    value.feePolicy === undefined
+      ? defaultFeePolicy("COURSE")
+      : checkFeePolicy(value.feePolicy).value!;
+  const dayTimes = (value as { plannedDayTimes?: Record<string, string> | null })
+    .plannedDayTimes;
+  return {
+    ...value,
+    feePolicy,
+    feeUnit: feePolicy.unit,
+    plannedDayTimes:
+      dayTimes && Object.keys(dayTimes).length ? dayTimes : null,
+  };
+}
+
+export const classInputSchema = z
+  .object(classFields)
+  .superRefine(refineClass)
+  .transform(withFeePolicy);
 export const classUpdateSchema = z
   .object({ ...classFields, expectedVersion: expectedVersionSchema })
   .omit({ courseId: true, capacity: true })
-  .superRefine((value, ctx) => refineClass(value, ctx));
+  .superRefine((value, ctx) => refineClass(value, ctx))
+  .transform(withFeePolicy);
 export const classCapacitySchema = z.object({
   capacity: z.number().int().min(1).max(100),
   expectedVersion: expectedVersionSchema,
@@ -568,6 +628,19 @@ export const waitlistReorderSchema = z.object({
 
 // --- Lời mời ---------------------------------------------------------------
 
+/**
+ * Hình dạng lựa chọn học phí; đúng/sai theo chính sách lớp do service kiểm tra
+ * bằng `resolveFeeChoice` (lỗi `FEE_CHOICE_INVALID`).
+ */
+export const feeChoiceInputSchema = z
+  .object({
+    plan: z.enum(["FULL", "INSTALLMENTS", "POSTPAID", "PACKAGE"]),
+    count: z.number().int().optional(),
+    packageIndex: z.number().int().optional(),
+  })
+  .nullable()
+  .optional();
+
 export const invitationIssueSchema = z.object({
   recipients: z
     .array(
@@ -581,6 +654,8 @@ export const invitationIssueSchema = z.object({
   message: optionalText(M02_LIMITS.invitationMessageMax),
   feeOverride: vndAmountSchema.nullable().optional(),
   feeReason: optionalText(M02_LIMITS.reasonMax),
+  /** Lựa chọn học phí của học viên (Q15); kiểm tra theo chính sách của lớp. */
+  feeChoice: feeChoiceInputSchema,
   waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });
 export const invitationRevokeSchema = z.object({ reason: reasonSchema });
@@ -606,5 +681,6 @@ export const classMemberAddSchema = z.object({
     .max(M02_LIMITS.bulkInviteMax),
   feeOverride: vndAmountSchema.nullable().optional(),
   feeReason: optionalText(M02_LIMITS.reasonMax),
+  feeChoice: feeChoiceInputSchema,
   waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });

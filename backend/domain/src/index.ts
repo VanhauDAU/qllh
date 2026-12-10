@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./m01";
 export * from "./m02";
+export * from "./m02-tuition";
 export * from "./m02-admissions";
 export * from "./m03";
 export * from "./m03-schedule";

@@ -1,16 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
   caretAfterDigits,
+  durationFrom,
+  endTimeOf,
   feePayload,
   formatMoney,
   moneyDigits,
   normalizeUrl,
+  parseDuration,
   plannedSchedule,
+  scheduleDraftFrom,
+  scheduleMissing,
+  schedulePayload,
   sessionMinutes,
   urlProblem,
   validateClassDraft,
   type ClassDraft,
 } from "../../frontend/src/features/m02/classrooms/form-logic";
+import {
+  EMPTY_POLICY_DRAFT,
+  policyDraftFrom,
+  tuitionErrors,
+} from "../../frontend/src/features/m02/tuition/draft";
 
 const draft = (patch: Partial<ClassDraft> = {}): ClassDraft => ({
   name: "HSK1 tối",
@@ -18,53 +29,98 @@ const draft = (patch: Partial<ClassDraft> = {}): ClassDraft => ({
   capacity: "20",
   baseFee: "1800000",
   feeUnit: "COURSE",
-  feePackageSessions: "",
+  feePolicy: EMPTY_POLICY_DRAFT,
   mode: "ONLINE",
   location: "",
   meetingUrl: "",
-  expectedStart: "",
-  expectedEnd: "",
+  expectedStart: "2026-12-14",
   sessions: "",
   weekdays: [],
   startTime: "",
-  endTime: "",
+  duration: "",
+  perDayTimes: false,
+  dayTimes: {},
   timezone: "Asia/Ho_Chi_Minh",
-  autoEnd: true,
   ...patch,
 });
 
 describe("M02 class form logic", () => {
-  it("requires lessons per package only for package fees", () => {
-    expect(validateClassDraft(draft()).feePackageSessions).toBeUndefined();
+  it("sends the fee policy of the selected unit only", () => {
+    expect(feePayload(draft())).toEqual({
+      baseFee: "1800000",
+      feePolicy: { unit: "COURSE", installment: { mode: "MONTHLY" } },
+    });
     expect(
-      validateClassDraft(draft({ feeUnit: "PACKAGE" })).feePackageSessions,
+      feePayload(
+        draft({
+          feeUnit: "MONTH",
+          feePolicy: { ...EMPTY_POLICY_DRAFT, timing: "PREPAID", dueDays: "7" },
+        }),
+      ).feePolicy,
     ).toEqual({
-      key: "m02ClassroomsErrPackageSessions",
+      unit: "MONTH",
+      timing: "PREPAID",
+      period: "CLASS_START",
+      dueDays: 7,
+    });
+  });
+
+  it("validates prepaid lesson packages and instalment lessons", () => {
+    const prepaid = { ...EMPTY_POLICY_DRAFT, timing: "PREPAID" as const };
+    expect(tuitionErrors("SESSION", prepaid).packages?.key).toBe(
+      "m02TuitionErr_PACKAGE_REQUIRED",
+    );
+    expect(
+      tuitionErrors("SESSION", {
+        ...prepaid,
+        packages: [{ sessions: "201", discountPercent: "0", name: "" }],
+      })["packages.0.sessions"],
+    ).toEqual({
+      key: "m02TuitionErr_OUT_OF_RANGE",
       values: { min: 1, max: 200 },
     });
     expect(
+      tuitionErrors("SESSION", {
+        ...prepaid,
+        packages: [{ sessions: "10", discountPercent: "5", name: "" }],
+      }),
+    ).toEqual({});
+    const byLesson = {
+      ...EMPTY_POLICY_DRAFT,
+      installmentMode: "BY_LESSON" as const,
+    };
+    expect(
+      tuitionErrors("COURSE", { ...byLesson, installmentLessons: ["1", "9"] }),
+    ).toEqual({});
+    expect(
+      tuitionErrors("COURSE", { ...byLesson, installmentLessons: ["1", "1"] })[
+        "installment.lessons.1"
+      ]?.key,
+    ).toBe("m02TuitionErr_LESSON_ORDER");
+    expect(
       validateClassDraft(
-        draft({ feeUnit: "PACKAGE", feePackageSessions: "201" }),
-      ).feePackageSessions,
-    ).toBeDefined();
-    expect(
-      validateClassDraft(draft({ feeUnit: "PACKAGE", feePackageSessions: "8" }))
-        .feePackageSessions,
-    ).toBeUndefined();
-    // Gói chỉ gửi số buổi khi đang chọn gói.
-    expect(
-      feePayload(draft({ feeUnit: "MONTH", feePackageSessions: "8" })),
-    ).toEqual({
-      baseFee: "1800000",
-      feeUnit: "MONTH",
-      feePackageSessions: null,
-    });
-    expect(
-      feePayload(draft({ feeUnit: "PACKAGE", feePackageSessions: "8" })),
-    ).toEqual({
-      baseFee: "1800000",
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+        draft({ feeUnit: "SESSION", feePolicy: prepaid }),
+      ).feePolicy?.key,
+    ).toBe("m02ClassroomsErrFeePolicy");
+  });
+
+  it("round-trips a stored policy into the form", () => {
+    const policy = {
+      unit: "SESSION" as const,
+      timing: "PREPAID" as const,
+      cycle: "EVERY_N_SESSIONS" as const,
+      cycleSessions: 8,
+      packages: [{ sessions: 10, discountPercent: 5, name: "Gói 10" }],
+      renewAtRemaining: 2,
+      absence: "UNEXCUSED_CHARGED" as const,
+      dueDays: null,
+    };
+    const form = policyDraftFrom(policy);
+    expect(form.cycleSessions).toBe("8");
+    expect(form.dueDays).toBe("");
+    expect(feePayload(draft({ feeUnit: "SESSION", feePolicy: form })).feePolicy).toEqual({
+      ...policy,
+      cycleSessions: 8,
     });
   });
 
@@ -125,18 +181,16 @@ describe("M02 class form logic", () => {
         name: " a ",
         capacity: "0",
         meetingUrl: "http://zoom.us/j/1",
-        expectedStart: "2027-01-10",
-        expectedEnd: "2027-01-01",
+        expectedStart: "",
       }),
     );
     expect(Object.keys(errors).sort()).toEqual([
       "capacity",
-      "expectedEnd",
+      "expectedStart",
       "meetingUrl",
       "name",
     ]);
     expect(errors.meetingUrl?.key).toBe("m02ClassroomsErrHttps");
-    // Số buổi dự kiến được lưu riêng, không bắt buộc kèm thứ học/ngày bắt đầu.
     expect(validateClassDraft(draft({ sessions: "12" }))).toEqual({});
     expect(validateClassDraft(draft({ sessions: "501" })).sessions?.key).toBe(
       "m02ClassroomsErrSessions",
@@ -146,19 +200,93 @@ describe("M02 class form logic", () => {
     ).toEqual({});
   });
 
-  it("checks session times and their length", () => {
-    expect(validateClassDraft(draft({ startTime: "18:30" })).endTime?.key).toBe(
-      "m02ClassroomsErrTimePair",
-    );
-    expect(
-      validateClassDraft(draft({ startTime: "20:00", endTime: "18:30" }))
-        .endTime?.key,
-    ).toBe("m02ClassroomsErrTimeOrder");
-    expect(
-      validateClassDraft(draft({ startTime: "18:30", endTime: "20:00" })),
-    ).toEqual({});
+  it("reads free-form durations and derives the end time", () => {
+    expect(parseDuration("90")).toBe(90);
+    expect(parseDuration("90p")).toBe(90);
+    expect(parseDuration("1h30")).toBe(90);
+    expect(parseDuration("1:30")).toBe(90);
+    expect(parseDuration("2h")).toBe(120);
+    expect(parseDuration("1.5h")).toBe(90);
+    expect(parseDuration("abc")).toBeNull();
+    expect(endTimeOf("18:30", 90)).toBe("20:00");
+    expect(endTimeOf("23:00", 90)).toBeNull();
+    expect(durationFrom("18:30", "20:00")).toBe("90");
     expect(sessionMinutes("18:30", "20:00")).toBe(90);
     expect(sessionMinutes("20:00", "18:30")).toBeNull();
-    expect(sessionMinutes("", "18:30")).toBeNull();
+  });
+
+  it("checks start time and duration together", () => {
+    expect(validateClassDraft(draft({ startTime: "18:30" })).duration?.key).toBe(
+      "m02ClassroomsErrDuration",
+    );
+    expect(validateClassDraft(draft({ duration: "90" })).startTime?.key).toBe(
+      "m02ClassroomsErrTimeRequired",
+    );
+    expect(
+      validateClassDraft(draft({ startTime: "18:30", duration: "10" }))
+        .duration?.key,
+    ).toBe("m02ClassroomsErrDuration");
+    expect(
+      validateClassDraft(draft({ startTime: "23:30", duration: "90" }))
+        .startTime?.key,
+    ).toBe("m02ClassroomsErrPastMidnight");
+    expect(
+      validateClassDraft(draft({ startTime: "18:30", duration: "1h30" })),
+    ).toEqual({});
+    expect(
+      validateClassDraft(
+        draft({
+          weekdays: [1, 3],
+          startTime: "18:30",
+          duration: "90",
+          perDayTimes: true,
+          dayTimes: { 3: "23:00" },
+        }),
+      ).dayTimeErrors?.[3]?.key,
+    ).toBe("m02ClassroomsErrPastMidnight");
+  });
+
+  it("builds the planned schedule payload (continuous when no sessions)", () => {
+    const value = draft({
+      weekdays: [1, 3, 5],
+      startTime: "18:30",
+      duration: "90",
+      perDayTimes: true,
+      dayTimes: { 1: "18:30", 3: "19:00" },
+    });
+    expect(scheduleMissing(value)).toEqual([]);
+    expect(schedulePayload(value)).toEqual({
+      timezone: "Asia/Ho_Chi_Minh",
+      plannedWeekdays: [1, 3, 5],
+      plannedStartTime: "18:30",
+      plannedEndTime: "20:00",
+      plannedDayTimes: { "3": "19:00" },
+      plannedSessions: null,
+      expectedStart: "2026-12-14",
+      expectedEnd: null,
+    });
+    expect(schedulePayload({ ...value, sessions: "24" }).expectedEnd).toBe(
+      "2027-02-05",
+    );
+    expect(scheduleMissing(draft())).toEqual([
+      "weekdays",
+      "startTime",
+      "duration",
+    ]);
+    expect(
+      scheduleDraftFrom({
+        plannedWeekdays: [1, 3],
+        plannedStartTime: "18:30",
+        plannedEndTime: "20:00",
+        plannedDayTimes: { "3": "19:00" },
+        plannedSessions: null,
+        timezone: "Asia/Ho_Chi_Minh",
+      }),
+    ).toMatchObject({
+      duration: "90",
+      perDayTimes: true,
+      dayTimes: { 3: "19:00" },
+      sessions: "",
+    });
   });
 });

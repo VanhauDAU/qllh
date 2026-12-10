@@ -6,6 +6,8 @@ import { z } from "zod";
 import {
   expandRecurrence,
   instantToLocal,
+  isOpenRule,
+  M03_LIMITS,
   ruleFromPlannedSchedule,
   scheduleCreateSchema,
   schedulePreviewSchema,
@@ -104,6 +106,19 @@ type PreviewResult = {
   expanded: ExpandedRow[];
 };
 
+/** Ngày cuối cùng của khoảng sinh trước cho lịch liên tục (giờ địa phương). */
+export function rollingLastDate(
+  localStartDate: string,
+  now: Date,
+  timezone: string,
+) {
+  const today = instantToLocal(now, timezone).date;
+  const from = localStartDate > today ? localStartDate : today;
+  const date = new Date(`${from}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + M03_LIMITS.rollingWeeks * 7);
+  return date.toISOString().slice(0, 10);
+}
+
 async function computePreview(
   tx: Tx,
   input: {
@@ -125,8 +140,13 @@ async function computePreview(
   const perBatch = settings["schedule.max_lessons_per_batch"];
   const horizonMonths = settings["schedule.horizon_months"];
   const horizon = addMonths(input.now, horizonMonths);
+  const open = isOpenRule(input.rule);
   // Xét thêm một tháng sau giới hạn để phát hiện lịch vượt thay vì cắt im lặng.
-  const lastDate = instantToLocal(addMonths(horizon, 1), input.timezone).date;
+  // Lịch liên tục chỉ sinh trước `rollingWeeks` tuần kể từ hôm nay hoặc ngày
+  // bắt đầu (ngày nào muộn hơn); phần sau do job hằng ngày sinh thêm.
+  const lastDate = open
+    ? rollingLastDate(input.localStartDate, input.now, input.timezone)
+    : instantToLocal(addMonths(horizon, 1), input.timezone).date;
   const firstDate =
     input.localStartDate < lastDate ? input.localStartDate : lastDate;
   const holidays = await loadHolidays(
@@ -242,7 +262,8 @@ async function computePreview(
     batchExceeded: truncated || lessonCount > perBatch,
     classExceeded:
       existing + lessonCount > settings["schedule.max_lessons_per_class"],
-    horizonExceeded: Boolean(last && last.getTime() > horizon.getTime()),
+    horizonExceeded:
+      !open && Boolean(last && last.getTime() > horizon.getTime()),
   };
   const hash = previewHash({
     timezone: input.timezone,
@@ -286,6 +307,7 @@ async function classForSchedule(tx: Tx, workspaceId: string, classId: string) {
       plannedWeekdays: true,
       plannedStartTime: true,
       plannedEndTime: true,
+      plannedDayTimes: true,
       plannedSessions: true,
       expectedStart: true,
       expectedEnd: true,
@@ -329,42 +351,30 @@ export async function previewSchedule(
 }
 
 /**
- * Ghi chuỗi + buổi trong transaction đã khóa. Dòng trùng buổi đã công bố
- * (hoặc trùng nhau trong lô) vẫn tạo ở dạng nháp khi `publish` (mục 8.3).
+ * Ghi các buổi của một chuỗi (dùng khi tạo chuỗi và khi job sinh thêm cho lịch
+ * liên tục). Dòng trùng buổi đã công bố luôn ở dạng nháp.
  */
-async function insertSchedule(
+export async function insertLessons(
   tx: Tx,
   input: {
-    actor: M02Actor;
+    actorId: string;
     workspaceId: string;
-    classroom: Awaited<ReturnType<typeof classForSchedule>>;
-    localStartDate: string;
-    rule: RecurrenceRule;
+    classroom: Pick<
+      Awaited<ReturnType<typeof classForSchedule>>,
+      "id" | "mode" | "location" | "meetingUrlCipher" | "meetingUrlKeyVer"
+    >;
+    recurrenceId: string;
     timezone: string;
-    preview: PreviewResult;
+    title: string | null;
+    rows: Array<{ row: ExpandedRow; flags: readonly PreviewFlag[] }>;
     publish: boolean;
     pastReason: string | null;
-    title: string | null;
     now: Date;
   },
 ) {
-  const { preview, classroom, workspaceId, actor, now } = input;
-  const timed = preview.expanded
-    .map((row, index) => ({ row, flags: preview.rows[index]!.flags }))
-    .filter(({ row }) => row.startsAt && row.endsAt);
-  if (timed.length === 0)
-    throw m03Error("LESSON_STATE_INVALID", { reason: "EMPTY_SCHEDULE" });
-
-  const recurrence = await tx.recurrence.create({
-    data: {
-      workspaceId,
-      classId: classroom.id,
-      timezone: input.timezone,
-      localStartDate: new Date(`${input.localStartDate}T00:00:00.000Z`),
-      rule: input.rule as unknown as Prisma.InputJsonObject,
-      createdById: actor.id,
-    },
-  });
+  const { classroom, workspaceId, now } = input;
+  const timed = input.rows;
+  const actor = { id: input.actorId };
   const codes = await nextLessonCodes(tx, classroom.id, timed.length);
   const publishable = (flags: readonly PreviewFlag[]) =>
     input.publish && !flags.includes("CONFLICT");
@@ -372,7 +382,7 @@ async function insertSchedule(
     data: timed.map(({ row, flags }, index) => ({
       workspaceId,
       classId: classroom.id,
-      recurrenceId: recurrence.id,
+      recurrenceId: input.recurrenceId,
       code: codes[index]!,
       title: input.title,
       startsAt: row.startsAt!,
@@ -420,6 +430,58 @@ async function insertSchedule(
           ]
         : []),
     ]),
+  });
+  return lessons;
+}
+
+/**
+ * Ghi chuỗi + buổi trong transaction đã khóa. Dòng trùng buổi đã công bố
+ * (hoặc trùng nhau trong lô) vẫn tạo ở dạng nháp khi `publish` (mục 8.3).
+ */
+async function insertSchedule(
+  tx: Tx,
+  input: {
+    actor: M02Actor;
+    workspaceId: string;
+    classroom: Awaited<ReturnType<typeof classForSchedule>>;
+    localStartDate: string;
+    rule: RecurrenceRule;
+    timezone: string;
+    preview: PreviewResult;
+    publish: boolean;
+    pastReason: string | null;
+    title: string | null;
+    now: Date;
+  },
+) {
+  const { preview, classroom, workspaceId, actor, now } = input;
+  const timed = preview.expanded
+    .map((row, index) => ({ row, flags: preview.rows[index]!.flags }))
+    .filter(({ row }) => row.startsAt && row.endsAt);
+  if (timed.length === 0)
+    throw m03Error("LESSON_STATE_INVALID", { reason: "EMPTY_SCHEDULE" });
+
+  const recurrence = await tx.recurrence.create({
+    data: {
+      workspaceId,
+      classId: classroom.id,
+      timezone: input.timezone,
+      localStartDate: new Date(`${input.localStartDate}T00:00:00.000Z`),
+      rule: input.rule as unknown as Prisma.InputJsonObject,
+      createdById: actor.id,
+    },
+  });
+  const lessons = await insertLessons(tx, {
+    actorId: actor.id,
+    workspaceId,
+    classroom,
+    recurrenceId: recurrence.id,
+    timezone: input.timezone,
+    title: input.title,
+    rows: timed,
+    publish: input.publish,
+    pastReason: input.pastReason,
+    now,
   });
   await emitScheduleEvent(tx, {
     actor,
@@ -540,6 +602,7 @@ export async function createScheduleFromPlan(actor: M02Actor, classId: string) {
           plannedWeekdays: classroom.plannedWeekdays,
           plannedStartTime: classroom.plannedStartTime,
           plannedEndTime: classroom.plannedEndTime,
+          plannedDayTimes: classroom.plannedDayTimes,
           plannedSessions: classroom.plannedSessions,
           expectedStart:
             classroom.expectedStart?.toISOString().slice(0, 10) ?? null,
@@ -617,6 +680,7 @@ export async function plannedScheduleDefaults(
           plannedWeekdays: classroom.plannedWeekdays,
           plannedStartTime: classroom.plannedStartTime,
           plannedEndTime: classroom.plannedEndTime,
+          plannedDayTimes: classroom.plannedDayTimes,
           plannedSessions: classroom.plannedSessions,
           expectedStart:
             classroom.expectedStart?.toISOString().slice(0, 10) ?? null,

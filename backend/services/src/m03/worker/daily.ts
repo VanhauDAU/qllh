@@ -3,6 +3,7 @@
  * - Nhắc giáo viên học viên tạm nghỉ lâu (mỗi `student.pause_reminder_days`
  *   ngày một lần, khóa dedupe theo bucket nên chạy bù không trùng).
  * - Dọn `LessonJoinEvent` quá 180 ngày.
+ * - Sinh thêm buổi cho lịch chạy liên tục (M02 Q16, `extendOpenRecurrences`).
  *
  * Chưa làm ở đây (phụ thuộc phần điểm danh chưa có): cảnh báo chuyên cần,
  * nhắc điểm danh, dọn `AttendanceDraft` (bảng chỉ giáo viên ghi được).
@@ -11,6 +12,7 @@ import { writeOutbox } from "../../m01/shared";
 import { dbNow } from "../../m02/shared/coordinator";
 import { M03_EVENTS } from "../shared/events";
 import { readM03Setting } from "../shared/settings";
+import { extendOpenRecurrences } from "../schedule/rolling";
 import { scan, system } from "./common";
 
 const DAY = 86_400_000;
@@ -35,7 +37,12 @@ export async function runM03DailyJobs(at?: Date) {
     days: await readM03Setting(tx, "student.pause_reminder_days"),
   }));
   const requestId = `m03-daily:${now.toISOString().slice(0, 10)}`;
-  const result = { pauseReminders: 0, joinEventsDeleted: 0, failed: 0 };
+  const result = {
+    pauseReminders: 0,
+    joinEventsDeleted: 0,
+    lessonsExtended: 0,
+    failed: 0,
+  };
   const pauseCutoff = new Date(now.getTime() - days * DAY);
   const joinCutoff = new Date(now.getTime() - JOIN_EVENT_RETENTION_DAYS * DAY);
 
@@ -99,6 +106,13 @@ export async function runM03DailyJobs(at?: Date) {
       );
     } catch {
       // Một workspace lỗi không chặn các workspace khác; lượt sau chạy lại.
+      result.failed += 1;
+    }
+    try {
+      result.lessonsExtended += await system(workspaceId, requestId, (tx) =>
+        extendOpenRecurrences(tx, { workspaceId, now }),
+      );
+    } catch {
       result.failed += 1;
     }
   }

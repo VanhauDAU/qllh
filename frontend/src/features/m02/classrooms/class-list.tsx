@@ -42,7 +42,6 @@ export type ClassListItem = {
   expectedEnd: string | null;
   baseFee: string;
   feeUnit?: FeeUnit;
-  feePackageSessions?: number | null;
   timezone?: string;
   plannedWeekdays?: number[];
   plannedStartTime?: string | null;
@@ -87,7 +86,7 @@ export function ClassCollection({
           .join(" – ")
       : t("m02ClassroomsNoDates");
   const fee = (row: Classroom) =>
-    feeText(row.baseFee, row.feeUnit, row.feePackageSessions);
+    feeText(row.baseFee, row.feeUnit);
 
   if (view === "grid")
     return (

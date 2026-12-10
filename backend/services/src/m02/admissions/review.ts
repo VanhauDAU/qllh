@@ -10,6 +10,7 @@ import {
   applicationNoteSchema,
   applicationRejectSchema,
   DomainError,
+  feeChoiceInputSchema,
   M02_LIMITS,
   toSearchText,
   waitlistReorderSchema,
@@ -21,6 +22,7 @@ import { teacherTransaction, type M02Actor } from "../shared/context";
 import { withCapacityLock } from "../shared/coordinator";
 import { m02Error } from "../shared/errors";
 import { M02_EVENTS } from "../shared/events";
+import { feeTermsView } from "../shared/fees";
 import { ownedClass, record, toCsv } from "./common";
 import {
   bulkOutcome,
@@ -133,7 +135,16 @@ export async function getApplication(actor: M02Actor, applicationId: string) {
       const application = await tx.application.findFirst({
         where: { id: applicationId, workspaceId, status: visible },
         include: {
-          classroom: { select: { code: true, name: true, status: true } },
+          classroom: {
+            select: {
+              code: true,
+              name: true,
+              status: true,
+              baseFee: true,
+              feeUnit: true,
+              feePolicy: true,
+            },
+          },
           formVersion: { select: { version: true, config: true } },
           revisions: {
             orderBy: { revision: "asc" },
@@ -147,9 +158,16 @@ export async function getApplication(actor: M02Actor, applicationId: string) {
       });
       if (!application) throw new DomainError("NOT_FOUND", undefined, 404);
       const now = new Date();
-      const { invitations, ...rest } = application;
+      const { invitations, classroom, ...rest } = application;
       return {
         ...rest,
+        classroom: {
+          code: classroom.code,
+          name: classroom.name,
+          status: classroom.status,
+          baseFee: classroom.baseFee.toString(),
+          feePolicy: feeTermsView(classroom).feePolicy,
+        },
         // Không lộ tài khoản liên kết và cột tìm kiếm nội bộ.
         userId: undefined,
         searchText: undefined,
@@ -175,6 +193,7 @@ const approveSchema = z.object({
     .nullable()
     .optional(),
   feeReason: z.string().trim().max(M02_LIMITS.reasonMax).optional(),
+  feeChoice: feeChoiceInputSchema,
   waitlistBypassReason: z.string().trim().max(M02_LIMITS.reasonMax).optional(),
 });
 
@@ -210,6 +229,7 @@ export async function approveApplication(
               message: input.message,
               feeOverride: input.feeOverride,
               feeReason: input.feeReason,
+              feeChoice: input.feeChoice,
               waitlistBypassReason: input.waitlistBypassReason,
             },
             { actorId: actor.id, requestId: actor.requestId },

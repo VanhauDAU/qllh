@@ -14,7 +14,7 @@ import {
 } from "@qllh/ui/components/table";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { Mascot, MascotLoader, MascotNotice } from "@/features/mascot";
-import { ScheduleSummary } from "../schedule-fields";
+import { ScheduleSummary, scheduleViewFromDetail } from "../schedule-fields";
 import { Card } from "./overview-tab";
 import { tabHref, type ClassDetail, type ClassStudent } from "./types";
 import { ClassScheduleTab } from "@/features/m03/schedule/class-schedule-tab";
@@ -145,18 +145,7 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
       planned={
         <ScheduleSummary
           bare
-          value={{
-            weekdays: detail.plannedWeekdays ?? [],
-            startTime: detail.plannedStartTime ?? "",
-            endTime: detail.plannedEndTime ?? "",
-            timezone: detail.timezone,
-            expectedStart: detail.expectedStart?.slice(0, 10) ?? "",
-            expectedEnd: detail.expectedEnd?.slice(0, 10) ?? "",
-            sessions: detail.plannedSessions
-              ? String(detail.plannedSessions)
-              : "",
-            autoEnd: false,
-          }}
+          value={scheduleViewFromDetail(detail)}
         />
       }
       plannedAction={

@@ -125,8 +125,7 @@ export async function InvitationsTab({
                       t,
                       locale,
                       row.fee,
-                      row.feeUnit,
-                      row.feePackageSessions,
+                      row.feeUnit
                     )}
                   </div>
                 </TableCell>

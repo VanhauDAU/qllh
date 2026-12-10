@@ -13,6 +13,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { getViewer } from "@/features/portals/shared/viewer";
+import { feeChoiceText } from "@/features/m02/tuition/summary";
 import { AdmissionBadge, feeText } from "../admission-badge";
 import { MyApplication } from "../public/my-application";
 import { InvitationRespond } from "./invitation-respond";
@@ -64,13 +65,14 @@ export async function MyClassesScreen() {
                 <p className="text-sm text-muted-foreground">
                   {t("m02AdmissionsFee")}:{" "}
                   <strong className="text-foreground">
-                    {feeText(
-                      t,
-                      locale,
-                      row.fee,
-                      row.feeUnit,
-                      row.feePackageSessions,
-                    )}
+                    {[
+                      feeText(t, locale, row.fee, row.feeUnit),
+                      row.feePolicy
+                        ? feeChoiceText(t, row.feePolicy, row.feeChoice)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </strong>{" "}
                   · {t("m02AdmissionsExpiresAt")}{" "}
                   {formatDateTime(row.expiresAt, locale, timeZone)}
@@ -125,13 +127,14 @@ export async function MyClassesScreen() {
                     {t("m02AdmissionsFee")}
                   </dt>
                   <dd>
-                    {feeText(
-                      t,
-                      locale,
-                      row.fee,
-                      row.feeUnit,
-                      row.feePackageSessions,
-                    )}
+                    {[
+                      feeText(t, locale, row.fee, row.feeUnit),
+                      row.feePolicy
+                        ? feeChoiceText(t, row.feePolicy, row.feeChoice)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </dd>
                 </div>
                 {row.location ? (

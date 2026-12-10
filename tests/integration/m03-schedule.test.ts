@@ -16,6 +16,7 @@ import {
   createSchedule,
   createScheduleFromPlan,
   createSystemHoliday,
+  extendOpenRecurrences,
   deleteDraftLesson,
   deleteSystemHoliday,
   getLesson,
@@ -707,6 +708,83 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
         (row) => row.status === "ENDED",
       ),
     ).toBe(true);
+  });
+
+  it("keeps a continuous class 8 weeks ahead and extends it daily (M02 Q16)", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const start = localIn(2);
+    await owner.classroom.update({
+      where: { id: klass.id },
+      data: {
+        plannedWeekdays: [1, 4],
+        plannedStartTime: "18:00",
+        plannedEndTime: "19:30",
+        // Thứ năm học giờ riêng.
+        plannedDayTimes: { "4": "19:00" },
+        plannedSessions: null,
+        expectedStart: new Date(`${start}T00:00:00Z`),
+      },
+    });
+    const result = await createScheduleFromPlan(teacher(a), klass.id);
+    expect(result).toMatchObject({ status: "CREATED" });
+    const recurrence = await owner.recurrence.findFirstOrThrow({
+      where: { classId: klass.id },
+    });
+    expect(recurrence.rule).toMatchObject({ end: { open: true } });
+    const first = await owner.lesson.findMany({
+      where: { classId: klass.id },
+      orderBy: { startsAt: "asc" },
+    });
+    // 8 tuần × 2 buổi (±1 tùy ngày bắt đầu rơi vào thứ nào).
+    expect(first.length).toBeGreaterThanOrEqual(15);
+    expect(first.length).toBeLessThanOrEqual(17);
+    const horizon = addLocalDays(start, 8 * 7);
+    const local = (row: { startsAt: Date }) =>
+      instantToLocal(row.startsAt, "Asia/Ho_Chi_Minh");
+    expect(first.every((row) => local(row).date <= horizon)).toBe(true);
+    const thursday = first.find(
+      (row) => new Date(`${local(row).date}T00:00:00Z`).getUTCDay() === 4,
+    );
+    expect(local(thursday!).time).toBe("19:00");
+
+    // Chạy lại cùng ngày: không sinh thêm.
+    expect(
+      await owner.$transaction((tx) =>
+        extendOpenRecurrences(tx, { workspaceId: a.workspaceId, now: new Date() }),
+      ),
+    ).toBe(0);
+    // Hai tuần sau: thêm khoảng 4 buổi mới, không trùng buổi cũ.
+    const later = new Date(Date.now() + 14 * DAY);
+    const added = await owner.$transaction((tx) =>
+      extendOpenRecurrences(tx, { workspaceId: a.workspaceId, now: later }),
+    );
+    expect(added).toBeGreaterThanOrEqual(3);
+    expect(added).toBeLessThanOrEqual(5);
+    const after = await owner.lesson.findMany({ where: { classId: klass.id } });
+    expect(after).toHaveLength(first.length + added);
+    expect(new Set(after.map((row) => row.startsAt.getTime())).size).toBe(
+      after.length,
+    );
+    // Buổi gần nhất còn nháp nên buổi mới cũng là nháp.
+    expect(after.every((row) => row.status === "DRAFT")).toBe(true);
+
+    // Chuỗi đã kết thúc thì không sinh thêm.
+    await owner.recurrence.update({
+      where: { id: recurrence.id },
+      data: { status: "ENDED" },
+    });
+    expect(
+      await owner.$transaction((tx) =>
+        extendOpenRecurrences(tx, {
+          workspaceId: a.workspaceId,
+          now: new Date(Date.now() + 28 * DAY),
+        }),
+      ),
+    ).toBe(0);
   });
 
   it("lets only admins manage system holidays and teachers see them", async () => {

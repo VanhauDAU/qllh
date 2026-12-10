@@ -1,4 +1,4 @@
-import type { FeeUnit } from "@qllh/domain/client";
+import type { FeePolicy, FeeUnit } from "@qllh/domain/client";
 import {
   BookOpenCheck,
   CalendarClock,
@@ -28,11 +28,12 @@ export type ClassDetail = {
   expectedEnd: string | null;
   baseFee: string;
   feeUnit: FeeUnit;
-  feePackageSessions: number | null;
+  feePolicy: FeePolicy;
   timezone: string;
   plannedWeekdays?: number[];
   plannedStartTime?: string | null;
   plannedEndTime?: string | null;
+  plannedDayTimes?: Record<string, string> | null;
   plannedSessions?: number | null;
   admissionStatus?: "NOT_OPEN" | "OPEN" | "CLOSED";
   course: { id: string; code: string; name: string };
@@ -108,7 +109,7 @@ export const CLASS_TABS = [
 export type ClassTabId = (typeof CLASS_TABS)[number]["id"];
 
 export type SettingsSectionId =
-  "thong-tin" | "hinh-thuc" | "lich-hoc" | "anh-lop" | "ghi-chu";
+  "thong-tin" | "lich-hoc" | "hoc-phi" | "anh-lop" | "ghi-chu";
 
 /** Link tới tab (và mục trong tab Cài đặt) qua query, giữ được khi tải lại/chia sẻ. */
 export function tabHref(tab: ClassTabId, section?: SettingsSectionId) {

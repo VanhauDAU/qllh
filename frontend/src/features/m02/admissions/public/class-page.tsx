@@ -53,7 +53,7 @@ export async function PublicClassPage({
     [
       t("m02AdmissionsFee"),
       view.fee !== null
-        ? feeText(t, locale, view.fee, view.feeUnit, view.feePackageSessions)
+        ? feeText(t, locale, view.fee, view.feeUnit)
         : null,
     ],
     [

@@ -81,25 +81,21 @@ type Translate = (
 ) => string;
 
 /**
- * Học phí kèm hình thức tính, ví dụ "1.200.000 ₫ / tháng" hoặc
- * "1.500.000 ₫ / gói 8 buổi"; 0 là "Miễn phí". Không có hình thức (ẩn) thì
- * chỉ hiện số tiền. Dùng được ở cả server (`getTranslations`) lẫn client.
+ * Học phí kèm hình thức tính, ví dụ "1.200.000 ₫ / tháng", "200.000 ₫ / buổi";
+ * 0 là "Miễn phí". Không có hình thức (ẩn) thì chỉ hiện số tiền. Dùng được ở
+ * cả server (`getTranslations`) lẫn client.
  */
 export function feeText(
   t: Translate,
   locale: string,
   amount: bigint | string | number | null | undefined,
   unit?: FeeUnit | null,
-  packageSessions?: number | null,
 ) {
   if (amount === null || amount === undefined) return "—";
   if (Number(amount) === 0) return t("m02ClassroomsFree");
   const fee = formatFee(amount, locale);
   if (!unit) return fee;
-  return t(`m02ClassroomsFeePer_${unit}`, {
-    fee,
-    sessions: packageSessions ?? 0,
-  });
+  return t(`m02ClassroomsFeePer_${unit}`, { fee });
 }
 
 /** Bản hook của `feeText` cho component client. */
@@ -109,6 +105,5 @@ export function useFeeText() {
   return (
     amount: bigint | string | number | null | undefined,
     unit?: FeeUnit | null,
-    packageSessions?: number | null,
-  ) => feeText(t, locale, amount, unit, packageSessions);
+  ) => feeText(t, locale, amount, unit);
 }

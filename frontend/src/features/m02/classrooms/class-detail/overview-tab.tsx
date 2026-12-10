@@ -12,7 +12,7 @@ import {
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
-import { ScheduleSummary } from "../schedule-fields";
+import { ScheduleSummary, scheduleViewFromDetail } from "../schedule-fields";
 import {
   tabHref,
   type ClassDetail,
@@ -182,18 +182,7 @@ export function OverviewTab({
       >
         <ScheduleSummary
           bare
-          value={{
-            weekdays: detail.plannedWeekdays ?? [],
-            startTime: detail.plannedStartTime ?? "",
-            endTime: detail.plannedEndTime ?? "",
-            timezone: detail.timezone,
-            expectedStart: detail.expectedStart?.slice(0, 10) ?? "",
-            expectedEnd: detail.expectedEnd?.slice(0, 10) ?? "",
-            sessions: detail.plannedSessions
-              ? String(detail.plannedSessions)
-              : "",
-            autoEnd: false,
-          }}
+          value={scheduleViewFromDetail(detail)}
         />
       </Card>
 
