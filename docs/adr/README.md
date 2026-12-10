@@ -8,3 +8,4 @@
 | [0004](0004-m02-admissions-capacity.md)         | Coordinator sức chứa, giữ chỗ, ngữ cảnh RLS tuyển sinh M02                 |
 | [0005](0005-production-deploy-r2-no-scanner.md) | Production giai đoạn đầu: R2, không ClamAV, backup R2                      |
 | [0006](0006-m03-schedule-attendance.md)         | Lịch theo múi giờ, chống trùng, quyền học viên theo lịch sử, điểm danh M03 |
+| [0007](0007-m04-storage-library-journal.md)     | M04: pipeline tệp không máy quét, chia sẻ theo phiên bản, nhật ký JSON     |

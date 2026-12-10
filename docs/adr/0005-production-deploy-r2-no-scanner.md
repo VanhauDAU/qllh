@@ -15,6 +15,6 @@ Chủ dự án chuẩn bị đưa QLLH lên tên miền `eduvh.click`, ưu tiên
 
 ## Hệ quả
 
-- Rủi ro chấp nhận: tệp độc hại có thể được lưu và phát tán. Hiện chỉ có upload ảnh, luôn được mã hóa lại nên rủi ro thấp; **trước khi mở upload tài liệu/bài tập/bài nộp (M04/M05) phải triển khai lại máy quét** hoặc có quyết định mới.
+- Rủi ro chấp nhận: tệp độc hại có thể được lưu và phát tán. Hiện chỉ có upload ảnh, luôn được mã hóa lại nên rủi ro thấp; **trước khi mở upload tài liệu/bài tập/bài nộp (M04/M05) phải triển khai lại máy quét** hoặc có quyết định mới. Quyết định mới đã có ngày 10/12/2026: không dùng ClamAV ở mọi môi trường, thay bằng các lớp kiểm tra ở [ADR 0007](0007-m04-storage-library-journal.md).
 - Bật lại quét: thêm dịch vụ ClamAV vào compose production, bỏ `VIRUS_SCANNER=none`, đặt `CLAMAV_HOST`; công tắc Admin hoạt động trở lại.
 - Thay đổi chưa được chứng nhận trên hạ tầng đích. Trước khi nhận dữ liệu thật phải deploy, kiểm tra upload/thư/health và thử khôi phục một bản sao lưu theo [hướng dẫn triển khai](../06-deployment/README.md).
