@@ -22,8 +22,13 @@ const config: NextConfig = {
     return [
       {
         source: "/:path*",
+        headers: [{ key: "X-Content-Type-Options", value: "nosniff" }],
+      },
+      {
+        // Route tệp M04 tự đặt CSP `frame-ancestors 'self'` + `no-referrer`
+        // để khung xem trước PDF/ảnh trong ứng dụng chạy (thiết kế M04 8.4).
+        source: "/((?!api/m04/).*)",
         headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Frame-Options", value: "DENY" },
         ],

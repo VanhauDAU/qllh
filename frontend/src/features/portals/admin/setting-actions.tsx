@@ -10,6 +10,8 @@ import { apiRequest } from "@/lib/api-client";
 import { ActionDialog } from "../shared/action-dialog";
 
 const GB = 1000n ** 3n;
+const MB = 1000n ** 2n;
+const UNIT_BYTES = { gb: GB, mb: MB } as const;
 
 /** ADMIN-017/021: sửa một tham số có kiểm soát; server kiểm tra giới hạn an toàn. */
 export function SettingEditAction({
@@ -22,13 +24,13 @@ export function SettingEditAction({
   settingKey: string;
   label: string;
   value: string;
-  unit?: "gb";
+  unit?: "gb" | "mb";
   version?: number;
 }) {
   const t = useTranslations();
   const inputId = useId();
   const [open, setOpen] = useState(false);
-  const shown = unit === "gb" ? String(BigInt(value) / GB) : value;
+  const shown = unit ? String(BigInt(value) / UNIT_BYTES[unit]) : value;
   return (
     <>
       <Button
@@ -52,8 +54,8 @@ export function SettingEditAction({
             body: {
               key: settingKey,
               value:
-                unit === "gb" && /^\d+$/.test(raw)
-                  ? (BigInt(raw) * GB).toString()
+                unit && /^\d+$/.test(raw)
+                  ? (BigInt(raw) * UNIT_BYTES[unit]).toString()
                   : raw,
               reason: form.get("reason"),
               expectedVersion: version,
@@ -64,7 +66,7 @@ export function SettingEditAction({
         <Field>
           <FieldLabel htmlFor={inputId}>
             {t("settingValue")}
-            {unit === "gb" ? " (GB)" : ""}
+            {unit ? ` (${unit.toUpperCase()})` : ""}
           </FieldLabel>
           <Input
             id={inputId}

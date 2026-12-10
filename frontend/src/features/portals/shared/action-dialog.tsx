@@ -67,7 +67,8 @@ export function ActionDialog({
     setPending(false);
     // Kết quả hiện bằng toast; lỗi giữ hộp thoại mở để sửa và thử lại.
     if (!result.ok) {
-      toast.error(errorText(result.code));
+      // `HANDLED`: onSubmit đã tự báo lỗi chi tiết hơn (ví dụ nơi đang dùng).
+      if (result.code !== "HANDLED") toast.error(errorText(result.code));
       return;
     }
     toast.success(successText ?? t("actionDone"));

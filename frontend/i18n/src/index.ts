@@ -9,6 +9,8 @@ import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
 import { m04Shared } from "./m04-shared";
+import { m04Storage } from "./m04-storage";
+import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
 import { teacherHome } from "./teacher-home";
 
@@ -2441,6 +2443,8 @@ function compose<L extends Locale>(locale: L) {
     ...m03Attendance[locale],
     ...m04Shared[locale],
     ...m04Errors[locale],
+    ...m04Storage[locale],
+    ...m04Library[locale],
     ...teacherHome[locale],
     ...mascotMessages[locale],
   };
@@ -2459,6 +2463,8 @@ export const messageParts = {
   m03Attendance,
   m04Shared,
   m04Errors,
+  m04Storage,
+  m04Library,
   teacherHome,
   mascot: mascotMessages,
 } as const;

@@ -30,6 +30,12 @@ import {
   m03NotificationsForOutbox,
   runM03DailyJobs,
   runM03ReminderSweep,
+  M04_STORAGE_QUEUES,
+  m04ObjectJob,
+  processUploadedObject,
+  readM04ObjectJob,
+  runStorageDaily,
+  runStorageSweep,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -140,6 +146,19 @@ function emailForOutbox(event: { id: string; type: string; payload: unknown }) {
   return null;
 }
 
+// M04: hàng đợi do `pnpm infra:init` tạo; thiếu thì báo rõ, không làm sập worker.
+// Lượt `UPLOADED` bị bỏ qua lúc thiếu hàng đợi được quét lại sau 10 phút.
+const m04Ready = (
+  await Promise.all(
+    Object.values(M04_STORAGE_QUEUES).map((name) => boss.getQueue(name)),
+  )
+).every(Boolean);
+if (!m04Ready)
+  logger.error(
+    { queues: Object.values(M04_STORAGE_QUEUES) },
+    "M04 queues missing: run `pnpm --filter @qllh/backend infra:init`",
+  );
+
 await boss.work("outbox-dispatch", async () => {
   const events = await db.outboxEvent.findMany({
     where: { publishedAt: null },
@@ -175,6 +194,12 @@ await boss.work("outbox-dispatch", async () => {
       const classImage = m02ClassImageJob(event);
       if (classImage)
         await boss.send(M02_QUEUES.classImage, classImage, {
+          singletonKey: event.id,
+        });
+      // M04: xác minh đối tượng vừa tải lên (thiết kế M04 8.3).
+      const m04Object = m04ObjectJob(event);
+      if (m04Object && m04Ready)
+        await boss.send(M04_STORAGE_QUEUES.process, m04Object, {
           singletonKey: event.id,
         });
       if (event.type.startsWith("m02.")) await m02NotificationsForOutbox(event);
@@ -295,6 +320,41 @@ if (m03Ready) {
   });
 }
 
+// --- M04 lưu trữ: xác minh, quét 5 phút, hằng ngày ---
+if (m04Ready) {
+  await boss.work(M04_STORAGE_QUEUES.process, async (jobs) => {
+    for (const job of jobs) {
+      const data = readM04ObjectJob(job.data);
+      if (!data) continue;
+      const result = await processUploadedObject({
+        ...data,
+        requestId: `job:${job.id}`,
+      });
+      if (result.status === "FAILED")
+        logger.warn(
+          { jobId: job.id, ...result },
+          "M04 object processing will retry",
+        );
+    }
+  });
+  await boss.work(M04_STORAGE_QUEUES.sweep, async (jobs) => {
+    const result = await runStorageSweep(`job:${jobs[0]?.id ?? "sweep"}`);
+    logger.info(result, "M04 storage sweep completed");
+  });
+  await boss.work(M04_STORAGE_QUEUES.daily, async (jobs) => {
+    const result = await runStorageDaily(`job:${jobs[0]?.id ?? "daily"}`);
+    if (result.missing)
+      logger.error(
+        { missing: result.missing },
+        "M04 objects missing in storage",
+      );
+    logger.info(result, "M04 storage daily completed");
+  });
+  await boss.schedule(M04_STORAGE_QUEUES.daily, "40 6 * * *", null, {
+    tz: "Asia/Ho_Chi_Minh",
+  });
+}
+
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
@@ -400,6 +460,13 @@ const reminderTimer = setInterval(() => {
     });
 }, 5 * 60_000);
 reminderTimer.unref();
+const storageTimer = setInterval(() => {
+  if (m04Ready)
+    void boss.send(M04_STORAGE_QUEUES.sweep, null, {
+      singletonKey: M04_STORAGE_QUEUES.sweep,
+    });
+}, 5 * 60_000);
+storageTimer.unref();
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
@@ -426,6 +493,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(lifecycleTimer);
     clearInterval(admissionTimer);
     clearInterval(reminderTimer);
+    clearInterval(storageTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

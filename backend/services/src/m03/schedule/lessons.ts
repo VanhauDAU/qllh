@@ -1005,6 +1005,10 @@ async function publishIn(
         dedupe: `${classId}:${ids.join(",")}:${lock.now.getTime()}`,
       });
     }
+    await runLessonHooks(hookContext(tx, actor, workspaceId, lock.now), {
+      kind: "published",
+      lessonIds: published.map((row) => row.id),
+    });
     return published.map(teacherLesson);
   });
 }
