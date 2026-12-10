@@ -98,6 +98,43 @@ describe("M02 classrooms courses", () => {
     expect(events).toHaveLength(1);
   });
 
+  it("archives and restores once when two requests share a version (COURSE-002)", async () => {
+    const usage = () =>
+      owner.workspaceUsage
+        .findUniqueOrThrow({ where: { workspaceId: teacher.workspaceId } })
+        .then((row) => row.courseCount);
+    const created = await createCourse(actor(teacher), {
+      name: `Đồng thời ${suffix}`,
+    });
+    const start = await usage();
+    const archive = await Promise.allSettled(
+      [0, 1].map(() =>
+        archiveCourse(actor(teacher), created.id, {
+          expectedVersion: created.version,
+        }),
+      ),
+    );
+    expect(archive.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(archive.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "STALE_VERSION" },
+    });
+    expect(await usage()).toBe(start - 1);
+
+    const archived = await getCourse(actor(teacher), created.id);
+    const restore = await Promise.allSettled(
+      [0, 1].map(() =>
+        restoreCourse(actor(teacher), created.id, {
+          expectedVersion: archived.version,
+        }),
+      ),
+    );
+    expect(restore.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(restore.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "STALE_VERSION" },
+    });
+    expect(await usage()).toBe(start);
+  });
+
   it("rejects duplicate active names and keeps sequential codes", async () => {
     const name = `Trùng ${suffix}`;
     const first = await createCourse(actor(teacher), { name });
