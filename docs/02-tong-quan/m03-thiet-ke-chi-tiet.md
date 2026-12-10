@@ -694,6 +694,8 @@ Mọi màn có `vi`, `en`, `zh-CN`; Sáng/Tối/Theo thiết bị; mobile/deskto
 
 Email không chứa link họp, ghi chú nội bộ hay token (`NOTIFY-011`); chỉ có link tới trang trong QLLH (phải đăng nhập).
 
+Giai đoạn đầu (ADR 0010, `EMAIL_POLICY=essential` mặc định): M03 chỉ gửi email **hủy buổi** và **đổi giờ buổi**; các dòng email khác trong bảng trên chỉ gửi khi `EMAIL_POLICY=all`. Thông báo web không đổi.
+
 ## 13. Bảo mật và riêng tư
 
 - Link họp: mã hóa AES-256-GCM (`DATA_ENCRYPTION_KEY`, `keyVersion`) như M02; chỉ giải mã trong `join` của học viên và trong DTO của giáo viên chủ workspace (Q13: lịch dạy, danh sách/chi tiết/form sửa buổi, kèm nút sao chép; giải mã ở server cho từng buổi trả về, không cache ở client ngoài phiên); không log, không vào revision/audit/outbox/notification/CSV/`.ics`; validate `https:` và độ dài ≤2.048 (`SCHEDULE-039/044/056`).

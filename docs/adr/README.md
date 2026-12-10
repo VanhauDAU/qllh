@@ -11,3 +11,4 @@
 | [0007](0007-m04-storage-library-journal.md)     | M04: pipeline tệp không máy quét, chia sẻ theo phiên bản, nhật ký JSON     |
 | [0008](0008-google-meet-integration.md)         | Google Meet giai đoạn 1: kết nối Google theo workspace                     |
 | [0009](0009-student-account-provisioning.md)    | Giáo viên cấp tài khoản học viên (mật khẩu tạm), duyệt đơn là vào lớp      |
+| [0010](0010-email-policy-resend.md)             | Gửi email qua Resend, chỉ email thiết yếu (`EMAIL_POLICY`) giai đoạn đầu   |
