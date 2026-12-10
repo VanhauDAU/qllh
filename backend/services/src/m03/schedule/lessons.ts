@@ -28,6 +28,7 @@ import {
   type IdempotencyOptions,
 } from "../../m01/shared";
 import {
+  decryptField,
   encryptField,
   m02Error,
   teacherTransaction,
@@ -86,6 +87,9 @@ async function classOf(tx: Tx, workspaceId: string, classId: string) {
       location: true,
       meetingUrlCipher: true,
       meetingUrlKeyVer: true,
+      meetingProvider: true,
+      meetSpaceName: true,
+      meetOwnerEmail: true,
     },
   });
   if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
@@ -99,18 +103,34 @@ function assertClassWritable(status: string, publish: boolean) {
     throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
 }
 
+/** Nguồn link (ADR 0008): sửa tay → MANUAL; Meet → kèm tên phòng/chủ phòng. */
+export type LinkSource = {
+  meetingProvider: "MANUAL" | "GOOGLE_MEET";
+  meetSpaceName: string | null;
+  meetOwnerEmail: string | null;
+};
+export const MANUAL_LINK: LinkSource = {
+  meetingProvider: "MANUAL",
+  meetSpaceName: null,
+  meetOwnerEmail: null,
+};
+
 /** Link sau khi áp hình thức: buổi trực tiếp không giữ link (CHECK DB). */
 function linkFields(
   mode: "ONLINE" | "IN_PERSON",
   cipher: Uint8Array | null,
   keyVersion: number | null,
+  source: LinkSource = MANUAL_LINK,
 ) {
   return mode === "ONLINE" && cipher
     ? {
         meetingUrlCipher: cipher as Uint8Array<ArrayBuffer>,
         meetingUrlKeyVer: keyVersion,
+        meetingProvider: source.meetingProvider,
+        meetSpaceName: source.meetSpaceName,
+        meetOwnerEmail: source.meetOwnerEmail,
       }
-    : { meetingUrlCipher: null, meetingUrlKeyVer: null };
+    : { meetingUrlCipher: null, meetingUrlKeyVer: null, ...MANUAL_LINK };
 }
 
 function sameBytes(a: Uint8Array | null, b: Uint8Array | null) {
@@ -354,10 +374,15 @@ function createLessonOnce(
               ? {
                   cipher: classroom.meetingUrlCipher,
                   keyVersion: classroom.meetingUrlKeyVer,
+                  source: {
+                    meetingProvider: classroom.meetingProvider,
+                    meetSpaceName: classroom.meetSpaceName,
+                    meetOwnerEmail: classroom.meetOwnerEmail,
+                  } as LinkSource,
                 }
               : input.meetingUrl
-                ? encryptField(input.meetingUrl)
-                : { cipher: null, keyVersion: null };
+                ? { ...encryptField(input.meetingUrl), source: MANUAL_LINK }
+                : { cipher: null, keyVersion: null, source: MANUAL_LINK };
           const code = await nextLessonCode(tx, classId);
           const created = await tx.lesson.create({
             data: {
@@ -382,7 +407,12 @@ function createLessonOnce(
                 input.location !== undefined
                   ? input.location
                   : classroom.location,
-              ...linkFields(mode, encrypted.cipher, encrypted.keyVersion),
+              ...linkFields(
+                mode,
+                encrypted.cipher,
+                encrypted.keyVersion,
+                encrypted.source,
+              ),
               kind: input.kind,
               status: input.publish ? "SCHEDULED" : "DRAFT",
               publishedAt: input.publish ? lock.now : null,
@@ -464,7 +494,26 @@ function applyFields(
     input.meetingUrl === undefined
       ? row.meetingUrlKeyVer
       : (encrypted?.keyVersion ?? null);
-  const link = linkFields(mode, nextCipher, nextKey);
+  // Link giữ nguyên (so bản rõ, IV mỗi lần mã hóa khác nhau) thì giữ nguồn.
+  const sameLink =
+    input.meetingUrl === undefined ||
+    (!!input.meetingUrl &&
+      !!row.meetingUrlCipher &&
+      decryptField(row.meetingUrlCipher) === input.meetingUrl);
+  const link = linkFields(
+    mode,
+    sameLink && input.meetingUrl !== undefined
+      ? row.meetingUrlCipher
+      : nextCipher,
+    sameLink && input.meetingUrl !== undefined ? row.meetingUrlKeyVer : nextKey,
+    sameLink
+      ? {
+          meetingProvider: row.meetingProvider,
+          meetSpaceName: row.meetSpaceName,
+          meetOwnerEmail: row.meetOwnerEmail,
+        }
+      : MANUAL_LINK,
+  );
   const location = input.location !== undefined ? input.location : row.location;
   const title = input.title !== undefined ? input.title : row.title;
   const plan = input.plan !== undefined ? input.plan : row.plan;

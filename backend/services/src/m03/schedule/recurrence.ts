@@ -309,6 +309,9 @@ async function classForSchedule(tx: Tx, workspaceId: string, classId: string) {
       location: true,
       meetingUrlCipher: true,
       meetingUrlKeyVer: true,
+      meetingProvider: true,
+      meetSpaceName: true,
+      meetOwnerEmail: true,
       plannedWeekdays: true,
       plannedStartTime: true,
       plannedEndTime: true,
@@ -366,7 +369,14 @@ export async function insertLessons(
     workspaceId: string;
     classroom: Pick<
       Awaited<ReturnType<typeof classForSchedule>>,
-      "id" | "mode" | "location" | "meetingUrlCipher" | "meetingUrlKeyVer"
+      | "id"
+      | "mode"
+      | "location"
+      | "meetingUrlCipher"
+      | "meetingUrlKeyVer"
+      | "meetingProvider"
+      | "meetSpaceName"
+      | "meetOwnerEmail"
     >;
     recurrenceId: string;
     timezone: string;
@@ -403,6 +413,14 @@ export async function insertLessons(
       location: classroom.location,
       meetingUrlCipher: classroom.meetingUrlCipher,
       meetingUrlKeyVer: classroom.meetingUrlKeyVer,
+      // Kế thừa nguồn link cùng cipher (ADR 0008 quyết định 7).
+      ...(classroom.meetingUrlCipher
+        ? {
+            meetingProvider: classroom.meetingProvider,
+            meetSpaceName: classroom.meetSpaceName,
+            meetOwnerEmail: classroom.meetOwnerEmail,
+          }
+        : {}),
       kind: "REGULAR" as const,
       status: publishable(flags) ? ("SCHEDULED" as const) : ("DRAFT" as const),
       publishedAt: publishable(flags) ? now : null,

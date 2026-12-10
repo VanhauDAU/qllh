@@ -85,11 +85,14 @@ export function ScheduleFields({
   onChange,
   errors,
   show,
+  meetSlot,
 }: {
   value: ScheduleDraft;
   onChange: (patch: Partial<ScheduleDraft>, field: Field) => void;
   errors: Errors;
   show: (field: Field) => boolean;
+  /** Nút/nhãn Google Meet dưới ô link (chỉ khi học trực tuyến). */
+  meetSlot?: React.ReactNode;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -362,6 +365,7 @@ export function ScheduleFields({
         onChange={onChange}
         errors={errors}
         show={show}
+        meetSlot={meetSlot}
       />
 
       <ScheduleBanner value={value} />
@@ -375,11 +379,13 @@ function DeliveryFields({
   onChange,
   errors,
   show,
+  meetSlot,
 }: {
   value: ScheduleDraft;
   onChange: (patch: Partial<ScheduleDraft>, field: Field) => void;
   errors: Errors;
   show: (field: Field) => boolean;
+  meetSlot?: React.ReactNode;
 }) {
   const t = useTranslations();
   const labelId = useId();
@@ -420,21 +426,26 @@ function DeliveryFields({
         </div>
       </div>
       {value.mode === "ONLINE" ? (
-        <FormField
-          label={t("m02ClassroomsMeetingUrlOnline")}
-          hint={t("m02ClassroomsMeetingUrlHint")}
-          error={errors.meetingUrl}
-          show={show("meetingUrl")}
-        >
-          {(props) => (
-            <UrlInput
-              {...props}
-              value={value.meetingUrl}
-              valid={!errors.meetingUrl}
-              onChange={(meetingUrl) => onChange({ meetingUrl }, "meetingUrl")}
-            />
-          )}
-        </FormField>
+        <div className="grid gap-2">
+          <FormField
+            label={t("m02ClassroomsMeetingUrlOnline")}
+            hint={t("m02ClassroomsMeetingUrlHint")}
+            error={errors.meetingUrl}
+            show={show("meetingUrl")}
+          >
+            {(props) => (
+              <UrlInput
+                {...props}
+                value={value.meetingUrl}
+                valid={!errors.meetingUrl}
+                onChange={(meetingUrl) =>
+                  onChange({ meetingUrl }, "meetingUrl")
+                }
+              />
+            )}
+          </FormField>
+          {meetSlot}
+        </div>
       ) : (
         <FormField
           label={t("m02ClassroomsLocation")}

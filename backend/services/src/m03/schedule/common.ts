@@ -40,10 +40,12 @@ export function teacherLesson(row: LessonRow) {
     meetingUrlCipher,
     meetingUrlKeyVer: _keyVersion,
     workspaceId: _workspaceId,
+    meetSpaceName: _spaceName,
     ...safe
   } = row;
   void _keyVersion;
   void _workspaceId;
+  void _spaceName;
   return {
     ...safe,
     localOrigin: row.localOrigin as LessonLocalOrigin,
@@ -218,6 +220,7 @@ export function revisionSnapshot(row: LessonRow) {
     mode: row.mode,
     location: row.location,
     hasMeetingLink: row.meetingUrlCipher !== null,
+    provider: row.meetingProvider,
     title: row.title,
     planLength: row.plan?.length ?? 0,
   } as Prisma.InputJsonObject;
