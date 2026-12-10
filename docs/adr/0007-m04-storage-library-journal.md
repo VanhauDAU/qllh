@@ -1,6 +1,6 @@
 # ADR 0007 — M04: pipeline tệp chung không máy quét, chia sẻ theo phiên bản, nhật ký JSON có schema
 
-Trạng thái: **Proposed**, 10/12/2026. Chờ chủ dự án duyệt cùng [thiết kế chi tiết M04](../02-tong-quan/m04-thiet-ke-chi-tiet.md) và các quyết định Q01–Q12 của thiết kế.
+Trạng thái: **Accepted**, 10/12/2026. Chủ dự án duyệt cùng [thiết kế chi tiết M04](../02-tong-quan/m04-thiet-ke-chi-tiet.md) và chấp nhận toàn bộ phương án Q01–Q12 của thiết kế.
 
 ## Bối cảnh
 
@@ -40,7 +40,7 @@ Ngày 10/12/2026 chủ dự án quyết định:
 
 ## Hệ quả
 
-- **Rủi ro chấp nhận:** tệp đúng định dạng nhưng độc hại (ví dụ PDF khai thác trình đọc) có thể tới máy người dùng. Rủi ro được giảm bằng các lớp ở quyết định 2 và ghi rõ trong [quy tắc lưu trữ](../01-phan-tich/quy-tac-luu-tru-v1.md) khi ADR này được chấp nhận. Office đời cũ (DOC/XLS/PPT) đề xuất chặn (Q11) vì không kiểm được macro.
+- **Rủi ro chấp nhận:** tệp đúng định dạng nhưng độc hại (ví dụ PDF khai thác trình đọc) có thể tới máy người dùng. Rủi ro được giảm bằng các lớp ở quyết định 2 và đã ghi vào [quy tắc lưu trữ](../01-phan-tich/quy-tac-luu-tru-v1.md). Office đời cũ (DOC/XLS/PPT) bị chặn (Q11) vì không kiểm được macro.
 - Máy chủ phải stream tệp (băng thông VPS); tải xuống lớn chuyển sang URL ký để giảm tải.
 - Bucket cần CORS `ExposeHeaders: ETag` cho multipart.
 - Cần sửa nền M01–M03: dự trữ ảnh lớp, đối soát byte, xóa buổi nháp tính phụ thuộc nhật ký/tài liệu, áp dụng `CompletionMode` (thiết kế mục 19).

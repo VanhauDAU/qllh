@@ -1,6 +1,6 @@
 # M04 — Phân công và quy ước chung
 
-Ngày 10/12/2026. Trạng thái: **Đề xuất**, áp dụng khi [thiết kế chi tiết M04](m04-thiet-ke-chi-tiet.md) và [ADR 0007](../adr/0007-m04-storage-library-journal.md) được chủ dự án duyệt. Trước đó **không ai code M04**.
+Ngày 10/12/2026. Trạng thái: **Áp dụng** — [thiết kế chi tiết M04](m04-thiet-ke-chi-tiet.md) và [ADR 0007](../adr/0007-m04-storage-library-journal.md) đã được chủ dự án duyệt (Accepted 10/12/2026, chấp nhận toàn bộ Q01–Q12).
 
 M04 do hai agent làm song song trên cùng một nền: **Claude** và **Codex**. Tài liệu này là **luật chung**: cả hai đọc trước khi code và giữ đúng trong suốt M04. Khi tài liệu này mâu thuẫn với thói quen riêng, tài liệu này thắng. Khi mâu thuẫn với thiết kế/ADR, thiết kế/ADR thắng.
 

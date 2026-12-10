@@ -1,6 +1,6 @@
 # M04 — Thiết kế chi tiết lưu trữ tệp, kho tài liệu và nhật ký buổi học
 
-Trạng thái: **Proposed (Đề xuất)**, ngày 10/12/2026. Chờ chủ dự án duyệt thiết kế và trả lời các câu hỏi Q01–Q12 ở mục 18. **Chưa được code.** Tài liệu này chuyển các yêu cầu `STORAGE-001`–`055`, `DOCUMENT-001`–`062`, `JOURNAL-001`–`066` và nghiệm thu `AT-019`–`AT-024` của SRS V1 thành thiết kế có thể triển khai. Kiến trúc ghi tại [ADR 0007](../adr/0007-m04-storage-library-journal.md). Chia việc Claude/Codex: [phân công M04](m04-phan-cong.md).
+Trạng thái: **Accepted**, ngày 10/12/2026. Chủ dự án đã duyệt thiết kế và chấp nhận toàn bộ phương án đề xuất Q01–Q12 ở mục 18; được phép triển khai M04 theo tài liệu này. Đây **chưa** phải bằng chứng chức năng đã được code hoặc kiểm thử. Tài liệu này chuyển các yêu cầu `STORAGE-001`–`055`, `DOCUMENT-001`–`062`, `JOURNAL-001`–`066` và nghiệm thu `AT-019`–`AT-024` của SRS V1 thành thiết kế có thể triển khai. Kiến trúc ghi tại [ADR 0007](../adr/0007-m04-storage-library-journal.md). Chia việc Claude/Codex: [phân công M04](m04-phan-cong.md).
 
 Nguồn quyết định:
 
@@ -279,7 +279,7 @@ Worker nhận `m04.object.uploaded` và claim nguyên tử `UPLOADED → SCANNIN
 3. **Cấu trúc tối thiểu:**
    - OOXML: đọc danh mục ZIP trung tâm (không giải nén toàn bộ). Phải có `[Content_Types].xml` và thư mục đúng loại (`word/`, `xl/`, `ppt/`). **Không** có `vbaProject.bin` hay `.bin` ActiveX, nếu có thì `REJECTED MACRO_NOT_ALLOWED`. Giới hạn số mục và tỉ lệ nén để chặn ZIP bomb.
    - PDF: có `%%EOF` trong 1 KB cuối.
-   - OLE (DOC/XLS/PPT): theo Q11.
+   - OLE (DOC/XLS/PPT): bị chặn ngay khi xin URL (`FILE_TYPE_BLOCKED`, Q11); nếu lọt qua bằng đuôi giả thì chữ ký OLE bị `TYPE_MISMATCH`.
 4. **Ảnh** (`DOCUMENT_FILE` loại ảnh, `JOURNAL_IMAGE`): Sharp kiểm tra số megapixel ≤ `max_image_megapixels`. Xử lý lại **giữ định dạng**, xoay theo EXIF rồi bỏ toàn bộ metadata/GPS (`STORAGE-027`), chất lượng cao. Tạo ảnh thu nhỏ WebP 480 px làm đối tượng con `DOCUMENT_THUMB` (có dự trữ và tính quota riêng). GIF động giữ nguyên byte, chỉ kiểm tra chữ ký/kích thước.
 5. Ghi bản đã xác minh sang key `r/` (ảnh: bản xử lý lại; tệp khác: copy server-side), xóa bản `o/`.
 6. Transaction:
@@ -657,7 +657,7 @@ Thông báo dẫn tới trang trong QLLH và kiểm tra lại quyền khi mở (
 
 ## 13. Bảo mật và riêng tư
 
-- **Không máy quét** (M04-D03). Rủi ro chấp nhận: tệp hợp lệ về định dạng nhưng chứa nội dung độc hại (PDF có mã khai thác trình đọc, Office cũ có macro nếu Q11 cho phép) có thể tới máy học viên. Giảm thiểu:
+- **Không máy quét** (M04-D03). Rủi ro chấp nhận: tệp hợp lệ về định dạng nhưng chứa nội dung độc hại (ví dụ PDF có mã khai thác trình đọc) có thể tới máy học viên. Office đời cũ DOC/XLS/PPT bị chặn (Q11) vì không kiểm được macro. Giảm thiểu:
   - allowlist chặt; chữ ký + cấu trúc; chặn macro OOXML;
   - ảnh xử lý lại;
   - Office luôn tải xuống kèm cảnh báo "Mở bằng phần mềm đã cập nhật";
@@ -743,9 +743,9 @@ Metrics không PII: số tải lên theo kết quả và mã từ chối, thời
 
 Đã quyết (10/12/2026): giữ thứ tự SRS (học phí ở M06); **không dùng ClamAV** ở mọi môi trường (M04-D03).
 
-Cần trả lời:
+Chủ dự án chấp nhận **toàn bộ** phương án ở cột "Quyết định" (10/12/2026). Câu hỏi học phí HP-Q01–Q12 ở [tài liệu học phí](hoc-phi-q14-quy-trinh.md) chưa được trả lời, giải quyết khi thiết kế M06.
 
-| Mã  | Câu hỏi                                                                                                                        | Đề xuất                                                                                                                                                                                                                                                            |
+| Mã  | Nội dung                                                                                                                       | Quyết định                                                                                                                                                                                                                                                         |
 | --- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Q01 | Có đồng ý mở tải lên tài liệu (PDF, Office, audio, video) **không quét virus**, với các lớp kiểm tra ở 8.3 và rủi ro ở mục 13? | Đồng ý. Đây là quyết định mới thay cho điều kiện "phải có máy quét" của ADR 0005; ghi vào ADR 0007 và quy tắc lưu trữ.                                                                                                                                             |
 | Q02 | Cách phục vụ tệp                                                                                                               | Qua máy chủ, kiểm quyền mỗi yêu cầu, hỗ trợ tua; riêng tải xuống > 20 MB dùng URL ký 60 giây (M04-D06). Phương án khác: URL ký 60 giây cho tất cả (nhẹ máy chủ, thu hồi trễ, tua video dài có thể lỗi).                                                            |
@@ -773,7 +773,7 @@ Cần trả lời:
 - **F-09:** Hợp nhất `category`/`targetType` của thông báo là union đóng; `resolveTarget` và chuông thông báo cần thêm loại M04.
 - **F-10:** Registry cấu hình Admin chỉ hiện 6 khóa M01 trên giao diện; khóa M02/M03 chỉ sửa qua API. M04 thêm mục "Lưu trữ và tài liệu" vào trang Cấu hình (chỉ khóa M04, trong biên an toàn).
 - **F-11:** Ảnh lớp hiện chỉ giáo viên xem được (học viên không bao giờ nhận ảnh lớp). Ngoài phạm vi M04; ghi lại cho M07 (public) hoặc yêu cầu riêng.
-- **F-12:** ADR 0005 và quy tắc lưu trữ mục 7 ghi "phải triển khai lại máy quét trước khi mở upload tài liệu". Khi Q01 được duyệt, cập nhật hai tài liệu này trỏ tới ADR 0007.
+- **F-12:** ADR 0005 và quy tắc lưu trữ mục 7 ghi "phải triển khai lại máy quét trước khi mở upload tài liệu". Đã cập nhật ngày 10/12/2026 (Q01 được duyệt): hai tài liệu này trỏ tới ADR 0007.
 
 ## 20. Truy xuất yêu cầu
 
