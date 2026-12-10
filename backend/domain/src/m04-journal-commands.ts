@@ -18,6 +18,8 @@ export const journalAttachmentSchema = z.object({
 });
 export const journalDraftCommandSchema = z.object({
   expectedVersion: z.number().int().min(0),
+  /** Chỉ dùng sau khi người dùng xác nhận và tải version mới nhất; vẫn so khớp expectedVersion. */
+  forkDraft: z.boolean().default(false),
   draft: z.unknown(),
   attachments: z
     .array(journalAttachmentSchema)
