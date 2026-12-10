@@ -12,8 +12,6 @@
   },
   "dependencies": {
     "@date-fns/tz": "^1.4.1",
-    "@zxcvbn-ts/core": "3.0.4",
-    "@zxcvbn-ts/language-common": "3.0.4",
     "date-fns": "^4.1.0",
     "zod": "^4.1.13"
   }

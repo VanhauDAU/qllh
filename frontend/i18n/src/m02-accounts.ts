@@ -81,7 +81,7 @@ export const m02Accounts = {
     m02AccountsFirstLoginDescription:
       "Giáo viên đã tạo tài khoản cho bạn. Đặt mật khẩu mới thay cho mật khẩu tạm và để lại số điện thoại để vào lớp.",
     m02AccountsNewPassword: "Mật khẩu mới",
-    m02AccountsPasswordHint: "Từ 12 đến 24 ký tự, khác mật khẩu tạm.",
+    m02AccountsPasswordHint: "Từ 8 đến 24 ký tự, khác mật khẩu tạm.",
     m02AccountsFirstLoginSubmit: "Lưu mật khẩu và vào lớp",
     m02AccountsFirstLoginDone: "Đã lưu. Chào mừng bạn vào lớp!",
     m02AccountsSignedInAs: "Tài khoản: {email}.",
@@ -169,7 +169,7 @@ export const m02Accounts = {
       "Your teacher created this account for you. Set a new password to replace the temporary one and add your phone number to join the class.",
     m02AccountsNewPassword: "New password",
     m02AccountsPasswordHint:
-      "12 to 24 characters, different from the temporary password.",
+      "8 to 24 characters, different from the temporary password.",
     m02AccountsFirstLoginSubmit: "Save password and go to class",
     m02AccountsFirstLoginDone: "Saved. Welcome to your class!",
     m02AccountsSignedInAs: "Account: {email}.",
@@ -254,7 +254,7 @@ export const m02Accounts = {
     m02AccountsFirstLoginDescription:
       "老师已为您创建账号。请设置新密码替换临时密码，并填写手机号码后进入班级。",
     m02AccountsNewPassword: "新密码",
-    m02AccountsPasswordHint: "12 到 24 个字符，不同于临时密码。",
+    m02AccountsPasswordHint: "8 到 24 个字符，不同于临时密码。",
     m02AccountsFirstLoginSubmit: "保存密码并进入班级",
     m02AccountsFirstLoginDone: "已保存，欢迎加入班级！",
     m02AccountsSignedInAs: "账号：{email}。",

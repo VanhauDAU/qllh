@@ -23,7 +23,7 @@ Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), 
 
 - Khung cổng nằm ở `layout.tsx` của nhóm `(shell)`: chuyển trang chỉ tải lại vùng nội dung (Pinky chờ trong vùng nội dung), sidebar/header đứng yên.
 - Mỗi request chỉ đọc phiên đăng nhập một lần (`getRequestActor`/`getViewerPortalAccess` trong `features/portals/shared/viewer.ts`); Better Auth không bật cookie cache nên mỗi lần đọc phiên là một truy vấn DB.
-- Component client không import barrel `@qllh/domain` chỉ để lấy hằng số: dùng `@qllh/domain/client`. Từ điển zxcvbn (vài trăm KB) chỉ nằm ở `@qllh/domain/server`.
+- Component client không import barrel `@qllh/domain` chỉ để lấy hằng số: dùng `@qllh/domain/client`. Chính sách mật khẩu và mật khẩu tạm chỉ nằm ở `@qllh/domain/server`.
 
 [Layout ba cổng M01](m01-layout-ba-cong.md) chốt header, điều hướng, vùng nội dung và menu theo vai trò (đã triển khai trong M01).
 
