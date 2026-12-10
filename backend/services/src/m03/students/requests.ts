@@ -154,13 +154,21 @@ export async function withdrawMyMembershipRequest(
   });
 }
 
+/** Số yêu cầu đã xử lý xong hiện kèm (yêu cầu đang chờ luôn hiện đủ). */
+const DECIDED_REQUEST_LIMIT = 100;
+
+/**
+ * Yêu cầu đang chờ được lấy đủ (mỗi membership tối đa một yêu cầu PENDING —
+ * partial unique), chỉ lịch sử đã xử lý mới giới hạn. Trước đây cả hai bị cắt
+ * chung ở 100 dòng mới nhất nên yêu cầu chờ lâu có thể biến mất khỏi danh sách
+ * và số đếm ở trang Tổng quan.
+ */
 export async function listMembershipRequests(actor: M02Actor) {
-  return teacherTransaction(actor, { write: false }, ({ tx, workspaceId }) =>
-    tx.membershipRequest.findMany({
-      where: { workspaceId },
-      orderBy: { createdAt: "desc" },
-      take: 100,
-      include: {
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const include = {
         membership: {
           select: {
             status: true,
@@ -175,8 +183,24 @@ export async function listMembershipRequests(actor: M02Actor) {
             classroom: { select: { id: true, code: true, name: true } },
           },
         },
-      },
-    }),
+      } as const;
+      const [pending, decided] = await Promise.all([
+        tx.membershipRequest.findMany({
+          where: { workspaceId, status: "PENDING" },
+          orderBy: { createdAt: "desc" },
+          include,
+        }),
+        tx.membershipRequest.findMany({
+          where: { workspaceId, status: { not: "PENDING" } },
+          orderBy: { createdAt: "desc" },
+          take: DECIDED_REQUEST_LIMIT,
+          include,
+        }),
+      ]);
+      return [...pending, ...decided].sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+    },
   );
 }
 

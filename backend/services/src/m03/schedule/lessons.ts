@@ -796,6 +796,9 @@ export async function updateLesson(
                 } as unknown as Prisma.InputJsonObject,
                 splitFromId: old.id,
                 createdById: actor.id,
+                // Buổi khung khác vẫn ở chuỗi gốc tới mốc này; chuỗi tách
+                // nối tiếp từ đó để không sinh lại các ngày đã có.
+                generatedThrough: old.generatedThrough,
               },
             });
             await tx.recurrence.update({

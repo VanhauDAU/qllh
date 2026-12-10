@@ -269,6 +269,11 @@ export async function createJournal(
   }
 }
 
+/** Số buổi đã diễn ra tối đa trong danh sách Nhật ký (mới nhất trước). */
+const JOURNAL_LIST_STARTED = 200;
+/** Số buổi sắp tới tối đa (gần nhất trước) — đủ để chuẩn bị trước vài tuần. */
+const JOURNAL_LIST_UPCOMING = 30;
+
 export async function listJournals(actor: M01Actor, raw: unknown = {}) {
   const filter = z
     .object({
@@ -282,43 +287,74 @@ export async function listJournals(actor: M01Actor, raw: unknown = {}) {
     actor,
     { write: false },
     async ({ tx, workspaceId }) => {
-      const rows = await tx.lesson.findMany({
-        where: {
-          workspaceId,
-          ...(filter.classId ? { classId: filter.classId } : {}),
-          ...(filter.lessonId ? { id: filter.lessonId } : {}),
-        },
-        orderBy: { startsAt: "desc" },
-        take: 200,
-        select: {
-          id: true,
-          code: true,
-          startsAt: true,
-          timezone: true,
-          status: true,
-          classroom: { select: { id: true, name: true, code: true } },
-          journal: {
-            select: {
-              id: true,
-              code: true,
-              status: true,
-              version: true,
-              scheduledPublishAt: true,
-              draftRevision: { select: { title: true } },
-              publishedRevision: { select: { title: true } },
-              privateNote: { select: { objectiveStatus: true } },
-            },
+      const now = await dbNow(tx);
+      const q = filter.q?.trim();
+      const contains = (value: string) => ({
+        contains: value,
+        mode: "insensitive" as const,
+      });
+      // Lọc trong SQL để giới hạn dòng áp lên kết quả đã lọc, không phải
+      // 200 buổi bất kỳ rồi mới lọc (nhật ký cũ sẽ không bao giờ tìm thấy).
+      const where = {
+        workspaceId,
+        ...(filter.classId ? { classId: filter.classId } : {}),
+        ...(filter.lessonId ? { id: filter.lessonId } : {}),
+        ...(filter.status
+          ? { journal: { is: { status: filter.status } } }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                { code: contains(q) },
+                { classroom: { name: contains(q) } },
+                { journal: { is: { draftRevision: { title: contains(q) } } } },
+                {
+                  journal: {
+                    is: { publishedRevision: { title: contains(q) } },
+                  },
+                },
+              ],
+            }
+          : {}),
+      } satisfies Prisma.LessonWhereInput;
+      const select = {
+        id: true,
+        code: true,
+        startsAt: true,
+        timezone: true,
+        status: true,
+        classroom: { select: { id: true, name: true, code: true } },
+        journal: {
+          select: {
+            id: true,
+            code: true,
+            status: true,
+            version: true,
+            scheduledPublishAt: true,
+            draftRevision: { select: { title: true } },
+            publishedRevision: { select: { title: true } },
+            privateNote: { select: { objectiveStatus: true } },
           },
         },
-      });
-      return rows.filter(
-        (row) =>
-          (!filter.status || row.journal?.status === filter.status) &&
-          (!filter.q ||
-            `${row.code} ${row.classroom.name} ${row.journal?.draftRevision?.title ?? ""} ${row.journal?.publishedRevision?.title ?? ""}`
-              .toLocaleLowerCase()
-              .includes(filter.q.toLocaleLowerCase())),
-      );
+      } satisfies Prisma.LessonSelect;
+      // Buổi đã diễn ra (cần viết nhật ký) và buổi sắp tới lấy riêng: lớp
+      // liên tục sinh trước 8 tuần, nếu lấy chung thì buổi tương lai chiếm
+      // hết chỗ và buổi đã dạy còn thiếu nhật ký bị đẩy khỏi danh sách.
+      const [started, upcoming] = await Promise.all([
+        tx.lesson.findMany({
+          where: { ...where, startsAt: { lte: now } },
+          orderBy: { startsAt: "desc" },
+          take: JOURNAL_LIST_STARTED,
+          select,
+        }),
+        tx.lesson.findMany({
+          where: { ...where, startsAt: { gt: now } },
+          orderBy: { startsAt: "asc" },
+          take: JOURNAL_LIST_UPCOMING,
+          select,
+        }),
+      ]);
+      return [...upcoming.reverse(), ...started];
     },
   );
 }

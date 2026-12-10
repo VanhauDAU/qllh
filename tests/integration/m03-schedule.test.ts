@@ -840,6 +840,59 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
       ).toBeGreaterThan(before[index]!);
   });
 
+  it("does not regenerate or skip dates after the latest lesson is moved", async () => {
+    const extend = (days: number) =>
+      owner.$transaction(
+        (tx) =>
+          extendOpenRecurrences(tx, {
+            workspaceId: a.workspaceId,
+            now: new Date(Date.now() + days * DAY),
+          }),
+        { timeout: 60_000 },
+      );
+    const localDates = async (classId: string) =>
+      (
+        await owner.lesson.findMany({
+          where: { classId },
+          orderBy: { startsAt: "asc" },
+        })
+      ).map((row) => (row.localOrigin as { localDate: string }).localDate);
+
+    // Dời buổi cuối sớm hơn một ngày: ngày gốc không được sinh lại.
+    const earlier = await continuousClass(2, "05:10", "05:40");
+    const lastEarly = await owner.lesson.findFirstOrThrow({
+      where: { classId: earlier.id },
+      orderBy: { startsAt: "desc" },
+    });
+    const earlyOrigin = (lastEarly.localOrigin as { localDate: string })
+      .localDate;
+    const moved = await updateLesson(teacher(a), lastEarly.id, {
+      expectedVersion: lastEarly.version,
+      localDate: addLocalDays(earlyOrigin, -1),
+    });
+    if (moved.dryRun) throw new Error("unexpected dry run");
+    await extend(14);
+    const early = await localDates(earlier.id);
+    expect(early).not.toContain(earlyOrigin);
+    expect(new Set(early).size).toBe(early.length);
+
+    // Dời buổi cuối muộn hơn qua tuần sau: tuần giữa không bị bỏ.
+    const later = await continuousClass(3, "05:10", "05:40");
+    const lastLate = await owner.lesson.findFirstOrThrow({
+      where: { classId: later.id },
+      orderBy: { startsAt: "desc" },
+    });
+    const lateOrigin = (lastLate.localOrigin as { localDate: string })
+      .localDate;
+    const pushed = await updateLesson(teacher(a), lastLate.id, {
+      expectedVersion: lastLate.version,
+      localDate: addLocalDays(lateOrigin, 9),
+    });
+    if (pushed.dryRun) throw new Error("unexpected dry run");
+    await extend(14);
+    expect(await localDates(later.id)).toContain(addLocalDays(lateOrigin, 7));
+  });
+
   it("keeps publishing a published series after its latest lesson is cancelled (SCH-004)", async () => {
     const klass = await continuousClass(6, "05:05", "05:35");
     const lessons = await owner.lesson.findMany({

@@ -1558,19 +1558,22 @@ model StudentTagLink {
 }
 
 model Recurrence {
-  id             String           @id @default(cuid())
-  workspaceId    String
-  classId        String
-  timezone       String           @db.VarChar(64)
-  localStartDate DateTime         @db.Date
+  id               String           @id @default(cuid())
+  workspaceId      String
+  classId          String
+  timezone         String           @db.VarChar(64)
+  localStartDate   DateTime         @db.Date
   /// { schemaVersion, intervalWeeks, slots[], end, skipHolidays, exclusions[], dstChoices{} }
-  rule           Json
-  status         RecurrenceStatus @default(ACTIVE)
-  splitFromId    String?
-  createdById    String
-  version        Int              @default(0)
-  createdAt      DateTime         @default(now()) @db.Timestamptz
-  updatedAt      DateTime         @updatedAt @db.Timestamptz
+  rule             Json
+  status           RecurrenceStatus @default(ACTIVE)
+  /// Lịch liên tục: đã sinh buổi tới hết ngày này (giờ địa phương). Không suy
+  /// ra từ buổi muộn nhất vì buổi đó có thể đã bị dời sang ngày khác.
+  generatedThrough DateTime?        @db.Date
+  splitFromId      String?
+  createdById      String
+  version          Int              @default(0)
+  createdAt        DateTime         @default(now()) @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @db.Timestamptz
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   classroom Classroom    @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)

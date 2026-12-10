@@ -240,6 +240,8 @@ export async function attendanceTasks(actor: M02Actor) {
             workspaceId,
             status: { in: ["SCHEDULED", "COMPLETED"] },
             startsAt: { lte: now },
+            // Lớp lưu trữ không còn điểm danh được (`saveLessonAttendance`).
+            classroom: { status: { in: ["ACTIVE", "COMPLETED"] } },
             OR: [{ attendanceVersion: 0 }, { startsAt: { gte: recent } }],
           },
           select: {
@@ -268,6 +270,7 @@ export async function attendanceTasks(actor: M02Actor) {
             status: { in: ["SCHEDULED", "COMPLETED"] },
             startsAt: { lte: now },
             attendanceVersion: 0,
+            classroom: { status: { in: ["ACTIVE", "COMPLETED"] } },
           },
         }),
         tx.absenceRequest.count({ where: { workspaceId, status: "PENDING" } }),

@@ -225,6 +225,9 @@ export const coreMessages = {
     notFoundDesc: "Đường dẫn bạn truy cập không tồn tại hoặc đã thay đổi.",
     error: "Chưa thể thực hiện. Vui lòng kiểm tra thông tin và thử lại.",
     retry: "Thử lại",
+    portalErrorTitle: "Chưa tải được trang này",
+    portalErrorHint:
+      "Có thể kết nối đang chập chờn. Thử lại, hoặc về trang Tổng quan rồi mở lại.",
 
     // Portal shell
     shellSkipToContent: "Bỏ qua tới nội dung chính",
@@ -1057,6 +1060,9 @@ export const coreMessages = {
     error:
       "The action could not be completed. Please check your details and try again.",
     retry: "Try again",
+    portalErrorTitle: "This page could not be loaded",
+    portalErrorHint:
+      "The connection may be unstable. Try again, or go back to the overview and reopen it.",
 
     // Portal shell
     shellSkipToContent: "Skip to main content",
@@ -1887,6 +1893,8 @@ export const coreMessages = {
     notFoundDesc: "您访问的页面不存在或已被移动。",
     error: "操作未完成，请检查信息后重试。",
     retry: "重试",
+    portalErrorTitle: "暂时无法加载此页面",
+    portalErrorHint: "可能是网络不稳定。请重试，或返回总览后再打开。",
 
     // Portal shell
     shellSkipToContent: "跳到主要内容",
