@@ -309,9 +309,7 @@ describe("Xem trước Office trên trình duyệt", () => {
 
     it("máy chủ lỗi tạm thời: có nút Thử lại", async () => {
       open(503);
-      expect(
-        await screen.findByText("Máy chủ chưa trả được tệp"),
-      ).toBeTruthy();
+      expect(await screen.findByText("Máy chủ chưa trả được tệp")).toBeTruthy();
       expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
     });
 

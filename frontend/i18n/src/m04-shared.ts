@@ -386,7 +386,8 @@ export const m04Shared = {
     m04PreviewNetworkTitle: "The file couldn't be opened",
     m04PreviewNetworkHint: "Check your network connection and try again.",
     m04PreviewServerTitle: "The server couldn't return the file",
-    m04PreviewServerHint: "This is usually temporary. Try again in a few minutes.",
+    m04PreviewServerHint:
+      "This is usually temporary. Try again in a few minutes.",
     m04PreviewRetry: "Try again",
     m04PreviewTextTruncated:
       "This file is long, so only the beginning is shown. Download it to see everything.",
@@ -571,19 +572,24 @@ export const m04Shared = {
       "请下载后使用合适且已更新的软件打开（例如 Microsoft Office、WPS Office 或 LibreOffice）。",
     m04PreviewNoDownload: "此文件不允许下载。",
     m04PreviewLoading: "正在打开文件…",
-    m04PreviewOfficeNote: "浏览器快速预览：字体和版式可能与原文件不同。下载可查看原样。",
+    m04PreviewOfficeNote:
+      "浏览器快速预览：字体和版式可能与原文件不同。下载可查看原样。",
     m04PreviewTooLarge: "文件太大，无法在浏览器中预览。请下载后打开。",
-    m04PreviewRowsTruncated: "仅显示 {total} 行中的 {shown} 行。下载可查看全部。",
+    m04PreviewRowsTruncated:
+      "仅显示 {total} 行中的 {shown} 行。下载可查看全部。",
     m04PreviewDocTruncated: "文档较长，仅显示开头部分。下载可查看全部。",
     m04PreviewEmptyFile: "文件没有可显示的内容。",
     m04PreviewSlide: "第 {index}/{total} 页",
     m04PreviewSheets: "工作表",
     m04PreviewMissingTitle: "服务器上找不到该文件的内容",
-    m04PreviewMissingHint: "文件可能已被删除或未完整保存，需要由资料管理者重新上传。",
+    m04PreviewMissingHint:
+      "文件可能已被删除或未完整保存，需要由资料管理者重新上传。",
     m04PreviewDeniedTitle: "你暂无权限查看此文件",
-    m04PreviewDeniedHint: "登录可能已过期，或文件已停止共享。请刷新页面后重试。",
+    m04PreviewDeniedHint:
+      "登录可能已过期，或文件已停止共享。请刷新页面后重试。",
     m04PreviewUnreadableTitle: "无法读取文件内容",
-    m04PreviewUnreadableHint: "文件可能已损坏或使用旧格式。请下载后用合适的软件打开。",
+    m04PreviewUnreadableHint:
+      "文件可能已损坏或使用旧格式。请下载后用合适的软件打开。",
     m04PreviewNetworkTitle: "无法打开文件",
     m04PreviewNetworkHint: "请检查网络连接后重试。",
     m04PreviewServerTitle: "服务器暂时无法返回文件",
