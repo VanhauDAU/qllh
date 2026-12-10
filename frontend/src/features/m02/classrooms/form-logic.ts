@@ -211,7 +211,9 @@ export function parseDuration(raw: string): number | null {
   if (!value) return null;
   let match = /^(\d{1,4})(p|ph|phut|phút|m|min|分钟|分)?$/.exec(value);
   if (match) return Number(match[1]);
-  match = /^(\d{1,2})(?:h|g|giờ|gio|小时|:)(\d{1,2})?(?:p|ph|m|分)?$/.exec(value);
+  match = /^(\d{1,2})(?:h|g|giờ|gio|小时|:)(\d{1,2})?(?:p|ph|m|分)?$/.exec(
+    value,
+  );
   if (match) return Number(match[1]) * 60 + Number(match[2] ?? 0);
   match = /^(\d{1,2})[.,](\d)(?:h|g|giờ|小时)$/.exec(value);
   if (match) return Number(match[1]) * 60 + Number(match[2]) * 6;
@@ -319,7 +321,9 @@ export function scheduleDraftFrom(row: {
 }
 
 /** Trường học phí gửi lên server. */
-export function feePayload(draft: Pick<ClassDraft, "baseFee" | "feeUnit" | "feePolicy">) {
+export function feePayload(
+  draft: Pick<ClassDraft, "baseFee" | "feeUnit" | "feePolicy">,
+) {
   return {
     baseFee: draft.baseFee || "0",
     feePolicy: feePolicyFromDraft(draft.feeUnit, draft.feePolicy),
@@ -328,8 +332,9 @@ export function feePayload(draft: Pick<ClassDraft, "baseFee" | "feeUnit" | "feeP
 
 /** Lịch đủ để "Tạo và mở lớp" sinh buổi học (giống điều kiện mở lớp của mẫu). */
 export function scheduleMissing(draft: ClassDraft) {
-  const missing: Array<"weekdays" | "startTime" | "duration" | "expectedStart"> =
-    [];
+  const missing: Array<
+    "weekdays" | "startTime" | "duration" | "expectedStart"
+  > = [];
   if (!draft.weekdays.length) missing.push("weekdays");
   if (!draft.startTime) missing.push("startTime");
   if (parseDuration(draft.duration) === null) missing.push("duration");
@@ -373,7 +378,10 @@ export function validateClassDraft(draft: ClassDraft): DraftErrors {
     key: "m02ClassroomsErrDuration",
     values: { min: DURATION_MIN, max: DURATION_MAX },
   };
-  if (draft.duration.trim() && (minutes === null || minutes < DURATION_MIN || minutes > DURATION_MAX))
+  if (
+    draft.duration.trim() &&
+    (minutes === null || minutes < DURATION_MIN || minutes > DURATION_MAX)
+  )
     set("duration", durationError);
   if (draft.startTime && !draft.duration.trim()) set("duration", durationError);
   if (draft.duration.trim() && !draft.startTime)

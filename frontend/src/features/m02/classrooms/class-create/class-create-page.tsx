@@ -480,7 +480,9 @@ export function ClassCreatePage({
       <form
         noValidate
         onSubmit={submit}
-        className="grid overflow-hidden rounded-2xl border bg-card shadow-xs md:grid-cols-[15rem_minmax(0,1fr)]"
+        // overflow-clip (không phải overflow-hidden) để thanh thao tác sticky bám
+        // theo khung nhìn, form dài vẫn luôn thấy nút Quay lại/Tiếp tục.
+        className="grid overflow-clip rounded-2xl border bg-card shadow-xs md:grid-cols-[15rem_minmax(0,1fr)]"
       >
         <aside className="flex flex-col gap-4 border-b bg-muted/40 p-5 md:border-r md:border-b-0">
           <div className="min-w-0">
@@ -883,7 +885,9 @@ export function ClassCreatePage({
                     <ReviewRow label={t("m02ClassroomsTimeLabel")}>
                       {endTime
                         ? draft.perDayTimes
-                          ? t("m02ClassroomsPerDayTimesValue", { minutes: minutes! })
+                          ? t("m02ClassroomsPerDayTimesValue", {
+                              minutes: minutes!,
+                            })
                           : `${draft.startTime} – ${endTime}`
                         : notSet}
                     </ReviewRow>
@@ -977,7 +981,8 @@ export function ClassCreatePage({
             )}
           </div>
 
-          <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-5 py-3 sm:px-6">
+          {/* Dính đáy màn hình; trên điện thoại nằm trên thanh tab dưới cùng. */}
+          <footer className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-2 rounded-b-2xl border-t bg-card/95 px-5 py-3 backdrop-blur sm:px-6 md:bottom-0">
             {step === 0 ? (
               <Link
                 href="/giaovien/lop-hoc"

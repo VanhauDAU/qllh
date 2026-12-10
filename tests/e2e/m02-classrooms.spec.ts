@@ -85,8 +85,11 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .fill(ids.email("classroom-ui"));
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  // Tên workspace hiện ở thương hiệu sidebar sau khi đăng nhập.
-  await expect(page.getByText(`Lớp UI ${suffix}`).first()).toBeVisible();
+  // Trang Tổng quan chào giáo viên bằng tên; sidebar (chứa tên workspace) bị
+  // ẩn trên điện thoại nên không dùng nó để xác nhận đã đăng nhập.
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Giáo viên ${suffix}` }),
+  ).toBeVisible();
   await page.goto("/giaovien/khoa-hoc");
   await page.getByRole("button", { name: "Tạo khóa học" }).click();
   await page
@@ -140,9 +143,7 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
   await expect(wizard.getByLabel(/Ngày kết thúc/)).toHaveCount(0);
   await next();
   // Bước 4: học phí theo buổi (đóng sau) và số học viên tối đa.
-  await wizard
-    .getByRole("radio", { name: "Theo buổi", exact: true })
-    .click();
+  await wizard.getByRole("radio", { name: "Theo buổi", exact: true }).click();
   await wizard.getByLabel(/^Học phí mỗi buổi/).fill("200000");
   await expect(
     wizard.getByRole("textbox", { name: "Số học viên tối đa" }),

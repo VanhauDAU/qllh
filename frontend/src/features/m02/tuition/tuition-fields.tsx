@@ -256,8 +256,7 @@ export function TuitionFields({
                 value={policy.absence}
                 onChange={(event) =>
                   setPolicy({
-                    absence: event.target
-                      .value as FeePolicyDraft["absence"],
+                    absence: event.target.value as FeePolicyDraft["absence"],
                   })
                 }
               >

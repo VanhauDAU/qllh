@@ -51,7 +51,8 @@ export function recordNavigation(stack: Entry[], path: string, url: string) {
  */
 export function forgetCurrentPage() {
   const stack = read();
-  if (stack.at(-1)?.path === window.location.pathname) write(stack.slice(0, -1));
+  if (stack.at(-1)?.path === window.location.pathname)
+    write(stack.slice(0, -1));
 }
 
 export function NavigationTracker() {

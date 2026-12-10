@@ -36,9 +36,9 @@ describe("M02 tuition policy (Q15)", () => {
     expect(
       checkFeePolicy({ unit: "HOUR", cycle: "EVERY_N_SESSIONS" }).issues,
     ).toEqual([{ path: "cycleSessions", code: "REQUIRED" }]);
-    expect(checkFeePolicy({ unit: "MONTH", dueDays: 61 }).issues).toContainEqual(
-      { path: "dueDays", code: "OUT_OF_RANGE" },
-    );
+    expect(
+      checkFeePolicy({ unit: "MONTH", dueDays: 61 }).issues,
+    ).toContainEqual({ path: "dueDays", code: "OUT_OF_RANGE" });
   });
 
   it("validates instalments by lesson", () => {
@@ -73,9 +73,9 @@ describe("M02 tuition policy (Q15)", () => {
       plan: "PACKAGE",
       packageIndex: 0,
     });
-    expect(resolveFeeChoice(session, { plan: "PACKAGE", packageIndex: 1 })).toEqual(
-      { plan: "PACKAGE", packageIndex: 1 },
-    );
+    expect(
+      resolveFeeChoice(session, { plan: "PACKAGE", packageIndex: 1 }),
+    ).toEqual({ plan: "PACKAGE", packageIndex: 1 });
     expect(
       resolveFeeChoice(session, { plan: "PACKAGE", packageIndex: 2 }),
     ).toBeUndefined();
@@ -101,7 +101,12 @@ describe("M02 tuition policy (Q15)", () => {
     ).toBeUndefined();
     expect(
       resolveFeeChoice(
-        { unit: "MONTH", timing: "POSTPAID", period: "CALENDAR", dueDays: null },
+        {
+          unit: "MONTH",
+          timing: "POSTPAID",
+          period: "CALENDAR",
+          dueDays: null,
+        },
         null,
       ),
     ).toBeNull();

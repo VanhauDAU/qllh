@@ -53,7 +53,9 @@ export function choiceOptions(
       : Array.from(
           {
             length:
-              TUITION_LIMITS.installmentsMax - TUITION_LIMITS.installmentsMin + 1,
+              TUITION_LIMITS.installmentsMax -
+              TUITION_LIMITS.installmentsMin +
+              1,
           },
           (_, index) => index + TUITION_LIMITS.installmentsMin,
         );

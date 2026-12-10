@@ -101,7 +101,9 @@ export function packageLabel(
   t: Translate,
   pkg: { sessions: number; name: string },
 ) {
-  return pkg.name || t("m02TuitionPackageDefaultName", { sessions: pkg.sessions });
+  return (
+    pkg.name || t("m02TuitionPackageDefaultName", { sessions: pkg.sessions })
+  );
 }
 
 /** Lựa chọn của học viên bằng lời, ví dụ “Trả góp 3 đợt”, “Gói 10 buổi”. */
@@ -127,4 +129,3 @@ export function feeChoiceText(
     }
   }
 }
-

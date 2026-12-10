@@ -85,8 +85,7 @@ export function ClassCollection({
           )
           .join(" – ")
       : t("m02ClassroomsNoDates");
-  const fee = (row: Classroom) =>
-    feeText(row.baseFee, row.feeUnit);
+  const fee = (row: Classroom) => feeText(row.baseFee, row.feeUnit);
 
   if (view === "grid")
     return (

@@ -121,12 +121,7 @@ export async function InvitationsTab({
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {row.classCode} · {row.className}
                   <div className="text-xs">
-                    {feeText(
-                      t,
-                      locale,
-                      row.fee,
-                      row.feeUnit
-                    )}
+                    {feeText(t, locale, row.fee, row.feeUnit)}
                   </div>
                 </TableCell>
                 <TableCell>
