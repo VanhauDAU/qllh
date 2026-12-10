@@ -77,6 +77,7 @@ async function rosterFor(
     where: { workspaceId, classId: lesson.classId },
     select: {
       id: true,
+      studentId: true,
       student: { select: { code: true, user: { select: { name: true } } } },
     },
     orderBy: { joinedAt: "asc" },
@@ -114,6 +115,7 @@ async function rosterFor(
     const result = prior?.attendance;
     return {
       membershipId: m.id,
+      studentId: m.studentId,
       studentCode: m.student.code,
       studentName: m.student.user?.name ?? m.student.code,
       eligible: prior?.exceptionReason ? true : eligible.eligible,
