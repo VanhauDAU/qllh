@@ -82,6 +82,12 @@ export const m04Journal = {
     addGrammar: "Thêm ngữ pháp",
     chooseDocument: "Chọn tài liệu",
     noDocuments: "Chưa có tài liệu đính kèm.",
+    addSection: "Thêm mục:",
+    lessonDocumentsHint:
+      "Đây là tài liệu của buổi {code}: học viên thấy trong chi tiết buổi ngay khi buổi đã công bố, và ở cuối bài nhật ký.",
+    legacyAttachments: "Đính kèm cũ của nhật ký",
+    legacyAttachmentsHint:
+      "Các tệp này được đính kèm theo cách cũ. Tài liệu mới hãy thêm vào tài liệu buổi ở trên.",
     evaluation: "Đánh giá buổi học",
     uncovered: "Chưa kịp học",
     difficulty: "Điểm khó",
@@ -223,6 +229,12 @@ export const m04Journal = {
     addGrammar: "Add grammar",
     chooseDocument: "Choose document",
     noDocuments: "No attached documents.",
+    addSection: "Add section:",
+    lessonDocumentsHint:
+      "These are the materials of lesson {code}: students see them in the lesson details as soon as the lesson is published, and at the end of the journal.",
+    legacyAttachments: "Older journal attachments",
+    legacyAttachmentsHint:
+      "These files were attached the old way. Add new materials to the lesson materials above.",
     evaluation: "Lesson evaluation",
     uncovered: "Not covered",
     difficulty: "Difficulties",
@@ -363,6 +375,12 @@ export const m04Journal = {
     addGrammar: "添加语法",
     chooseDocument: "选择资料",
     noDocuments: "暂无附件。",
+    addSection: "添加栏目：",
+    lessonDocumentsHint:
+      "这些是课次 {code} 的资料：课次发布后学员即可在课次详情中看到，也会显示在日志末尾。",
+    legacyAttachments: "日志旧附件",
+    legacyAttachmentsHint:
+      "这些文件按旧方式附加。新资料请添加到上方的课次资料中。",
     evaluation: "课堂评价",
     uncovered: "未讲完",
     difficulty: "难点",

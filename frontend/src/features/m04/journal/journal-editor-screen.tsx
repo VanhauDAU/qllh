@@ -16,8 +16,8 @@ import {
   Paperclip,
   Pencil,
   PenLine,
+  Plus,
   Printer,
-  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { EMPTY_JOURNAL_DOC, type JournalDoc } from "@qllh/domain";
@@ -53,6 +53,7 @@ import { useApiQuery } from "@/lib/api-query";
 import { MascotLoader } from "@/features/mascot";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { SectionTabs } from "@/features/portals/shared/section-tabs";
+import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { useJournalDate, useJournalScheduleTime, useJournalText } from "./text";
@@ -123,6 +124,7 @@ type Journal = {
   version: number;
   scheduledPublishAt: string | null;
   everPublished: boolean;
+  lessonId: string;
   lesson: { code: string; startsAt: string; status: string; timezone: string };
   classroom: { name: string; status: string };
   draftRevision: Revision | null;
@@ -157,6 +159,21 @@ const localDateTime = (value: number) => {
   return date.toISOString().slice(0, 16);
 };
 
+/** Q14: mục tùy chọn của "Nội dung lớp", ẩn khi trống. */
+type OptionalField = "summary" | "objectives" | "keyPoints" | "review";
+const OPTIONAL_FIELDS: OptionalField[] = [
+  "summary",
+  "objectives",
+  "keyPoints",
+  "review",
+];
+const OPTIONAL_FIELD_LABEL = {
+  summary: "summary",
+  objectives: "objectivesField",
+  keyPoints: "keyPoints",
+  review: "review",
+} as const;
+
 export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const t = useJournalText();
   const uploadReason = useUploadReason();
@@ -171,6 +188,17 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     `/api/m04/journals/${encodeURIComponent(journalId)}`,
   );
   const row = query.data;
+  // Q13: tab Tài liệu là Tài liệu buổi; cùng khóa cache với mục trong buổi.
+  const lessonDocuments = useApiQuery<{ items: unknown[] }>(
+    row
+      ? `/api/m04/lessons/${encodeURIComponent(row.lessonId)}/documents`
+      : null,
+    { keepPrevious: true },
+  );
+  // Q14: mục tùy chọn giáo viên vừa bấm "+ Thêm mục" (chưa có nội dung).
+  const [extraFields, setExtraFields] = useState<Set<OptionalField>>(
+    () => new Set(),
+  );
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [note, setNote] = useState<PrivateNote>(PRIVATE);
@@ -558,11 +586,36 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
       />
     );
   const isEditable = Boolean(row.draftRevision);
+  const showField = (field: OptionalField) =>
+    Boolean(draft[field]?.trim()) || extraFields.has(field);
+  const hiddenFields = OPTIONAL_FIELDS.filter((field) => !showField(field));
+  // Q14: tab có nội dung hiện số mục để biết đã điền tới đâu.
+  const countBadge = (count: number) => (count ? String(count) : undefined);
+  const legacyDocuments = attachments.filter(
+    (item) => item.kind === "DOCUMENT",
+  );
   const sections = [
     { id: "noi-dung", label: t("content"), icon: BookOpen },
-    { id: "tu-vung", label: t("vocabulary"), icon: GraduationCap },
-    { id: "ngu-phap", label: t("grammar"), icon: PenLine },
-    { id: "tai-lieu", label: t("documents"), icon: Paperclip },
+    {
+      id: "tu-vung",
+      label: t("vocabulary"),
+      icon: GraduationCap,
+      badge: countBadge(draft.vocabulary.length),
+    },
+    {
+      id: "ngu-phap",
+      label: t("grammar"),
+      icon: PenLine,
+      badge: countBadge(draft.grammar.length),
+    },
+    {
+      id: "tai-lieu",
+      label: t("documents"),
+      icon: Paperclip,
+      badge: countBadge(
+        (lessonDocuments.data?.items.length ?? 0) + legacyDocuments.length,
+      ),
+    },
     {
       id: "bai-tap",
       label: t("assignments"),
@@ -832,18 +885,22 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                     onChange={(v) => change({ title: v })}
                     disabled={!isEditable}
                   />
-                  <Area
-                    label={t("summary")}
-                    value={draft.summary}
-                    onChange={(v) => change({ summary: v })}
-                    disabled={!isEditable}
-                  />
-                  <Area
-                    label={t("objectivesField")}
-                    value={draft.objectives}
-                    onChange={(v) => change({ objectives: v })}
-                    disabled={!isEditable}
-                  />
+                  {showField("summary") && (
+                    <Area
+                      label={t("summary")}
+                      value={draft.summary}
+                      onChange={(v) => change({ summary: v })}
+                      disabled={!isEditable}
+                    />
+                  )}
+                  {showField("objectives") && (
+                    <Area
+                      label={t("objectivesField")}
+                      value={draft.objectives}
+                      onChange={(v) => change({ objectives: v })}
+                      disabled={!isEditable}
+                    />
+                  )}
                   <div className="relative space-y-2">
                     <h3 className="text-sm font-medium">{t("body")}</h3>
                     {imageProgress !== null && (
@@ -875,18 +932,43 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                       />
                     )}
                   </div>
-                  <Area
-                    label={t("keyPoints")}
-                    value={draft.keyPoints}
-                    onChange={(v) => change({ keyPoints: v })}
-                    disabled={!isEditable}
-                  />
-                  <Area
-                    label={t("review")}
-                    value={draft.review}
-                    onChange={(v) => change({ review: v })}
-                    disabled={!isEditable}
-                  />
+                  {showField("keyPoints") && (
+                    <Area
+                      label={t("keyPoints")}
+                      value={draft.keyPoints}
+                      onChange={(v) => change({ keyPoints: v })}
+                      disabled={!isEditable}
+                    />
+                  )}
+                  {showField("review") && (
+                    <Area
+                      label={t("review")}
+                      value={draft.review}
+                      onChange={(v) => change({ review: v })}
+                      disabled={!isEditable}
+                    />
+                  )}
+                  {isEditable && hiddenFields.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                      <span className="text-sm text-muted-foreground">
+                        {t("addSection")}
+                      </span>
+                      {hiddenFields.map((field) => (
+                        <Button
+                          key={field}
+                          variant="outline"
+                          size="sm"
+                          className="min-h-9"
+                          onClick={() =>
+                            setExtraFields((prev) => new Set(prev).add(field))
+                          }
+                        >
+                          <Plus aria-hidden />
+                          {t(OPTIONAL_FIELD_LABEL[field])}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </>
               )}
               {tab === "tu-vung" && (
@@ -1265,96 +1347,77 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               {tab === "tai-lieu" && (
                 <>
                   <p className="text-sm text-muted-foreground">
-                    {attachments.length
-                      ? t("publishConfirm")
-                      : t("noDocuments")}
+                    {t("lessonDocumentsHint").replace(
+                      "{code}",
+                      row.lesson.code,
+                    )}
                   </p>
-                  {attachments
-                    .filter((item) => item.kind === "DOCUMENT")
-                    .map((item) => (
-                      <div
-                        key={`${item.kind}:${item.versionId}`}
-                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">
-                            {attachmentName(item)}
-                          </p>
-                          <p className="text-muted-foreground">
-                            {attachmentGroup(item) ?? ""}
-                            {attachmentBytes(item) != null
-                              ? ` · ${formatBytes(Number(attachmentBytes(item)), locale)}`
-                              : ""}
-                          </p>
-                        </div>
-                        <StatusBadge
-                          status={attachmentStatus(item)}
-                          label={t(attachmentStatus(item))}
-                        />
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            render={
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                className="size-11"
-                                aria-label={t("more")}
-                              />
-                            }
+                  <LessonDocumentsSection
+                    lessonId={row.lessonId}
+                    lessonCode={row.lesson.code}
+                    editable={
+                      (row.classroom.status === "ACTIVE" ||
+                        row.classroom.status === "DRAFT") &&
+                      row.lesson.status !== "CANCELLED"
+                    }
+                  />
+                  {legacyDocuments.length > 0 && (
+                    <section className="grid gap-2 border-t pt-4">
+                      <h3 className="text-sm font-medium">
+                        {t("legacyAttachments")}
+                      </h3>
+                      <p className="text-xs text-muted-foreground">
+                        {t("legacyAttachmentsHint")}
+                      </p>
+                      {legacyDocuments.map((item) => (
+                        <div
+                          key={`${item.kind}:${item.versionId}`}
+                          className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium">
+                              {attachmentName(item)}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {attachmentGroup(item) ?? ""}
+                              {attachmentBytes(item) != null
+                                ? ` · ${formatBytes(Number(attachmentBytes(item)), locale)}`
+                                : ""}
+                            </p>
+                          </div>
+                          <StatusBadge
+                            status={attachmentStatus(item)}
+                            label={t(attachmentStatus(item))}
+                          />
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="size-11"
+                            aria-label={t("preview")}
+                            onClick={() => setFilePreview(item)}
                           >
-                            <MoreHorizontal aria-hidden />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-52">
-                            <DropdownMenuItem
-                              onClick={() => setFilePreview(item)}
+                            <Eye aria-hidden />
+                          </Button>
+                          {isEditable && (
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="size-11 text-destructive hover:text-destructive"
+                              aria-label={t("removeAttachment")}
+                              onClick={() =>
+                                removeAttachment(
+                                  (other) =>
+                                    other.versionId === item.versionId &&
+                                    other.kind === item.kind,
+                                )
+                              }
                             >
-                              <Eye aria-hidden />
-                              {t("preview")}
-                            </DropdownMenuItem>
-                            {isEditable &&
-                              row.classroom.status !== "COMPLETED" && (
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setAudioKey(null);
-                                    setPicker(true);
-                                  }}
-                                >
-                                  <RefreshCw aria-hidden />
-                                  {t("replaceVersion")}
-                                </DropdownMenuItem>
-                              )}
-                            {isEditable && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  variant="destructive"
-                                  onClick={() =>
-                                    removeAttachment(
-                                      (other) =>
-                                        other.versionId === item.versionId &&
-                                        other.kind === item.kind,
-                                    )
-                                  }
-                                >
-                                  <Trash2 aria-hidden />
-                                  {t("removeAttachment")}
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </div>
-                    ))}
-                  {isEditable && row.classroom.status !== "COMPLETED" && (
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setAudioKey(null);
-                        setPicker(true);
-                      }}
-                    >
-                      {t("chooseDocument")}
-                    </Button>
+                              <Trash2 aria-hidden />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </section>
                   )}
                 </>
               )}
@@ -1509,7 +1572,11 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
         multiple={!audioKey}
         accept={audioKey ? ["AUDIO"] : undefined}
         onPick={(versions: PickedVersion[]) => {
-          const picked = audioKey ? versions.slice(0, 1) : versions;
+          // Nhật ký không bật `includeLinks`: bỏ qua phòng hờ nhóm LINK.
+          const picked = (audioKey ? versions.slice(0, 1) : versions).flatMap(
+            (item) =>
+              item.group === "LINK" ? [] : [{ ...item, group: item.group }],
+          );
           setAttachments([
             ...attachments.filter(
               (item) => !audioKey || item.vocabKey !== audioKey,
