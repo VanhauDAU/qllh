@@ -1,7 +1,7 @@
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { createSchedule, plannedScheduleDefaults } from "@qllh/services";
-import { jsonResponse, readJson } from "@/lib/m01-route";
+import { idempotencyKey, jsonResponse, readJson } from "@/lib/m01-route";
 
 type Context = { params: Promise<{ classId: string }> };
 
@@ -24,7 +24,9 @@ export async function POST(request: Request, context: Context) {
     const actor = await getTeacherActor(request.headers, { mutation: true });
     const { classId } = await context.params;
     return jsonResponse({
-      data: await createSchedule(actor, classId, await readJson(request)),
+      data: await createSchedule(actor, classId, await readJson(request), {
+        idempotencyKey: idempotencyKey(request),
+      }),
     });
   } catch (error) {
     return m01ErrorResponse(error);

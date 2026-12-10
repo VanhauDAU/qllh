@@ -18,6 +18,34 @@ export function attendanceRate(marks: readonly AttendanceMark[]) {
   const attended = marks.filter((s) => s === "PRESENT" || s === "LATE").length;
   return Math.round((attended * 10000) / marks.length) / 100;
 }
+export type AttendanceWarnSettings = {
+  "attendance.warn_rate_percent": number;
+  "attendance.warn_min_recorded": number;
+  "attendance.warn_consecutive_unexcused": number;
+};
+/**
+ * Cảnh báo chuyên cần (ATTENDANCE-050, mục 8.10): `marks` là các kết quả hợp
+ * lệ theo thứ tự `startsAt`. Tỷ lệ dưới ngưỡng khi đã đủ số buổi tối thiểu,
+ * hoặc có chuỗi vắng không phép liên tiếp đạt ngưỡng.
+ */
+export function attendanceWarning(
+  marks: readonly AttendanceMark[],
+  settings: AttendanceWarnSettings,
+) {
+  let run = 0,
+    maxRun = 0;
+  for (const mark of marks) {
+    if (mark === "UNEXCUSED_ABSENCE") maxRun = Math.max(maxRun, ++run);
+    else run = 0;
+  }
+  const rate = attendanceRate(marks);
+  return (
+    (marks.length >= settings["attendance.warn_min_recorded"] &&
+      rate !== null &&
+      rate < settings["attendance.warn_rate_percent"]) ||
+    maxRun >= settings["attendance.warn_consecutive_unexcused"]
+  );
+}
 export function attendanceCsvCell(value: unknown) {
   const raw = String(value ?? "");
   const safe = /^[\s]*[=+\-@\t\r]/u.test(raw) ? `'${raw}` : raw;
@@ -111,13 +139,6 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
         });
         const marks = cells.flatMap((c) => (c.status ? [c.status] : []));
         const rate = attendanceRate(marks);
-        let unexcusedRun = 0,
-          maxRun = 0;
-        for (const c of cells) {
-          if (c.status === "UNEXCUSED_ABSENCE")
-            maxRun = Math.max(maxRun, ++unexcusedRun);
-          else if (c.status) unexcusedRun = 0;
-        }
         return {
           membershipId: member.id,
           studentId: member.student.id,
@@ -127,11 +148,7 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
           rate,
           recorded: marks.length,
           pending: cells.filter((c) => c.pending).length,
-          warning:
-            (marks.length >= settings["attendance.warn_min_recorded"] &&
-              rate !== null &&
-              rate < settings["attendance.warn_rate_percent"]) ||
-            maxRun >= settings["attendance.warn_consecutive_unexcused"],
+          warning: attendanceWarning(marks, settings),
         };
       });
       const allMarks = rows.flatMap((r) =>

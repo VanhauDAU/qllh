@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { QueryLink } from "@/features/portals/shared/query-link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Download, Pencil } from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
@@ -76,13 +76,12 @@ export function StudentsTab({
           <p className="max-w-sm text-sm text-muted-foreground">
             {t("m02ClassroomsStudentsEmptyHint")}
           </p>
-          <Link
+          <QueryLink
             href={tabHref("tuyen-sinh")}
-            scroll={false}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {t("m02ClassroomsGoAdmissions")}
-          </Link>
+          </QueryLink>
           {/* Vẫn cho xuất CSV rỗng (có dòng tiêu đề) để giáo viên lấy mẫu. */}
           <a
             href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
@@ -150,14 +149,13 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
       }
       plannedAction={
         editable ? (
-          <Link
+          <QueryLink
             href={tabHref("cai-dat", "lich-hoc")}
-            scroll={false}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             <Pencil aria-hidden />
             {t("m02ClassroomsEditSchedule")}
-          </Link>
+          </QueryLink>
         ) : null
       }
     />

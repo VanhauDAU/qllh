@@ -1,7 +1,7 @@
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { createAbsenceOnBehalf } from "@qllh/services";
-import { jsonResponse, readJson } from "@/lib/m01-route";
+import { idempotencyKey, jsonResponse, readJson } from "@/lib/m01-route";
 type Context = { params: Promise<{ lessonId: string }> };
 export async function POST(request: Request, context: Context) {
   try {
@@ -12,6 +12,7 @@ export async function POST(request: Request, context: Context) {
         actor,
         lessonId,
         await readJson(request),
+        { idempotencyKey: idempotencyKey(request) },
       ),
     });
   } catch (error) {

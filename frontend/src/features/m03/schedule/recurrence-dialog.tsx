@@ -22,7 +22,7 @@ import {
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { WeekdayPicker } from "@/features/m02/classrooms/form-fields";
 import { localDateKey, useLessonTime } from "./schedule-parts";
 
@@ -105,6 +105,7 @@ export function RecurrenceDialog({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
+  const idempotency = useIdempotencyKey();
   const time = useLessonTime();
   const ids = {
     days: useId(),
@@ -219,18 +220,20 @@ export function RecurrenceDialog({
   async function create(publish: boolean) {
     if (!rule || !preview) return;
     setBusy(true);
+    const body = {
+      localStartDate: startDate,
+      rule,
+      previewHash: preview.hash,
+      publish,
+      pastReason: pastReason.trim() || undefined,
+    };
     const result = await apiRequest<{
       created: number;
       published: number;
       drafts: number;
     }>(`/api/m03/classes/${classId}/schedule`, {
-      body: {
-        localStartDate: startDate,
-        rule,
-        previewHash: preview.hash,
-        publish,
-        pastReason: pastReason.trim() || undefined,
-      },
+      body,
+      idempotencyKey: idempotency.keyFor({ classId, body }),
     });
     setBusy(false);
     if (!result.ok) {
@@ -238,6 +241,7 @@ export function RecurrenceDialog({
       if (result.code === "PREVIEW_STALE") void runPreview();
       return;
     }
+    idempotency.reset();
     toast.success(
       t("m03ScheduleCreated", {
         created: result.data.created,

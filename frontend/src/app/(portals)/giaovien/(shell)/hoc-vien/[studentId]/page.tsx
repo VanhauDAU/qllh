@@ -13,17 +13,16 @@ export async function generateMetadata({
     async (actor) => (await getStudent(actor, studentId)).name,
   );
 }
+/** Tab (`?tab=`) do màn hình client tự đọc: đổi tab không gọi máy chủ. */
 export default async function StudentPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ tab?: string }>;
 }) {
-  const [{ studentId }, { tab }] = await Promise.all([params, searchParams]);
+  const { studentId } = await params;
   return (
     <PortalGuard portal="teacher">
-      <StudentDetailScreen studentId={studentId} tab={tab} />
+      <StudentDetailScreen studentId={studentId} />
     </PortalGuard>
   );
 }

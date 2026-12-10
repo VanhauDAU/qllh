@@ -1,9 +1,10 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { ClassTabProps } from "../shared/coming";
@@ -52,21 +53,14 @@ export function ClassAttendanceTab({ classId, readOnly }: ClassTabProps) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
-  const [data, setData] = useState<Matrix | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
-  const load = useCallback(async () => {
-    const r = await apiRequest<Matrix>(
-      `/api/m03/classes/${classId}/attendance/matrix`,
-    );
-    if (r.ok) {
-      setData(r.data);
-      setError(null);
-    } else setError(errorText(r.code));
-  }, [classId, errorText]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Cache: quay lại tab hiện bảng ngay rồi làm mới ngầm.
+  const matrix = useApiQuery<Matrix>(
+    `/api/m03/classes/${classId}/attendance/matrix`,
+  );
+  const data = matrix.data ?? null;
+  const error = !data && matrix.error ? errorText(matrix.error.code) : null;
+  const load = () => matrix.refetch();
   const visible = useMemo(
     () =>
       data?.lessons.filter(

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { BookOpen, Plus, School } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -18,7 +18,8 @@ import {
   TableRow,
 } from "@qllh/ui/components/table";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
@@ -50,38 +51,27 @@ type CoursePage = { items: Course[]; nextCursor: string | null };
 export function CoursesScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Course[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Course | "new" | null>(null);
   const createTrigger = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState<Course | null>(null);
   const [deleting, setDeleting] = useState<Course | null>(null);
   const [view, setView] = useViewMode("courses");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (search) params.set("q", search);
-    if (status) params.set("status", status);
-    if (cursor) params.set("cursor", cursor);
-    const result = await apiRequest<CoursePage>(`/api/m02/courses?${params}`);
-    if (result.ok) {
-      setRows(result.data.items);
-      setNextCursor(result.data.nextCursor);
-      setLoadError(null);
-    } else setLoadError(result.code);
-    setLoading(false);
-  }, [search, status, cursor]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const params = new URLSearchParams();
+  if (search) params.set("q", search);
+  if (status) params.set("status", status);
+  if (cursor) params.set("cursor", cursor);
+  // Cache theo URL: quay lại trang hiện danh sách ngay rồi làm mới ngầm.
+  const list = useApiQuery<CoursePage>(`/api/m02/courses?${params}`);
+  const rows = list.data?.items ?? [];
+  const nextCursor = list.data?.nextCursor ?? null;
+  const loading = list.isPending;
+  const loadError = list.data ? null : (list.error?.code ?? null);
+  const load = () => list.refetch();
 
   const courseHref = (course: Course) =>
     `/giaovien/khoa-hoc/${encodeURIComponent(course.id)}`;

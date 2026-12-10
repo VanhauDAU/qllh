@@ -571,6 +571,8 @@ export const coreMessages = {
     err_DELETION_REQUEST_NOT_CANCELLABLE: "Yêu cầu xóa không còn hủy được.",
     err_EMAIL_ALREADY_EXISTS: "Email này đã được sử dụng.",
     err_FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+    err_IDEMPOTENCY_CONFLICT:
+      "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang rồi thử lại.",
     err_IMAGE_REJECTED:
       "Ảnh không hợp lệ hoặc không vượt qua kiểm tra an toàn.",
     err_INTERNAL_ERROR: "Có lỗi hệ thống. Vui lòng thử lại sau.",
@@ -1395,6 +1397,8 @@ export const coreMessages = {
       "The deletion request can no longer be cancelled.",
     err_EMAIL_ALREADY_EXISTS: "This email is already in use.",
     err_FORBIDDEN: "You don't have permission to do this.",
+    err_IDEMPOTENCY_CONFLICT:
+      "This request was already sent with different data. Reload the page and try again.",
     err_IMAGE_REJECTED: "The image is invalid or failed the safety check.",
     err_INTERNAL_ERROR: "Something went wrong. Please try again later.",
     err_INVALID_AUDIENCE: "Invalid audience.",
@@ -2186,6 +2190,7 @@ export const coreMessages = {
     err_DELETION_REQUEST_NOT_CANCELLABLE: "删除申请已无法撤销。",
     err_EMAIL_ALREADY_EXISTS: "该邮箱已被使用。",
     err_FORBIDDEN: "你没有执行此操作的权限。",
+    err_IDEMPOTENCY_CONFLICT: "该请求已使用不同内容提交过，请刷新页面后重试。",
     err_IMAGE_REJECTED: "图片无效或未通过安全检查。",
     err_INTERNAL_ERROR: "系统出错，请稍后再试。",
     err_INVALID_AUDIENCE: "接收对象无效。",

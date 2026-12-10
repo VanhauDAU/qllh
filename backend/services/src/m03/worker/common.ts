@@ -238,6 +238,7 @@ export async function notify(
     kind: string;
     targetType:
       | "Lesson"
+      | "LessonAttendance"
       | "Membership"
       | "MembershipRequest"
       | "Classroom"

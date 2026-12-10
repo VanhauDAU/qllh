@@ -3,20 +3,29 @@
  * - Nhắc giáo viên học viên tạm nghỉ lâu (mỗi `student.pause_reminder_days`
  *   ngày một lần, khóa dedupe theo bucket nên chạy bù không trùng).
  * - Dọn `LessonJoinEvent` quá 180 ngày.
+ * - Cảnh báo chuyên cần (ATTENDANCE-050, mục 8.10): chỉ khi học viên VỪA vượt
+ *   ngưỡng — có cảnh báo khi tính mọi kết quả, nhưng không có khi bỏ các kết
+ *   quả lưu/sửa trong 24 giờ qua. Dedupe `membershipId + ngày`.
+ * - Dọn `AttendanceDraft` của buổi đã hủy quá 30 ngày.
  * - Sinh thêm buổi cho lịch chạy liên tục (M02 Q16, `extendOpenRecurrences`).
  *
- * Chưa làm ở đây (phụ thuộc phần điểm danh chưa có): cảnh báo chuyên cần,
- * nhắc điểm danh, dọn `AttendanceDraft` (bảng chỉ giáo viên ghi được).
+ * Nhắc giáo viên điểm danh 30 phút/24 giờ nằm ở sweeper `reminders.ts`.
  */
 import { writeOutbox } from "../../m01/shared";
 import { dbNow } from "../../m02/shared/coordinator";
 import { M03_EVENTS } from "../shared/events";
-import { readM03Setting } from "../shared/settings";
+import { readM03Setting, readM03Settings } from "../shared/settings";
+import {
+  attendanceWarning,
+  type AttendanceMark,
+  type AttendanceWarnSettings,
+} from "../attendance/reports";
 import { extendOpenRecurrences } from "../schedule/rolling";
 import { scan, system } from "./common";
 
 const DAY = 86_400_000;
 export const JOIN_EVENT_RETENTION_DAYS = 180;
+export const DRAFT_RETENTION_DAYS = 30;
 const BATCH = 500;
 
 /** Bucket nhắc: số chu kỳ `days` ngày kể từ lúc bắt đầu tạm nghỉ. */
@@ -40,9 +49,13 @@ export async function runM03DailyJobs(at?: Date) {
   const result = {
     pauseReminders: 0,
     joinEventsDeleted: 0,
+    attendanceWarnings: 0,
+    draftsDeleted: 0,
     lessonsExtended: 0,
     failed: 0,
   };
+  const day = now.toISOString().slice(0, 10);
+  const draftCutoff = new Date(now.getTime() - DRAFT_RETENTION_DAYS * DAY);
   const pauseCutoff = new Date(now.getTime() - days * DAY);
   const joinCutoff = new Date(now.getTime() - JOIN_EVENT_RETENTION_DAYS * DAY);
 
@@ -104,6 +117,25 @@ export async function runM03DailyJobs(at?: Date) {
             })
           ).count,
       );
+      result.attendanceWarnings += await system(workspaceId, requestId, (tx) =>
+        attendanceWarnings(tx, workspaceId, now, day),
+      );
+      result.draftsDeleted += await system(
+        workspaceId,
+        requestId,
+        async (tx) =>
+          (
+            await tx.attendanceDraft.deleteMany({
+              where: {
+                workspaceId,
+                lesson: {
+                  status: "CANCELLED",
+                  cancelledAt: { lt: draftCutoff },
+                },
+              },
+            })
+          ).count,
+      );
     } catch {
       // Một workspace lỗi không chặn các workspace khác; lượt sau chạy lại.
       result.failed += 1;
@@ -117,4 +149,83 @@ export async function runM03DailyJobs(at?: Date) {
     }
   }
   return result;
+}
+
+type Tx = Parameters<Parameters<typeof system>[2]>[0];
+
+/**
+ * Ghi outbox cảnh báo chuyên cần cho học viên ACTIVE (lớp ACTIVE) vừa vượt
+ * ngưỡng. Kết quả hợp lệ = chưa vô hiệu, roster đủ điều kiện, buổi chưa hủy.
+ * Không đổi membership; chỉ báo cho giáo viên (N22).
+ */
+async function attendanceWarnings(
+  tx: Tx,
+  workspaceId: string,
+  now: Date,
+  day: string,
+) {
+  const settings: AttendanceWarnSettings = await readM03Settings(tx, [
+    "attendance.warn_rate_percent",
+    "attendance.warn_min_recorded",
+    "attendance.warn_consecutive_unexcused",
+  ]);
+  const rows = await tx.attendance.findMany({
+    where: {
+      workspaceId,
+      voidedAt: null,
+      roster: {
+        eligible: true,
+        lesson: { status: { not: "CANCELLED" } },
+        membership: { status: "ACTIVE", classroom: { status: "ACTIVE" } },
+      },
+    },
+    select: {
+      status: true,
+      recordedAt: true,
+      roster: {
+        select: {
+          membershipId: true,
+          membership: { select: { classId: true } },
+          lesson: { select: { startsAt: true } },
+        },
+      },
+    },
+  });
+  const byMember = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const list = byMember.get(row.roster.membershipId) ?? [];
+    list.push(row);
+    byMember.set(row.roster.membershipId, list);
+  }
+  const recent = new Date(now.getTime() - DAY);
+  let sent = 0;
+  for (const [membershipId, list] of byMember) {
+    list.sort(
+      (a, b) =>
+        a.roster.lesson.startsAt.getTime() - b.roster.lesson.startsAt.getTime(),
+    );
+    const marks = list.map((row) => row.status as AttendanceMark);
+    if (!attendanceWarning(marks, settings)) continue;
+    const before = list
+      .filter((row) => row.recordedAt < recent)
+      .map((row) => row.status as AttendanceMark);
+    if (attendanceWarning(before, settings)) continue;
+    const dedupeKey = `${M03_EVENTS.attendanceWarning}:${membershipId}:${day}`;
+    const exists = await tx.outboxEvent.findUnique({
+      where: { dedupeKey },
+      select: { id: true },
+    });
+    if (exists) continue;
+    await writeOutbox(tx, {
+      type: M03_EVENTS.attendanceWarning,
+      dedupeKey,
+      payload: {
+        workspaceId,
+        classId: list[0]!.roster.membership.classId,
+        membershipId,
+      },
+    });
+    sent += 1;
+  }
+  return sent;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Trash2 } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -11,6 +11,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { useLessonTime } from "./schedule-parts";
 
 export type Holiday = {
@@ -38,21 +39,24 @@ export function HolidaysEditor({
   const errorText = useErrorText();
   const time = useLessonTime();
   const [year, setYear] = useState(() => new Date().getFullYear());
-  const [rows, setRows] = useState<Holiday[] | null>(null);
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const admin = endpoint === "/api/m03/admin/holidays";
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<Holiday[]>(`${endpoint}?year=${year}`);
-    if (result.ok) setRows(result.data);
-    else toast.error(errorText(result.code));
-  }, [endpoint, year, errorText]);
-
+  // Cache theo năm (dùng chung với cảnh báo ngày nghỉ trong hộp thoại buổi
+  // học); đổi năm giữ danh sách cũ trong lúc tải năm mới.
+  const query = useApiQuery<Holiday[]>(`${endpoint}?year=${year}`, {
+    keepPrevious: true,
+  });
+  const rows = query.data ?? null;
+  const failed = query.error?.code;
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (failed) toast.error(errorText(failed));
+    // Chỉ báo một lần mỗi lỗi; errorText đổi theo locale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed]);
+  const load = () => query.refetch();
 
   async function add(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

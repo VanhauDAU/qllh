@@ -1,11 +1,12 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { MemberSectionProps } from "../shared/coming";
@@ -40,38 +41,33 @@ type Absence = {
   needsReconfirm: boolean;
   version: number;
 };
+/**
+ * Lịch, kết quả điểm danh và báo vắng của một lớp học viên. Cache theo URL
+ * (dùng chung với tab Lịch học): đổi qua lại giữa các tab hiện ngay rồi làm
+ * mới ngầm.
+ */
 function useMemberData(membershipId: string) {
   const errorText = useErrorText();
-  const [lessons, setLessons] = useState<Schedule | null>(null);
-  const [results, setResults] = useState<Result[] | null>(null);
-  const [absences, setAbsences] = useState<Absence[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const [s, r, a] = await Promise.all([
-      apiRequest<Schedule>(
-        `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
-      ),
-      apiRequest<Result[]>(
-        `/api/m03/me/attendance?membershipId=${encodeURIComponent(membershipId)}`,
-      ),
-      apiRequest<Absence[]>(
-        `/api/m03/me/absences?membershipId=${encodeURIComponent(membershipId)}`,
-      ),
-    ]);
-    if (s.ok && r.ok && a.ok) {
-      setLessons(s.data);
-      setResults(r.data);
-      setAbsences(a.data);
-      setError(null);
-    } else
-      setError(
-        errorText(!s.ok ? s.code : !r.ok ? r.code : !a.ok ? a.code : ""),
-      );
-  }, [membershipId, errorText]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  return { lessons, results, absences, error, load };
+  const id = encodeURIComponent(membershipId);
+  const lessonsQuery = useApiQuery<Schedule>(
+    `/api/m03/me/lessons?membershipId=${id}`,
+  );
+  const resultsQuery = useApiQuery<Result[]>(
+    `/api/m03/me/attendance?membershipId=${id}`,
+  );
+  const absencesQuery = useApiQuery<Absence[]>(
+    `/api/m03/me/absences?membershipId=${id}`,
+  );
+  const queries = [lessonsQuery, resultsQuery, absencesQuery];
+  const failed = queries.find((query) => !query.data && query.error)?.error;
+  const load = () => Promise.all(queries.map((query) => query.refetch()));
+  return {
+    lessons: lessonsQuery.data ?? null,
+    results: resultsQuery.data ?? null,
+    absences: absencesQuery.data ?? null,
+    error: failed ? errorText(failed.code) : null,
+    load,
+  };
 }
 function LoadingError({
   error,
@@ -280,6 +276,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
+  const idempotency = useIdempotencyKey();
   const { lessons, absences, error, load } = useMemberData(membershipId);
   const [selected, setSelected] = useState<string[]>([]);
   const [reason, setReason] = useState("");
@@ -303,12 +300,15 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
     ok ? toast.success(text) : toast.error(errorText(code));
   async function submit() {
     setSending(true);
+    const body = { membershipId, lessonIds: selected, reason };
     const r = await apiRequest("/api/m03/me/absences", {
-      body: { membershipId, lessonIds: selected, reason },
+      body,
+      idempotencyKey: idempotency.keyFor(body),
     });
     setSending(false);
     notify(r.ok, r.ok ? "" : r.code, t("m03AttendanceAbsenceSent"));
     if (r.ok) {
+      idempotency.reset();
       setSelected([]);
       setReason("");
       void load();

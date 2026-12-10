@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -12,6 +12,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
@@ -57,28 +58,18 @@ const ACTION_HINT: Record<LifecycleAction, string> = {
 /**
  * Chi tiết lớp: đầu trang (thông tin nhanh + một hành động chính), 11 tab
  * (CLASS-033), mỗi tab một mục đích. Mẫu chuẩn cho các trang chi tiết khác.
+ * Tab (`?tab=`) và mục cài đặt (`?muc=`) đọc từ URL phía client: đổi tab tức
+ * thì, không gọi lại máy chủ; dữ liệu cache theo URL API nên quay lại tab cũ
+ * hiện ngay.
  */
-export function ClassDetailScreen({
-  classId,
-  tab,
-  section,
-}: {
-  classId: string;
-  tab?: string;
-  section?: string;
-}) {
+export function ClassDetailScreen({ classId }: { classId: string }) {
   const t = useTranslations();
   const feeText = useFeeText();
   const errorText = useErrorText();
   const router = useRouter();
-  const [detail, setDetail] = useState<ClassDetail | null>(null);
-  const [stats, setStats] = useState<ClassStats | null>(null);
-  const [students, setStudents] = useState<ClassStudent[] | null>(null);
-  const [courses, setCourses] = useState<
-    Array<{ id: string; name: string; status: string }>
-  >([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const tab = searchParams.get("tab") ?? undefined;
+  const section = searchParams.get("muc") ?? undefined;
   const [confirm, setConfirm] = useState<LifecycleAction | null>(null);
   const [preview, setPreview] = useState<CompletionPreview | null>(null);
   const [completionMode, setCompletionMode] = useState("RESULTS_ONLY");
@@ -94,46 +85,28 @@ export function ClassDetailScreen({
   const active = pickTab(tabs, tab);
   const activeTab = CLASS_TABS.find((item) => item.id === active)!;
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<ClassDetail>(
-      `/api/m02/classes/${encodeURIComponent(classId)}`,
-    );
-    if (result.ok) {
-      setDetail(result.data);
-      setError(null);
-    } else setError(result.code);
-    setLoading(false);
-  }, [classId]);
-  const loadStats = useCallback(async () => {
-    const result = await apiRequest<ClassStats>(
-      `/api/m02/classes/${encodeURIComponent(classId)}/stats`,
-    );
-    if (result.ok) setStats(result.data);
-  }, [classId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const loadStudents = useCallback(
-    () =>
-      apiRequest<ClassStudent[]>(
-        `/api/m02/classes/${encodeURIComponent(classId)}/students`,
-      ).then((result) => {
-        if (result.ok) setStudents(result.data);
-      }),
-    [classId],
+  const base = `/api/m02/classes/${encodeURIComponent(classId)}`;
+  const detailQuery = useApiQuery<ClassDetail>(base);
+  const detail = detailQuery.data ?? null;
+  const statsQuery = useApiQuery<ClassStats>(
+    active === "tong-quan" ? `${base}/stats` : null,
   );
-  useEffect(() => {
-    if (active === "tong-quan") void loadStats();
-    if (active === "hoc-vien" || confirm === "reopen") void loadStudents();
-  }, [active, confirm, loadStats, loadStudents]);
-  useEffect(() => {
-    if (active !== "cai-dat" || detail?.status !== "DRAFT") return;
-    void apiRequest<{
-      items: Array<{ id: string; name: string; status: string }>;
-    }>("/api/m02/courses?status=ACTIVE&limit=100").then((result) => {
-      if (result.ok) setCourses(result.data.items);
-    });
-  }, [active, detail?.status]);
+  const stats = statsQuery.data ?? null;
+  const studentsQuery = useApiQuery<ClassStudent[]>(
+    active === "hoc-vien" || confirm === "reopen" ? `${base}/students` : null,
+  );
+  const students = studentsQuery.data ?? null;
+  const coursesQuery = useApiQuery<{
+    items: Array<{ id: string; name: string; status: string }>;
+  }>(
+    active === "cai-dat" && detail?.status === "DRAFT"
+      ? "/api/m02/courses?status=ACTIVE&limit=100"
+      : null,
+  );
+  const courses = coursesQuery.data?.items ?? [];
+  const load = () => detailQuery.refetch();
+  const loadStats = () => statsQuery.refetch();
+  const loadStudents = () => studentsQuery.refetch();
   useEffect(() => {
     if (confirm !== "complete") return;
     void apiRequest<CompletionPreview>(
@@ -163,7 +136,7 @@ export function ClassDetailScreen({
       fallbackLabel={t("m02ClassroomsClassesTitle")}
     />
   );
-  if (loading)
+  if (detailQuery.isPending)
     return (
       <div>
         {back}
@@ -174,13 +147,13 @@ export function ClassDetailScreen({
         />
       </div>
     );
-  if (error || !detail)
+  if (!detail)
     return (
       <div>
         {back}
         <MascotNotice
           variant="error"
-          title={errorText(error ?? "NOT_FOUND")}
+          title={errorText(detailQuery.error?.code ?? "NOT_FOUND")}
           action={
             <Button onClick={() => void load()}>
               {t("m02ClassroomsRetry")}
@@ -203,6 +176,7 @@ export function ClassDetailScreen({
         active={active}
         label={t("m02ClassroomsClassesTitle")}
         variant="pills"
+        shallow
       />
 
       {active === "tong-quan" && (
@@ -285,7 +259,6 @@ export function ClassDetailScreen({
         reason={false}
         onSubmit={async () => {
           if (!confirm) return { ok: false, code: "BAD_REQUEST" };
-          const base = `/api/m02/classes/${encodeURIComponent(classId)}`;
           const path = confirm === "delete" ? base : `${base}/${confirm}`;
           const body =
             confirm === "complete"

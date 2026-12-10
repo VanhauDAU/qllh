@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   CalendarOff,
@@ -22,6 +22,7 @@ import {
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { ClassTabProps } from "../shared/coming";
@@ -82,25 +83,17 @@ export function ClassScheduleTab({
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const [data, setData] = useState<ClassLessons | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("upcoming");
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<ClassLessons>(
-      `/api/m03/classes/${classId}/lessons`,
-    );
-    if (result.ok) {
-      setData(result.data);
-      setError(null);
-    } else setError(errorText(result.code));
-  }, [classId, errorText]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Cache: quay lại tab Lịch học hiện danh sách buổi ngay rồi làm mới ngầm.
+  const lessons = useApiQuery<ClassLessons>(
+    `/api/m03/classes/${classId}/lessons`,
+  );
+  const data = lessons.data ?? null;
+  const error = !data && lessons.error ? errorText(lessons.error.code) : null;
+  const load = () => lessons.refetch();
   const actions = useLessonActions({
     now: data ? new Date(data.now).getTime() : 0,
     onChanged: () => void load(),

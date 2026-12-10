@@ -86,6 +86,8 @@ const M03_ATTENDANCE_KINDS = new Set([
   "dispute_withdrawn",
   "dispute_resolved_changed",
   "dispute_resolved_unchanged",
+  "attendance_due",
+  "attendance_warning",
 ]);
 
 const POLL_MS = 60_000;

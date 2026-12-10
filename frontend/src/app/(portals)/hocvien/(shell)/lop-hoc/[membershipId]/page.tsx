@@ -4,17 +4,16 @@ import { titleFrom } from "@/lib/page-metadata";
 
 export const generateMetadata = titleFrom("m03StudentClassTitle");
 
+/** Tab (`?tab=`) do màn hình client tự đọc: đổi tab không gọi máy chủ. */
 export default async function StudentClassPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ membershipId: string }>;
-  searchParams: Promise<{ tab?: string }>;
 }) {
-  const [{ membershipId }, { tab }] = await Promise.all([params, searchParams]);
+  const { membershipId } = await params;
   return (
     <PortalGuard portal="student">
-      <StudentClassScreen membershipId={membershipId} tab={tab} />
+      <StudentClassScreen membershipId={membershipId} />
     </PortalGuard>
   );
 }

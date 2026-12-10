@@ -16,6 +16,11 @@ import {
 } from "@qllh/domain";
 import type { Prisma } from "@qllh/database";
 import {
+  withIdempotency,
+  type IdempotencyGuard,
+  type IdempotencyOptions,
+} from "../../m01/shared";
+import {
   dbNow,
   m02Error,
   teacherTransaction,
@@ -542,45 +547,66 @@ export async function createSchedule(
   actor: M02Actor,
   classId: string,
   rawInput: unknown,
+  options?: IdempotencyOptions,
 ) {
   idSchema.parse(classId);
   const input = scheduleCreateSchema.parse(rawInput);
+  return withIdempotency(
+    {
+      actorId: actor.id,
+      operation: "m03.schedule.create",
+      key: options?.idempotencyKey,
+      payload: { classId, input },
+    },
+    (guard) => createScheduleOnce(actor, classId, input, guard),
+  );
+}
+
+function createScheduleOnce(
+  actor: M02Actor,
+  classId: string,
+  input: z.infer<typeof scheduleCreateSchema>,
+  guard: IdempotencyGuard,
+) {
   return mapScheduleErrors(() =>
     teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
-      lockClass(tx, workspaceId, [classId], async (lock) => {
-        const classroom = await classForSchedule(tx, workspaceId, classId);
-        if (classroom.status !== "DRAFT" && classroom.status !== "ACTIVE")
-          throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_STATE" });
-        if (input.publish && classroom.status !== "ACTIVE")
-          throw m03Error("LESSON_STATE_INVALID", {
-            reason: "CLASS_NOT_ACTIVE",
+      guard(tx, () =>
+        lockClass(tx, workspaceId, [classId], async (lock) => {
+          const classroom = await classForSchedule(tx, workspaceId, classId);
+          if (classroom.status !== "DRAFT" && classroom.status !== "ACTIVE")
+            throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_STATE" });
+          if (input.publish && classroom.status !== "ACTIVE")
+            throw m03Error("LESSON_STATE_INVALID", {
+              reason: "CLASS_NOT_ACTIVE",
+            });
+          const timezone = input.timezone ?? classroom.timezone;
+          const preview = await computePreview(tx, {
+            workspaceId,
+            classroom,
+            localStartDate: input.localStartDate,
+            rule: input.rule,
+            timezone,
+            viewerTimezone: input.viewerTimezone,
+            now: lock.now,
           });
-        const timezone = input.timezone ?? classroom.timezone;
-        const preview = await computePreview(tx, {
-          workspaceId,
-          classroom,
-          localStartDate: input.localStartDate,
-          rule: input.rule,
-          timezone,
-          viewerTimezone: input.viewerTimezone,
-          now: lock.now,
-        });
-        if (preview.hash !== input.previewHash) throw m03Error("PREVIEW_STALE");
-        assertPreviewAllowed(preview, input);
-        return insertSchedule(tx, {
-          actor,
-          workspaceId,
-          classroom,
-          localStartDate: input.localStartDate,
-          rule: input.rule,
-          timezone,
-          preview,
-          publish: input.publish,
-          pastReason: input.pastReason ?? null,
-          title: input.title ?? null,
-          now: lock.now,
-        });
-      }),
+          if (preview.hash !== input.previewHash)
+            throw m03Error("PREVIEW_STALE");
+          assertPreviewAllowed(preview, input);
+          return insertSchedule(tx, {
+            actor,
+            workspaceId,
+            classroom,
+            localStartDate: input.localStartDate,
+            rule: input.rule,
+            timezone,
+            preview,
+            publish: input.publish,
+            pastReason: input.pastReason ?? null,
+            title: input.title ?? null,
+            now: lock.now,
+          });
+        }),
+      ),
     ),
   );
 }
