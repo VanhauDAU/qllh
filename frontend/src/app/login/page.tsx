@@ -1,12 +1,61 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { portalPaths } from "@/features/portals/paths";
+import { getTranslations } from "next-intl/server";
+import { getM01Actor } from "@qllh/backend/m01";
+import type { MessageKey } from "@qllh/i18n";
+import { AuthShell } from "@/components/auth-shell";
+import { portalPathForRole } from "@/features/portals/paths";
+import { LeaveStaleShell } from "@/features/portals/layout/shell-context";
+import { LoginForm } from "@/features/portals/shared/login-form";
+import { titleFrom } from "@/lib/page-metadata";
 
-export default async function LoginRedirectPage({
+export const generateMetadata = titleFrom("login");
+
+/**
+ * Cổng đăng nhập duy nhất: mỗi tài khoản chỉ có một vai trò nên sau khi đăng
+ * nhập (mật khẩu hoặc Google) hệ thống tự đưa vào cổng của vai trò đó.
+ * `?error=` do Better Auth gắn khi đăng nhập Google thất bại.
+ */
+export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ portal?: string }>;
+  searchParams: Promise<{ error?: string | string[] }>;
 }) {
-  const { portal } = await searchParams;
-  if (portal === "teacher" || portal === "admin") redirect(portalPaths[portal]);
-  redirect(portalPaths.student);
+  const actor = await getM01Actor(await headers()).catch(() => null);
+  if (actor) redirect(portalPathForRole(actor.role));
+
+  const [t, { error }] = await Promise.all([getTranslations(), searchParams]);
+  const code = Array.isArray(error) ? error.at(-1) : error;
+  const key = `err_${code}` as MessageKey;
+  const googleError = code
+    ? t.has(key)
+      ? t(key)
+      : t("err_GOOGLE_SIGN_IN_FAILED")
+    : undefined;
+
+  return (
+    <AuthShell login>
+      <LeaveStaleShell />
+      <LoginForm
+        initialError={googleError}
+        labels={{
+          heading: t("loginTitle"),
+          description: t("loginDesc"),
+          email: t("email"),
+          emailPlaceholder: t("emailPlaceholder"),
+          password: t("password"),
+          login: t("login"),
+          remember: t("rememberMe"),
+          orContinueWith: t("orContinueWith"),
+          google: t("signInGoogle"),
+          error: t("error"),
+          devices: t("devices"),
+          revoke: t("revoke"),
+          forgotPassword: t("forgotPassword"),
+          footerPrompt: t("haveInviteCode"),
+          footerLinkText: t("activateLink"),
+        }}
+      />
+    </AuthShell>
+  );
 }

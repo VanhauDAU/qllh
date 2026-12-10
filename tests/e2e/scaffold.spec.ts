@@ -6,7 +6,7 @@ test("theme persists, follows system and all three languages render", async ({
 }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await expect(page).toHaveURL(/\/hocvien$/);
+  await expect(page).toHaveURL(/\/login$/);
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("combobox", { name: "Giao diện" }).selectOption("light");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
@@ -21,12 +21,10 @@ test("theme persists, follows system and all three languages render", async ({
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.getByRole("combobox", { name: "Ngôn ngữ" }).selectOption("en");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(
-    page.getByRole("heading", { name: "Student sign in" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await page.getByRole("combobox", { name: "Language" }).selectOption("zh-CN");
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await expect(page.getByRole("heading", { name: "学员登录" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   expect(
@@ -40,9 +38,9 @@ test("theme persists, follows system and all three languages render", async ({
   });
 });
 
-test("all three portals are accessible in both themes", async ({ page }) => {
+test("one login page serves every portal in both themes", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/hocvien$/);
+  await expect(page).toHaveURL(/\/login$/);
   for (const theme of ["light", "dark"]) {
     await page.getByRole("combobox", { name: "Giao diện" }).selectOption(theme);
     await expect(page.getByRole("button", { name: "Đăng nhập" })).toHaveCSS(
@@ -62,30 +60,22 @@ test("all three portals are accessible in both themes", async ({ page }) => {
   }
 
   await expect(
-    page.getByRole("heading", { name: "Đăng nhập học viên" }),
+    page.getByRole("heading", { name: "Đăng nhập", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeEnabled();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Mật khẩu")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
 
-  await page.goto("/giaovien");
-  await expect(page).toHaveURL(/\/giaovien$/);
-  await expect(
-    page.getByRole("heading", { name: "Đăng nhập giáo viên" }),
-  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Kích hoạt tài khoản" }),
   ).toHaveAttribute("href", "/giaovien/activate");
 
-  await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin$/);
-  await expect(
-    page.getByRole("heading", { name: "Đăng nhập quản trị" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Kích hoạt quản trị viên" }),
-  ).toHaveAttribute("href", "/admin/activate");
+  // Mỗi tài khoản chỉ thuộc một vai trò: mọi cổng đều dùng chung /login.
+  for (const portal of ["/hocvien", "/giaovien", "/admin"]) {
+    await page.goto(portal);
+    await expect(page).toHaveURL(/\/login$/);
+  }
   expect(
     (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze())
       .violations,
@@ -100,7 +90,7 @@ test("legacy auth links resolve inside their portal", async ({ page }) => {
   await page.goto("/two-factor");
   await expect(page).toHaveURL(/\/admin\/two-factor$/);
   await page.goto("/account");
-  await expect(page).toHaveURL(/\/hocvien$/);
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("public account registration stays closed", async ({ request }) => {

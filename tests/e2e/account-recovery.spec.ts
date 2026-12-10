@@ -22,9 +22,9 @@ async function violations(page: Page) {
 test("forgot password is reachable from login and never reveals accounts", async ({
   page,
 }) => {
-  await page.goto("/hocvien");
+  await page.goto("/login");
   await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
-  await expect(page).toHaveURL(/\/forgot-password\?portal=student$/);
+  await expect(page).toHaveURL(/\/forgot-password$/);
   await freezeMotion(page);
   await expect(
     page.getByRole("heading", { name: "Quên mật khẩu" }),
@@ -51,7 +51,7 @@ test("forgot password is reachable from login and never reveals accounts", async
 test("rate-limited reset shows a readable error toast in light and dark", async ({
   page,
 }) => {
-  await page.goto("/forgot-password?portal=student");
+  await page.goto("/forgot-password");
   // Làm cạn giới hạn tần suất bằng request trực tiếp để giao diện chắc chắn
   // hiện toast lỗi (richColors) sau một lần bấm.
   for (let index = 0; index < 8; index += 1)
@@ -63,7 +63,7 @@ test("rate-limited reset shows a readable error toast in light and dark", async 
     });
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.goto("/forgot-password?portal=student");
+    await page.goto("/forgot-password");
     await freezeMotion(page);
     await page
       .getByRole("textbox", { name: "Email" })
@@ -74,13 +74,6 @@ test("rate-limited reset shows a readable error toast in light and dark", async 
     await expect(toast).toHaveAttribute("data-mounted", "true");
     expect(await violations(page), theme).toEqual([]);
   }
-});
-
-test("admin login has no self-service password reset", async ({ page }) => {
-  await page.goto("/admin");
-  await expect(page.getByRole("link", { name: "Quên mật khẩu?" })).toHaveCount(
-    0,
-  );
 });
 
 test("reset and role-change links explain an invalid token in every language", async ({

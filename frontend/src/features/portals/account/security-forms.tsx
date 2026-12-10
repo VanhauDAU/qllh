@@ -155,8 +155,11 @@ export function EmailForm() {
   );
 }
 
-/** Tài khoản đăng nhập liên kết (mật khẩu, Google); luôn giữ ít nhất một. */
-export function LinkedAccounts() {
+/**
+ * Tài khoản đăng nhập liên kết (mật khẩu, Google); luôn giữ ít nhất một.
+ * Admin không liên kết được Google vì phải đăng nhập bằng mật khẩu + TOTP.
+ */
+export function LinkedAccounts({ allowGoogle }: { allowGoogle: boolean }) {
   const t = useTranslations();
   const [accounts, setAccounts] = useState<LinkedAccount[] | null>(null);
   const { pending, run } = useFormSubmit();
@@ -210,7 +213,9 @@ export function LinkedAccounts() {
           ))}
         </ul>
       )}
-      {accounts && !accounts.some((item) => item.providerId === "google") ? (
+      {allowGoogle &&
+      accounts &&
+      !accounts.some((item) => item.providerId === "google") ? (
         <div>
           <Button
             variant="outline"

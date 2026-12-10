@@ -25,7 +25,7 @@ export default async function ActivatePage({
       </div>
       <ActivationForm
         token={token}
-        loginHref="/giaovien"
+        loginHref="/login"
         labels={{
           token: t("activationToken"),
           tokenPlaceholder: t("activationTokenPlaceholder"),
@@ -44,7 +44,7 @@ export default async function ActivatePage({
       <div className="auth-links">
         <div className="auth-link-row">
           <span>{t("haveAccount")}</span>
-          <Link className="text-link" href="/giaovien">
+          <Link className="text-link" href="/login">
             {t("backToLogin")}
           </Link>
         </div>
