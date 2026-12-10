@@ -24,6 +24,16 @@ export function startOfZonedDay(date: Date, timeZone: string) {
   return new Date(date.getTime() - elapsed);
 }
 
+/** Khóa ngày `YYYY-MM-DD` theo múi giờ người xem. */
+export function zonedDayKey(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 export function zonedHour(date: Date, timeZone: string) {
   return Number(
     new Intl.DateTimeFormat("en-US", {
@@ -59,15 +69,11 @@ export function Kpi({
         <Icon aria-hidden className="size-4 shrink-0 text-primary" />
         <span className="truncate">{label}</span>
       </span>
-      <span className="flex items-baseline gap-1.5">
-        <span className="text-xl font-semibold tabular-nums sm:text-2xl">
-          {value}
-        </span>
-        {detail ? (
-          <span className="truncate text-xs text-muted-foreground">
-            {detail}
-          </span>
-        ) : null}
+      <span className="truncate text-xl font-semibold tabular-nums sm:text-2xl">
+        {value}
+      </span>
+      <span className="min-h-4 truncate text-xs text-muted-foreground">
+        {detail}
       </span>
       {ratio !== undefined ? (
         <span
