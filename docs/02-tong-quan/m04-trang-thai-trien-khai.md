@@ -4,20 +4,20 @@ Ngày 10/12/2026. Trạng thái: **chưa nghiệm thu hoàn tất**. Các nhánh
 
 ## Bằng chứng chạy trên `dev`
 
-Worktree nghiệm thu từ `origin/dev` tại commit `1d1306d`. PostgreSQL và RustFS local đang chạy; lượt integration cuối đặt `VIRUS_SCANNER=none` theo ADR 0007. Không dùng dữ liệu thật. Đã chạy:
+Worktree nghiệm thu tạo từ `origin/dev` tại `1d1306d`, sau đó gộp `origin/dev` mới tại `7a1c8f0` (PR #81). PostgreSQL và RustFS local đang chạy; lượt integration cuối đặt `VIRUS_SCANNER=none` theo ADR 0007. Không dùng dữ liệu thật. Đã chạy:
 
-| Cổng                                                                    | Kết quả                                                                                                                                                                                                      |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm lint`                                                             | PASS                                                                                                                                                                                                         |
-| `pnpm typecheck`                                                        | PASS (7 package; Turbo cache)                                                                                                                                                                                |
-| `pnpm format:check`                                                     | PASS                                                                                                                                                                                                         |
-| `pnpm test`                                                             | PASS, 248/248                                                                                                                                                                                                |
-| `pnpm test:integration`                                                 | PASS, 207/207 sau khi thêm ca nghiệm thu mới (`VIRUS_SCANNER=none`)                                                                                                                                          |
-| `pnpm test:integration tests/integration/m04-acceptance-access.test.ts` | PASS, 1/1: Range 206 và thu hồi quyền ở yêu cầu kế tiếp                                                                                                                                                      |
-| `pnpm build`                                                            | PASS (Turbo cache)                                                                                                                                                                                           |
-| E2E M04 trên build production, 1 worker, desktop/mobile                 | 14/16 PASS lần đầu ở cổng 3100; 2 ca upload ảnh thất bại do CORS local chỉ cho cổng 3000. Sau khi cấu hình RustFS cho cả 3000 và 3100, chạy lại đúng 2 ca: 2/2 PASS. Tất cả 16 ca đã PASS qua hai lượt chạy. |
+| Cổng                                                                    | Kết quả                                                                                                                                  |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                                                             | PASS                                                                                                                                     |
+| `pnpm typecheck`                                                        | PASS (7 package; Turbo cache)                                                                                                            |
+| `pnpm format:check`                                                     | PASS                                                                                                                                     |
+| `pnpm test`                                                             | PASS, 249/249 sau khi gộp PR #81                                                                                                         |
+| `pnpm test:integration`                                                 | PASS, 207/207 sau khi thêm ca nghiệm thu mới (`VIRUS_SCANNER=none`)                                                                      |
+| `pnpm test:integration tests/integration/m04-acceptance-access.test.ts` | PASS, 1/1: Range 206 và thu hồi quyền ở yêu cầu kế tiếp                                                                                  |
+| `pnpm build`                                                            | PASS (gồm lần chạy lại sau PR #81; một phần dùng Turbo cache)                                                                            |
+| E2E M04 trên build production, 1 worker, desktop/mobile                 | PASS, 16/16 trong một lượt sau PR #81. Test đợi metadata trước axe và bảo đảm CORS RustFS local chứa origin đang chạy trước khi tải ảnh. |
 
-E2E hiện có kiểm giao diện Việt/Anh/Trung giản thể, Sáng/Tối/Theo thiết bị, mobile 390 px và axe ở các màn được ghé. Chưa chạy E2E chéo đầy đủ theo ma trận thiết kế. Cấu hình CORS sửa chỉ ở RustFS local; chưa kiểm R2 production.
+E2E hiện có kiểm giao diện Việt/Anh/Trung giản thể, Sáng/Tối/Theo thiết bị, mobile 390 px và axe ở các màn được ghé. Chưa chạy E2E chéo đầy đủ theo ma trận thiết kế. CORS của RustFS local là tài nguyên dùng chung; ca upload E2E bổ sung origin của worktree mà vẫn giữ origin cũ. Chưa kiểm R2 production.
 
 ## Đối chiếu tiêu chí
 

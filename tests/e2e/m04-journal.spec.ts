@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import sharp from "../../backend/services/node_modules/sharp/dist/index.mjs";
 import {
   DeleteObjectCommand,
+  GetBucketCorsCommand,
   ListObjectsV2Command,
+  PutBucketCorsCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import AxeBuilder from "@axe-core/playwright";
@@ -56,6 +58,8 @@ async function signIn(page: Page) {
 }
 
 async function audit(page: Page) {
+  // Next.js gửi metadata bất đồng bộ; đợi tiêu đề trước khi chạy axe.
+  await expect.poll(() => page.title(), { timeout: 15_000 }).not.toBe("");
   const report = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
@@ -486,6 +490,33 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
   })
     .png()
     .toBuffer();
+  // RustFS local dùng chung giữa các worktree; giữ cả origin của E2E trước PUT.
+  const bucket = m04Bucket();
+  const cors = await m04Storage.send(
+    new GetBucketCorsCommand({ Bucket: bucket }),
+  );
+  const uploadOrigin = new URL(
+    info.project.use.baseURL ?? "http://localhost:3000",
+  ).origin;
+  const origins = [
+    ...new Set([...(cors.CORSRules?.[0]?.AllowedOrigins ?? []), uploadOrigin]),
+  ];
+  await m04Storage.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedOrigins: origins,
+            AllowedMethods: ["PUT", "GET", "HEAD"],
+            AllowedHeaders: ["content-type"],
+            ExposeHeaders: ["etag"],
+            MaxAgeSeconds: 600,
+          },
+        ],
+      },
+    }),
+  );
   await page
     .locator('input[type="file"][accept*=".png"]')
     .setInputFiles({ name: "anh-lop.png", mimeType: "image/png", buffer: png });
