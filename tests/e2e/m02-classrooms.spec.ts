@@ -85,8 +85,11 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .fill(ids.email("classroom-ui"));
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  // Tên workspace hiện ở thương hiệu sidebar sau khi đăng nhập.
-  await expect(page.getByText(`Lớp UI ${suffix}`).first()).toBeVisible();
+  // Trang Tổng quan chào giáo viên bằng tên; sidebar (chứa tên workspace) bị
+  // ẩn trên điện thoại nên không dùng nó để xác nhận đã đăng nhập.
+  await expect(
+    page.getByRole("heading", { level: 1, name: `Giáo viên ${suffix}` }),
+  ).toBeVisible();
   await page.goto("/giaovien/khoa-hoc");
   await page.getByRole("button", { name: "Tạo khóa học" }).click();
   await page
