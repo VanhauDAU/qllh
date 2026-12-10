@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveLocale } from "@/lib/actions";
 import { applyTheme } from "@/lib/theme-client";
 import type { Theme } from "@qllh/domain";
+import { MascotSoundToggle } from "@/features/mascot/components/MascotSoundToggle";
 export function Preferences({ initialTheme }: { initialTheme: Theme }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -45,6 +46,7 @@ export function Preferences({ initialTheme }: { initialTheme: Theme }) {
           <option value="zh-CN">简体中文</option>
         </select>
       </label>
+      <MascotSoundToggle />
     </div>
   );
 }

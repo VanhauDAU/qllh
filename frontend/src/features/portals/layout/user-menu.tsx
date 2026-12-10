@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
+import { useMascotSound } from "@/features/mascot";
 import type { PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
 import { portalRoleLabel } from "./portal-labels";
@@ -29,6 +30,8 @@ export type PortalUser = {
   email: string;
   image?: string | null;
 };
+
+const GOODBYE_WAIT_MS = 2200;
 
 function initials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -58,15 +61,29 @@ export function UserMenu({
 }) {
   const t = useTranslations();
   const [signingOut, setSigningOut] = useState(false);
+  const sound = useMascotSound();
 
   async function signOut() {
     setSigningOut(true);
-    await authClient.signOut();
+    // Pinky chào tạm biệt trong lúc đăng xuất; chỉ chờ phần câu nói còn lại
+    // (tối đa GOODBYE_WAIT_MS) để không chặn người dùng lâu.
+    const started = Date.now();
+    const [spoken] = await Promise.all([
+      sound.play("goodbye"),
+      authClient.signOut(),
+    ]);
+    const remaining =
+      Math.min(spoken, GOODBYE_WAIT_MS) - (Date.now() - started);
+    if (remaining > 0) await new Promise((r) => setTimeout(r, remaining));
     window.location.assign("/login");
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) sound.prefetch("goodbye");
+      }}
+    >
       <DropdownMenuTrigger
         aria-label={t("shellAccountMenu")}
         render={

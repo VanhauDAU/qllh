@@ -122,6 +122,39 @@ Mỗi tầng transform nằm trên một nhóm SVG riêng (`root-fx › root ›
 
 Dừng khi `prefers-reduced-motion`, `motion="none"`, ngoài viewport (IntersectionObserver) hoặc tab ẩn. Kích thước ≤ 48px tắt vòng lặp nền. One-shot kết thúc bằng timer nên không phụ thuộc `animationend`.
 
+## Âm thanh
+
+Nguồn: thư mục âm thanh do chủ dự án cung cấp (tên tệp `[cảm xúc] Lời thoại.mp3`). Tối ưu bằng:
+
+```bash
+pnpm mascot:sounds "/đường/dẫn/sound mascot"
+```
+
+Script `frontend/scripts/build-mascot-sounds.sh` cắt khoảng lặng, chuẩn hóa độ to hai lượt (-18 LUFS, đỉnh -1.5 dBTP), fade 10/40 ms, mono 44.1 kHz, MP3 56 kbps, bỏ metadata → `frontend/public/mascot/sounds/v1/<id>.mp3` (22 tệp, khoảng 200 KB tổng, mỗi tệp 3–17 KB; bản gốc khoảng 960 KB). Tệp được cache `immutable` 1 năm (`next.config.ts`), nên đổi nội dung phải chuyển sang `v2` và cập nhật `MASCOT_SOUND_BASE`.
+
+**Ngữ cảnh** (`src/features/mascot/sound/cues.ts`):
+
+| Cue                                          | Khi nào                                                   | Clip                                                                                                |
+| -------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `meet`                                       | Bấm Pinky lần đầu trên thiết bị                           | "Xin chào! Rất vui được gặp bạn!"                                                                   |
+| `greet`                                      | Bấm lần đầu trong phiên trang                             | "Xin chào!", "Hihi! Bạn gọi mình hả?", "Mình có thể giúp gì cho bạn nhỉ?", "Oh?", "Hihi!"           |
+| `poke` / `tickle`                            | Bấm tiếp / bấm ≥ 3 lần trong 1,5 s                        | "Hihi!", "Hehe!", "Mwah!", "Mhm!" / "Nhột quá đi mất!", "Hahaha!"                                   |
+| `pokeThinking` / `pokeEmpty` / `pokeError`   | Bấm khi Pinky đang suy nghĩ / cạnh dữ liệu rỗng / báo lỗi | "Hmm…", "Hửm?", "A ha!" / "Oh?", "Hửm?" / "Aww…"                                                    |
+| `success` / `celebrate` / `error` / `relief` | `MascotFeedback`, `MascotStage` `cheerKey`                | "Yay!", "Mhm!" / "Woohoo!", "Yeahhh!", "Wow!" / "Oops!", "Aww…" / "Phew!" (thành công ngay sau lỗi) |
+| `goodbye`                                    | Đăng xuất (menu tài khoản)                                | "Tạm biệt nhé! Hẹn gặp lại bạn!"                                                                    |
+
+Câu có lời tiếng Việt chỉ phát khi `<html lang="vi">`; tiếng Trung/Anh chỉ nghe tiếng cảm thán không lời (đăng xuất thành "Mwah!").
+
+**Quy tắc phát** (`sound/player.ts`):
+
+- Không bao giờ tự phát khi tải trang: chưa có tương tác (`navigator.userActivation.hasBeenActive`) thì không tải, không phát. Lời chào `welcome` của `MascotStage`/trang đăng nhập không có âm thanh.
+- Không tải trước khi mở trang: clip chỉ fetch khi hover Pinky có `interactive`, mở menu tài khoản, hoặc lúc cần phát; `priority: "low"`, cache theo URL, giải mã một lần.
+- `AudioContext` tạo ở tương tác đầu tiên, không tạo khi đã tắt âm thanh; `resume()` chờ tối đa 150 ms nên đăng xuất không bao giờ bị treo.
+- Một giọng cho cả trang: clip mới dừng clip cũ, chặn spam 250 ms, không lặp lại clip vừa phát; tab ẩn thì im lặng.
+- Đăng xuất chờ phần còn lại của câu tạm biệt tối đa 2,2 s (song song với request đăng xuất).
+- Nút bật/tắt `MascotSoundToggle` ở header cổng và trang xác thực; lưu `localStorage` `qllh.mascot.sound`, đồng bộ giữa các tab. Bật lại thì Pinky đáp "Yay!/Mhm!" để nghe thử.
+- QA: `/preview/mascot` mục "Âm thanh theo ngữ cảnh".
+
 ## Tích hợp hiện có
 
 - Trang đăng nhập các portal (`AuthShell login`): welcome một lần đầu thẻ. `AuthShell` nhận thêm prop `mascot`.

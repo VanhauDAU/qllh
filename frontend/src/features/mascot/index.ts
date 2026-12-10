@@ -18,6 +18,14 @@ export {
   type MascotNoticeVariant,
 } from "./components/MascotNotice";
 export { mascotStateForStatus } from "./presets";
+export { MascotSoundToggle } from "./components/MascotSoundToggle";
+export { useMascotSound, useMascotSoundEnabled } from "./hooks/useMascotSound";
+export {
+  MASCOT_CLIPS,
+  MASCOT_CUES,
+  type MascotClip,
+  type MascotCue,
+} from "./sound/cues";
 export {
   MascotFeedback,
   type MascotFeedbackProps,
