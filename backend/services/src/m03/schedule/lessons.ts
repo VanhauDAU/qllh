@@ -45,6 +45,7 @@ import {
   assertNoOverlap,
   emitScheduleEvent,
   findLesson,
+  lessonSetKey,
   listHolidaysBetween,
   liveLessonCount,
   lockClass,
@@ -1005,7 +1006,7 @@ async function publishIn(
         event: M03_EVENTS.lessonsPublished,
         classId,
         lessonIds: ids,
-        dedupe: `${classId}:${ids.join(",")}:${lock.now.getTime()}`,
+        dedupe: `${classId}:${lessonSetKey(ids)}:${lock.now.getTime()}`,
       });
     }
     await runLessonHooks(hookContext(tx, actor, workspaceId, lock.now), {
