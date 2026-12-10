@@ -22,13 +22,20 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import {
+  EmailModePicker,
+  type EmailMode,
+} from "@/features/m02/admissions/teacher/invite-dialog";
+import { CredentialsResultDialog } from "@/features/m02/accounts/credentials-result-dialog";
+import type { ProvisionRow } from "@/features/m02/accounts/shared";
 import { parseEmailCsv } from "./csv-email";
 
 const BATCH = 20;
 
 /**
- * Mời học viên từ tệp CSV (cột email, tên): đọc trong trình duyệt, xem trước
- * danh sách rồi gửi lời mời vào lớp theo lô 20 (giới hạn API lời mời M02).
+ * Thêm học viên từ tệp CSV (cột email, tên): đọc trong trình duyệt, xem trước
+ * rồi theo lô 20 (giới hạn API M02) tạo tài khoản với mật khẩu tạm và thêm
+ * vào lớp ngay (ADR 0009, mặc định) hoặc chỉ gửi lời mời.
  */
 export function ImportCsvDialog({
   classes,
@@ -44,12 +51,20 @@ export function ImportCsvDialog({
   const [classId, setClassId] = useState(classes[0]?.id ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<EmailMode>("create");
+  const [sendEmail, setSendEmail] = useState(true);
+  const [created, setCreated] = useState<{
+    classId: string;
+    rows: ProvisionRow[];
+  } | null>(null);
 
   function reset(value: boolean) {
     setOpen(value);
     if (!value) {
       setRows([]);
       setError("");
+      setMode("create");
+      setSendEmail(true);
     }
   }
 
@@ -73,13 +88,25 @@ export function ImportCsvDialog({
   async function send() {
     setBusy(true);
     let sent = 0;
+    const results: ProvisionRow[] = [];
     for (let index = 0; index < rows.length; index += BATCH) {
-      const result = await apiRequest(
-        `/api/m02/classes/${classId}/invitations`,
-        { body: { recipients: rows.slice(index, index + BATCH) } },
-      );
+      const recipients = rows
+        .slice(index, index + BATCH)
+        .map((row) => (row.name ? row : { email: row.email }));
+      const result =
+        mode === "create"
+          ? await apiRequest<{ results: ProvisionRow[] }>(
+              `/api/m02/classes/${classId}/accounts`,
+              { body: { recipients, sendEmail } },
+            )
+          : await apiRequest(`/api/m02/classes/${classId}/invitations`, {
+              body: { recipients },
+            });
+      if (result.ok && mode === "create")
+        results.push(...(result.data as { results: ProvisionRow[] }).results);
       if (!result.ok) {
         setBusy(false);
+        if (results.length) setCreated({ classId, rows: results });
         toast.error(
           t("m03StudentsInvitePartial", {
             sent,
@@ -93,7 +120,10 @@ export function ImportCsvDialog({
       sent += Math.min(BATCH, rows.length - index);
     }
     setBusy(false);
-    toast.success(t("m03StudentsInvitedCount", { count: sent }));
+    if (mode === "create") {
+      toast.success(t("m02AccountsCreated"));
+      setCreated({ classId, rows: results });
+    } else toast.success(t("m03StudentsInvitedCount", { count: sent }));
     reset(false);
     router.refresh();
   }
@@ -130,6 +160,25 @@ export function ImportCsvDialog({
                 ))}
               </NativeSelect>
             </Field>
+            <EmailModePicker value={mode} onChange={setMode} />
+            {mode === "create" ? (
+              <label className="flex items-start gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-primary"
+                  checked={sendEmail}
+                  onChange={(event) => setSendEmail(event.target.checked)}
+                />
+                <span className="grid gap-0.5">
+                  <span className="font-medium">
+                    {t("m02AccountsSendEmail")}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {t("m02AccountsSendEmailHint")}
+                  </span>
+                </span>
+              </label>
+            ) : null}
             <Field>
               <FieldLabel htmlFor={ids.file}>
                 {t("m03StudentsCsvFile")}
@@ -179,11 +228,18 @@ export function ImportCsvDialog({
             >
               {busy
                 ? t("formSaving")
-                : t("m03StudentsInviteCount", { count: rows.length })}
+                : mode === "create"
+                  ? t("m02AccountsCreateSubmit", { count: rows.length })
+                  : t("m03StudentsInviteCount", { count: rows.length })}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CredentialsResultDialog
+        classId={created?.classId ?? classId}
+        rows={created?.rows ?? null}
+        onClose={() => setCreated(null)}
+      />
     </>
   );
 }

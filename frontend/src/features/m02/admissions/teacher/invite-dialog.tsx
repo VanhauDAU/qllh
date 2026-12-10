@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Mail, Plus, UserPlus, Users, X } from "lucide-react";
+import { KeyRound, Mail, Plus, Send, UserPlus, Users, X } from "lucide-react";
 import { M02_LIMITS } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
@@ -18,6 +18,8 @@ import {
   hasFeeChoice,
 } from "@/features/m02/tuition/fee-choice";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { CredentialsResultDialog } from "@/features/m02/accounts/credentials-result-dialog";
+import type { ProvisionRow } from "@/features/m02/accounts/shared";
 import { InvitationExtraFields } from "./application-detail";
 import { useBulkSummary } from "./bulk-summary";
 import {
@@ -164,6 +166,62 @@ function RecipientRows({
 }
 
 type Mode = "existing" | "email";
+/** Người mới: tạo tài khoản ngay (ADR 0009, mặc định) hoặc chỉ gửi lời mời. */
+export type EmailMode = "create" | "invite";
+
+/** Hai lựa chọn cho người mới, dạng thẻ có mô tả ngắn. */
+export function EmailModePicker({
+  value,
+  onChange,
+}: {
+  value: EmailMode;
+  onChange: (value: EmailMode) => void;
+}) {
+  const t = useTranslations();
+  const options = [
+    [
+      "create",
+      KeyRound,
+      t("m02AccountsModeCreate"),
+      t("m02AccountsModeCreateHint"),
+    ],
+    [
+      "invite",
+      Send,
+      t("m02AccountsModeInvite"),
+      t("m02AccountsModeInviteHint"),
+    ],
+  ] as const;
+  return (
+    <div
+      role="radiogroup"
+      aria-label={t("m02AdmissionsAddMode")}
+      className="grid gap-2 sm:grid-cols-2"
+    >
+      {options.map(([option, Icon, label, hint]) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={value === option}
+          onClick={() => onChange(option)}
+          className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${value === option ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/60"}`}
+        >
+          <span
+            aria-hidden
+            className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg ${value === option ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+          >
+            <Icon className="size-4" />
+          </span>
+          <span className="grid gap-0.5">
+            <span className="text-sm font-medium">{label}</span>
+            <span className="text-xs text-muted-foreground">{hint}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /**
  * Thêm học viên vào lớp: chọn học viên đã có (vào lớp ngay, không cần nhận lời)
@@ -193,6 +251,9 @@ export function InviteDialog({
     defaultClassId ?? classes[0]?.id ?? "",
   );
   const [chosenMode, setMode] = useState<Mode>("existing");
+  const [emailMode, setEmailMode] = useState<EmailMode>("create");
+  const [sendEmail, setSendEmail] = useState(true);
+  const [created, setCreated] = useState<ProvisionRow[] | null>(null);
   const [rows, setRows] = useState<Row[]>([{ key: 0, email: "", name: "" }]);
   const [picked, setPicked] = useState<string[]>([]);
   const existing = useExistingStudents(classId, open);
@@ -202,10 +263,12 @@ export function InviteDialog({
   const fee = current?.fee;
   const [choice, setChoice] = useState<FeeChoice | null>(null);
   const filled = rows.filter((row) => row.email.trim()).length;
+  const creating = mode === "email" && emailMode === "create";
   const reset = () => {
     setRows([{ key: 0, email: "", name: "" }]);
     setPicked([]);
     setChoice(null);
+    setSendEmail(true);
   };
   return (
     <>
@@ -229,19 +292,25 @@ export function InviteDialog({
         description={
           mode === "existing"
             ? t("m02AdmissionsAddExistingHint")
-            : t("m02AdmissionsInviteHint")
+            : creating
+              ? t("m02AccountsCreateDescription")
+              : t("m02AdmissionsInviteHint")
         }
         submitLabel={
           mode === "existing"
             ? t("m02AdmissionsAddToClass", { count: picked.length })
-            : filled > 1
-              ? t("m02AdmissionsSendInvitations", { count: filled })
-              : t("m02AdmissionsSendInvitation")
+            : creating
+              ? t("m02AccountsCreateSubmit", { count: Math.max(filled, 1) })
+              : filled > 1
+                ? t("m02AdmissionsSendInvitations", { count: filled })
+                : t("m02AdmissionsSendInvitation")
         }
         successText={
           mode === "existing"
             ? t("m02AdmissionsAddedToClass")
-            : t("m02AdmissionsInvitationSent")
+            : creating
+              ? t("m02AccountsCreated")
+              : t("m02AdmissionsInvitationSent")
         }
         reason={false}
         onSubmit={async (form) => {
@@ -255,6 +324,24 @@ export function InviteDialog({
             waitlistBypassReason: text("waitlistBypassReason"),
             ...(choice ? { feeChoice: choice } : {}),
           };
+          const recipients = rows
+            .filter((row) => row.email.trim())
+            .map((row) => ({
+              email: row.email.trim(),
+              ...(row.name.trim() ? { name: row.name.trim() } : {}),
+            }));
+          if (creating) {
+            const result = await apiRequest<{ results: ProvisionRow[] }>(
+              `/api/m02/classes/${classId}/accounts`,
+              { body: { recipients, sendEmail, ...common } },
+            );
+            if (result.ok) {
+              setCreated(result.data.results);
+              reset();
+              onDone?.();
+            }
+            return result;
+          }
           const result =
             mode === "existing"
               ? await apiRequest<{ results: { outcome: string }[] }>(
@@ -265,12 +352,7 @@ export function InviteDialog({
                   `/api/m02/classes/${classId}/invitations`,
                   {
                     body: {
-                      recipients: rows
-                        .filter((row) => row.email.trim())
-                        .map((row) => ({
-                          email: row.email.trim(),
-                          ...(row.name.trim() ? { name: row.name.trim() } : {}),
-                        })),
+                      recipients,
                       message: text("message"),
                       ...common,
                     },
@@ -359,18 +441,42 @@ export function InviteDialog({
             />
           </fieldset>
         ) : (
-          <fieldset className="grid gap-2">
-            <legend className="mb-2 flex w-full items-baseline justify-between gap-2 text-sm font-medium">
-              {t("m02AdmissionsRecipients")}
-              <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {t("m02AdmissionsRecipientsCount", { count: filled, max: MAX })}
-              </span>
-            </legend>
-            <RecipientRows rows={rows} onChange={setRows} />
-            <FieldDescription>
-              {t("m02AdmissionsRecipientsHint")}
-            </FieldDescription>
-          </fieldset>
+          <>
+            <EmailModePicker value={emailMode} onChange={setEmailMode} />
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 flex w-full items-baseline justify-between gap-2 text-sm font-medium">
+                {t("m02AdmissionsRecipients")}
+                <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                  {t("m02AdmissionsRecipientsCount", {
+                    count: filled,
+                    max: MAX,
+                  })}
+                </span>
+              </legend>
+              <RecipientRows rows={rows} onChange={setRows} />
+              <FieldDescription>
+                {t("m02AdmissionsRecipientsHint")}
+              </FieldDescription>
+              {creating ? (
+                <label className="mt-1 flex items-start gap-3 rounded-xl border bg-muted/30 p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-primary"
+                    checked={sendEmail}
+                    onChange={(event) => setSendEmail(event.target.checked)}
+                  />
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">
+                      {t("m02AccountsSendEmail")}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("m02AccountsSendEmailHint")}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
+            </fieldset>
+          </>
         )}
         {current && hasFeeChoice(current.feePolicy) ? (
           <Field>
@@ -388,8 +494,16 @@ export function InviteDialog({
             <FieldDescription>{t("m02TuitionChoiceHint")}</FieldDescription>
           </Field>
         ) : null}
-        <InvitationExtraFields key={mode} withMessage={mode === "email"} />
+        <InvitationExtraFields
+          key={`${mode}-${emailMode}`}
+          withMessage={mode === "email" && !creating}
+        />
       </ActionDialog>
+      <CredentialsResultDialog
+        classId={classId}
+        rows={created}
+        onClose={() => setCreated(null)}
+      />
     </>
   );
 }

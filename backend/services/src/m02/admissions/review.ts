@@ -1,6 +1,6 @@
 /**
  * Giáo viên xét đơn (thiết kế 8.4): danh sách, chi tiết, duyệt (= phát hành
- * lời mời), từ chối, chuyển chờ, khôi phục, ghi chú, hàng loạt, danh sách chờ
+ * lời mời rồi ghi danh ngay, Q18/ADR 0009), từ chối, chuyển chờ, khôi phục, ghi chú, hàng loạt, danh sách chờ
  * và xuất CSV. Đơn UNVERIFIED không hiển thị với giáo viên.
  */
 import type { Prisma } from "@qllh/database";
@@ -28,9 +28,9 @@ import {
   bulkOutcome,
   expireStale,
   invitationTeacherView,
-  issueInLock,
   withSavepoint,
 } from "./invitations";
+import { admitInLock, type PreparedCredential } from "./provisioning";
 import {
   appendWaitlist,
   endWaitlist,
@@ -197,11 +197,17 @@ const approveSchema = z.object({
   waitlistBypassReason: z.string().trim().max(M02_LIMITS.reasonMax).optional(),
 });
 
-/** Duyệt = phát hành lời mời + giữ chỗ (ADMISSION-030). Hết chỗ → CLASS_FULL. */
+/**
+ * Duyệt = phát hành lời mời rồi ghi danh ngay (Q18, ADR 0009). Ứng viên chưa
+ * có tài khoản được cấp tài khoản với mật khẩu tạm khi adapter truyền
+ * `credentials`; ghi danh bị chặn thì lời mời vẫn chờ như trước
+ * (ADMISSION-030). Hết chỗ → CLASS_FULL.
+ */
 export async function approveApplication(
   actor: M02Actor,
   applicationId: string,
   rawInput: unknown,
+  credentials: PreparedCredential[] = [],
 ) {
   const input = approveSchema.parse(rawInput ?? {});
   return teacherTransaction(
@@ -218,19 +224,27 @@ export async function approveApplication(
         { workspaceId, classIds: [application.classId] },
         async (lock) => {
           await expireStale(tx, lock, actor.requestId);
-          return issueInLock(
+          return admitInLock(
             tx,
             lock,
             {
-              classId: application.classId,
-              email: application.emailNormalized,
+              issue: {
+                classId: application.classId,
+                email: application.emailNormalized,
+                name: application.name,
+                applicationId,
+                message: input.message,
+                feeOverride: input.feeOverride,
+                feeReason: input.feeReason,
+                feeChoice: input.feeChoice,
+                waitlistBypassReason: input.waitlistBypassReason,
+              },
               name: application.name,
-              applicationId,
-              message: input.message,
-              feeOverride: input.feeOverride,
-              feeReason: input.feeReason,
-              feeChoice: input.feeChoice,
-              waitlistBypassReason: input.waitlistBypassReason,
+              phoneE164: application.phoneE164,
+              locale: application.locale,
+              credential: credentials[0],
+              sendEmail: true,
+              savepoint: "approve",
             },
             { actorId: actor.id, requestId: actor.requestId },
           );
@@ -442,7 +456,11 @@ export async function noteApplication(
 }
 
 /** ADMISSION-038: xử lý từng đơn theo thứ tự hàng chờ, kết quả từng dòng. */
-export async function bulkApplications(actor: M02Actor, rawInput: unknown) {
+export async function bulkApplications(
+  actor: M02Actor,
+  rawInput: unknown,
+  credentials: PreparedCredential[] = [],
+) {
   const input = applicationBulkSchema.parse(rawInput);
   if (input.action === "REJECT" && !input.internalReason)
     throw new DomainError("VALIDATION_FAILED", undefined, 400, {
@@ -480,6 +498,7 @@ export async function bulkApplications(actor: M02Actor, rawInput: unknown) {
       const classIds = [...new Set(applications.map((row) => row.classId))];
       return withCapacityLock(tx, { workspaceId, classIds }, async (lock) => {
         await expireStale(tx, lock, actor.requestId);
+        const pool = [...credentials];
         const results: Array<{
           applicationId: string;
           outcome: BulkOutcome;
@@ -499,20 +518,29 @@ export async function bulkApplications(actor: M02Actor, rawInput: unknown) {
                   where: { id: application.id },
                 });
                 if (input.action === "APPROVE") {
-                  const issued = await issueInLock(
+                  const admitted = await admitInLock(
                     tx,
                     lock,
                     {
-                      classId: current.classId,
-                      email: current.emailNormalized,
+                      issue: {
+                        classId: current.classId,
+                        email: current.emailNormalized,
+                        name: current.name,
+                        applicationId: current.id,
+                        // Duyệt hàng loạt đi theo thứ tự hàng chờ nên không vượt hàng.
+                        waitlistBypassReason: "BULK_IN_ORDER",
+                      },
                       name: current.name,
-                      applicationId: current.id,
-                      // Duyệt hàng loạt đi theo thứ tự hàng chờ nên không vượt hàng.
-                      waitlistBypassReason: "BULK_IN_ORDER",
+                      phoneE164: current.phoneE164,
+                      locale: current.locale,
+                      credential: pool[0],
+                      sendEmail: true,
+                      savepoint: `bulk_${index}`,
                     },
                     { actorId: actor.id, requestId: actor.requestId },
                   );
-                  return { outcome: "ISSUED" as const, code: issued.code };
+                  if (admitted.password) pool.shift();
+                  return { outcome: admitted.outcome, code: admitted.code };
                 }
                 if (input.action === "WAITLIST") {
                   await waitlistInLock(

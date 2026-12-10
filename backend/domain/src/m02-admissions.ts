@@ -145,6 +145,11 @@ export const invitationReissueSchema = z.object({
 export const bulkOutcomes = [
   "ISSUED",
   "ADDED",
+  /** Tài khoản mới (mật khẩu tạm) đã vào lớp (ADR 0009). */
+  "CREATED",
+  /** Tài khoản mới đã tạo nhưng chưa vào lớp được; lời mời vẫn chờ. */
+  "CREATED_PENDING",
+  "ROLE_NOT_ELIGIBLE",
   "CONSENT_REQUIRED",
   "WAITLISTED",
   "REJECTED",

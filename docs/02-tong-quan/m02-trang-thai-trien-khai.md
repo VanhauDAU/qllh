@@ -20,6 +20,8 @@ Giống M01, đây là chứng nhận trên hạ tầng local/CI, không phải 
 
 - **Mở rộng sau khi đóng (10/12/2026, chủ dự án duyệt Q14–Q16):** trang tạo lớp `/giaovien/lop-hoc/moi` 6 bước (Nguồn → Thông tin chung → Lịch học → Học phí → Học viên → Xem lại, chỉ nút “Tạo và mở lớp”); lịch học nhập giờ bắt đầu + thời lượng, giờ riêng từng thứ, không còn ô ngày kết thúc, tổng số buổi để trống là lớp chạy liên tục (sinh trước 8 tuần, job M03 hằng ngày sinh tiếp); 5 hình thức học phí với chính sách thu đầy đủ (`feePolicy`) và lựa chọn cách đóng của từng học viên (`feeChoice`) chụp lên lời mời/khoản phải thu; “Sức chứa” đổi thành “Số học viên tối đa”. Migration `202612130001_m02_tuition_policy`; quy tắc ở mục 8.10 và Q15/Q16 của thiết kế.
 
+- **Cấp tài khoản học viên và duyệt là vào lớp (10/12/2026, Q17/Q18, ADR 0009):** giáo viên nhập email → tài khoản Student với mật khẩu tạm mã hóa (`StudentCredentialIssue`, hạn 7 ngày) và vào lớp ngay; email riêng, xuất CSV, phiếu in, cấp lại; lần đăng nhập đầu bắt buộc đổi mật khẩu ở `/hocvien/bat-dau`; duyệt đơn (lẻ và hàng loạt) ghi danh ngay. Migration `202612150001_m02_student_credentials`.
+
 ## Bằng chứng nghiệm thu
 
 | Mã              | Bằng chứng                                                                                                                                |

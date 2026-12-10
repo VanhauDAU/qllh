@@ -24,6 +24,8 @@ async function requirePortalAccess(portal: PortalKey, allowGuest: boolean) {
   }
   if (access.kind === "other-portal") redirect(portalPathForRole(access.role));
   if (access.kind === "two-factor-setup") redirect("/admin/two-factor/setup");
+  // Tài khoản do giáo viên cấp: đổi mật khẩu tạm trước (ADR 0009).
+  if (access.kind === "password-change-required") redirect("/hocvien/bat-dau");
   return true;
 }
 

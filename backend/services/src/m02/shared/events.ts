@@ -47,6 +47,13 @@ export const M02_EVENTS = {
   invitationReminder: "m02.invitation.reminder",
   invitationLinkRequested: "m02.invitation.link_requested",
   studentActivated: "m02.student.activated",
+  /** Cấp mật khẩu tạm (ADR 0009). Payload: { issueId } khi cần gửi email; không chứa mật khẩu. */
+  studentCredentialIssued: "m02.student.credential_issued",
+  /** Chỉ audit: giáo viên xem / xuất danh sách mật khẩu tạm. */
+  studentCredentialsViewed: "m02.student.credentials_viewed",
+  studentCredentialsExported: "m02.student.credentials_exported",
+  /** Chỉ audit: học viên hoàn tất đăng nhập lần đầu. */
+  studentFirstLoginCompleted: "m02.student.first_login_completed",
   membershipCreated: "m02.membership.created",
   /** Job hằng ngày: đơn chờ > 48 giờ (ADMISSION-036). Payload: { workspaceId, count, date }. */
   applicationStaleReminder: "m02.application.stale_reminder",
