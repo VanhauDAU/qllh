@@ -71,9 +71,6 @@ export const integrationMessages = {
     meetApplyConfirm: "Áp dụng cho {count} buổi",
     meetApplySkip: "Để sau",
     meetApplied: "Đã cập nhật link cho {count} buổi.",
-    meetLessonLinkTitle: "Link học trực tuyến",
-    meetLessonNoLink: "Buổi này chưa có link học.",
-    meetLessonManualLink: "Link nhập tay",
     meetLessonEditFirst:
       "Lưu hoặc hủy thay đổi trong hộp này trước khi tạo link Google Meet.",
     adminMeetTitle: "Tích hợp Google Meet",
@@ -184,9 +181,6 @@ export const integrationMessages = {
     meetApplyConfirm: "Apply to {count} lessons",
     meetApplySkip: "Not now",
     meetApplied: "Updated the link for {count} lessons.",
-    meetLessonLinkTitle: "Online lesson link",
-    meetLessonNoLink: "This lesson has no link yet.",
-    meetLessonManualLink: "Manual link",
     meetLessonEditFirst:
       "Save or discard the changes in this dialog before creating a Google Meet link.",
     adminMeetTitle: "Google Meet integration",
@@ -295,9 +289,6 @@ export const integrationMessages = {
     meetApplyConfirm: "应用到 {count} 个课次",
     meetApplySkip: "稍后",
     meetApplied: "已更新 {count} 个课次的链接。",
-    meetLessonLinkTitle: "在线上课链接",
-    meetLessonNoLink: "该课次还没有链接。",
-    meetLessonManualLink: "手动填写的链接",
     meetLessonEditFirst:
       "请先保存或放弃此对话框中的修改，再创建 Google Meet 链接。",
     adminMeetTitle: "Google Meet 集成",

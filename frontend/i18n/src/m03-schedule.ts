@@ -225,6 +225,8 @@ export const m03Schedule = {
       "Buổi bổ sung ngoài lịch lặp. Buổi mới ở dạng nháp cho tới khi công bố.",
     m03ScheduleAddMakeup: "Buổi bù cho {code}",
     m03ScheduleEditLesson: "Sửa buổi {code}",
+    m03ScheduleLessonLinkHint:
+      "Chỉ áp dụng cho các buổi trong phạm vi đã chọn, không đổi mặc định của lớp. Buổi đã công bố sẽ báo học viên khi link thay đổi.",
     m03ScheduleEditHint:
       "Bạn sẽ thấy các buổi bị ảnh hưởng trước khi lưu. Mã buổi được giữ nguyên.",
     m03ScheduleScope: "Áp dụng cho",
@@ -550,6 +552,8 @@ export const m03Schedule = {
       "An extra lesson outside the weekly schedule. It stays a draft until published.",
     m03ScheduleAddMakeup: "Make-up for {code}",
     m03ScheduleEditLesson: "Edit lesson {code}",
+    m03ScheduleLessonLinkHint:
+      "Applies only to lessons in the chosen scope; the class default stays the same. Students of published lessons are told when the link changes.",
     m03ScheduleEditHint:
       "You will see the affected lessons before saving. Lesson codes stay the same.",
     m03ScheduleScope: "Apply to",
@@ -846,6 +850,8 @@ export const m03Schedule = {
     m03ScheduleAddLessonHint: "每周课表以外的加课。发布前为草稿。",
     m03ScheduleAddMakeup: "{code} 的补课",
     m03ScheduleEditLesson: "编辑课次 {code}",
+    m03ScheduleLessonLinkHint:
+      "仅适用于所选范围内的课次，不更改班级默认设置。已发布的课次在链接变更时会通知学员。",
     m03ScheduleEditHint: "保存前会显示受影响的课次。课次编号保持不变。",
     m03ScheduleScope: "应用范围",
     m03ScheduleScopeThis: "仅本节",

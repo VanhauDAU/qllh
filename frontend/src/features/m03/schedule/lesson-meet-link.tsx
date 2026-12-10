@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Link2 } from "lucide-react";
 import {
   MeetLinkButton,
   MeetLinkSource,
@@ -10,48 +9,44 @@ import { useGoogleIntegration } from "@/features/integrations/use-google-integra
 import type { TeacherLesson } from "./schedule-parts";
 
 /**
- * Link Google Meet riêng cho một buổi (thiết kế Google Meet mục 6.2, 9.2).
- * Chỉ buổi trực tuyến DRAFT/SCHEDULED chưa kết thúc; tạo xong buổi được đánh
- * dấu ghi đè như sửa link tay, buổi đã công bố thì học viên được báo.
+ * Link Google Meet riêng cho một buổi (thiết kế Google Meet mục 6.2, 9.2),
+ * đặt ngay dưới ô link của hộp sửa buổi: nhãn "Google Meet · email" khi link
+ * đang lưu do Meet tạo và chưa bị sửa tay, kèm nút tạo phòng. Chỉ buổi trực
+ * tuyến DRAFT/SCHEDULED chưa kết thúc; tạo xong buổi được đánh dấu ghi đè như
+ * sửa link tay, buổi đã công bố thì học viên được báo.
  */
 export function LessonMeetLink({
   lesson,
+  draftUrl,
   dirty,
   onChanged,
 }: {
   lesson: TeacherLesson;
+  /** Link đang gõ trong ô: khác link đã lưu thì ẩn nhãn Meet (`MANUAL`). */
+  draftUrl: string;
   dirty: boolean;
   onChanged: () => void;
 }) {
   const t = useTranslations();
   const google = useGoogleIntegration();
-  // Tích hợp tắt/thiếu env: hộp sửa buổi giữ nguyên như trước.
+  // Tích hợp tắt/thiếu env: chỉ còn ô nhập link tay.
   if (!google.status?.available) return null;
   const open =
     (lesson.status === "DRAFT" || lesson.status === "SCHEDULED") &&
     new Date(lesson.endsAt).getTime() > Date.now();
   if (lesson.mode !== "ONLINE" || !open) return null;
   const fromMeet =
-    lesson.meetingProvider === "GOOGLE_MEET" && lesson.meetingUrl;
+    lesson.meetingProvider === "GOOGLE_MEET" &&
+    lesson.meetingUrl !== null &&
+    draftUrl === lesson.meetingUrl;
   return (
-    <div className="grid gap-2 rounded-xl border p-3">
-      <p className="text-sm font-medium">{t("meetLessonLinkTitle")}</p>
+    <div className="grid gap-2">
       {fromMeet ? (
         <MeetLinkSource
           url={lesson.meetingUrl!}
           ownerEmail={lesson.meetOwnerEmail}
         />
-      ) : lesson.meetingUrl ? (
-        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <Link2 aria-hidden className="size-3.5 shrink-0" />
-          <span className="shrink-0">{t("meetLessonManualLink")}:</span>
-          <span className="truncate" title={lesson.meetingUrl}>
-            {lesson.meetingUrl}
-          </span>
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">{t("meetLessonNoLink")}</p>
-      )}
+      ) : null}
       <MeetLinkButton
         endpoint={`/api/m03/lessons/${encodeURIComponent(lesson.id)}/meet-link`}
         version={lesson.version}

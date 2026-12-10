@@ -515,6 +515,50 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
     expect(ok.dryRun).toBe(false);
   });
 
+  it("changes the meeting link or mode of one lesson without touching the class", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      meetingUrl: MEETING,
+    });
+    const lesson = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(40),
+      startLocal: "19:00",
+      durationMin: 60,
+      publish: true,
+    });
+    expect(lesson.meetingUrl).toBe(MEETING);
+    const other = `${MEETING}-moi`;
+    const relinked = await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: lesson.version,
+      meetingUrl: other,
+    });
+    expect(relinked.dryRun).toBe(false);
+    const after = (await getLesson(teacher(a), lesson.id)).lesson;
+    expect(after).toMatchObject({
+      mode: "ONLINE",
+      meetingUrl: other,
+      modeOverridden: true,
+    });
+    // Đổi sang trực tiếp: bỏ link, lưu địa điểm.
+    await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: after.version,
+      mode: "IN_PERSON",
+      location: "Phòng 201",
+    });
+    expect((await getLesson(teacher(a), lesson.id)).lesson).toMatchObject({
+      mode: "IN_PERSON",
+      location: "Phòng 201",
+      meetingUrl: null,
+    });
+    const classroom = await owner.classroom.findUniqueOrThrow({
+      where: { id: klass.id },
+    });
+    expect(classroom.mode).toBe("ONLINE");
+  });
+
   it("edits all future lessons of a series, skips exceptions and splits the recurrence", async () => {
     const klass = await m03Class(owner, {
       workspaceId: a.workspaceId,
