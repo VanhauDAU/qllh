@@ -2,6 +2,8 @@ import { z } from "zod";
 import { actorTransaction } from "@qllh/database";
 import {
   DomainError,
+  INTEGRATION_MEET_PER_HOUR_BOUNDS,
+  INTEGRATION_SETTING_DEFAULTS,
   M01_LIMITS,
   M02_SETTING_BOUNDS,
   M02_SETTING_DEFAULTS,
@@ -75,6 +77,16 @@ const settingRegistry = {
   "protection.minor_policy_version": z.string().trim().max(50),
   ...m03SettingSchemas,
   ...m04SettingSchemas,
+  // Tích hợp Google Meet (ADR 0008): tắt cho tới khi Google xác minh ứng dụng.
+  "integrations.google_meet_enabled": z.union([
+    z.boolean(),
+    z.enum(["true", "false"]).transform((value) => value === "true"),
+  ]),
+  "integrations.meet_create_per_hour": z.coerce
+    .number()
+    .int()
+    .min(INTEGRATION_MEET_PER_HOUR_BOUNDS[0])
+    .max(INTEGRATION_MEET_PER_HOUR_BOUNDS[1]),
 } as const;
 
 export type SettingKey = keyof typeof settingRegistry;
@@ -92,6 +104,7 @@ export const settingDefaults: Record<SettingKey, string | number | boolean> = {
   ...M02_SETTING_DEFAULTS,
   ...M03_SETTING_DEFAULTS,
   ...M04_SETTING_DEFAULTS,
+  ...INTEGRATION_SETTING_DEFAULTS,
 };
 
 export async function getAdminDashboard(actor: M01Actor) {

@@ -107,6 +107,12 @@ const M04_KINDS = new Set([
   "quota_100",
 ]);
 
+/** Loại thông báo tích hợp Google Meet — chuỗi `integrationNotify_*`. */
+const INTEGRATION_KINDS = new Set([
+  "lesson_link_updated",
+  "google_reconnect_required",
+]);
+
 const POLL_MS = 60_000;
 
 /**
@@ -165,6 +171,8 @@ export function NotificationBell() {
       code: item.params.code ?? "",
     };
     if (M04_KINDS.has(item.kind)) return t(`m04Notify_${item.kind}`, values);
+    if (INTEGRATION_KINDS.has(item.kind))
+      return t(`integrationNotify_${item.kind}`, values);
     if (M03_KINDS.has(item.kind))
       return t(`m03ScheduleNotify_${item.kind}`, values);
     if (M03_ATTENDANCE_KINDS.has(item.kind))

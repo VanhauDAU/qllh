@@ -38,6 +38,8 @@ Cài Docker Engine + Compose plugin, `age`, `git`. Chỉ đăng nhập SSH bằn
 
 Google OAuth (nếu dùng): thêm `https://<domain>/api/auth/callback/google` vào redirect URI.
 
+Tích hợp Google Meet (ADR 0008, nếu bật): OAuth client **riêng**, redirect URI `https://<domain>/api/integrations/google/callback`; điền `GOOGLE_INTEGRATION_CLIENT_ID`, `GOOGLE_INTEGRATION_CLIENT_SECRET`, `GOOGLE_INTEGRATION_REDIRECT_URI` trong `backend/.env`, bật Meet REST API trong Google Cloud, rồi bật cờ ở Admin → Cấu hình. Thiếu biến thì nút tạo link tự ẩn.
+
 ### 3. Chạy
 
 Trỏ bản ghi A của domain về IP VPS, để **DNS only** cho tới khi Caddy cấp xong chứng chỉ.

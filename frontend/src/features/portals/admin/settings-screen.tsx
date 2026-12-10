@@ -6,6 +6,7 @@ import { DataPanel } from "../shared/data-panel";
 import { PageHeader } from "../shared/page-header";
 import { getViewer } from "../shared/viewer";
 import { SettingsTable, type SettingOverride } from "./settings-table";
+import { MeetIntegrationCard } from "./meet-integration-card";
 import { VirusScanCard } from "./virus-scan-card";
 
 const SETTINGS = [
@@ -50,6 +51,12 @@ export async function SettingsScreen() {
       />
       <VirusScanCard
         override={overrides.get("media.virus_scan_enabled")}
+        locale={locale}
+        timeZone={timeZone}
+      />
+      <MeetIntegrationCard
+        actor={actor}
+        overrides={overrides}
         locale={locale}
         timeZone={timeZone}
       />

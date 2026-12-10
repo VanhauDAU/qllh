@@ -1,4 +1,5 @@
 import type { Locale } from "@qllh/domain";
+import { integrationMessages } from "./integrations";
 import { m02Accounts } from "./m02-accounts";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
@@ -2465,6 +2466,7 @@ function compose<L extends Locale>(locale: L) {
     ...teacherHome[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
+    ...integrationMessages[locale],
   };
 }
 
@@ -2487,6 +2489,7 @@ export const messageParts = {
   teacherHome,
   studentPortal,
   mascot: mascotMessages,
+  integrations: integrationMessages,
 } as const;
 
 export const messages = {

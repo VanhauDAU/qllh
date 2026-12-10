@@ -62,6 +62,7 @@ import {
   type ClassDraft,
 } from "../form-logic";
 import { ScheduleFields, weekdayNames } from "../schedule-fields";
+import { MeetAfterSaveHint } from "@/features/integrations/meet-link-button";
 import { forgetCurrentPage } from "@/features/portals/shared/back-navigation";
 import { StudentsStep, type PickedStudent } from "./students-step";
 
@@ -769,6 +770,7 @@ export function ClassCreatePage({
                 errors={errors}
                 show={show}
                 onChange={(values, field) => patch(values, field)}
+                meetSlot={<MeetAfterSaveHint />}
               />
             )}
 

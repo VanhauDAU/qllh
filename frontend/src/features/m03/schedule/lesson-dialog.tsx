@@ -22,6 +22,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { holidayLookup, type Holiday } from "./holidays-editor";
+import { LessonMeetLink } from "./lesson-meet-link";
 import { LabeledInput, Warning } from "./recurrence-dialog";
 import type { TeacherLesson } from "./schedule-parts";
 
@@ -318,6 +319,26 @@ export function LessonDialog({
               }}
             />
           </div>
+          {editing ? (
+            <LessonMeetLink
+              lesson={editing}
+              dirty={
+                localDate !== editing.localOrigin.localDate ||
+                startLocal !== editing.localOrigin.startLocal ||
+                Number(duration) !==
+                  minutesBetween(
+                    editing.localOrigin.startLocal,
+                    editing.localOrigin.endLocal,
+                  ) ||
+                title !== (editing.title ?? "") ||
+                plan !== (editing.plan ?? "")
+              }
+              onChanged={() => {
+                onOpenChange(false);
+                onSaved();
+              }}
+            />
+          ) : null}
           {needReason ? (
             <div className="grid gap-1.5">
               <label htmlFor={reasonId} className="text-sm font-medium">

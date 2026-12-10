@@ -67,7 +67,8 @@ type ScheduleKind =
   | "lessons_published"
   | "lesson_rescheduled"
   | "lesson_cancelled"
-  | "lesson_restored";
+  | "lesson_restored"
+  | "lesson_link_updated";
 
 const SCHEDULE_KIND: Partial<Record<string, ScheduleKind>> = {
   [M03_EVENTS.lessonsPublished]: "lessons_published",
@@ -75,6 +76,18 @@ const SCHEDULE_KIND: Partial<Record<string, ScheduleKind>> = {
   [M03_EVENTS.lessonCancelled]: "lesson_cancelled",
   [M03_EVENTS.lessonRestored]: "lesson_restored",
 };
+
+/**
+ * Loại thông báo của một sự kiện lịch. Sửa buổi chỉ báo học viên khi link
+ * họp/hình thức đổi ("link đã cập nhật", không chứa link — SCHEDULE-045).
+ */
+function scheduleKindOf(event: OutboxLike): ScheduleKind | undefined {
+  if (event.type === M03_EVENTS.lessonUpdated)
+    return payloadOf(event).linkChanged === true
+      ? "lesson_link_updated"
+      : undefined;
+  return SCHEDULE_KIND[event.type];
+}
 
 /**
  * Buổi còn đúng trạng thái của sự kiện lúc gửi. Công bố: chỉ buổi còn
@@ -93,6 +106,10 @@ function relevantLessons(
     case "lesson_rescheduled":
     case "lesson_restored":
       return lessons.filter((lesson) => lesson.status === "SCHEDULED");
+    case "lesson_link_updated":
+      return lessons.filter(
+        (lesson) => lesson.status === "SCHEDULED" && lesson.endsAt > now,
+      );
     case "lesson_cancelled":
       return lessons.filter((lesson) => lesson.status === "CANCELLED");
   }
@@ -105,7 +122,7 @@ const audience = (kind: ScheduleKind) =>
     : (["ACTIVE", "PAUSED"] as const);
 
 async function scheduleContext(event: OutboxLike, tx: Tx) {
-  const kind = SCHEDULE_KIND[event.type];
+  const kind = scheduleKindOf(event);
   const payload = payloadOf(event);
   const workspaceId = str(payload.workspaceId);
   const classId = str(payload.classId);
@@ -165,6 +182,15 @@ function scheduleEmail(
         ]
           .filter(Boolean)
           .join("\n\n"),
+      };
+    case "lesson_link_updated":
+      return {
+        subject: `QLLH · Link học trực tuyến đã cập nhật / 在线课堂链接已更新 · ${className}`,
+        text: [
+          `Lớp ${className} đã cập nhật link học trực tuyến cho ${lessons.length} buổi. Hãy vào lớp bằng nút "Vào lớp" trên trang Lịch học. / 以下课次的在线课堂链接已更新，请在课表页面点击“进入课堂”。`,
+          lessonLines(lessons),
+          link,
+        ].join("\n\n"),
       };
     case "lesson_restored":
       return {
@@ -257,7 +283,7 @@ export async function m03NotificationsForOutbox(
   if (isAttendanceEvent(event.type))
     return attendanceNotifications(event, workspaceId, requestId);
 
-  if (SCHEDULE_KIND[event.type])
+  if (scheduleKindOf(event))
     return system(workspaceId, requestId, async (tx) => {
       const context = await scheduleContext(event, tx);
       if (!context) return 0;
@@ -422,7 +448,7 @@ export async function m03EmailsForOutbox(
   if (isAttendanceEvent(event.type))
     return attendanceEmails(event, workspaceId, requestId);
 
-  if (SCHEDULE_KIND[event.type])
+  if (scheduleKindOf(event))
     return system(workspaceId, requestId, async (tx) => {
       const context = await scheduleContext(event, tx);
       if (!context) return [];

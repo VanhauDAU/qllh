@@ -161,3 +161,69 @@ export async function memberContextTransaction<T>(
     return { found: true, value } as const;
   });
 }
+
+let lockPool: import("pg").Pool | undefined;
+async function advisoryLockPool() {
+  if (!lockPool) {
+    const { Pool } = await import("pg");
+    lockPool = new Pool({
+      connectionString:
+        process.env.DATABASE_URL ??
+        "postgresql://qllh_app:local_application_password@localhost:55432/qllh",
+      max: 5,
+      idleTimeoutMillis: 30_000,
+    });
+  }
+  return lockPool;
+}
+
+/** Hết thời gian chờ khóa advisory (request khác cùng khóa giữ quá lâu). */
+export class AdvisoryLockTimeout extends Error {
+  constructor() {
+    super("ADVISORY_LOCK_TIMEOUT");
+    this.name = "AdvisoryLockTimeout";
+  }
+}
+
+/**
+ * Khóa advisory CẤP PHIÊN trên một kết nối riêng, KHÔNG mở transaction: dùng
+ * khi phải gọi dịch vụ ngoài (Google) mà vẫn cần tuần tự hóa theo khóa
+ * (ADR 0008 quyết định 6). Kết nối chết thì Postgres tự nhả khóa.
+ * Chỉ giữ khóa, không đọc/ghi dữ liệu nghiệp vụ trên kết nối này.
+ */
+export async function withSessionAdvisoryLock<T>(
+  key: string,
+  work: () => Promise<T>,
+  options: { waitMs?: number } = {},
+): Promise<T> {
+  const pool = await advisoryLockPool();
+  const client = await pool.connect();
+  let locked = false;
+  try {
+    await client.query(`SELECT set_config('statement_timeout', $1, false)`, [
+      String(options.waitMs ?? 30_000),
+    ]);
+    try {
+      await client.query(`SELECT pg_advisory_lock(hashtextextended($1, 0))`, [
+        key,
+      ]);
+    } catch (error) {
+      if ((error as { code?: string }).code === "57014")
+        throw new AdvisoryLockTimeout();
+      throw error;
+    }
+    locked = true;
+    await client.query(`SELECT set_config('statement_timeout', '0', false)`);
+    return await work();
+  } finally {
+    // Không nhả được khóa (hoặc chưa lấy được) → hủy kết nối để Postgres nhả.
+    let destroy = !locked;
+    if (locked)
+      await client
+        .query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key])
+        .catch(() => {
+          destroy = true;
+        });
+    client.release(destroy);
+  }
+}

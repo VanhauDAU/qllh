@@ -36,32 +36,70 @@ const countable = ["DRAFT", "ACTIVE"] as const;
 function notFound(): never {
   throw m02Error("CLASS_NOT_FOUND", undefined, 404);
 }
-function publicClass<
-  T extends {
-    meetingUrlCipher: Uint8Array | null;
-    meetingUrlKeyVer: number | null;
-  },
->(row: T) {
+type LinkColumns = {
+  meetingUrlCipher: Uint8Array | null;
+  meetingUrlKeyVer: number | null;
+  meetSpaceName?: string | null;
+  meetOwnerEmail?: string | null;
+};
+function publicClass<T extends LinkColumns>(row: T) {
   const {
     meetingUrlCipher: _cipher,
     meetingUrlKeyVer: _version,
+    meetSpaceName: _space,
+    meetOwnerEmail: _owner,
     ...safe
   } = row;
   void _cipher;
   void _version;
+  void _space;
+  void _owner;
   return safe;
 }
-function teacherClass<
-  T extends {
-    meetingUrlCipher: Uint8Array | null;
-    meetingUrlKeyVer: number | null;
-  },
->(row: T) {
-  const { meetingUrlCipher, meetingUrlKeyVer: _version, ...safe } = row;
+/** DTO giáo viên chủ workspace: link đầy đủ + nguồn link (ADR 0008), không có `meetSpaceName`. */
+export function teacherClass<T extends LinkColumns>(row: T) {
+  const {
+    meetingUrlCipher,
+    meetingUrlKeyVer: _version,
+    meetSpaceName: _space,
+    ...safe
+  } = row;
   void _version;
+  void _space;
   return {
     ...safe,
     meetingUrl: meetingUrlCipher ? decryptField(meetingUrlCipher) : null,
+  };
+}
+
+/**
+ * Nguồn link sau khi lưu form lớp: link giữ nguyên (so bản rõ) thì giữ nhãn
+ * Google Meet; sửa tay hoặc xóa link thì về MANUAL (mục 5.3).
+ */
+function linkSource(
+  nextUrl: string | null | undefined,
+  current?: {
+    meetingUrlCipher: Uint8Array | null;
+    meetingProvider: "MANUAL" | "GOOGLE_MEET";
+    meetSpaceName: string | null;
+    meetOwnerEmail: string | null;
+  },
+) {
+  if (
+    current?.meetingProvider === "GOOGLE_MEET" &&
+    nextUrl &&
+    current.meetingUrlCipher &&
+    decryptField(current.meetingUrlCipher) === nextUrl
+  )
+    return {
+      meetingProvider: current.meetingProvider,
+      meetSpaceName: current.meetSpaceName,
+      meetOwnerEmail: current.meetOwnerEmail,
+    };
+  return {
+    meetingProvider: "MANUAL" as const,
+    meetSpaceName: null,
+    meetOwnerEmail: null,
   };
 }
 async function emit(
@@ -138,9 +176,11 @@ async function claimClassSlot(
 function classData(
   input: z.infer<typeof classInputSchema> | z.infer<typeof classUpdateSchema>,
   code?: string,
+  current?: Parameters<typeof linkSource>[1],
 ) {
   const encrypted = input.meetingUrl ? encryptField(input.meetingUrl) : null;
   return {
+    ...linkSource(input.meetingUrl, current),
     name: input.name,
     normalizedName: normalizeName(input.name),
     searchText: toSearchText(input.name, code),
@@ -427,7 +467,7 @@ export async function updateClass(
         const result = await tx.classroom.updateMany({
           where: { id: classId, workspaceId, version: current.version },
           data: {
-            ...classData(input, current.code),
+            ...classData(input, current.code, current),
             version: { increment: 1 },
           },
         });

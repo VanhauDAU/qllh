@@ -296,6 +296,11 @@ async function resolveTarget(
           // M04: cảnh báo dung lượng → Kho tài liệu.
           case "WorkspaceStorage":
             return id === workspaceId ? "/giaovien/tai-lieu" : null;
+          // Tích hợp Google cần kết nối lại → thẻ Tích hợp của workspace.
+          case "WorkspaceIntegration":
+            return id === workspaceId
+              ? "/giaovien/workspace?tab=integrations"
+              : null;
           default:
             return null;
         }

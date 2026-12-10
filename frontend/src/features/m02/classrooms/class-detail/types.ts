@@ -24,6 +24,9 @@ export type ClassDetail = {
   mode: "ONLINE" | "IN_PERSON";
   location: string | null;
   meetingUrl: string | null;
+  /** Nguồn link: tạo bằng Google Meet hay nhập tay (ADR 0008). */
+  meetingProvider?: "MANUAL" | "GOOGLE_MEET";
+  meetOwnerEmail?: string | null;
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
