@@ -586,7 +586,7 @@ sequenceDiagram
   User->>UI: Mở link và nhập password mới
   UI->>Identity: resetPassword(token, password)
   Identity->>DB: Verify token version/expiry/unused
-  Identity->>Auth: Validate 12–24 + denylist; hash
+  Identity->>Auth: Validate 8–24 + denylist; hash
   Identity->>DB: BEGIN; đổi credential; revoke mọi session; mark token used; audit/outbox; COMMIT
   Identity-->>UI: Thành công, đăng nhập lại
 ```

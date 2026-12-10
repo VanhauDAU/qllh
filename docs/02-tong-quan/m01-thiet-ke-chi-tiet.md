@@ -285,7 +285,7 @@ Không seed Admin trong migration và không đọc thông tin Admin từ dữ l
 ### 8.3 Kích hoạt Teacher
 
 1. Verify token purpose/version/expiry/unused và email.
-2. Validate password 12–24 ký tự, chặn mật khẩu dễ đoán; validate required profile.
+2. Validate password 8–24 ký tự, chặn danh sách mật khẩu phổ biến; validate required profile.
 3. Trong transaction: lưu credential qua Better Auth adapter, verify email, chuyển ACTIVE, mark token used, audit, outbox cảnh báo.
 4. Không tự đăng nhập nếu luồng chưa hoàn tất; chuyển về login.
 
@@ -416,7 +416,7 @@ Màn chưa có capability milestone sau phải ghi rõ trạng thái, không hi�
 
 ## 12. Bảo mật và riêng tư
 
-- Password 12–24 ký tự; đếm nhất quán server/client, chặn danh sách phổ biến và password gắn email/name; không log password, không trim/normalize password âm thầm.
+- Password 8–24 ký tự; đếm nhất quán server/client, chặn danh sách phổ biến (chủ dự án nới ngày 10/12/2026: bỏ chặn password gắn email/tên và chấm điểm zxcvbn); không log password, không trim/normalize password âm thầm.
 - Rate limit sign-in: 5 lần sai/15 phút theo account, tăng dần khi tái phạm; theo IP 50 lần sai/15 phút (quyết định 09/12/2026 cho mạng lớp học dùng chung); resend 60 giây, 5/giờ, 10/ngày/email + IP.
 - Session cookie `HttpOnly`, `Secure` production, `SameSite=Lax` hoặc chặt hơn theo flow; origin/CSRF kiểm tra ở mọi mutation.
 - Token một lần có purpose/audience/version/expiry; lưu hash, so sánh constant-time; URL/token không vào log, analytics hay email delivery UI.

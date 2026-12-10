@@ -1,6 +1,6 @@
 /**
- * Hằng số và hàm thuần dùng được ở trình duyệt mà KHÔNG kéo theo zod hay
- * zxcvbn. Component client chỉ cần các giá trị này nên import từ
+ * Hằng số và hàm thuần dùng được ở trình duyệt mà KHÔNG kéo theo zod.
+ * Component client chỉ cần các giá trị này nên import từ
  * `@qllh/domain/client` để giữ bundle nhỏ; barrel `@qllh/domain` vẫn
  * re-export đầy đủ cho phía máy chủ.
  */
@@ -11,7 +11,7 @@ export type Theme = "light" | "dark" | "system";
 export type Role = "ADMIN" | "TEACHER" | "STUDENT";
 
 export const M01_LIMITS = {
-  passwordMin: 12,
+  passwordMin: 8,
   passwordMax: 24,
   sessionsPerUser: 5,
   sessionSeconds: 7 * 24 * 60 * 60,

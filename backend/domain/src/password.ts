@@ -1,52 +1,46 @@
 /**
- * Chính sách mật khẩu (12–24 ký tự, chặn mật khẩu yếu bằng zxcvbn). Chỉ dùng
- * ở máy chủ: từ điển zxcvbn nặng vài trăm KB nên không nằm trong barrel
- * `@qllh/domain` (barrel được import vào trình duyệt). Import qua
- * `@qllh/domain/server`.
+ * Chính sách mật khẩu: 8–24 ký tự và không nằm trong danh sách mật khẩu phổ
+ * biến. Chủ dự án nới ngày 10/12/2026: bỏ chặn email/tên và chấm điểm zxcvbn.
+ * Chỉ dùng ở máy chủ; import qua `@qllh/domain/server`.
  */
 import { z } from "zod";
-import { zxcvbn, zxcvbnOptions } from "@zxcvbn-ts/core";
-import * as common from "@zxcvbn-ts/language-common";
 import { M01_LIMITS } from "./constants";
-import { normalizeEmail, passwordLength } from "./m01";
-
-zxcvbnOptions.setOptions({
-  dictionary: common.dictionary,
-  graphs: common.adjacencyGraphs,
-});
+import { passwordLength } from "./m01";
 
 const commonPasswords = new Set([
+  "12345678",
+  "123456789",
+  "1234567890",
   "123456789012",
+  "87654321",
+  "11111111",
+  "00000000",
+  "12341234",
+  "password",
+  "password1",
+  "password123",
   "password1234",
+  "qwertyui",
+  "qwerty123",
+  "qwertyuiop",
   "qwertyuiop12",
+  "abcd1234",
+  "abc12345",
+  "admin123",
   "admin123456",
-  "letmein12345",
+  "iloveyou",
   "iloveyou1234",
+  "letmein1",
+  "letmein12345",
+  "matkhau123",
 ]);
 
-export function passwordWeakReason(
-  password: string,
-  identity?: { email?: string; name?: string },
-) {
+export function passwordWeakReason(password: string) {
   const length = passwordLength(password);
   if (length < M01_LIMITS.passwordMin) return "PASSWORD_TOO_SHORT";
   if (length > M01_LIMITS.passwordMax) return "PASSWORD_TOO_LONG";
-  const folded = password.toLocaleLowerCase("en-US");
-  if (commonPasswords.has(folded)) return "PASSWORD_TOO_COMMON";
-  const emailLocal = identity?.email
-    ? normalizeEmail(identity.email).split("@")[0]
-    : undefined;
-  if (emailLocal && emailLocal.length >= 4 && folded.includes(emailLocal))
-    return "PASSWORD_CONTAINS_EMAIL";
-  const name = identity?.name
-    ?.normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .replace(/\s+/g, "")
-    .toLocaleLowerCase("en-US");
-  if (name && name.length >= 4 && folded.includes(name))
-    return "PASSWORD_CONTAINS_NAME";
-  if (zxcvbn(password, [identity?.email ?? "", identity?.name ?? ""]).score < 2)
-    return "PASSWORD_TOO_WEAK";
+  if (commonPasswords.has(password.toLocaleLowerCase("en-US")))
+    return "PASSWORD_TOO_COMMON";
   return null;
 }
 
