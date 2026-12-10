@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Search, Users } from "lucide-react";
 import { M02_LIMITS, toSearchText } from "@qllh/domain/client";
 import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
-import { apiRequest } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 
 export type ExistingStudent = {
   id: string;
@@ -17,26 +17,17 @@ export type ExistingStudent = {
 
 const MAX = M02_LIMITS.bulkInviteMax;
 
-/** Tải học viên có sẵn của workspace chưa ở trong lớp `classId`. */
+/**
+ * Tải học viên có sẵn của workspace chưa ở trong lớp `classId`. Cache theo
+ * lớp: mở lại hộp thoại mời hiện danh sách ngay rồi làm mới ngầm. Lỗi coi như
+ * danh sách rỗng; `null` khi đang tải.
+ */
 export function useExistingStudents(classId: string, enabled: boolean) {
-  const [state, setState] = useState<{
-    classId: string;
-    rows: ExistingStudent[];
-  } | null>(null);
-  useEffect(() => {
-    if (!enabled || !classId) return;
-    let alive = true;
-    void apiRequest<ExistingStudent[]>(
-      `/api/m02/classes/${encodeURIComponent(classId)}/members`,
-    ).then((result) => {
-      if (alive) setState({ classId, rows: result.ok ? result.data : [] });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [classId, enabled]);
-  // Đổi lớp thì coi như đang tải lại, không hiện danh sách của lớp cũ.
-  return state?.classId === classId ? state.rows : null;
+  const query = useApiQuery<ExistingStudent[]>(
+    classId ? `/api/m02/classes/${encodeURIComponent(classId)}/members` : null,
+    { enabled },
+  );
+  return query.data ?? (query.isError ? [] : null);
 }
 
 /**
