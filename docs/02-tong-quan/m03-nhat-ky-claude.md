@@ -78,6 +78,28 @@ Theo [phân công M03](m03-phan-cong.md) mục 7. Codex đọc mục “Nền đ
 - Ghi chú nội bộ điểm danh (`AttendancePrivateNote`): `PUT /api/m03/attendance/{id}/note`, chỉ trong DTO giáo viên; menu “⋯” của dòng đã lưu trên màn điểm danh.
 - Kiểm thử: `pnpm lint`, `typecheck`, `test` (176), `build` đạt; `test:integration` cho `m03-attendance`, `m03-schedule`, `m02-classrooms-classes` đạt (20). `format:check` chỉ báo file trong `.claude/worktrees` (có sẵn). Chưa chạy E2E và chưa xem trên trình duyệt.
 
+## 10/12/2026 — `feat/m03-attendance-notifications` (thông báo N22 cho báo vắng, điểm danh, đối soát)
+
+- Worker: `backend/services/src/m03/worker/attendance.ts`, nối từ `dispatch.ts`. Đọc lại trạng thái lúc gửi; dedupe web theo `(outboxEventId, userId, kind)`, email theo `EmailDelivery` như các sự kiện M03 khác. Thông báo web mới thuộc nhóm `ATTENDANCE`.
+
+| Sự kiện                                      | Web                         | Email                                             |
+| -------------------------------------------- | --------------------------- | ------------------------------------------------- |
+| `absence.submitted` (học viên gửi)           | Giáo viên                   | Không (giáo viên ghi thay: không báo)             |
+| `absence.edited` / `absence.withdrawn`       | Giáo viên                   | Không                                             |
+| `absence.needs_reconfirm`                    | Giáo viên + học viên        | Học viên (SQ-M03-05)                              |
+| `absence.approved/rejected/decision_changed` | Học viên                    | Từ chối, đổi quyết định, duyệt có phản hồi (R-14) |
+| `attendance.recorded` / `corrected`          | Học viên có kết quả mới/sửa | Chỉ người bị sửa kết quả đã có                    |
+| `attendance.voided`                          | Học viên                    | Có (không kèm lý do vô hiệu)                      |
+| `dispute.opened` / `dispute.withdrawn`       | Giáo viên                   | Không                                             |
+| `dispute.resolved`                           | Học viên                    | Có (kết quả hiện tại + phản hồi của giáo viên)    |
+
+- Email theo `UserProfile.locale` của học viên (vi/en/zh-CN); chưa có hồ sơ thì gửi đủ ba ngôn ngữ. Tiêu đề gộp locale + tên lớp một lần, cắt ở 200 ký tự (`mailSchema`). Chỉ có link `/hocvien/lop-hoc/{membershipId}?tab=bao-vang|chuyen-can`; không link họp, lý do báo vắng của học viên, ghi chú nội bộ, lý do sửa/vô hiệu hay token.
+- Payload `attendance.recorded/corrected` thêm `recordedIds`/`correctedIds` (chỉ ID) để biết ai cần báo; sửa khi trả lời đối soát mang `disputeId` và không gửi thêm thư “đã sửa” (thư `dispute.resolved` thay). Sự kiện cũ không có ID: lần lưu đầu báo mọi kết quả của buổi.
+- Mở thông báo (`resolveTarget`): giáo viên → `/giaovien/diem-danh?tab=bao-vang|doi-soat`; học viên → tab Báo vắng/Chuyên cần của trang lớp.
+- Chuông: chuỗi `m03AttendanceNotify_*` trong `frontend/i18n/src/m03-attendance.ts` (vi/en/zh-CN).
+- Quyết định nhỏ: không báo `absence.cancelled` (học viên đã nhận thư hủy buổi/đổi trạng thái lớp); email xác nhận lại theo SQ-M03-05 dù bảng N22 chỉ ghi phía giáo viên.
+- Kiểm thử: `pnpm lint`, `typecheck`, `test` (176), `build` đạt. `test:integration`: `m03-worker` (7, gồm 3 ca mới: báo vắng/duyệt/từ chối/xác nhận lại; điểm danh/sửa/vô hiệu + đối soát mở/rút/trả lời; quét payload outbox và email không có link họp/token), `m03-attendance/schedule/students/foundation` (34), `m02-admissions-acceptance` (20) đạt. Test gọi trực tiếp hàm dispatch, không cần worker chạy nền; chưa kiểm tra thư thật trong Mailpit và chưa xem chuông trên trình duyệt. Chưa có ca test riêng cho `absence.decision_changed`.
+
 ## Yêu cầu từ Codex
 
 (Codex ghi yêu cầu ở `m03-nhat-ky-codex.md`; Claude trả lời tại đây kèm commit.)

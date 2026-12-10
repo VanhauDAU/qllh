@@ -3,14 +3,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@qllh/database";
 import {
   cancelLesson,
+  editMyAbsence,
   m03EmailsForOutbox,
   m03NotificationsForOutbox,
   M03_EVENTS,
+  openMyDispute,
   pauseBucket,
   provisionTeacher,
+  readNotifications,
   reminderRange,
+  resolveDispute,
+  reviewAbsence,
   runM03DailyJobs,
   runM03ReminderSweep,
+  saveLessonAttendance,
+  submitAbsences,
+  updateLesson,
+  voidAttendance,
+  withdrawMyAbsence,
+  withdrawMyDispute,
 } from "@qllh/services";
 import {
   cleanupFixtures,
@@ -354,5 +365,506 @@ describe("schedule and membership notifications", () => {
     });
     expect(reminders).toBe(1);
     expect(rerun.failed).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Báo vắng, điểm danh, đối soát (thiết kế 12.3 — bảng N22, SQ-M03-05)
+// ---------------------------------------------------------------------------
+
+const ATTENDANCE_TYPES = [
+  M03_EVENTS.absenceSubmitted,
+  M03_EVENTS.absenceEdited,
+  M03_EVENTS.absenceWithdrawn,
+  M03_EVENTS.absenceNeedsReconfirm,
+  M03_EVENTS.absenceApproved,
+  M03_EVENTS.absenceRejected,
+  M03_EVENTS.absenceDecisionChanged,
+  M03_EVENTS.attendanceRecorded,
+  M03_EVENTS.attendanceCorrected,
+  M03_EVENTS.attendanceVoided,
+  M03_EVENTS.disputeOpened,
+  M03_EVENTS.disputeWithdrawn,
+  M03_EVENTS.disputeResolved,
+];
+
+/** Sự kiện outbox mới nhất theo loại và một khóa payload. */
+async function lastEvent(type: string, key: string, value: string) {
+  const rows = await owner.outboxEvent.findMany({
+    where: { type, payload: { path: [key], equals: value } },
+    orderBy: { occurredAt: "desc" },
+    take: 1,
+  });
+  expect(rows[0], `${type} ${key}=${value}`).toBeDefined();
+  return rows[0]!;
+}
+
+async function notesOf(eventId: string) {
+  return owner.notification.findMany({
+    where: { outboxEventId: eventId },
+    orderBy: { kind: "asc" },
+  });
+}
+
+describe("absence, attendance and dispute notifications (N22)", () => {
+  const teacherActor = () => ({
+    id: a.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  });
+  type Person = Awaited<ReturnType<typeof m03Student>>;
+  const studentActor = (person: Person) => ({
+    id: person.user.id,
+    email: person.user.email,
+    role: "STUDENT" as const,
+    requestId: ids.requestId,
+  });
+
+  async function setup(names: [string, string]) {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      meetingUrl: MEETING,
+    });
+    // `vi`: chưa có hồ sơ → email đủ ba ngôn ngữ; `en`: hồ sơ chọn tiếng Anh.
+    const vi = await m03Student(owner, {
+      workspaceId: a.workspaceId,
+      suffix,
+      name: names[0],
+      code: `HV${tag()}`,
+    });
+    const en = await m03Student(owner, {
+      workspaceId: a.workspaceId,
+      suffix,
+      name: names[1],
+      code: `HV${tag()}`,
+    });
+    await owner.userProfile.create({
+      data: { userId: en.user.id, locale: "en" },
+    });
+    const joinedAt = new Date("2026-01-01T00:00:00Z");
+    const viMember = await m03Membership(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      studentId: vi.student.id,
+      joinedAt,
+    });
+    const enMember = await m03Membership(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      studentId: en.student.id,
+      joinedAt,
+    });
+    return { klass, vi, en, viMember, enMember };
+  }
+
+  it("absence submitted → teacher; reviewed → student; rescheduled → reconfirm", async () => {
+    const { klass, vi, en, viMember, enMember } = await setup([
+      "nabs1",
+      "nabs2",
+    ]);
+    const lesson = (days: number) =>
+      m03Lesson(owner, {
+        workspaceId: a.workspaceId,
+        classId: klass.id,
+        teacherId: a.userId,
+        startsAt: new Date(Date.now() + days * DAY),
+        meetingUrl: MEETING,
+      });
+    const first = await lesson(20);
+    const second = await lesson(21);
+    const third = await lesson(22);
+
+    // Học viên gửi báo vắng hai buổi: giáo viên nhận web, không email.
+    const made = await submitAbsences(studentActor(vi), {
+      membershipId: viMember.id,
+      lessonIds: [first.id, second.id],
+      reason: "Em đi khám bệnh",
+    });
+    expect(made).toHaveLength(2);
+    for (const row of made) {
+      const event = await lastEvent(
+        M03_EVENTS.absenceSubmitted,
+        "requestId",
+        row.id,
+      );
+      expect(await m03NotificationsForOutbox(event)).toBe(1);
+      expect(await m03NotificationsForOutbox(event)).toBe(0);
+      expect(await notesOf(event.id)).toMatchObject([
+        {
+          userId: a.userId,
+          category: "ATTENDANCE",
+          kind: "absence_submitted",
+          targetType: "AbsenceRequest",
+          targetId: row.id,
+        },
+      ]);
+      expect(await m03EmailsForOutbox(event)).toEqual([]);
+    }
+    // Mở thông báo: giáo viên tới tab báo vắng của màn Điểm danh.
+    const [teacherNote] = await owner.notification.findMany({
+      where: {
+        userId: a.userId,
+        kind: "absence_submitted",
+        targetId: made[0]!.id,
+      },
+    });
+    expect(
+      (await readNotifications(teacherActor(), { id: teacherNote!.id })).href,
+    ).toBe("/giaovien/diem-danh?tab=bao-vang");
+
+    // Duyệt không phản hồi: chỉ web cho học viên.
+    const [approveRow, rejectRow] = made;
+    await reviewAbsence(teacherActor(), approveRow!.id, {
+      expectedVersion: approveRow!.version,
+      decision: "APPROVED",
+    });
+    const approved = await lastEvent(
+      M03_EVENTS.absenceApproved,
+      "requestId",
+      approveRow!.id,
+    );
+    expect(await m03NotificationsForOutbox(approved)).toBe(1);
+    expect(await notesOf(approved.id)).toMatchObject([
+      {
+        userId: vi.user.id,
+        kind: "absence_approved",
+        targetType: "Membership",
+        targetId: viMember.id,
+      },
+    ]);
+    expect(await m03EmailsForOutbox(approved)).toEqual([]);
+    const [studentNote] = await notesOf(approved.id);
+    expect(
+      (await readNotifications(studentActor(vi), { id: studentNote!.id })).href,
+    ).toBe(`/hocvien/lop-hoc/${viMember.id}?tab=bao-vang`);
+
+    // Từ chối: web + email ba locale kèm lý do, link trang lớp, không link họp.
+    await reviewAbsence(teacherActor(), rejectRow!.id, {
+      expectedVersion: rejectRow!.version,
+      decision: "REJECTED",
+      rejectReason: "Buổi kiểm tra giữa kỳ",
+    });
+    const rejected = await lastEvent(
+      M03_EVENTS.absenceRejected,
+      "requestId",
+      rejectRow!.id,
+    );
+    expect(await m03NotificationsForOutbox(rejected)).toBe(1);
+    const [rejectMail] = await m03EmailsForOutbox(rejected);
+    expect(rejectMail!.to).toBe(vi.user.email);
+    expect(rejectMail!.subject.length).toBeLessThanOrEqual(200);
+    expect(rejectMail!.text).toContain("Buổi kiểm tra giữa kỳ");
+    expect(rejectMail!.text).toContain("chưa được chấp nhận");
+    expect(rejectMail!.text).toContain("was not accepted");
+    expect(rejectMail!.text).toContain("未通过");
+    expect(rejectMail!.text).toContain(
+      `/hocvien/lop-hoc/${viMember.id}?tab=bao-vang`,
+    );
+    expect(rejectMail!.text).not.toContain(MEETING);
+    expect(rejectMail!.text).not.toContain("Em đi khám bệnh");
+
+    // Duyệt kèm phản hồi (R-14): email chỉ tiếng Anh theo hồ sơ học viên.
+    const [enAbsence] = await submitAbsences(studentActor(en), {
+      membershipId: enMember.id,
+      lessonIds: [third.id],
+      reason: "Family trip",
+    });
+    await reviewAbsence(teacherActor(), enAbsence!.id, {
+      expectedVersion: enAbsence!.version,
+      decision: "APPROVED",
+      reviewNote: "Nhớ xem lại bài 5 / Please review lesson 5",
+    });
+    const enApproved = await lastEvent(
+      M03_EVENTS.absenceApproved,
+      "requestId",
+      enAbsence!.id,
+    );
+    const [enMail] = await m03EmailsForOutbox(enApproved);
+    expect(enMail!.to).toBe(en.user.email);
+    expect(enMail!.subject).toBe(
+      `QLLH · Absence request approved · ${klass.name}`,
+    );
+    expect(enMail!.text).toContain("Please review lesson 5");
+    expect(enMail!.text).not.toContain("Báo vắng");
+    expect(enMail!.text).not.toContain("请假");
+
+    // Thư cũ không gửi khi trạng thái đã đổi (đọc lại lúc gửi).
+    await owner.absenceRequest.update({
+      where: { id: enAbsence!.id },
+      data: { status: "WITHDRAWN" },
+    });
+    expect(await m03EmailsForOutbox(enApproved)).toEqual([]);
+
+    // Học viên sửa rồi rút báo vắng: giáo viên nhận web mỗi lần, không email.
+    const [draft] = await submitAbsences(studentActor(vi), {
+      membershipId: viMember.id,
+      lessonIds: [third.id],
+      reason: "Em bận",
+    });
+    const edited = await editMyAbsence(studentActor(vi), draft!.id, {
+      membershipId: viMember.id,
+      expectedVersion: draft!.version,
+      reason: "Em bận việc gia đình",
+    });
+    const editEvent = await lastEvent(
+      M03_EVENTS.absenceEdited,
+      "requestId",
+      draft!.id,
+    );
+    expect(await m03NotificationsForOutbox(editEvent)).toBe(1);
+    expect((await notesOf(editEvent.id))[0]?.kind).toBe("absence_edited");
+    await withdrawMyAbsence(studentActor(vi), draft!.id, {
+      membershipId: viMember.id,
+      expectedVersion: edited.version,
+    });
+    const withdrawEvent = await lastEvent(
+      M03_EVENTS.absenceWithdrawn,
+      "requestId",
+      draft!.id,
+    );
+    expect(await m03NotificationsForOutbox(withdrawEvent)).toBe(1);
+    expect(await notesOf(withdrawEvent.id)).toMatchObject([
+      { userId: a.userId, kind: "absence_withdrawn" },
+    ]);
+    expect(await m03EmailsForOutbox(withdrawEvent)).toEqual([]);
+    // Sự kiện sửa cũ không còn báo khi báo vắng đã rút.
+    await owner.notification.deleteMany({
+      where: { outboxEventId: editEvent.id },
+    });
+    expect(await m03NotificationsForOutbox(editEvent)).toBe(0);
+
+    // Buổi đổi giờ sau khi báo vắng: giáo viên (web) + học viên (web + email).
+    const localDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: first.timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(first.startsAt);
+    await updateLesson(teacherActor(), first.id, {
+      expectedVersion: first.version,
+      localDate,
+      startLocal: "06:15",
+    });
+    const reconfirm = await lastEvent(
+      M03_EVENTS.absenceNeedsReconfirm,
+      "requestId",
+      approveRow!.id,
+    );
+    expect(await m03NotificationsForOutbox(reconfirm)).toBe(2);
+    expect(
+      (await notesOf(reconfirm.id)).map((row) => [row.userId, row.kind]),
+    ).toEqual([
+      [a.userId, "absence_needs_reconfirm"],
+      [vi.user.id, "absence_reconfirm"],
+    ]);
+    const [reconfirmMail] = await m03EmailsForOutbox(reconfirm);
+    expect(reconfirmMail!.to).toBe(vi.user.email);
+    expect(reconfirmMail!.text).toContain("xác nhận lại");
+    expect(reconfirmMail!.text).toContain("06:15");
+    expect(reconfirmMail!.text).not.toContain(MEETING);
+  });
+
+  it("attendance recorded/corrected/voided and disputes opened/withdrawn/resolved", async () => {
+    const { klass, vi, en, viMember, enMember } = await setup([
+      "natt1",
+      "natt2",
+    ]);
+    const past = await m03Lesson(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      teacherId: a.userId,
+      startsAt: new Date(Date.now() - 2 * 3_600_000),
+      minutes: 60,
+      meetingUrl: MEETING,
+    });
+
+    // Lưu lần đầu: mỗi học viên một thông báo web, không email.
+    await saveLessonAttendance(teacherActor(), past.id, {
+      expectedAttendanceVersion: 0,
+      entries: [
+        { membershipId: viMember.id, status: "PRESENT" },
+        { membershipId: enMember.id, status: "PRESENT" },
+      ],
+    });
+    const recorded = await lastEvent(
+      M03_EVENTS.attendanceRecorded,
+      "lessonId",
+      past.id,
+    );
+    expect(await m03NotificationsForOutbox(recorded)).toBe(2);
+    expect(
+      (await notesOf(recorded.id)).every(
+        (row) => row.kind === "attendance_recorded",
+      ),
+    ).toBe(true);
+    expect(await m03EmailsForOutbox(recorded)).toEqual([]);
+
+    // Sửa kết quả đã có: chỉ người bị sửa nhận web + email.
+    await saveLessonAttendance(teacherActor(), past.id, {
+      expectedAttendanceVersion: 1,
+      reason: "Bạn vào muộn",
+      entries: [
+        { membershipId: viMember.id, status: "PRESENT" },
+        { membershipId: enMember.id, status: "LATE", lateMinutes: 15 },
+      ],
+    });
+    const corrected = await lastEvent(
+      M03_EVENTS.attendanceCorrected,
+      "lessonId",
+      past.id,
+    );
+    expect(await m03NotificationsForOutbox(corrected)).toBe(1);
+    expect(await notesOf(corrected.id)).toMatchObject([
+      {
+        userId: en.user.id,
+        kind: "attendance_corrected",
+        targetId: enMember.id,
+      },
+    ]);
+    const [correctedMail] = await m03EmailsForOutbox(corrected);
+    expect(correctedMail!.to).toBe(en.user.email);
+    expect(correctedMail!.text).toContain("Current result: Late");
+    expect(correctedMail!.text).toContain(
+      `/hocvien/lop-hoc/${enMember.id}?tab=chuyen-can`,
+    );
+
+    // Đối soát mở/rút → giáo viên (web); không email.
+    const viResult = await owner.attendance.findFirstOrThrow({
+      where: { roster: { lessonId: past.id, membershipId: viMember.id } },
+    });
+    const opened = await openMyDispute(studentActor(vi), {
+      membershipId: viMember.id,
+      attendanceId: viResult.id,
+      body: "Em vào muộn 10 phút",
+    });
+    const openEvent = await lastEvent(
+      M03_EVENTS.disputeOpened,
+      "disputeId",
+      opened.id,
+    );
+    expect(await m03NotificationsForOutbox(openEvent)).toBe(1);
+    expect(await notesOf(openEvent.id)).toMatchObject([
+      {
+        userId: a.userId,
+        kind: "dispute_opened",
+        targetType: "AttendanceDispute",
+        targetId: opened.id,
+      },
+    ]);
+    expect(await m03EmailsForOutbox(openEvent)).toEqual([]);
+    const [disputeNote] = await notesOf(openEvent.id);
+    expect(
+      (await readNotifications(teacherActor(), { id: disputeNote!.id })).href,
+    ).toBe("/giaovien/diem-danh?tab=doi-soat");
+
+    await withdrawMyDispute(studentActor(vi), opened.id, {
+      membershipId: viMember.id,
+    });
+    const withdrawn = await lastEvent(
+      M03_EVENTS.disputeWithdrawn,
+      "disputeId",
+      opened.id,
+    );
+    expect(await m03NotificationsForOutbox(withdrawn)).toBe(1);
+    expect((await notesOf(withdrawn.id))[0]?.kind).toBe("dispute_withdrawn");
+    expect(await m03EmailsForOutbox(withdrawn)).toEqual([]);
+    // Sự kiện mở cũ không còn báo khi đối soát đã rút.
+    await owner.notification.deleteMany({
+      where: { outboxEventId: openEvent.id },
+    });
+    expect(await m03NotificationsForOutbox(openEvent)).toBe(0);
+
+    // Trả lời kèm sửa: một thư đối soát (không thêm thư "đã sửa").
+    const again = await openMyDispute(studentActor(vi), {
+      membershipId: viMember.id,
+      attendanceId: viResult.id,
+      body: "Em vào muộn 10 phút",
+    });
+    await resolveDispute(teacherActor(), again.id, {
+      changed: true,
+      response: "Thầy đã sửa thành đi muộn.",
+      correction: { status: "LATE", lateMinutes: 10 },
+    });
+    const viaDispute = await lastEvent(
+      M03_EVENTS.attendanceCorrected,
+      "lessonId",
+      past.id,
+    );
+    expect(viaDispute.id).not.toBe(corrected.id);
+    expect(await m03NotificationsForOutbox(viaDispute)).toBe(0);
+    expect(await m03EmailsForOutbox(viaDispute)).toEqual([]);
+    const resolved = await lastEvent(
+      M03_EVENTS.disputeResolved,
+      "disputeId",
+      again.id,
+    );
+    expect(await m03NotificationsForOutbox(resolved)).toBe(1);
+    expect(await notesOf(resolved.id)).toMatchObject([
+      { userId: vi.user.id, kind: "dispute_resolved_changed" },
+    ]);
+    const [resolvedMail] = await m03EmailsForOutbox(resolved);
+    expect(resolvedMail!.to).toBe(vi.user.email);
+    expect(resolvedMail!.text).toContain("Thầy đã sửa thành đi muộn.");
+    expect(resolvedMail!.text).toContain("Kết quả hiện tại: Đi muộn");
+    expect(resolvedMail!.text).toContain("当前结果：迟到");
+    const [resolvedNote] = await notesOf(resolved.id);
+    expect(
+      (await readNotifications(studentActor(vi), { id: resolvedNote!.id }))
+        .href,
+    ).toBe(`/hocvien/lop-hoc/${viMember.id}?tab=chuyen-can`);
+
+    // Vô hiệu: web + email, không lộ lý do nội bộ.
+    const enResult = await owner.attendance.findFirstOrThrow({
+      where: { roster: { lessonId: past.id, membershipId: enMember.id } },
+    });
+    await voidAttendance(teacherActor(), enResult.id, {
+      reason: "Ghi nhầm người — nội bộ",
+    });
+    const voided = await lastEvent(
+      M03_EVENTS.attendanceVoided,
+      "attendanceId",
+      enResult.id,
+    );
+    expect(await m03NotificationsForOutbox(voided)).toBe(1);
+    const [voidMail] = await m03EmailsForOutbox(voided);
+    expect(voidMail!.to).toBe(en.user.email);
+    expect(voidMail!.text).toContain("voided");
+    expect(voidMail!.text).not.toContain("nội bộ");
+  });
+
+  it("never puts meeting links, internal notes or tokens in payloads or emails", async () => {
+    const events = await owner.outboxEvent.findMany({
+      where: {
+        type: { in: ATTENDANCE_TYPES },
+        payload: { path: ["workspaceId"], equals: a.workspaceId },
+      },
+    });
+    expect(events.length).toBeGreaterThanOrEqual(12);
+    // Mọi loại trừ đổi quyết định đều xuất hiện trong kịch bản trên.
+    expect(new Set(events.map((row) => row.type))).toEqual(
+      new Set(
+        ATTENDANCE_TYPES.filter(
+          (type) => type !== M03_EVENTS.absenceDecisionChanged,
+        ),
+      ),
+    );
+    for (const event of events) {
+      const payload = JSON.stringify(event.payload);
+      expect(payload).not.toContain("meet.example");
+      expect(payload).not.toMatch(/https?:\/\//);
+      for (const mail of await m03EmailsForOutbox(event)) {
+        expect(mail.text).not.toContain("meet.example");
+        expect(mail.text).not.toMatch(/token=|[?&]t=/i);
+        expect(mail.text).not.toContain("nội bộ");
+        for (const url of mail.text.match(/https?:\/\/\S+/g) ?? [])
+          expect(
+            url.startsWith(
+              `${process.env.BETTER_AUTH_URL ?? "http://localhost:3000"}/hocvien/`,
+            ),
+          ).toBe(true);
+      }
+    }
   });
 });

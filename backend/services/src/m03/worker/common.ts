@@ -5,7 +5,11 @@
  * Email không bao giờ chứa link họp, ghi chú nội bộ hay token (NOTIFY-011):
  * chỉ có link tới trang trong QLLH (phải đăng nhập).
  */
-import { m02ContextTransaction, type Prisma } from "@qllh/database";
+import {
+  actorTransaction,
+  m02ContextTransaction,
+  type Prisma,
+} from "@qllh/database";
 
 export type Tx = Prisma.TransactionClient;
 export type OutboxLike = { id: string; type: string; payload: unknown };
@@ -47,6 +51,31 @@ export const strings = (value: unknown) =>
     : [];
 
 export type Recipient = { userId: string; email: string };
+
+export type Locale = "vi" | "en" | "zh-CN";
+export const LOCALES: readonly Locale[] = ["vi", "en", "zh-CN"];
+
+/**
+ * Locale email của một người dùng: đọc `UserProfile` dưới quyền chính họ
+ * (SYSTEM không đọc hồ sơ). Chưa có hồ sơ/locale lạ → gửi cả ba ngôn ngữ.
+ */
+export async function userLocales(
+  userId: string,
+  requestId: string,
+): Promise<readonly Locale[]> {
+  const profile = await actorTransaction(
+    { id: userId, role: "STUDENT", requestId },
+    (tx) =>
+      tx.userProfile.findUnique({
+        where: { userId },
+        select: { locale: true },
+      }),
+  );
+  const value = profile?.locale;
+  return value === "vi" || value === "en" || value === "zh-CN"
+    ? [value]
+    : LOCALES;
+}
 
 /**
  * Học viên của lớp có membership ở các trạng thái cho trước và tài khoản còn
@@ -132,7 +161,7 @@ export async function workspaceOwner(tx: Tx, workspaceId: string) {
  */
 export function lessonWhen(
   lesson: { startsAt: Date; endsAt: Date; timezone: string },
-  locale: "vi-VN" | "zh-CN" = "vi-VN",
+  locale: "vi-VN" | "en-GB" | "zh-CN" = "vi-VN",
 ) {
   const day = new Intl.DateTimeFormat(locale, {
     weekday: "long",
@@ -149,7 +178,11 @@ export function lessonWhen(
       timeZone: lesson.timezone,
     }).format(date);
   const zone =
-    locale === "vi-VN" ? `giờ ${lesson.timezone}` : `${lesson.timezone} 时间`;
+    locale === "vi-VN"
+      ? `giờ ${lesson.timezone}`
+      : locale === "en-GB"
+        ? `${lesson.timezone} time`
+        : `${lesson.timezone} 时间`;
   return `${day} · ${time(lesson.startsAt)}–${time(lesson.endsAt)} (${zone})`;
 }
 
@@ -201,9 +234,15 @@ export async function notify(
   input: {
     eventId: string;
     workspaceId: string;
-    category: "SCHEDULE" | "STUDENT";
+    category: "SCHEDULE" | "STUDENT" | "ATTENDANCE";
     kind: string;
-    targetType: "Lesson" | "Membership" | "MembershipRequest" | "Classroom";
+    targetType:
+      | "Lesson"
+      | "Membership"
+      | "MembershipRequest"
+      | "Classroom"
+      | "AbsenceRequest"
+      | "AttendanceDispute";
     targetId: string;
     userIds: readonly string[];
     params: Record<string, unknown>;

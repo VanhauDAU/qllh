@@ -151,6 +151,35 @@ export const m03Attendance = {
     m03AttendancePrivateNoteSaved: "Đã lưu ghi chú nội bộ",
     m03AttendancePrivateNoteStale:
       "Ghi chú vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
+    // Thông báo web (chuông) — báo vắng, điểm danh, đối soát (N22).
+    m03AttendanceNotify_absence_submitted:
+      "Học viên lớp {className} báo vắng buổi {time}.",
+    m03AttendanceNotify_absence_edited:
+      "Học viên lớp {className} đã cập nhật báo vắng buổi {time}.",
+    m03AttendanceNotify_absence_withdrawn:
+      "Học viên lớp {className} đã rút báo vắng buổi {time}.",
+    m03AttendanceNotify_absence_needs_reconfirm:
+      "Buổi {time} lớp {className} đổi giờ: một báo vắng cần học viên xác nhận lại.",
+    m03AttendanceNotify_absence_reconfirm:
+      "Buổi {time} lớp {className} đã đổi giờ. Hãy xác nhận lại báo vắng.",
+    m03AttendanceNotify_absence_approved:
+      "Báo vắng buổi {time} lớp {className} đã được duyệt.",
+    m03AttendanceNotify_absence_rejected:
+      "Báo vắng buổi {time} lớp {className} chưa được chấp nhận.",
+    m03AttendanceNotify_attendance_recorded:
+      "Đã có kết quả điểm danh buổi {time} lớp {className}.",
+    m03AttendanceNotify_attendance_corrected:
+      "Kết quả điểm danh buổi {time} lớp {className} đã được sửa.",
+    m03AttendanceNotify_attendance_voided:
+      "Kết quả điểm danh buổi {time} lớp {className} đã bị vô hiệu.",
+    m03AttendanceNotify_dispute_opened:
+      "Học viên lớp {className} gửi đối soát điểm danh buổi {time}.",
+    m03AttendanceNotify_dispute_withdrawn:
+      "Học viên lớp {className} đã rút đối soát điểm danh buổi {time}.",
+    m03AttendanceNotify_dispute_resolved_changed:
+      "Đối soát buổi {time} lớp {className} đã được trả lời: kết quả đã sửa.",
+    m03AttendanceNotify_dispute_resolved_unchanged:
+      "Đối soát buổi {time} lớp {className} đã được trả lời: giữ nguyên kết quả.",
   },
   en: {
     m03AttendanceTitle: "Attendance",
@@ -305,6 +334,35 @@ export const m03Attendance = {
     m03AttendancePrivateNoteSaved: "Internal note saved",
     m03AttendancePrivateNoteStale:
       "The note was changed elsewhere. The latest version has been loaded.",
+    // Web notifications (bell) — absences, attendance, disputes (N22).
+    m03AttendanceNotify_absence_submitted:
+      "A student in {className} reported an absence for {time}.",
+    m03AttendanceNotify_absence_edited:
+      "A student in {className} updated their absence for {time}.",
+    m03AttendanceNotify_absence_withdrawn:
+      "A student in {className} withdrew their absence for {time}.",
+    m03AttendanceNotify_absence_needs_reconfirm:
+      "The {className} lesson at {time} was rescheduled: an absence needs the student to reconfirm.",
+    m03AttendanceNotify_absence_reconfirm:
+      "Your {className} lesson at {time} was rescheduled. Please reconfirm your absence.",
+    m03AttendanceNotify_absence_approved:
+      "Your absence for the {className} lesson at {time} was approved.",
+    m03AttendanceNotify_absence_rejected:
+      "Your absence for the {className} lesson at {time} was not accepted.",
+    m03AttendanceNotify_attendance_recorded:
+      "Attendance for the {className} lesson at {time} is now available.",
+    m03AttendanceNotify_attendance_corrected:
+      "Your attendance for the {className} lesson at {time} was updated.",
+    m03AttendanceNotify_attendance_voided:
+      "Your attendance result for the {className} lesson at {time} was voided.",
+    m03AttendanceNotify_dispute_opened:
+      "A student in {className} disputed the attendance for {time}.",
+    m03AttendanceNotify_dispute_withdrawn:
+      "A student in {className} withdrew their attendance dispute for {time}.",
+    m03AttendanceNotify_dispute_resolved_changed:
+      "Your dispute for the {className} lesson at {time} was answered: the result was updated.",
+    m03AttendanceNotify_dispute_resolved_unchanged:
+      "Your dispute for the {className} lesson at {time} was answered: the result stays the same.",
   },
   "zh-CN": {
     m03AttendanceTitle: "考勤",
@@ -449,5 +507,34 @@ export const m03Attendance = {
     m03AttendancePrivateNoteSave: "保存备注",
     m03AttendancePrivateNoteSaved: "内部备注已保存",
     m03AttendancePrivateNoteStale: "备注已在其他地方被修改，已载入最新版本。",
+    // 站内通知（铃铛）——请假、考勤、申诉（N22）。
+    m03AttendanceNotify_absence_submitted:
+      "{className} 有学员为 {time} 的课提交了请假。",
+    m03AttendanceNotify_absence_edited:
+      "{className} 有学员更新了 {time} 的请假。",
+    m03AttendanceNotify_absence_withdrawn:
+      "{className} 有学员撤回了 {time} 的请假。",
+    m03AttendanceNotify_absence_needs_reconfirm:
+      "{className} {time} 的课已改时间：有一条请假需要学员重新确认。",
+    m03AttendanceNotify_absence_reconfirm:
+      "{className} {time} 的课已改时间，请重新确认请假。",
+    m03AttendanceNotify_absence_approved:
+      "您在 {className} {time} 的请假已批准。",
+    m03AttendanceNotify_absence_rejected:
+      "您在 {className} {time} 的请假未通过。",
+    m03AttendanceNotify_attendance_recorded:
+      "{className} {time} 的考勤结果已发布。",
+    m03AttendanceNotify_attendance_corrected:
+      "您在 {className} {time} 的考勤结果已修改。",
+    m03AttendanceNotify_attendance_voided:
+      "您在 {className} {time} 的考勤结果已作废。",
+    m03AttendanceNotify_dispute_opened:
+      "{className} 有学员对 {time} 的考勤提交了申诉。",
+    m03AttendanceNotify_dispute_withdrawn:
+      "{className} 有学员撤回了对 {time} 考勤的申诉。",
+    m03AttendanceNotify_dispute_resolved_changed:
+      "您对 {className} {time} 考勤的申诉已回复：结果已修改。",
+    m03AttendanceNotify_dispute_resolved_unchanged:
+      "您对 {className} {time} 考勤的申诉已回复：维持原结果。",
   },
 } as const;
