@@ -153,25 +153,23 @@ test("classroom dialogs support focus, Escape and mobile touch targets", async (
   await expect(courseTrigger).toBeFocused();
 
   await page.goto("/giaovien/lop-hoc");
-  const classTrigger = page.getByRole("button", { name: labels.vi.class });
+  const classTrigger = page.getByRole("link", { name: labels.vi.class });
   await checkTouch(classTrigger);
   await classTrigger.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await checkPage(page, "class dialog step 1");
-  await dialog
+  await expect(page).toHaveURL(/\/giaovien\/lop-hoc\/moi/);
+  const wizard = page.locator("form");
+  await checkPage(page, "class wizard step 1");
+  await wizard.getByRole("button", { name: "Tiếp tục" }).click();
+  await wizard
     .getByRole("textbox", { name: "Tên lớp" })
     .fill(`Lớp kiểm tra ${suffix}`);
-  for (let step = 2; step <= 4; step++) {
-    await checkTouch(dialog.getByRole("button", { name: "Tiếp tục" }));
-    await dialog.getByRole("button", { name: "Tiếp tục" }).click();
-    await checkPage(page, `class dialog step ${step}`);
+  for (let step = 3; step <= 7; step++) {
+    await checkTouch(wizard.getByRole("button", { name: "Tiếp tục" }));
+    await wizard.getByRole("button", { name: "Tiếp tục" }).click();
+    await checkPage(page, `class wizard step ${step}`);
   }
-  await checkTouch(dialog.getByRole("button", { name: "Tạo lớp" }));
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await expect(classTrigger).toBeFocused();
-  await checkTouch(classTrigger);
+  await checkTouch(wizard.getByRole("button", { name: "Tạo và mở lớp" }));
+  await checkTouch(wizard.getByRole("button", { name: "Lưu nháp" }));
 });
 
 test("course and class lifecycle dialogs close with Escape", async ({
@@ -228,13 +226,14 @@ test("course and class screens meet axe and 390px layout across locales and them
         `/giaovien/khoa-hoc/${courseId}`,
         "/giaovien/lop-hoc",
         `/giaovien/lop-hoc/${classId}`,
+        "/giaovien/lop-hoc/moi",
       ]) {
         await page.goto(route);
         await expect(page.locator("main")).toBeVisible();
         if (route === "/giaovien/lop-hoc")
           await expect(
-            page.getByRole("button", { name: labels[locale].class }),
-          ).toBeEnabled();
+            page.getByRole("link", { name: labels[locale].class }),
+          ).toBeVisible();
         if (route === "/giaovien/khoa-hoc")
           await expect(
             page.getByText(`Khóa a11y ${suffix}`).first(),

@@ -270,6 +270,8 @@ export async function listAdmissionClasses(actor: M02Actor) {
           status: true,
           capacity: true,
           baseFee: true,
+          feeUnit: true,
+          feePackageSessions: true,
         },
         take: 500,
       }),

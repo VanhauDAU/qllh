@@ -16,7 +16,8 @@ import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
-import { formatFee } from "../admission-badge";
+import type { FeeUnit } from "@qllh/domain/client";
+import { useFeeText } from "../admission-badge";
 
 type Invitation = {
   code: string;
@@ -24,6 +25,8 @@ type Invitation = {
   recipientName: string | null;
   message: string | null;
   fee: string;
+  feeUnit: FeeUnit;
+  feePackageSessions: number | null;
   expiresAt: string;
   status: string;
   className: string;
@@ -36,6 +39,7 @@ type Invitation = {
 export function InvitationLink({ token }: { token: string }) {
   const t = useTranslations();
   const locale = useLocale();
+  const feeText = useFeeText();
   const errorText = useErrorText();
   const router = useRouter();
   const sent = useRef(false);
@@ -88,8 +92,13 @@ export function InvitationLink({ token }: { token: string }) {
           {invitation.courseName} · {invitation.className}
         </p>
         <p className="text-sm">
-          {t("m02AdmissionsFee")}: {formatFee(invitation.fee, locale)} ·{" "}
-          {t("m02AdmissionsExpiresAt")} {expires}
+          {t("m02AdmissionsFee")}:{" "}
+          {feeText(
+            invitation.fee,
+            invitation.feeUnit,
+            invitation.feePackageSessions,
+          )}{" "}
+          · {t("m02AdmissionsExpiresAt")} {expires}
         </p>
         {invitation.message ? (
           <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-sm whitespace-pre-line">

@@ -28,9 +28,11 @@ import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { MediaImage } from "@/features/portals/shared/media-image";
 import { DefaultClassCover } from "../default-class-cover";
-import { FormField, MoneyInput, UrlInput } from "../form-fields";
+import { FeeFields } from "../fee-fields";
+import { FormField, UrlInput } from "../form-fields";
 import {
   capacityError,
+  feePayload,
   normalizeUrl,
   validateClassDraft,
   type ClassDraft,
@@ -74,6 +76,10 @@ function fromDetail(detail: ClassDetail): Draft {
     description: detail.description ?? "",
     capacity: String(detail.capacity),
     baseFee: detail.baseFee,
+    feeUnit: detail.feeUnit,
+    feePackageSessions: detail.feePackageSessions
+      ? String(detail.feePackageSessions)
+      : "",
     mode: detail.mode,
     location: detail.location ?? "",
     meetingUrl: detail.meetingUrl ?? "",
@@ -97,6 +103,8 @@ const INFO_FIELDS = [
   "location",
   "meetingUrl",
   "baseFee",
+  "feeUnit",
+  "feePackageSessions",
   "expectedStart",
   "expectedEnd",
   "sessions",
@@ -114,6 +122,7 @@ const FIELD_SECTION: Record<string, SettingsSectionId> = {
   location: "hinh-thuc",
   capacity: "hinh-thuc",
   baseFee: "hinh-thuc",
+  feePackageSessions: "hinh-thuc",
 };
 
 /**
@@ -238,7 +247,7 @@ export function SettingsTab({
             : null,
         expectedStart: effective.expectedStart || null,
         expectedEnd: effective.expectedEnd || null,
-        baseFee: draft.baseFee || "0",
+        ...feePayload(draft),
         timezone: draft.timezone,
         plannedWeekdays: draft.weekdays,
         plannedStartTime: hasTime ? draft.startTime : null,
@@ -488,20 +497,19 @@ export function SettingsTab({
                   />
                 )}
               </FormField>
-              <FormField
-                label={t("m02ClassroomsFee")}
-                hint={t("m02ClassroomsFeeHint")}
-                error={errors.baseFee}
-                show={show("baseFee")}
-              >
-                {(props) => (
-                  <MoneyInput
-                    {...props}
-                    value={draft.baseFee}
-                    onChange={(value) => patch({ baseFee: value }, "baseFee")}
-                  />
-                )}
-              </FormField>
+              <div className="grid gap-3 border-t pt-4 sm:col-span-2">
+                <FeeFields
+                  value={draft}
+                  errors={errors}
+                  show={show}
+                  plannedSessions={Number(effective.sessions) || null}
+                  onChange={(values, field) => patch(values, field)}
+                />
+                <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                  <Info aria-hidden className="mt-px size-3.5 shrink-0" />
+                  {t("m02ClassroomsFeeSnapshotNote")}
+                </p>
+              </div>
             </Section>
           )}
           {active === "lich-hoc" && (

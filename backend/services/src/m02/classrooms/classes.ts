@@ -156,6 +156,9 @@ function classData(
       ? new Date(`${input.expectedEnd}T00:00:00.000Z`)
       : null,
     baseFee: BigInt(input.baseFee),
+    feeUnit: input.feeUnit,
+    feePackageSessions:
+      input.feeUnit === "PACKAGE" ? (input.feePackageSessions ?? null) : null,
     timezone: input.timezone,
     plannedWeekdays: input.plannedWeekdays,
     plannedStartTime: input.plannedStartTime ?? null,
@@ -590,6 +593,8 @@ export async function cloneClass(
               expectedStart: current.expectedStart,
               expectedEnd: current.expectedEnd,
               baseFee: current.baseFee,
+              feeUnit: current.feeUnit,
+              feePackageSessions: current.feePackageSessions,
               timezone: current.timezone,
               plannedWeekdays: current.plannedWeekdays,
               plannedStartTime: current.plannedStartTime,

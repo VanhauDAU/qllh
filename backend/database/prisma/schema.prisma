@@ -719,6 +719,15 @@ enum SeatDisplay {
   STATUS_ONLY
 }
 
+/// Cách tính học phí của lớp (quyết định chủ dự án 10/12/2026): số tiền là
+/// trọn khóa, mỗi tháng, mỗi buổi hoặc mỗi gói `feePackageSessions` buổi.
+enum FeeUnit {
+  COURSE
+  MONTH
+  SESSION
+  PACKAGE
+}
+
 enum CompletionMode {
   RESULTS_ONLY
   MATERIALS_AND_RESULTS
@@ -858,6 +867,9 @@ model Classroom {
   expectedStart        DateTime?       @db.Date
   expectedEnd          DateTime?       @db.Date
   baseFee              BigInt          @default(0)
+  feeUnit              FeeUnit         @default(COURSE)
+  /// Số buổi mỗi gói; chỉ có khi feeUnit = PACKAGE.
+  feePackageSessions   Int?
   timezone             String          @db.VarChar(64)
   /// Lịch dự kiến (gợi ý cho tuyển sinh; lịch buổi học thật thuộc M03): 0 = Chủ nhật … 6 = Thứ bảy.
   plannedWeekdays      Int[]           @default([])
@@ -1057,6 +1069,8 @@ model Invitation {
   userId               String?
   message              String?                  @db.VarChar(1000)
   feeSnapshot          BigInt
+  feeUnit              FeeUnit                  @default(COURSE)
+  feePackageSessions   Int?
   feeReason            String?                  @db.VarChar(1000)
   waitlistBypassReason String?                  @db.VarChar(1000)
   status               InvitationStatus         @default(PENDING)
@@ -1226,6 +1240,8 @@ model Receivable {
   membershipId String
   code         String   @db.VarChar(20)
   originalFee  BigInt
+  feeUnit      FeeUnit  @default(COURSE)
+  feePackageSessions Int?
   currency     String   @default("VND") @db.VarChar(3)
   feeReason    String?  @db.VarChar(1000)
   createdAt    DateTime @default(now()) @db.Timestamptz

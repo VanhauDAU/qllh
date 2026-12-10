@@ -110,7 +110,8 @@ export const m02Admissions = {
     m02AdmissionsExportCsv: "Xuất CSV",
     m02AdmissionsFee: "Học phí",
     m02AdmissionsFeeOverride: "Học phí riêng (VND)",
-    m02AdmissionsFeeOverrideHint: "Để trống để dùng học phí của lớp.",
+    m02AdmissionsFeeOverrideHint:
+      "Để trống để dùng học phí của lớp. Học phí riêng giữ hình thức tính của lớp.",
     m02AdmissionsFeeReason: "Lý do học phí riêng",
     m02AdmissionsField_availability: "Thời gian có thể học",
     m02AdmissionsField_birthDate: "Ngày sinh",
@@ -480,7 +481,8 @@ export const m02Admissions = {
     m02AdmissionsExportCsv: "Export CSV",
     m02AdmissionsFee: "Fee",
     m02AdmissionsFeeOverride: "Custom fee (VND)",
-    m02AdmissionsFeeOverrideHint: "Leave empty to use the class fee.",
+    m02AdmissionsFeeOverrideHint:
+      "Leave empty to use the class fee. A custom fee keeps the class fee type.",
     m02AdmissionsFeeReason: "Custom fee reason",
     m02AdmissionsField_availability: "Availability",
     m02AdmissionsField_birthDate: "Date of birth",
@@ -843,7 +845,8 @@ export const m02Admissions = {
     m02AdmissionsExportCsv: "导出 CSV",
     m02AdmissionsFee: "学费",
     m02AdmissionsFeeOverride: "特殊学费（VND）",
-    m02AdmissionsFeeOverrideHint: "留空则使用班级学费。",
+    m02AdmissionsFeeOverrideHint:
+      "留空则使用班级学费。特殊学费沿用班级的收费方式。",
     m02AdmissionsFeeReason: "特殊学费理由",
     m02AdmissionsField_availability: "可上课时间",
     m02AdmissionsField_birthDate: "出生日期",

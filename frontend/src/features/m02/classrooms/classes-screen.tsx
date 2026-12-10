@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   BookOpen,
@@ -17,10 +17,10 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
+import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
-import { ClassCreateDialog } from "./class-create-dialog";
 import { ClassCollection, type ClassListItem } from "./class-list";
 import {
   CursorPager,
@@ -58,8 +58,6 @@ export function ClassesScreen({
   const [sort, setSort] = useState("createdAt");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const createTrigger = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -108,15 +106,27 @@ export function ClassesScreen({
         title={t("m02ClassroomsClassesTitle")}
         description={t("m02ClassroomsClassesDescription")}
         actions={
-          <Button
-            ref={createTrigger}
-            className="min-h-11 hover:bg-[var(--primary-hover)]"
-            onClick={() => setOpen(true)}
-            disabled={!hasActiveCourse}
-          >
-            <Plus aria-hidden />
-            {t("m02ClassroomsClassCreate")}
-          </Button>
+          hasActiveCourse ? (
+            <Link
+              href={
+                filterCourse
+                  ? `/giaovien/lop-hoc/moi?courseId=${encodeURIComponent(filterCourse)}`
+                  : "/giaovien/lop-hoc/moi"
+              }
+              className={cn(
+                buttonVariants(),
+                "min-h-11 hover:bg-[var(--primary-hover)]",
+              )}
+            >
+              <Plus aria-hidden />
+              {t("m02ClassroomsClassCreate")}
+            </Link>
+          ) : (
+            <Button className="min-h-11" disabled>
+              <Plus aria-hidden />
+              {t("m02ClassroomsClassCreate")}
+            </Button>
+          )
         }
       />
       {!hasActiveCourse && (
@@ -327,19 +337,6 @@ export function ClassesScreen({
         onFirst={() => setCursor(null)}
         onNext={setCursor}
       />
-      {open && (
-        <ClassCreateDialog
-          open
-          onOpenChange={(value) => {
-            setOpen(value);
-            if (!value)
-              requestAnimationFrame(() => createTrigger.current?.focus());
-          }}
-          courses={courses}
-          defaultCourseId={filterCourse}
-          onCreated={() => void load()}
-        />
-      )}
     </div>
   );
 }

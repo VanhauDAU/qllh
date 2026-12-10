@@ -1,4 +1,4 @@
-import { M02_LIMITS } from "@qllh/domain/client";
+import { M02_LIMITS, type FeeUnit } from "@qllh/domain/client";
 
 /** Thứ trong tuần theo `Date#getUTCDay`: 0 = Chủ nhật … 6 = Thứ bảy. Hiển thị bắt đầu từ Thứ hai. */
 export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -118,6 +118,10 @@ export type ClassDraft = {
   description: string;
   capacity: string;
   baseFee: string;
+  /** Hình thức tính học phí; `baseFee` là số tiền cho một đơn vị này. */
+  feeUnit: FeeUnit;
+  /** Số buổi mỗi gói (chuỗi chữ số), chỉ dùng khi `feeUnit = PACKAGE`. */
+  feePackageSessions: string;
   mode: "ONLINE" | "IN_PERSON";
   location: string;
   meetingUrl: string;
@@ -137,6 +141,10 @@ export type FieldError =
   | { key: "m02ClassroomsErrTooLong"; values: { max: number } }
   | { key: "m02ClassroomsErrCapacity"; values: { min: number; max: number } }
   | { key: "m02ClassroomsErrFee"; values: { max: number } }
+  | {
+      key: "m02ClassroomsErrPackageSessions";
+      values: { min: number; max: number };
+    }
   | { key: "m02ClassroomsErrUrl" | "m02ClassroomsErrHttps"; values?: never }
   | { key: "m02ClassroomsErrEndBeforeStart"; values?: never }
   | { key: "m02ClassroomsErrDate"; values?: never }
@@ -181,6 +189,28 @@ export function capacityError(value: string, max = 100): FieldError | null {
     : null;
 }
 
+export function packageSessionsError(value: string): FieldError | null {
+  const number = Number(value);
+  const max = M02_LIMITS.feePackageSessionsMax;
+  return value === "" || !Number.isInteger(number) || number < 1 || number > max
+    ? { key: "m02ClassroomsErrPackageSessions", values: { min: 1, max } }
+    : null;
+}
+
+/** Trường học phí gửi lên server: số buổi mỗi gói chỉ gửi khi chọn gói. */
+export function feePayload(draft: {
+  baseFee: string;
+  feeUnit: FeeUnit;
+  feePackageSessions: string;
+}) {
+  return {
+    baseFee: draft.baseFee || "0",
+    feeUnit: draft.feeUnit,
+    feePackageSessions:
+      draft.feeUnit === "PACKAGE" ? Number(draft.feePackageSessions) : null,
+  };
+}
+
 /** Kiểm tra giống `classInputSchema` của server để báo lỗi ngay khi nhập. */
 export function validateClassDraft(draft: ClassDraft) {
   const errors: Partial<Record<keyof ClassDraft, FieldError>> = {};
@@ -198,6 +228,8 @@ export function validateClassDraft(draft: ClassDraft) {
       key: "m02ClassroomsErrFee",
       values: { max: M02_LIMITS.feeMaxDigits },
     });
+  if (draft.feeUnit === "PACKAGE")
+    set("feePackageSessions", packageSessionsError(draft.feePackageSessions));
   if (draft.mode === "ONLINE") set("meetingUrl", urlError(draft.meetingUrl));
   else set("location", maxLengthError(draft.location, M02_LIMITS.locationMax));
   if (draft.expectedStart && !parseDate(draft.expectedStart))

@@ -22,6 +22,7 @@ import {
   reopenClass,
   restoreClass,
   teacherTransaction,
+  updateClass,
   withCapacityLock,
 } from "@qllh/services";
 import {
@@ -181,6 +182,57 @@ describe("M02 classrooms classes", () => {
       reason: "Kiểm tra mở lại",
     });
     expect(reopened.status).toBe("ACTIVE");
+  });
+
+  it("stores the fee type and copies it when cloning", async () => {
+    const created = await createClass(actor(), {
+      ...classInput(`Học phí gói ${suffix}`),
+      baseFee: "1600000",
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+    });
+    expect(created).toMatchObject({
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+    });
+    // Lớp cũ/không gửi hình thức là trọn khóa.
+    const legacy = await createClass(actor(), classInput(`Trọn ${suffix}`));
+    expect(legacy).toMatchObject({
+      feeUnit: "COURSE",
+      feePackageSessions: null,
+    });
+    await expect(
+      createClass(actor(), {
+        ...classInput(`Gói thiếu ${suffix}`),
+        feeUnit: "PACKAGE",
+      }),
+    ).rejects.toThrow();
+
+    // Đổi sang theo tháng thì bỏ số buổi mỗi gói.
+    const monthly = await updateClass(actor(), created.id, {
+      ...classInput(`Học phí gói ${suffix}`),
+      baseFee: "900000",
+      feeUnit: "MONTH",
+      feePackageSessions: 8,
+      expectedVersion: created.version,
+    });
+    expect(monthly).toMatchObject({
+      baseFee: 900000n,
+      feeUnit: "MONTH",
+      feePackageSessions: null,
+    });
+    const clone = await cloneClass(actor(), created.id, {
+      expectedVersion: monthly.version,
+    });
+    expect(clone).toMatchObject({ feeUnit: "MONTH", feePackageSessions: null });
+
+    // CHECK của database chặn gói thiếu số buổi kể cả khi bỏ qua service.
+    await expect(
+      owner.classroom.update({
+        where: { id: created.id },
+        data: { feeUnit: "PACKAGE" },
+      }),
+    ).rejects.toThrow();
   });
 
   it("never reduces capacity below a concurrent hold", async () => {
