@@ -69,7 +69,12 @@ export const teacherNavigation: PortalNavigation = {
           icon: ClipboardCheck,
           href: "/giaovien/diem-danh",
         },
-        { type: "link", label: "navJournal", icon: NotebookPen },
+        {
+          type: "link",
+          label: "navJournal",
+          icon: NotebookPen,
+          href: "/giaovien/nhat-ky",
+        },
       ],
     },
     {

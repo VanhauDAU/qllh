@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileText,
   MapPin,
+  NotebookPen,
   Video,
   XCircle,
 } from "lucide-react";
@@ -223,6 +224,13 @@ export function LessonDetailDialog({
             </section>
           ) : null}
           <LessonNoteSection lessonId={lesson.id} editable={editable} />
+          <Link
+            href={`/giaovien/nhat-ky?lessonId=${encodeURIComponent(lesson.id)}`}
+            className={buttonVariants({ variant: "outline" })}
+          >
+            <NotebookPen aria-hidden />
+            {t("navJournal")}
+          </Link>
           {roomOpen || attendanceOpen || main.length ? (
             <div className="flex flex-wrap gap-2">
               {roomOpen ? (

@@ -3,3 +3,4 @@
 export * from "./shared/index";
 export * from "./storage/index";
 export * from "./library/index";
+export * from "./journal/index";
