@@ -152,7 +152,19 @@ export const m04Shared = {
     m04PreviewEmptyFile: "Tệp không có nội dung để hiển thị.",
     m04PreviewSlide: "Trang {index}/{total}",
     m04PreviewSheets: "Trang tính",
-    m04PreviewError: "Chưa mở được tệp. Kiểm tra kết nối rồi thử lại.",
+    m04PreviewMissingTitle: "Không tìm thấy nội dung tệp trên máy chủ",
+    m04PreviewMissingHint:
+      "Tệp có thể đã bị xóa hoặc chưa lưu trọn. Người quản lý tài liệu cần tải tệp lên lại.",
+    m04PreviewDeniedTitle: "Bạn chưa có quyền xem tệp này",
+    m04PreviewDeniedHint:
+      "Phiên đăng nhập có thể đã hết hạn hoặc tệp đã ngừng chia sẻ. Tải lại trang rồi thử lại.",
+    m04PreviewUnreadableTitle: "Không đọc được nội dung tệp",
+    m04PreviewUnreadableHint:
+      "Tệp có thể bị hỏng hoặc dùng định dạng cũ. Hãy tải xuống để mở bằng phần mềm phù hợp.",
+    m04PreviewNetworkTitle: "Chưa mở được tệp",
+    m04PreviewNetworkHint: "Kiểm tra kết nối mạng rồi thử lại.",
+    m04PreviewServerTitle: "Máy chủ chưa trả được tệp",
+    m04PreviewServerHint: "Đây thường là lỗi tạm thời. Thử lại sau ít phút.",
     m04PreviewRetry: "Thử lại",
     m04PreviewTextTruncated:
       "Tệp dài nên chỉ hiện phần đầu. Tải xuống để xem đầy đủ.",
@@ -362,8 +374,19 @@ export const m04Shared = {
     m04PreviewEmptyFile: "This file has no content to show.",
     m04PreviewSlide: "Slide {index}/{total}",
     m04PreviewSheets: "Sheets",
-    m04PreviewError:
-      "The file couldn't be opened. Check your connection and try again.",
+    m04PreviewMissingTitle: "The file's content wasn't found on the server",
+    m04PreviewMissingHint:
+      "It may have been deleted or not saved completely. The document's owner needs to upload it again.",
+    m04PreviewDeniedTitle: "You don't have access to this file",
+    m04PreviewDeniedHint:
+      "Your session may have expired or the file is no longer shared. Reload the page and try again.",
+    m04PreviewUnreadableTitle: "The file's content couldn't be read",
+    m04PreviewUnreadableHint:
+      "The file may be damaged or use an old format. Download it and open it with a suitable app.",
+    m04PreviewNetworkTitle: "The file couldn't be opened",
+    m04PreviewNetworkHint: "Check your network connection and try again.",
+    m04PreviewServerTitle: "The server couldn't return the file",
+    m04PreviewServerHint: "This is usually temporary. Try again in a few minutes.",
     m04PreviewRetry: "Try again",
     m04PreviewTextTruncated:
       "This file is long, so only the beginning is shown. Download it to see everything.",
@@ -555,7 +578,16 @@ export const m04Shared = {
     m04PreviewEmptyFile: "文件没有可显示的内容。",
     m04PreviewSlide: "第 {index}/{total} 页",
     m04PreviewSheets: "工作表",
-    m04PreviewError: "无法打开文件。请检查网络后重试。",
+    m04PreviewMissingTitle: "服务器上找不到该文件的内容",
+    m04PreviewMissingHint: "文件可能已被删除或未完整保存，需要由资料管理者重新上传。",
+    m04PreviewDeniedTitle: "你暂无权限查看此文件",
+    m04PreviewDeniedHint: "登录可能已过期，或文件已停止共享。请刷新页面后重试。",
+    m04PreviewUnreadableTitle: "无法读取文件内容",
+    m04PreviewUnreadableHint: "文件可能已损坏或使用旧格式。请下载后用合适的软件打开。",
+    m04PreviewNetworkTitle: "无法打开文件",
+    m04PreviewNetworkHint: "请检查网络连接后重试。",
+    m04PreviewServerTitle: "服务器暂时无法返回文件",
+    m04PreviewServerHint: "这通常是暂时性错误，请稍后再试。",
     m04PreviewRetry: "重试",
     m04PreviewTextTruncated: "文件较长，仅显示开头部分。下载即可查看完整内容。",
     m04PreviewPdfHint:

@@ -1,9 +1,10 @@
 import React from "react";
 import { deflateRawSync } from "node:zlib";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@qllh/i18n";
+import { FilePreview } from "../../frontend/src/features/m04/shared/file-preview";
 import { OfficePreview } from "../../frontend/src/features/m04/shared/office/office-preview";
 import { parseCsv } from "../../frontend/src/features/m04/shared/office/csv";
 import { parseDocx } from "../../frontend/src/features/m04/shared/office/docx";
@@ -239,9 +240,87 @@ describe("Xem trước Office trên trình duyệt", () => {
       expect(onError).not.toHaveBeenCalled();
     });
 
-    it("tệp hỏng báo lỗi để hiện nút Thử lại", async () => {
+    it("tệp hỏng báo lỗi đọc nội dung", async () => {
       const onError = show(new ArrayBuffer(10), "WORD");
-      await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+      await vi.waitFor(() =>
+        expect(onError).toHaveBeenCalledWith("unreadable"),
+      );
+    });
+
+    it("phân loại lỗi tải theo mã HTTP và mạng", async () => {
+      const cases: Array<[() => Promise<Response>, string]> = [
+        [async () => new Response(null, { status: 404 }), "missing"],
+        [async () => new Response(null, { status: 403 }), "denied"],
+        [async () => new Response(null, { status: 500 }), "server"],
+        [
+          async () => {
+            throw new TypeError("Failed to fetch");
+          },
+          "network",
+        ],
+      ];
+      for (const [respond, expected] of cases) {
+        vi.stubGlobal("fetch", vi.fn(respond));
+        const onError = vi.fn();
+        render(
+          <NextIntlClientProvider locale="vi" messages={messages.vi}>
+            <OfficePreview src="/tep" group="CSV" onError={onError} />
+          </NextIntlClientProvider>,
+        );
+        await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(expected));
+        cleanup();
+      }
+    });
+  });
+
+  describe("Hộp thoại xem trước báo đúng nguyên nhân", () => {
+    afterEach(() => {
+      cleanup();
+      vi.unstubAllGlobals();
+    });
+    const open = (status: number, group: "CSV" | "IMAGE" = "CSV") => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(null, { status })),
+      );
+      render(
+        <NextIntlClientProvider locale="vi" messages={messages.vi}>
+          <FilePreview
+            open
+            onOpenChange={() => undefined}
+            name="Bài 1"
+            group={group}
+            src="/tep"
+            downloadHref="/tep?download=1"
+          />
+        </NextIntlClientProvider>,
+      );
+    };
+
+    it("tệp mất trên máy chủ: báo tải lên lại, không có nút Thử lại", async () => {
+      open(404);
+      expect(
+        await screen.findByText("Không tìm thấy nội dung tệp trên máy chủ"),
+      ).toBeTruthy();
+      expect(screen.getByText(/cần tải tệp lên lại/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull();
+      expect(screen.queryByText(/Kiểm tra kết nối/)).toBeNull();
+    });
+
+    it("máy chủ lỗi tạm thời: có nút Thử lại", async () => {
+      open(503);
+      expect(
+        await screen.findByText("Máy chủ chưa trả được tệp"),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
+    });
+
+    it("ảnh lỗi: hỏi lại route để biết tệp còn hay không", async () => {
+      open(404, "IMAGE");
+      fireEvent.error(screen.getByRole("img", { name: "Bài 1" }));
+      expect(
+        await screen.findByText("Không tìm thấy nội dung tệp trên máy chủ"),
+      ).toBeTruthy();
     });
   });
 });

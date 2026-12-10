@@ -6,6 +6,12 @@ import { Info } from "lucide-react";
 import type { FormatGroup } from "@qllh/domain";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
+import {
+  classifyPreviewError,
+  fetchPreview,
+  readPreviewBody,
+  type PreviewFailure,
+} from "../preview-failure";
 import { columnName, parseCsv, type Table } from "./csv";
 import { parseDocx, type DocBlock, type DocRun } from "./docx";
 import { parsePptx, type Presentation, type SlideItem } from "./pptx";
@@ -35,11 +41,13 @@ async function load(
   urls: string[],
   signal: AbortSignal,
 ): Promise<Parsed> {
-  const response = await fetch(src, { signal, credentials: "same-origin" });
-  if (!response.ok) throw new Error(String(response.status));
+  const response = await fetchPreview(src, signal);
   const length = Number(response.headers.get("Content-Length") ?? 0);
-  if (length > MAX_FETCH_BYTES) throw new TooLarge();
-  const buffer = await response.arrayBuffer();
+  if (length > MAX_FETCH_BYTES) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new TooLarge();
+  }
+  const buffer = await readPreviewBody(() => response.arrayBuffer());
   if (buffer.byteLength > MAX_FETCH_BYTES) throw new TooLarge();
   if (group === "CSV")
     return {
@@ -64,7 +72,7 @@ export function OfficePreview({
 }: {
   src: string;
   group: OfficeGroup;
-  onError: () => void;
+  onError: (failure: PreviewFailure) => void;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -86,7 +94,7 @@ export function OfficePreview({
         if (controller.signal.aborted) return;
         if (error instanceof TooLarge)
           setState({ src, parsed: { kind: "tooLarge" } });
-        else errorRef.current();
+        else errorRef.current(classifyPreviewError(error));
       });
     return () => {
       controller.abort();
@@ -118,7 +126,7 @@ export function OfficePreview({
     return (
       <WorkbookView
         workbook={parsed.workbook}
-        onError={() => errorRef.current()}
+        onError={() => errorRef.current("unreadable")}
       />
     );
   if (parsed.kind === "docx")
