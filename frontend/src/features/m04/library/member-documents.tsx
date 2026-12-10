@@ -1,28 +1,29 @@
 "use client";
 
-import { useDeferredValue, useId, useState } from "react";
+import { useDeferredValue, useEffect, useId, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  CalendarDays,
+  CalendarClock,
   Download,
+  ExternalLink,
   Eye,
   FolderOpen,
-  Paperclip,
-  School,
+  Library,
+  RotateCcw,
   Search,
-  X,
 } from "lucide-react";
-import { detectExternalProvider, formatGroups } from "@qllh/domain";
-import { Button } from "@qllh/ui/components/button";
+import { detectExternalProvider } from "@qllh/domain";
+import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { Skeleton } from "@qllh/ui/components/skeleton";
+import { cn } from "@qllh/ui/lib/utils";
 import { PageHeader } from "@/features/portals/shared/page-header";
-import { QueryLink } from "@/features/portals/shared/query-link";
+import { useQueryNavigate } from "@/features/portals/shared/query-link";
 import { MascotNotice } from "@/features/mascot";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
@@ -31,6 +32,12 @@ import { FilePreview } from "../shared/file-preview";
 import { FormatTile, useGroupLabel } from "./library-parts";
 import type { LibraryGroup } from "./types";
 
+type Lesson = {
+  id: string;
+  code: string;
+  title: string | null;
+  startsAt: string;
+};
 type MemberDocument = {
   shareId: string;
   membershipId: string;
@@ -48,12 +55,7 @@ type MemberDocument = {
   externalProvider: "YOUTUBE" | "DRIVE" | "OTHER" | null;
   sharedAt: string;
   expiresAt: string | null;
-  lessons: Array<{
-    id: string;
-    code: string;
-    title: string | null;
-    startsAt: string;
-  }>;
+  lessons: Lesson[];
 };
 type MemberDocuments = {
   classes: Array<{
@@ -65,6 +67,16 @@ type MemberDocuments = {
   completed: boolean;
   items: MemberDocument[];
 };
+type LessonGroup = {
+  lesson: Lesson;
+  className: string;
+  items: MemberDocument[];
+};
+
+/** Mục trong menu: "" = tất cả, "chung" = không gắn buổi, còn lại là id buổi. */
+const SHARED = "chung";
+/** Tài liệu chia sẻ trong khoảng này được gắn nhãn "Mới". */
+const NEW_MS = 3 * 24 * 60 * 60 * 1000;
 
 const fileSrc = (row: MemberDocument, download = false) =>
   `/api/m04/me/shares/${encodeURIComponent(row.shareId)}/file?${new URLSearchParams(
@@ -74,10 +86,30 @@ const fileSrc = (row: MemberDocument, download = false) =>
     },
   )}`;
 
+const kindOf = (row: MemberDocument): LibraryGroup | null =>
+  row.kind === "LINK" ? "LINK" : row.group;
+
+/** Liên kết không nhúng được thì mở thẻ mới thay vì hộp xem trước. */
+const opensExternally = (row: MemberDocument) =>
+  row.kind === "LINK" &&
+  Boolean(row.externalUrl) &&
+  !detectExternalProvider(row.externalUrl!).embedUrl;
+
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /**
  * Danh sách tài liệu của học viên (thiết kế 12.4): chỉ tài liệu được chia sẻ
- * cho lớp mình; xem trực tiếp, tải xuống khi giáo viên cho phép; gắn với buổi
- * học nào. Không có thư mục, ghi chú nội bộ hay lịch sử phiên bản.
+ * cho lớp mình; xem trực tiếp, tải xuống khi giáo viên cho phép. Menu buổi
+ * học (`?lessonId=`, dùng chung với huy hiệu ở tab Lịch học) chọn phạm vi;
+ * mục "Tất cả" gợi ý buổi sắp tới và buổi vừa học. Không có thư mục, ghi chú
+ * nội bộ hay lịch sử phiên bản.
  */
 export function MemberDocumentsList({
   membershipId,
@@ -90,22 +122,32 @@ export function MemberDocumentsList({
   const locale = useLocale();
   const errorText = useErrorText();
   const groupLabel = useGroupLabel();
-  const ids = { q: useId(), format: useId(), class: useId() };
+  const navigate = useQueryNavigate();
+  const searchParams = useSearchParams();
+  const now = useNow();
+  const ids = { q: useId(), class: useId(), nav: useId() };
   const [q, setQ] = useState("");
-  const [format, setFormat] = useState("");
+  const [kind, setKind] = useState<string>("");
   const [classFilter, setClassFilter] = useState(membershipId ?? "");
   const query = useDeferredValue(q.trim());
   const params = new URLSearchParams();
   if (classFilter) params.set("membershipId", classFilter);
   if (query) params.set("q", query);
-  if (format) params.set("format", format);
   const list = useApiQuery<MemberDocuments>(`/api/m04/me/documents?${params}`, {
     keepPrevious: true,
   });
   const [open, setOpen] = useState<MemberDocument | null>(null);
-  const urlLesson = useSearchParams().get("lessonId");
-  const lessonFilter = membershipId ? urlLesson : null;
+  const selected = searchParams.get("lessonId") ?? "";
   const data = list.data;
+
+  const select = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set("lessonId", value);
+    else next.delete("lessonId");
+    setKind("");
+    const search = next.toString();
+    navigate(search ? `?${search}` : "?", { replace: true });
+  };
 
   if (!data && list.error)
     return (
@@ -125,27 +167,15 @@ export function MemberDocumentsList({
       />
     );
 
-  const multipleClasses = (data?.classes.length ?? 0) > 1;
-  const filtered = Boolean(query || format || lessonFilter);
-  // Lọc theo buổi phía client để dùng chung cache với tab Lịch học.
-  const visible = (data?.items ?? []).filter(
-    (row) =>
-      !lessonFilter || row.lessons.some((lesson) => lesson.id === lessonFilter),
-  );
-  // Tài liệu gắn buổi nhóm theo buổi (mới nhất trước); còn lại là dùng chung.
-  const byLesson = new Map<
-    string,
-    {
-      lesson: MemberDocument["lessons"][number];
-      className: string;
-      items: MemberDocument[];
-    }
-  >();
+  const items = data?.items ?? [];
+  const showClass = (data?.classes.length ?? 0) > 1 && !membershipId;
+
+  // Nhóm theo buổi (mới nhất trước); tài liệu không gắn buổi là "dùng chung".
+  const byLesson = new Map<string, LessonGroup>();
   const shared: MemberDocument[] = [];
-  for (const row of visible) {
+  for (const row of items) {
     if (!row.lessons.length) shared.push(row);
     for (const lesson of row.lessons) {
-      if (lessonFilter && lesson.id !== lessonFilter) continue;
       const group = byLesson.get(lesson.id) ?? {
         lesson,
         className: row.className,
@@ -155,106 +185,483 @@ export function MemberDocumentsList({
       byLesson.set(lesson.id, group);
     }
   }
-  const groups = [...byLesson.values()].sort(
-    (a, b) =>
-      new Date(b.lesson.startsAt).getTime() -
-      new Date(a.lesson.startsAt).getTime(),
+  const lessons = [...byLesson.values()].sort(
+    (a, b) => Date.parse(b.lesson.startsAt) - Date.parse(a.lesson.startsAt),
   );
-  const tile = (value: string, options: Intl.DateTimeFormatOptions) =>
+  const upcoming = lessons
+    .filter((group) => Date.parse(group.lesson.startsAt) > now)
+    .at(-1);
+  const recent = lessons.find(
+    (group) => Date.parse(group.lesson.startsAt) <= now,
+  );
+  const badgeOf = (group: LessonGroup) =>
+    group === upcoming
+      ? t("m04StudentDocsNext")
+      : group === recent
+        ? t("m04StudentDocsRecent")
+        : null;
+
+  const current =
+    selected && selected !== SHARED ? byLesson.get(selected) : null;
+  const scope =
+    selected === SHARED
+      ? shared
+      : current
+        ? current.items
+        : selected
+          ? []
+          : [...items].sort(
+              (a, b) => Date.parse(b.sharedAt) - Date.parse(a.sharedAt),
+            );
+  const kinds = new Map<string, number>();
+  for (const row of scope) {
+    const key = kindOf(row) ?? "";
+    kinds.set(key, (kinds.get(key) ?? 0) + 1);
+  }
+  const visible = kind
+    ? scope.filter((row) => (kindOf(row) ?? "") === kind)
+    : scope;
+
+  const date = (value: string, options: Intl.DateTimeFormatOptions) =>
     new Intl.DateTimeFormat(locale, options).format(new Date(value));
-  // Chip buổi trên thẻ: bỏ buổi của nhóm đang hiện.
-  const otherLessons = (row: MemberDocument, currentLesson?: string) =>
-    row.lessons.filter((lesson) => lesson.id !== currentLesson);
-  const card = (row: MemberDocument, currentLesson?: string) => (
-    <li
-      key={`${currentLesson ?? "chung"}:${row.shareId}`}
-      className="flex flex-col overflow-hidden rounded-2xl border bg-card shadow-xs transition-colors hover:border-primary/40"
+  const lessonName = (lesson: Lesson) =>
+    lesson.title || t("m04StudentDocsLessonCode", { code: lesson.code });
+  const longDate = (value: string) =>
+    date(value, {
+      weekday: "long",
+      day: "numeric",
+      month: "numeric",
+      year: "numeric",
+    });
+  const kindLabel = (row: MemberDocument) =>
+    row.kind === "LINK"
+      ? t(`m04LinkProvider_${row.externalProvider ?? "OTHER"}`)
+      : groupLabel(row.group);
+
+  const openRow = (row: MemberDocument) => {
+    if (opensExternally(row)) {
+      window.open(row.externalUrl!, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setOpen(row);
+  };
+
+  // ---- Menu buổi học ----------------------------------------------------
+  const navItem = ({
+    value,
+    icon,
+    label,
+    detail,
+    count,
+    badge,
+  }: {
+    value: string;
+    icon: React.ReactNode;
+    label: string;
+    detail?: string;
+    count: number;
+    badge?: string | null;
+  }) => {
+    const active = selected === value;
+    return (
+      <li key={value || "all"} className="shrink-0 lg:shrink">
+        <button
+          type="button"
+          aria-current={active ? "true" : undefined}
+          aria-label={[
+            label,
+            detail,
+            badge,
+            t("studentDocumentsCount", { count }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          onClick={() => select(value)}
+          className={cn(
+            "flex min-h-11 w-full items-center gap-2.5 rounded-full border px-3 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            "lg:min-h-12 lg:rounded-lg lg:border-transparent lg:px-2.5",
+            active
+              ? "border-primary/30 bg-primary/10 font-medium text-primary"
+              : "bg-card hover:bg-muted lg:bg-transparent",
+          )}
+        >
+          {icon}
+          <span className="grid min-w-0 flex-1">
+            <span className="max-w-48 truncate lg:max-w-none">{label}</span>
+            {detail ? (
+              <span
+                className={cn(
+                  "hidden truncate text-xs font-normal lg:block",
+                  active ? "text-primary/80" : "text-muted-foreground",
+                )}
+              >
+                {detail}
+              </span>
+            ) : null}
+          </span>
+          {badge ? (
+            <span className="hidden shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground lg:inline">
+              {badge}
+            </span>
+          ) : null}
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-1.5 text-xs tabular-nums",
+              active ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            {count}
+          </span>
+        </button>
+      </li>
+    );
+  };
+  const dateTile = (value: string, active = false) => (
+    <span
+      aria-hidden
+      className={cn(
+        "hidden w-9 shrink-0 justify-items-center rounded-md border py-0.5 leading-none lg:grid",
+        active ? "border-primary/30 bg-background" : "bg-background",
+      )}
     >
-      <div className="flex flex-1 items-start gap-3 p-4">
-        <FormatTile
-          group={row.group ?? (row.kind === "LINK" ? "LINK" : null)}
-        />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="leading-snug font-semibold break-words">{row.title}</p>
-          <p className="text-xs text-muted-foreground">
-            {[
-              groupLabel(row.group ?? (row.kind === "LINK" ? "LINK" : null)),
-              row.bytes !== null && row.kind === "FILE"
-                ? formatBytes(row.bytes, locale)
-                : null,
-              t("m04LibraryStudentSharedOn", {
-                date: formatDate(row.sharedAt, locale),
-              }),
-              row.expiresAt
-                ? t("m04LibraryStudentUntil", {
-                    date: formatDate(row.expiresAt, locale),
-                  })
-                : null,
+      <span className="text-[9px] font-medium text-muted-foreground uppercase">
+        {date(value, { weekday: "short" })}
+      </span>
+      <span className="text-sm font-semibold tabular-nums">
+        {date(value, { day: "numeric" })}
+      </span>
+    </span>
+  );
+  const menu = (
+    <nav
+      aria-labelledby={ids.nav}
+      className="min-w-0 lg:sticky lg:top-20 lg:rounded-2xl lg:border lg:bg-card lg:p-2 lg:shadow-xs"
+    >
+      <h2 id={ids.nav} className="sr-only">
+        {t("m04StudentDocsNav")}
+      </h2>
+      <ul className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-col lg:gap-0.5 lg:overflow-visible lg:p-0">
+        {navItem({
+          value: "",
+          icon: <Library aria-hidden className="size-4 shrink-0 lg:mx-2.5" />,
+          label: t("m04StudentDocsAll"),
+          count: items.length,
+        })}
+        {shared.length
+          ? navItem({
+              value: SHARED,
+              icon: (
+                <FolderOpen aria-hidden className="size-4 shrink-0 lg:mx-2.5" />
+              ),
+              label: t("studentDocumentsShared"),
+              count: shared.length,
+            })
+          : null}
+        {lessons.length ? (
+          <li
+            aria-hidden
+            className="hidden px-2.5 pt-3 pb-1 text-xs font-medium text-muted-foreground lg:block"
+          >
+            {t("m04StudentDocsByLesson")}
+          </li>
+        ) : null}
+        {lessons.map((group) =>
+          navItem({
+            value: group.lesson.id,
+            icon: dateTile(group.lesson.startsAt, selected === group.lesson.id),
+            label: lessonName(group.lesson),
+            detail: [
+              date(group.lesson.startsAt, { day: "numeric", month: "numeric" }),
+              group.lesson.title ? group.lesson.code : null,
+              showClass ? group.className : null,
             ]
               .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {row.description ? (
-            <p className="line-clamp-3 text-sm whitespace-pre-line text-foreground/90">
-              {row.description}
-            </p>
-          ) : null}
-          {(multipleClasses && !membershipId) ||
-          otherLessons(row, currentLesson).length ? (
-            <p className="flex flex-wrap gap-1.5 pt-0.5">
-              {multipleClasses && !membershipId ? (
-                <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                  <School aria-hidden className="size-3 shrink-0" />
-                  <span className="truncate">{row.className}</span>
+              .join(" · "),
+            count: group.items.length,
+            badge: badgeOf(group),
+          }),
+        )}
+      </ul>
+    </nav>
+  );
+
+  // ---- Một dòng tài liệu --------------------------------------------------
+  const row = (item: MemberDocument) => {
+    const external = opensExternally(item);
+    const where = !selected
+      ? item.lessons.length
+        ? item.lessons.map(lessonName).join(", ")
+        : t("studentDocumentsShared")
+      : null;
+    const meta = [
+      kindLabel(item),
+      item.kind === "FILE" && item.bytes !== null
+        ? formatBytes(item.bytes, locale)
+        : null,
+      where,
+      showClass && selected === SHARED ? item.className : null,
+      t("m04LibraryStudentSharedOn", {
+        date: formatDate(item.sharedAt, locale),
+      }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const isNew = now - Date.parse(item.sharedAt) < NEW_MS;
+    return (
+      <li
+        key={item.shareId}
+        className="flex items-center gap-1 pr-2 transition-colors hover:bg-muted/50"
+      >
+        <button
+          type="button"
+          onClick={() => openRow(item)}
+          className="group/row flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2.5 pl-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:pl-4"
+        >
+          <FormatTile
+            group={kindOf(item)}
+            className="bg-muted text-muted-foreground"
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-medium group-hover/row:text-primary">
+                {item.title}
+              </span>
+              {isNew ? (
+                <span className="shrink-0 text-xs font-medium text-primary">
+                  {t("m04StudentDocsNew")}
                 </span>
               ) : null}
-              {otherLessons(row, currentLesson).map((lesson) => (
-                <span
-                  key={lesson.id}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-                >
-                  <CalendarDays aria-hidden className="size-3" />
-                  {lesson.title || lesson.code} ·{" "}
-                  {formatDate(lesson.startsAt, locale)}
-                </span>
-              ))}
-            </p>
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {meta}
+            </span>
+            {item.description ? (
+              <span className="line-clamp-1 text-xs text-foreground/80">
+                {item.description}
+              </span>
+            ) : null}
+          </span>
+          {item.expiresAt ? (
+            <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground sm:inline">
+              {t("m04StudentDocsUntil", {
+                date: formatDate(item.expiresAt, locale),
+              })}
+            </span>
           ) : null}
-        </div>
-      </div>
-      <div className="flex gap-2 border-t bg-muted/30 px-4 py-2.5">
-        <Button
-          variant="outline"
-          className="min-h-11 flex-1 bg-background sm:min-h-9"
-          onClick={() => {
-            if (
-              row.kind === "LINK" &&
-              row.externalUrl &&
-              !detectExternalProvider(row.externalUrl).embedUrl
-            ) {
-              window.open(row.externalUrl, "_blank", "noopener,noreferrer");
-              return;
-            }
-            setOpen(row);
-          }}
-        >
-          <Eye aria-hidden />
-          {row.kind === "LINK"
-            ? t("m04LibraryOpenLink")
-            : t("m04LibraryOpenPreview")}
-        </Button>
-        {row.kind === "FILE" && row.allowDownload ? (
+          <span className="hidden shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground sm:inline-flex">
+            {external ? (
+              <ExternalLink aria-hidden className="size-4" />
+            ) : (
+              <Eye aria-hidden className="size-4" />
+            )}
+            {external ? t("m04StudentDocsOpen") : t("m04StudentDocsView")}
+          </span>
+        </button>
+        {item.kind === "FILE" && item.allowDownload ? (
           <a
-            href={fileSrc(row, true)}
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border bg-background px-3 text-sm font-medium hover:bg-muted sm:min-h-9"
+            href={fileSrc(item, true)}
+            download
+            aria-label={t("m04StudentDocsDownload", { name: item.title })}
+            title={t("m04PreviewDownload")}
+            className={cn(
+              buttonVariants({ variant: "ghost", size: "icon-lg" }),
+              "size-11 shrink-0 text-muted-foreground hover:text-foreground sm:size-9",
+            )}
           >
-            <Download aria-hidden className="size-4" />
-            {t("m04PreviewDownload")}
+            <Download aria-hidden />
           </a>
-        ) : null}
-      </div>
-    </li>
+        ) : (
+          <span aria-hidden className="size-11 shrink-0 sm:size-9" />
+        )}
+      </li>
+    );
+  };
+
+  // ---- Gợi ý ở mục "Tất cả" ---------------------------------------------
+  const suggestion = (
+    group: LessonGroup,
+    icon: React.ReactNode,
+    title: string,
+  ) => (
+    <button
+      key={title}
+      type="button"
+      onClick={() => select(group.lesson.id)}
+      className="flex min-h-16 items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-xs transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
+        {icon}
+      </span>
+      <span className="grid min-w-0 flex-1">
+        <span className="text-xs text-muted-foreground">{title}</span>
+        <span className="truncate font-semibold">
+          {lessonName(group.lesson)}
+        </span>
+        <span className="truncate text-xs text-muted-foreground first-letter:uppercase">
+          {longDate(group.lesson.startsAt)} ·{" "}
+          {t("studentDocumentsCount", { count: group.items.length })}
+        </span>
+      </span>
+    </button>
   );
+  const suggestions =
+    !selected && !query
+      ? [
+          upcoming
+            ? suggestion(
+                upcoming,
+                <CalendarClock aria-hidden className="size-5" />,
+                t("m04StudentDocsPrepare"),
+              )
+            : null,
+          recent
+            ? suggestion(
+                recent,
+                <RotateCcw aria-hidden className="size-5" />,
+                t("m04StudentDocsReview"),
+              )
+            : null,
+        ].filter(Boolean)
+      : [];
+
+  // ---- Tiêu đề vùng nội dung ---------------------------------------------
+  const heading = current ? (
+    <div className="grid gap-0.5">
+      <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+        {lessonName(current.lesson)}
+        {badgeOf(current) ? (
+          <span className="rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">
+            {badgeOf(current)}
+          </span>
+        ) : null}
+      </h2>
+      <p className="text-sm text-muted-foreground first-letter:uppercase">
+        {[
+          longDate(current.lesson.startsAt),
+          current.lesson.title ? current.lesson.code : null,
+          showClass ? current.className : null,
+          t("studentDocumentsCount", { count: current.items.length }),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+    </div>
+  ) : (
+    <div className="grid gap-0.5">
+      <h2 className="text-lg font-semibold">
+        {selected === SHARED
+          ? t("studentDocumentsShared")
+          : t("m04StudentDocsAll")}
+      </h2>
+      <p className="text-sm text-muted-foreground" aria-live="polite">
+        {selected === SHARED
+          ? `${t("studentDocumentsSharedHint")} · ${t("studentDocumentsCount", { count: shared.length })}`
+          : t("studentDocumentsCount", { count: items.length })}
+      </p>
+    </div>
+  );
+
+  const kindChips =
+    kinds.size > 1 ? (
+      <div
+        role="group"
+        aria-label={t("m04StudentDocsKinds")}
+        className="flex flex-wrap gap-1.5"
+      >
+        {[["", scope.length] as const, ...kinds.entries()].map(
+          ([key, count]) => {
+            const active = kind === key;
+            return (
+              <button
+                key={key || "all"}
+                type="button"
+                aria-pressed={active}
+                aria-label={`${
+                  key
+                    ? groupLabel(key as LibraryGroup)
+                    : t("m04StudentDocsAllKinds")
+                } (${count})`}
+                onClick={() => setKind(key)}
+                className={cn(
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  active
+                    ? "border-primary/30 bg-primary/10 text-primary"
+                    : "bg-card hover:bg-muted",
+                )}
+              >
+                {key
+                  ? groupLabel(key as LibraryGroup)
+                  : t("m04StudentDocsAllKinds")}
+                <span
+                  className={cn(
+                    "text-xs tabular-nums",
+                    active ? "opacity-80" : "text-muted-foreground",
+                  )}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          },
+        )}
+      </div>
+    ) : null;
+
+  const searching = Boolean(query);
+  let content: React.ReactNode;
+  if (!data)
+    content = (
+      <div className="grid gap-2">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-40 rounded-xl" />
+      </div>
+    );
+  else if (selected && !current && selected !== SHARED && !searching)
+    content = (
+      <MascotNotice
+        variant="empty"
+        density="compact"
+        title={t("m04StudentDocsLessonEmpty")}
+        description={t("m04StudentDocsLessonEmptyHint")}
+        action={
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => select("")}
+          >
+            {t("m04StudentDocsAll")}
+          </Button>
+        }
+      />
+    );
+  else if (!visible.length)
+    content = (
+      <MascotNotice
+        variant="empty"
+        density="compact"
+        title={searching ? t("m04LibraryNoMatch") : t("m04LibraryStudentEmpty")}
+        description={
+          searching
+            ? t("m04LibraryNoMatchHint")
+            : t("m04LibraryStudentEmptyHint")
+        }
+      />
+    );
+  else
+    content = (
+      <div className="grid gap-4" aria-busy={list.isFetching}>
+        {heading}
+        {suggestions.length ? (
+          <div className="grid gap-2 sm:grid-cols-2">{suggestions}</div>
+        ) : null}
+        {kindChips}
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
+          {visible.map(row)}
+        </ul>
+      </div>
+    );
+
+  const hasMenu = Boolean(data && (lessons.length || shared.length));
 
   return (
     <div className="grid gap-4">
@@ -266,187 +673,65 @@ export function MemberDocumentsList({
           {t("m04LibraryStudentCompleted")}
         </p>
       ) : null}
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-3 shadow-xs">
-        <div className="grid min-w-48 flex-1 gap-1">
-          <label
-            htmlFor={ids.q}
-            className="text-xs font-medium text-muted-foreground"
-          >
-            {t("m04LibrarySearch")}
-          </label>
-          <div className="relative">
-            <Search
-              aria-hidden
-              className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              id={ids.q}
-              type="search"
-              className="min-h-11 pl-9"
-              value={q}
-              maxLength={100}
-              onChange={(event) => setQ(event.target.value)}
-            />
-          </div>
-        </div>
-        {showClassFilter && multipleClasses ? (
-          <div className="grid gap-1">
-            <label
-              htmlFor={ids.class}
-              className="text-xs font-medium text-muted-foreground"
-            >
-              {t("m04LibraryStudentClass")}
-            </label>
-            <NativeSelect
-              id={ids.class}
-              className="min-h-11"
-              value={classFilter}
-              onChange={(event) => setClassFilter(event.target.value)}
-            >
-              <NativeSelectOption value="">
-                {t("m04LibraryStudentAllClasses")}
-              </NativeSelectOption>
-              {data?.classes.map((row) => (
-                <NativeSelectOption
-                  key={row.membershipId}
-                  value={row.membershipId}
+      <div
+        className={cn(
+          "grid gap-4",
+          hasMenu && "lg:grid-cols-[16rem_minmax(0,1fr)] lg:items-start",
+        )}
+      >
+        {hasMenu ? menu : null}
+        <div className="grid min-w-0 gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-48 flex-1">
+              <label htmlFor={ids.q} className="sr-only">
+                {t("m04LibrarySearch")}
+              </label>
+              <Search
+                aria-hidden
+                className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id={ids.q}
+                type="search"
+                className="min-h-11 bg-card pl-9 sm:min-h-10"
+                placeholder={t("m04LibrarySearch")}
+                value={q}
+                maxLength={100}
+                onChange={(event) => setQ(event.target.value)}
+              />
+            </div>
+            {showClassFilter && (data?.classes.length ?? 0) > 1 ? (
+              <>
+                <label htmlFor={ids.class} className="sr-only">
+                  {t("m04LibraryStudentClass")}
+                </label>
+                <NativeSelect
+                  id={ids.class}
+                  className="min-h-11 bg-card sm:min-h-10"
+                  value={classFilter}
+                  onChange={(event) => {
+                    setClassFilter(event.target.value);
+                    select("");
+                  }}
                 >
-                  {row.className}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+                  <NativeSelectOption value="">
+                    {t("m04LibraryStudentAllClasses")}
+                  </NativeSelectOption>
+                  {data?.classes.map((item) => (
+                    <NativeSelectOption
+                      key={item.membershipId}
+                      value={item.membershipId}
+                    >
+                      {item.className}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </>
+            ) : null}
           </div>
-        ) : null}
-        <div className="grid gap-1">
-          <label
-            htmlFor={ids.format}
-            className="text-xs font-medium text-muted-foreground"
-          >
-            {t("m04LibraryFormat")}
-          </label>
-          <NativeSelect
-            id={ids.format}
-            className="min-h-11"
-            value={format}
-            onChange={(event) => setFormat(event.target.value)}
-          >
-            <NativeSelectOption value="">
-              {t("m04LibraryAllFormats")}
-            </NativeSelectOption>
-            {formatGroups.map((group) => (
-              <NativeSelectOption key={group} value={group}>
-                {t(`m04FormatGroup_${group}`)}
-              </NativeSelectOption>
-            ))}
-            <NativeSelectOption value="LINK">
-              {t("m04LibraryLink")}
-            </NativeSelectOption>
-          </NativeSelect>
+          {content}
         </div>
       </div>
-      {!data ? (
-        <div className="grid gap-3 md:grid-cols-2">
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
-          <Skeleton className="h-36 rounded-2xl" />
-        </div>
-      ) : visible.length ? (
-        <div className="grid gap-6" aria-busy={list.isFetching}>
-          {lessonFilter ? (
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm">
-              <Paperclip aria-hidden className="size-4 shrink-0 text-primary" />
-              <span className="min-w-0 flex-1">
-                {t("studentDocumentsLessonFilter", {
-                  lesson: groups[0]
-                    ? `${groups[0].lesson.title || groups[0].lesson.code} · ${formatDate(groups[0].lesson.startsAt, locale)}`
-                    : "",
-                })}
-              </span>
-              <QueryLink
-                href="?tab=tai-lieu"
-                replace
-                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 font-medium text-primary hover:bg-primary/10"
-              >
-                <X aria-hidden className="size-4" />
-                {t("studentDocumentsShowAll")}
-              </QueryLink>
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {t("studentDocumentsCount", { count: data.items.length })}
-            </p>
-          )}
-          {groups.map((group) => (
-            <section key={group.lesson.id} className="grid gap-3">
-              <h2 className="flex items-center gap-3">
-                <span className="grid w-12 shrink-0 justify-items-center rounded-lg border bg-card py-1 leading-none">
-                  <span className="text-[10px] font-medium text-muted-foreground uppercase">
-                    {tile(group.lesson.startsAt, { weekday: "short" })}
-                  </span>
-                  <span className="mt-0.5 text-lg font-semibold tabular-nums">
-                    {tile(group.lesson.startsAt, { day: "numeric" })}
-                  </span>
-                </span>
-                <span className="grid min-w-0 flex-1">
-                  <span className="truncate font-semibold">
-                    {group.lesson.title || t("studentDocumentsLesson")}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    <span className="font-mono">{group.lesson.code}</span> ·{" "}
-                    {formatDate(group.lesson.startsAt, locale)}
-                    {multipleClasses && !membershipId
-                      ? ` · ${group.className}`
-                      : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary tabular-nums">
-                  {t("studentDocumentsCount", { count: group.items.length })}
-                </span>
-              </h2>
-              <ul className="grid gap-3 md:grid-cols-2">
-                {group.items.map((row) => card(row, group.lesson.id))}
-              </ul>
-            </section>
-          ))}
-          {shared.length ? (
-            <section className="grid gap-3">
-              <h2 className="flex items-center gap-3">
-                <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                  <FolderOpen aria-hidden className="size-5" />
-                </span>
-                <span className="grid min-w-0 flex-1">
-                  <span className="font-semibold">
-                    {t("studentDocumentsShared")}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {t("studentDocumentsSharedHint")}
-                  </span>
-                </span>
-                <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-                  {t("studentDocumentsCount", { count: shared.length })}
-                </span>
-              </h2>
-              <ul className="grid gap-3 md:grid-cols-2">
-                {shared.map((row) => card(row))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-      ) : (
-        <MascotNotice
-          variant="empty"
-          density="compact"
-          title={
-            filtered ? t("m04LibraryNoMatch") : t("m04LibraryStudentEmpty")
-          }
-          description={
-            filtered
-              ? t("m04LibraryNoMatchHint")
-              : t("m04LibraryStudentEmptyHint")
-          }
-        />
-      )}
       {open ? (
         <FilePreview
           open

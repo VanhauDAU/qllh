@@ -4,11 +4,7 @@
  * mạng rớt hay máy chủ lỗi tạm thời.
  */
 export type PreviewFailure =
-  | "missing"
-  | "denied"
-  | "unreadable"
-  | "network"
-  | "server";
+  "missing" | "denied" | "unreadable" | "network" | "server";
 
 /** Route tệp trả mã HTTP lỗi. */
 export class PreviewHttpError extends Error {
@@ -80,9 +76,7 @@ export async function readPreviewBody<T>(read: () => Promise<T>) {
  * `<img>`/`<audio>`/`<video>` báo lỗi không kèm mã HTTP: hỏi lại route một
  * byte để biết tệp còn không. Tải được mà phần tử vẫn lỗi → tệp hỏng.
  */
-export async function probePreviewSource(
-  src: string,
-): Promise<PreviewFailure> {
+export async function probePreviewSource(src: string): Promise<PreviewFailure> {
   let response: Response;
   try {
     response = await fetch(src, {
