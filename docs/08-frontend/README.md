@@ -10,7 +10,7 @@ Ba cổng `/hocvien`, `/giaovien`, `/admin` nằm dưới `frontend/src/app/(por
 
 ## Tiêu đề tab trình duyệt
 
-Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), nên mỗi trang chỉ trả phần tên riêng, dịch theo cookie `locale` qua `getTranslations`. Helper ở `frontend/src/lib/page-metadata.ts`:
+Layout gốc đặt `title.template` là `%s · BichTaiEDU` (mặc định `BichTaiEDU`), nên mỗi trang chỉ trả phần tên riêng, dịch theo cookie `locale` qua `getTranslations`. Helper ở `frontend/src/lib/page-metadata.ts`:
 
 - Trang tĩnh: `export const generateMetadata = titleFrom("navCourses");` — ưu tiên dùng lại nhãn menu hoặc tiêu đề trang có sẵn trong `frontend/i18n/src/*.ts`; khóa mới phải đủ vi/en/zh-CN.
 - Mục `[section]` của ba cổng: lấy khóa qua `portalSectionTitleKey` (cùng bảng với menu); mục lạ để tiêu đề mặc định vì trang sẽ 404.

@@ -19,7 +19,7 @@ import { teacherHome } from "./teacher-home";
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
   vi: {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "Không gian dạy và học Việt–Trung.",
     theme: "Giao diện",
     light: "Sáng",
@@ -852,7 +852,7 @@ export const coreMessages = {
     otherSystem: "Hệ điều hành khác",
   },
   en: {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "Vietnamese–Chinese teaching and learning space.",
     theme: "Appearance",
     light: "Light",
@@ -1687,7 +1687,7 @@ export const coreMessages = {
     otherSystem: "Other system",
   },
   "zh-CN": {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "越中教学与学习空间。",
     theme: "外观",
     light: "浅色",
