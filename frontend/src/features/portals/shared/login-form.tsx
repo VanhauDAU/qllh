@@ -7,32 +7,32 @@ import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
-import { portalPaths, type PortalKey } from "@/features/portals/paths";
 import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
 import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
 import { PasswordInput } from "@/components/password-input";
 
-export type PortalLoginLabels = {
+export type LoginLabels = {
   heading: string;
   description: string;
   email: string;
   emailPlaceholder: string;
   password: string;
-  passwordHint: string;
   login: string;
   remember: string;
   orContinueWith: string;
   google: string;
-  adminTotpNotice: string;
   error: string;
   devices: string;
   revoke: string;
-  forgotPassword?: string;
-  footerPrompt?: string;
-  footerLinkText?: string;
-  footerLinkHref?: string;
+  forgotPassword: string;
+  footerPrompt: string;
+  footerLinkText: string;
 };
+
+/** Trang `/` tự chuyển vào cổng theo vai trò của tài khoản vừa đăng nhập. */
+const AFTER_SIGN_IN = "/";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type Credentials = { email: string; password: string; rememberMe: boolean };
 type SessionChoice = DeviceSummary & {
@@ -41,11 +41,12 @@ type SessionChoice = DeviceSummary & {
 };
 
 export function LoginForm({
-  portal,
   labels,
+  initialError,
 }: {
-  portal: PortalKey;
-  labels: PortalLoginLabels;
+  labels: LoginLabels;
+  /** Lỗi trả về từ lần đăng nhập Google trước (đã dịch). */
+  initialError?: string;
 }) {
   const errorText = useErrorText();
   const t = useTranslations();
@@ -64,11 +65,12 @@ export function LoginForm({
   const [credentials, setCredentials] = useState<Credentials>();
   const [challenge, setChallenge] = useState<string>();
   const [sessions, setSessions] = useState<SessionChoice[]>([]);
+  const [googleError, setGoogleError] = useState(initialError);
 
   async function signIn(value: Credentials) {
     const result = await authClient.signIn.email({
       ...value,
-      callbackURL: portalPaths[portal],
+      callbackURL: AFTER_SIGN_IN,
     });
     if (!result.error) {
       if (
@@ -77,7 +79,7 @@ export function LoginForm({
         result.data.twoFactorRedirect
       )
         return;
-      window.location.assign(portalPaths[portal]);
+      window.location.assign(AFTER_SIGN_IN);
       return;
     }
     if (result.error.code === "SESSION_LIMIT_REACHED") {
@@ -105,6 +107,7 @@ export function LoginForm({
 
   async function submit(formData: FormData) {
     setPending(true);
+    setGoogleError(undefined);
     const value = {
       email: String(formData.get("email") ?? ""),
       password: String(formData.get("password") ?? ""),
@@ -133,12 +136,19 @@ export function LoginForm({
     setPending(false);
   }
 
-  async function google() {
+  async function google(email: string) {
     setPending(true);
+    setGoogleError(undefined);
+    // Google chỉ đăng nhập vào tài khoản có đúng email Google đó; gợi ý sẵn
+    // email đã nhập để người dùng chọn đúng tài khoản Google.
+    const loginHint = EMAIL_PATTERN.test(email.trim())
+      ? email.trim()
+      : undefined;
     const result = await authClient.signIn.social({
       provider: "google",
-      callbackURL: portalPaths[portal],
-      errorCallbackURL: `${portalPaths[portal]}?error=google`,
+      callbackURL: AFTER_SIGN_IN,
+      errorCallbackURL: "/login",
+      loginHint,
     });
     if (result?.error) {
       toast.error(errorText(result.error.code, result.error.status));
@@ -159,6 +169,12 @@ export function LoginForm({
       </div>
 
       <form className="form login-form" onSubmit={submitForm(submit)}>
+        {googleError ? (
+          <p className="alert alert-error" role="alert">
+            {googleError}
+          </p>
+        ) : null}
+
         <label className="field">
           <span>{labels.email}</span>
           <Input
@@ -170,36 +186,27 @@ export function LoginForm({
           />
         </label>
 
-        <label className="field">
+        <div className="field">
           <span className="field-label-row">
-            <span>{labels.password}</span>
-            <span className="field-hint">{labels.passwordHint}</span>
+            <label htmlFor="login-password">{labels.password}</label>
+            <Link className="text-link text-sm" href="/forgot-password">
+              {labels.forgotPassword}
+            </Link>
           </span>
           <PasswordInput
+            id="login-password"
             name="password"
             autoComplete="current-password"
             minLength={12}
             maxLength={24}
             required
           />
-          {labels.forgotPassword ? (
-            <Link
-              className="text-link self-end text-sm"
-              href={`/forgot-password?portal=${portal}`}
-            >
-              {labels.forgotPassword}
-            </Link>
-          ) : null}
-        </label>
+        </div>
 
         <label className="check-field">
           <input name="remember" type="checkbox" defaultChecked />
           <span>{labels.remember}</span>
         </label>
-
-        {portal === "admin" ? (
-          <p className="alert alert-info">{labels.adminTotpNotice}</p>
-        ) : null}
 
         {sessions.length > 0 ? (
           <div className="device-list">
@@ -230,34 +237,28 @@ export function LoginForm({
           {labels.login}
         </Button>
 
-        {portal !== "admin" ? (
-          <>
-            <div className="divider">{labels.orContinueWith}</div>
-            <Button
-              disabled={pending}
-              type="button"
-              variant="secondary"
-              onClick={google}
-            >
-              {labels.google}
-            </Button>
-          </>
-        ) : null}
+        <div className="divider">{labels.orContinueWith}</div>
+        <Button
+          disabled={pending}
+          type="button"
+          variant="secondary"
+          onClick={(event) => {
+            const email = event.currentTarget.form?.elements.namedItem("email");
+            void google(email instanceof HTMLInputElement ? email.value : "");
+          }}
+        >
+          {labels.google}
+        </Button>
       </form>
 
-      {labels.footerPrompt ||
-      (labels.footerLinkHref && labels.footerLinkText) ? (
-        <div className="auth-links">
-          <div className="auth-link-row">
-            {labels.footerPrompt ? <span>{labels.footerPrompt}</span> : null}
-            {labels.footerLinkHref && labels.footerLinkText ? (
-              <Link className="text-link" href={labels.footerLinkHref}>
-                {labels.footerLinkText}
-              </Link>
-            ) : null}
-          </div>
+      <div className="auth-links">
+        <div className="auth-link-row">
+          <span>{labels.footerPrompt}</span>
+          <Link className="text-link" href="/giaovien/activate">
+            {labels.footerLinkText}
+          </Link>
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

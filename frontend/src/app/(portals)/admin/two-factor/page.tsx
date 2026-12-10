@@ -30,7 +30,7 @@ export default async function TwoFactorChallengePage() {
       />
       <div className="auth-links">
         <div className="auth-link-row">
-          <Link className="text-link" href="/admin">
+          <Link className="text-link" href="/login">
             {t("backToLogin")}
           </Link>
         </div>

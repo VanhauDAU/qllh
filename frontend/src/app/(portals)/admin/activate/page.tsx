@@ -25,7 +25,7 @@ export default async function ActivateAdminPage({
       </div>
       <ActivationForm
         token={token}
-        loginHref="/admin"
+        loginHref="/login"
         endpoint="/api/m01/activate-admin"
         labels={{
           token: t("activationToken"),
@@ -45,7 +45,7 @@ export default async function ActivateAdminPage({
       <div className="auth-links">
         <div className="auth-link-row">
           <span>{t("haveAccount")}</span>
-          <Link className="text-link" href="/admin">
+          <Link className="text-link" href="/login">
             {t("backToLogin")}
           </Link>
         </div>

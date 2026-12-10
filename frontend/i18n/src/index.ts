@@ -154,12 +154,8 @@ export const coreMessages = {
 
     // Login
     login: "Đăng nhập",
-    loginStudentTitle: "Đăng nhập học viên",
-    loginTeacherTitle: "Đăng nhập giáo viên",
-    loginAdminTitle: "Đăng nhập quản trị",
-    loginStudentDesc: "Đăng nhập bằng tài khoản học viên của bạn.",
-    loginTeacherDesc: "Đăng nhập bằng tài khoản giáo viên của bạn.",
-    loginAdminDesc: "Cổng quản trị hệ thống. Yêu cầu xác thực hai lớp (TOTP).",
+    loginTitle: "Đăng nhập",
+    loginDesc: "Dùng email được cấp, hệ thống tự đưa bạn vào đúng cổng.",
     email: "Email",
     emailPlaceholder: "ban@example.com",
     password: "Mật khẩu",
@@ -168,8 +164,6 @@ export const coreMessages = {
     rememberMe: "Ghi nhớ đăng nhập 30 ngày",
     orContinueWith: "hoặc",
     signInGoogle: "Tiếp tục với Google",
-    adminTotpNotice:
-      "Sau khi đăng nhập bằng mật khẩu, quản trị viên sẽ được yêu cầu xác minh mã TOTP.",
 
     // Session cap
     devices: "Đã đạt giới hạn 5 thiết bị. Hãy thu hồi một phiên để tiếp tục:",
@@ -180,7 +174,6 @@ export const coreMessages = {
     haveAccount: "Đã có tài khoản?",
     haveInviteCode: "Có mã kích hoạt từ lời mời?",
     activateLink: "Kích hoạt tài khoản",
-    activateAdminLink: "Kích hoạt quản trị viên",
 
     // Activation
     activateTitle: "Kích hoạt tài khoản",
@@ -572,6 +565,14 @@ export const coreMessages = {
     status_SCANNING: "Đang kiểm tra",
     status_UPLOADED: "Đã tải lên",
     err_ACCOUNT_NOT_ACTIVE: "Tài khoản chưa hoạt động hoặc đã bị khóa.",
+    err_signup_disabled:
+      "Email Google này chưa có tài khoản trong hệ thống. Hãy dùng đúng email được cấp hoặc liên hệ quản trị viên.",
+    err_account_not_linked:
+      "Tài khoản dùng email này chưa kích hoạt. Hãy kích hoạt và đăng nhập bằng mật khẩu trước.",
+    err_ADMIN_GOOGLE_DISABLED:
+      "Quản trị viên phải đăng nhập bằng mật khẩu và mã TOTP.",
+    err_GOOGLE_SIGN_IN_FAILED:
+      "Không đăng nhập được bằng Google. Vui lòng thử lại.",
     err_ADMIN_ALREADY_EXISTS: "Hệ thống đã có quản trị viên.",
     err_ADMIN_SELF_LOCK_FORBIDDEN: "Bạn không thể tự khóa tài khoản của mình.",
     err_ADMIN_TOTP_ONLY: "Tài khoản quản trị phải dùng mã xác thực 2 lớp.",
@@ -983,12 +984,9 @@ export const coreMessages = {
 
     // Login
     login: "Sign in",
-    loginStudentTitle: "Student sign in",
-    loginTeacherTitle: "Teacher sign in",
-    loginAdminTitle: "Administrator sign in",
-    loginStudentDesc: "Sign in with your student account.",
-    loginTeacherDesc: "Sign in with your teacher account.",
-    loginAdminDesc: "System administration portal. Requires TOTP two-factor.",
+    loginTitle: "Sign in",
+    loginDesc:
+      "Use your issued email; you'll land in the right portal automatically.",
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
@@ -997,8 +995,6 @@ export const coreMessages = {
     rememberMe: "Keep me signed in for 30 days",
     orContinueWith: "or",
     signInGoogle: "Continue with Google",
-    adminTotpNotice:
-      "After password sign-in, administrators will be prompted for a TOTP code.",
 
     // Session cap
     devices: "Maximum 5 active sessions reached. Revoke one to continue:",
@@ -1009,7 +1005,6 @@ export const coreMessages = {
     haveAccount: "Already have an account?",
     haveInviteCode: "Have an invitation token?",
     activateLink: "Activate account",
-    activateAdminLink: "Activate admin account",
 
     // Activation
     activateTitle: "Activate account",
@@ -1400,6 +1395,14 @@ export const coreMessages = {
     status_SCANNING: "Checking",
     status_UPLOADED: "Uploaded",
     err_ACCOUNT_NOT_ACTIVE: "The account is not active or is locked.",
+    err_signup_disabled:
+      "No account uses this Google email. Use the email you were given or contact an administrator.",
+    err_account_not_linked:
+      "The account with this email is not activated yet. Activate it and sign in with your password first.",
+    err_ADMIN_GOOGLE_DISABLED:
+      "Administrators must sign in with a password and TOTP code.",
+    err_GOOGLE_SIGN_IN_FAILED:
+      "Couldn't sign in with Google. Please try again.",
     err_ADMIN_ALREADY_EXISTS: "An administrator already exists.",
     err_ADMIN_SELF_LOCK_FORBIDDEN: "You can't lock your own account.",
     err_ADMIN_TOTP_ONLY: "Admin accounts must use two-factor codes.",
@@ -1816,12 +1819,8 @@ export const coreMessages = {
 
     // Login
     login: "登录",
-    loginStudentTitle: "学员登录",
-    loginTeacherTitle: "教师登录",
-    loginAdminTitle: "管理员登录",
-    loginStudentDesc: "使用学员账号登录。",
-    loginTeacherDesc: "使用教师账号登录。",
-    loginAdminDesc: "系统管理入口，需要启用 TOTP 两步验证。",
+    loginTitle: "登录",
+    loginDesc: "使用分配给您的邮箱登录，系统会自动进入对应的门户。",
     email: "邮箱",
     emailPlaceholder: "you@example.com",
     password: "密码",
@@ -1830,7 +1829,6 @@ export const coreMessages = {
     rememberMe: "保持登录 30 天",
     orContinueWith: "或",
     signInGoogle: "使用 Google 继续",
-    adminTotpNotice: "使用密码登录后，管理员需要输入 TOTP 验证码。",
 
     // Session cap
     devices: "已达到 5 台设备登录上限，请先撤销一个会话：",
@@ -1841,7 +1839,6 @@ export const coreMessages = {
     haveAccount: "已有账号？",
     haveInviteCode: "收到邀请激活码？",
     activateLink: "激活账号",
-    activateAdminLink: "激活管理员账号",
 
     // Activation
     activateTitle: "激活账号",
@@ -2197,6 +2194,12 @@ export const coreMessages = {
     status_SCANNING: "检查中",
     status_UPLOADED: "已上传",
     err_ACCOUNT_NOT_ACTIVE: "账号未启用或已被锁定。",
+    err_signup_disabled:
+      "系统中没有使用此 Google 邮箱的账号。请使用分配给您的邮箱，或联系管理员。",
+    err_account_not_linked:
+      "使用此邮箱的账号尚未激活。请先激活并使用密码登录。",
+    err_ADMIN_GOOGLE_DISABLED: "管理员必须使用密码和 TOTP 验证码登录。",
+    err_GOOGLE_SIGN_IN_FAILED: "Google 登录失败，请重试。",
     err_ADMIN_ALREADY_EXISTS: "系统已有管理员。",
     err_ADMIN_SELF_LOCK_FORBIDDEN: "不能锁定自己的账号。",
     err_ADMIN_TOTP_ONLY: "管理员账号必须使用双重验证码。",

@@ -64,6 +64,9 @@ function configureAuth() {
         verify: ({ hash, password }) => verifyPassword({ hash, password }),
       },
       sendResetPassword: async ({ user, url }) => {
+        // Admin dùng quy trình break-glass riêng. Vẫn trả cùng phản hồi như
+        // mọi email khác để không lộ tài khoản nào là Admin.
+        if ((user as { role?: string }).role === "ADMIN") return;
         await enqueueMail({
           to: user.email,
           recipientName: user.name || undefined,
@@ -113,6 +116,14 @@ function configureAuth() {
           return {
             error: "ACCOUNT_NOT_ACTIVE",
             errorDescription: "Account is not active",
+          };
+        // Đăng nhập Google không qua bước TOTP, nên Admin chỉ được vào bằng
+        // mật khẩu + TOTP (cổng đăng nhập chung hiện nút Google cho mọi người).
+        if (source.method === "oauth" && existing.role === "ADMIN")
+          return {
+            error: "ADMIN_GOOGLE_DISABLED",
+            errorDescription:
+              "Administrators must sign in with password and TOTP",
           };
       },
       changeEmail: {
