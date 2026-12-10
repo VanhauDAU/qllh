@@ -1,5 +1,5 @@
 /** Nhật ký buổi học M04. Mọi lệnh ghi chạy trong transaction tenant. */
-import type { Prisma } from "@qllh/database";
+import { systemTransaction, type Prisma } from "@qllh/database";
 import {
   EMPTY_JOURNAL_DOC,
   type JournalDraft,
@@ -32,6 +32,7 @@ import {
   listUnsharedVersions,
   m04Error,
   M04_EVENTS,
+  m04SystemWorkspaceTransaction,
   mapM04TriggerViolation,
   mapM04UniqueViolation,
   measureLimits,
@@ -46,6 +47,7 @@ import {
   studentReadTransaction,
   syncRevisionImages,
   teacherTransaction,
+  workspaceIsActive,
 } from "../shared";
 
 type Tx = Prisma.TransactionClient;
@@ -663,6 +665,12 @@ export async function deleteJournal(
       );
       if (row.version !== expectedVersion) throw m04Error("STALE_VERSION");
       if (row.everPublished) throw m04Error("JOURNAL_ALREADY_PUBLISHED");
+      const imageAssetIds = (
+        await tx.journalImage.findMany({
+          where: { workspaceId, journalId },
+          select: { assetId: true },
+        })
+      ).map((item) => item.assetId);
       await tx.journal.update({
         where: { id: journalId },
         data: { draftRevisionId: null },
@@ -671,6 +679,19 @@ export async function deleteJournal(
         where: { workspaceId, journalId },
       });
       await tx.journal.delete({ where: { id: journalId } });
+      // Chỉ đánh dấu ảnh của nhật ký vừa xóa khi không còn quan hệ tham chiếu.
+      if (imageAssetIds.length)
+        await tx.mediaAsset.updateMany({
+          where: {
+            workspaceId,
+            id: { in: imageAssetIds },
+            purpose: "JOURNAL_IMAGE",
+            status: "READY",
+            journalImages: { none: {} },
+            documentVersions: { none: {} },
+          },
+          data: { status: "ORPHANED" },
+        });
       await event(
         tx,
         actor,
@@ -981,7 +1002,7 @@ export async function scheduleJournal(
         throw m04Error("STALE_VERSION");
       if (
         row.classroom.status !== "ACTIVE" ||
-        row.lesson.status === "CANCELLED"
+        !["SCHEDULED", "COMPLETED"].includes(row.lesson.status)
       )
         throw m04Error("JOURNAL_NOT_PUBLISHABLE");
       const now = await dbNow(tx);
@@ -1225,8 +1246,95 @@ registerCompletionEffect({
   },
 });
 
-/** Worker gọi mỗi phút; không chạy worker trong worktree này. */
+/** Worker bên Claude gọi hàm này mỗi phút; nhánh Nhật ký chỉ xuất hàm, không khởi động worker. */
 export async function publishDueJournals(ctx: { now: Date; limit: number }) {
-  // Không được trả thành công giả khi scheduler chưa được phép triển khai.
-  throw new Error(`M04_JOURNAL_SCHEDULER_NOT_AVAILABLE:${ctx.limit}`);
+  const due = await systemTransaction("m04.journal.due", (tx) =>
+    tx.journal.findMany({
+      where: { scheduledPublishAt: { lte: ctx.now } },
+      orderBy: { scheduledPublishAt: "asc" },
+      take: Math.max(0, Math.min(ctx.limit, 100)),
+      select: { id: true, workspaceId: true },
+    }),
+  );
+  let published = 0;
+  let failed = 0;
+  for (const item of due) {
+    const requestId = `m04.journal.due:${item.id}:${ctx.now.toISOString()}`;
+    try {
+      const result = await m04SystemWorkspaceTransaction(
+        item.workspaceId,
+        requestId,
+        async (tx) => {
+          if (!(await workspaceIsActive(tx, item.workspaceId))) return "PAUSED";
+          const row = await tx.journal.findFirst({
+            where: { id: item.id, workspaceId: item.workspaceId },
+            select: {
+              version: true,
+              createdById: true,
+              scheduledById: true,
+              scheduledPublishAt: true,
+              scheduledShareVersionIds: true,
+              notifyOnPublish: true,
+            },
+          });
+          if (
+            !row?.scheduledPublishAt ||
+            row.scheduledPublishAt > (await dbNow(tx))
+          )
+            return "SKIPPED";
+          const actor: M01Actor = {
+            id: row.scheduledById ?? row.createdById,
+            role: "TEACHER",
+            requestId,
+          };
+          await publishInTx(tx, item.workspaceId, item.id, actor, {
+            expectedVersion: row.version,
+            confirmShareVersionIds: row.scheduledShareVersionIds,
+            notify: row.notifyOnPublish,
+          });
+          return "PUBLISHED";
+        },
+      );
+      if (result === "PUBLISHED") published++;
+    } catch (error) {
+      const code =
+        error instanceof Error && "code" in error
+          ? String((error as Error & { code: unknown }).code)
+          : "JOURNAL_NOT_PUBLISHABLE";
+      const cleared = await m04SystemWorkspaceTransaction(
+        item.workspaceId,
+        requestId,
+        async (tx) => {
+          const row = await lockedJournal(tx, item.workspaceId, item.id);
+          if (
+            !row.scheduledPublishAt ||
+            row.scheduledPublishAt > (await dbNow(tx))
+          )
+            return false;
+          const updated = await tx.journal.update({
+            where: { id: item.id },
+            data: {
+              scheduledPublishAt: null,
+              scheduledById: null,
+              scheduledShareVersionIds: [],
+              version: { increment: 1 },
+            },
+          });
+          await writeOutbox(tx, {
+            type: M04_EVENTS.journalScheduleFailed,
+            dedupeKey: `${M04_EVENTS.journalScheduleFailed}:${item.id}:${updated.version}`,
+            payload: {
+              workspaceId: item.workspaceId,
+              journalId: item.id,
+              teacherId: row.scheduledById ?? row.createdById,
+              reasons: [code],
+            },
+          });
+          return true;
+        },
+      );
+      if (cleared) failed++;
+    }
+  }
+  return { published, failed };
 }

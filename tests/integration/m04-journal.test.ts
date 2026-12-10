@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createJournal,
+  deleteJournal,
   getJournal,
   getStudentJournals,
   publishJournal,
+  publishDueJournals,
   runLessonHooks,
   saveJournalDraft,
+  scheduleJournal,
   startJournalEdit,
   teacherTransaction,
   provisionTeacher,
@@ -23,7 +26,7 @@ import {
   m03Membership,
   m03Student,
 } from "../support/m03-fixtures";
-import { m04Document } from "../support/m04-fixtures";
+import { m04Asset, m04Document } from "../support/m04-fixtures";
 
 const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
@@ -123,6 +126,29 @@ describe("M04 nhật ký", () => {
     expect((await getJournal(actor(), first.id)).version).toBe(1);
   });
 
+  it("xóa nháp đánh dấu ảnh không còn tham chiếu là ORPHANED", async () => {
+    const { row } = await lesson();
+    const created = await createJournal(actor(), row.id);
+    const asset = await m04Asset(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      purpose: "JOURNAL_IMAGE",
+    });
+    await owner.journalImage.create({
+      data: {
+        workspaceId: teacher.workspaceId,
+        journalId: created.id,
+        assetId: asset.id,
+        createdById: teacher.userId,
+      },
+    });
+    await deleteJournal(actor(), created.id, 0);
+    expect(
+      (await owner.mediaAsset.findUniqueOrThrow({ where: { id: asset.id } }))
+        .status,
+    ).toBe("ORPHANED");
+  });
+
   it("hai tab lưu cùng version: đúng một tab nhận JOURNAL_DRAFT_STALE", async () => {
     const { row } = await lesson();
     const created = await createJournal(actor(), row.id);
@@ -182,6 +208,65 @@ describe("M04 nhật ký", () => {
       notify: false,
     });
     expect(corrected.status).toBe("PUBLISHED");
+  });
+
+  it("hàm hẹn giờ đăng một lần khi tới hạn; bản hẹn lỗi được hủy và báo lý do", async () => {
+    const firstLesson = await lesson();
+    const first = await createJournal(actor(), firstLesson.row.id);
+    await saveJournalDraft(actor(), first.id, {
+      expectedVersion: 0,
+      draft: draft("Hẹn đăng"),
+    });
+    await scheduleJournal(actor(), first.id, {
+      expectedVersion: 0,
+      scheduledPublishAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    await owner.journal.update({
+      where: { id: first.id },
+      data: {
+        scheduledPublishAt: new Date(Date.now() - 1000),
+      },
+    });
+    const [a, b] = await Promise.all([
+      publishDueJournals({ now: new Date(), limit: 10 }),
+      publishDueJournals({ now: new Date(), limit: 10 }),
+    ]);
+    expect(a.published + b.published).toBe(1);
+    expect((await getJournal(actor(), first.id)).status).toBe("PUBLISHED");
+
+    const secondLesson = await lesson();
+    const second = await createJournal(actor(), secondLesson.row.id);
+    const document = await m04Document(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+    });
+    await saveJournalDraft(actor(), second.id, {
+      expectedVersion: 0,
+      draft: draft("Hẹn lỗi"),
+      attachments: [
+        { kind: "DOCUMENT", versionId: document.version.id, position: 0 },
+      ],
+    });
+    await scheduleJournal(actor(), second.id, {
+      expectedVersion: 0,
+      scheduledPublishAt: new Date(Date.now() + 60_000).toISOString(),
+      confirmShareVersionIds: [document.version.id],
+    });
+    await owner.journal.update({
+      where: { id: second.id },
+      data: {
+        scheduledPublishAt: new Date(Date.now() - 1000),
+      },
+    });
+    await owner.mediaAsset.update({
+      where: { id: document.asset.id },
+      data: { status: "TRASHED", trashedAt: new Date() },
+    });
+    const failed = await publishDueJournals({ now: new Date(), limit: 10 });
+    expect(failed.failed).toBe(1);
+    const after = await getJournal(actor(), second.id);
+    expect(after.scheduledPublishAt).toBeNull();
+    expect(after.status).toBe("DRAFT");
   });
 
   it("đăng với tài liệu READY cần xác nhận chia sẻ; học viên chỉ thấy bản đăng", async () => {
