@@ -10,6 +10,7 @@ import {
   Clock,
   Ban,
   EllipsisVertical,
+  Lock,
   Search,
   StickyNote,
   Users,
@@ -39,10 +40,15 @@ import { MascotLoader, MascotNotice } from "@/features/mascot";
 import {
   MARKS,
   MARK_STYLE,
+  MinuteField,
   StatusBadge,
   StatusSegment,
   type Mark,
 } from "./status";
+import {
+  AttendancePrivateNoteDialog,
+  type PrivateNote,
+} from "./attendance-private-note";
 
 type Entry = {
   membershipId: string;
@@ -69,6 +75,7 @@ type Roster = {
     recordedAt: string;
     firstRecordedAt: string;
     voidedAt: string | null;
+    privateNote: PrivateNote;
   } | null;
   suggestedStatus: Mark;
 };
@@ -122,9 +129,6 @@ const initials = (name: string) =>
     .slice(-2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
-const minutes = (value: string) =>
-  value === "" ? null : Math.max(0, Math.min(720, Number(value)));
-
 export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -141,6 +145,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [voidId, setVoidId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [privateFor, setPrivateFor] = useState<Roster | null>(null);
   const [query, setQuery] = useState("");
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const listRef = useRef<HTMLOListElement>(null);
@@ -171,6 +176,26 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+  // Chỉ vá ghi chú nội bộ trong dữ liệu đang xem — không đụng bảng đang chấm.
+  const setPrivateNote = useCallback(
+    (membershipId: string, note: PrivateNote) =>
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              roster: prev.roster.map((row) =>
+                row.membershipId === membershipId && row.attendance
+                  ? {
+                      ...row,
+                      attendance: { ...row.attendance, privateNote: note },
+                    }
+                  : row,
+              ),
+            }
+          : prev,
+      ),
+    [],
+  );
   const dirty = loaded.current && JSON.stringify(entries) !== base;
   useEffect(() => {
     const before = (event: BeforeUnloadEvent) => {
@@ -613,6 +638,13 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
                         </p>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                           <span>{r.studentCode}</span>
+                          {r.attendance?.privateNote ? (
+                            <span className="inline-flex items-center gap-1">
+                              ·
+                              <Lock aria-hidden className="size-3" />
+                              {t("m03AttendancePrivateNote")}
+                            </span>
+                          ) : null}
                           {r.absence?.status === "APPROVED" &&
                             !r.absence.needsReconfirm && (
                               <span className="text-sky-700 dark:text-sky-300">
@@ -676,6 +708,10 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
                             <EllipsisVertical aria-hidden />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem onClick={() => setPrivateFor(r)}>
+                              <Lock aria-hidden />
+                              {t("m03AttendancePrivateNote")}
+                            </DropdownMenuItem>
                             <DropdownMenuItem
                               variant="destructive"
                               onClick={() => setVoidId(r.attendance!.id)}
@@ -932,6 +968,28 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
         </DialogContent>
       </Dialog>
 
+      {privateFor?.attendance ? (
+        <AttendancePrivateNoteDialog
+          attendanceId={privateFor.attendance.id}
+          studentName={privateFor.studentName}
+          note={privateFor.attendance.privateNote}
+          onOpenChange={(open) => !open && setPrivateFor(null)}
+          onSaved={(note) => setPrivateNote(privateFor.membershipId, note)}
+          onStale={async () => {
+            const r = await apiRequest<Payload>(
+              `/api/m03/lessons/${lessonId}/attendance`,
+            );
+            if (!r.ok) return undefined;
+            const note =
+              r.data.roster.find(
+                (row) => row.membershipId === privateFor.membershipId,
+              )?.attendance?.privateNote ?? null;
+            setPrivateNote(privateFor.membershipId, note);
+            return note;
+          }}
+        />
+      ) : null}
+
       <Dialog
         open={!!voidId}
         onOpenChange={(open) => {
@@ -969,33 +1027,5 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
         </DialogContent>
       </Dialog>
     </div>
-  );
-}
-
-function MinuteField({
-  label,
-  unit,
-  value,
-  onChange,
-}: {
-  label: string;
-  unit: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-}) {
-  return (
-    <label className="inline-flex items-center gap-2 rounded-lg border bg-background px-2 py-1 text-xs text-muted-foreground">
-      {label}
-      <input
-        type="number"
-        inputMode="numeric"
-        min={0}
-        max={720}
-        value={value ?? ""}
-        onChange={(event) => onChange(minutes(event.target.value))}
-        className="w-12 bg-transparent text-right text-sm text-foreground tabular-nums outline-none"
-      />
-      {unit}
-    </label>
   );
 }

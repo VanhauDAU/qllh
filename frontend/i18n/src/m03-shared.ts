@@ -73,6 +73,9 @@ export const m03Shared = {
     err_ABSENCE_LIMIT: "Vượt số buổi tối đa cho một lần báo vắng.",
     err_DISPUTE_WINDOW_CLOSED: "Đã quá thời hạn đề nghị xem lại kết quả.",
     err_DISPUTE_OPEN_EXISTS: "Kết quả này đã có đề nghị xem lại đang chờ.",
+    err_DISPUTE_NOT_OPEN: "Đề nghị xem lại này đã được xử lý hoặc đã rút.",
+    err_ATTENDANCE_UNCHANGED:
+      "Kết quả mới giống kết quả hiện tại. Hãy chọn kết quả khác hoặc giữ nguyên.",
     err_MEMBERSHIP_NOT_FOUND: "Không tìm thấy học viên trong lớp.",
     err_MEMBERSHIP_STATE_INVALID:
       "Trạng thái học viên không cho phép thao tác này.",
@@ -154,6 +157,10 @@ export const m03Shared = {
     err_DISPUTE_WINDOW_CLOSED: "The deadline to ask for a review has passed.",
     err_DISPUTE_OPEN_EXISTS:
       "A review request for this result is already open.",
+    err_DISPUTE_NOT_OPEN:
+      "This review request has already been handled or withdrawn.",
+    err_ATTENDANCE_UNCHANGED:
+      "The new result is the same as the current one. Pick another result or keep it.",
     err_MEMBERSHIP_NOT_FOUND: "Student not found in this class.",
     err_MEMBERSHIP_STATE_INVALID:
       "The student's status does not allow this action.",
@@ -222,6 +229,9 @@ export const m03Shared = {
     err_ABSENCE_LIMIT: "一次请假的课次数超过上限。",
     err_DISPUTE_WINDOW_CLOSED: "申请复核的期限已过。",
     err_DISPUTE_OPEN_EXISTS: "该结果已有待处理的复核申请。",
+    err_DISPUTE_NOT_OPEN: "该复核申请已处理或已撤回。",
+    err_ATTENDANCE_UNCHANGED:
+      "新结果与当前结果相同，请选择其他结果或保持不变。",
     err_MEMBERSHIP_NOT_FOUND: "在该班级中找不到该学员。",
     err_MEMBERSHIP_STATE_INVALID: "学员当前状态不允许此操作。",
     err_MEMBERSHIP_REQUEST_PENDING: "已有一个待处理的申请。",

@@ -161,3 +161,33 @@ export function StatusSegment({
     </div>
   );
 }
+const minutes = (value: string) =>
+  value === "" ? null : Math.max(0, Math.min(720, Number(value)));
+/** Ô nhập số phút (0–720) gọn, dùng cho đi muộn/về sớm. */
+export function MinuteField({
+  label,
+  unit,
+  value,
+  onChange,
+}: {
+  label: string;
+  unit: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 rounded-lg border bg-background px-2 py-1 text-xs text-muted-foreground">
+      {label}
+      <input
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={720}
+        value={value ?? ""}
+        onChange={(event) => onChange(minutes(event.target.value))}
+        className="w-12 bg-transparent text-right text-sm text-foreground tabular-nums outline-none"
+      />
+      {unit}
+    </label>
+  );
+}
