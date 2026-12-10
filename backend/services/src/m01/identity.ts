@@ -290,6 +290,7 @@ export async function provisionTeacher(
       payload: {
         provisioningId,
         userId,
+        workspaceId,
         email: input.email,
         name: input.name,
         tokenVersion: 1,
@@ -393,6 +394,7 @@ export async function activateProvisionedTeacher(input: {
       dedupeKey: `teacher-activated:${provisioning.id}`,
       payload: {
         userId: provisioning.userId,
+        workspaceId: provisioning.workspaceId,
         email: provisioning.user.email,
       },
     });
@@ -624,6 +626,7 @@ export async function approveTeacherReferral(
       payload: {
         provisioningId,
         userId,
+        workspaceId,
         email: referral.email,
         name: referral.name,
         tokenVersion: 1,
@@ -726,6 +729,7 @@ export async function manageTeacherProvisioning(
       payload: {
         provisioningId: provisioning.id,
         userId: provisioning.userId,
+        workspaceId: provisioning.workspaceId,
         email: provisioning.user.email,
         name: provisioning.user.name,
         tokenVersion: version,

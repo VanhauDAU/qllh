@@ -6,6 +6,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { submitForm } from "@/lib/form-submit";
+import { PasswordInput } from "@/components/password-input";
 
 export function TotpPanel({
   mode,
@@ -63,9 +64,8 @@ export function TotpPanel({
         <form className="form" onSubmit={submitForm(enable)}>
           <label className="field">
             <span>{labels.password}</span>
-            <Input
+            <PasswordInput
               name="password"
-              type="password"
               autoComplete="current-password"
               required
             />

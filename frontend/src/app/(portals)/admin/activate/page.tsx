@@ -25,10 +25,12 @@ export default async function ActivateAdminPage({
       </div>
       <ActivationForm
         token={token}
+        loginHref="/admin"
         endpoint="/api/m01/activate-admin"
         labels={{
           token: t("activationToken"),
           tokenPlaceholder: t("activationTokenPlaceholder"),
+          tokenReady: t("activationTokenReady"),
           phone: t("phone"),
           phonePlaceholder: t("phonePlaceholder"),
           password: t("password"),

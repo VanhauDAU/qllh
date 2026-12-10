@@ -7,6 +7,7 @@ import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { authClient } from "@/lib/auth-client";
 import { submitForm } from "@/lib/form-submit";
+import { PasswordInput } from "@/components/password-input";
 
 /** Bước 1: nhận link đặt lại; luôn báo cùng một câu để không lộ email tồn tại. */
 export function ForgotPasswordForm({ backHref }: { backHref: string }) {
@@ -102,9 +103,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
           <span>{t("securityNewPassword")}</span>
           <span className="field-hint">{t("passwordHint")}</span>
         </span>
-        <Input
+        <PasswordInput
           name="password"
-          type="password"
           autoComplete="new-password"
           minLength={12}
           maxLength={24}
@@ -113,9 +113,8 @@ export function ResetPasswordForm({ token }: { token: string }) {
       </label>
       <label className="field">
         <span>{t("confirmPassword")}</span>
-        <Input
+        <PasswordInput
           name="confirm"
-          type="password"
           autoComplete="new-password"
           minLength={12}
           maxLength={24}
