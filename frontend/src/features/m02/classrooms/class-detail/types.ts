@@ -55,7 +55,10 @@ export type ClassStats = {
 };
 
 export type ClassStudent = {
+  /** ID membership trong lớp. */
   id: string;
+  /** ID hồ sơ học viên của workspace (trang `/giaovien/hoc-vien/[id]`). */
+  studentId: string;
   userId: string | null;
   code: string;
   name: string;

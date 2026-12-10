@@ -76,6 +76,8 @@ export async function classStudents(actor: M02Actor, classId: string) {
       });
       return rows.map((row) => ({
         id: row.id,
+        /** Hồ sơ học viên trong workspace: mở trang chi tiết học viên. */
+        studentId: row.studentId,
         userId: row.student.user?.id ?? null,
         code: row.student.code,
         name: row.alias ?? row.student.user?.name ?? "",
