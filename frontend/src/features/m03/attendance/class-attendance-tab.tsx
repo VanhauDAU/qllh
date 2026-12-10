@@ -30,6 +30,7 @@ type Matrix = {
   }[];
   rows: {
     membershipId: string;
+    studentId: string;
     studentName: string;
     studentCode: string;
     cells: Cell[];
@@ -198,7 +199,12 @@ export function ClassAttendanceTab({ classId, readOnly }: ClassTabProps) {
                         scope="row"
                         className="sticky left-0 z-10 bg-card p-3 text-left"
                       >
-                        <span className="font-medium">{r.studentName}</span>
+                        <Link
+                          href={`/giaovien/hoc-vien/${encodeURIComponent(r.studentId)}`}
+                          className="rounded-sm font-medium underline-offset-4 outline-none transition-colors hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          {r.studentName}
+                        </Link>
                         <span className="block text-xs text-muted-foreground">
                           {r.studentCode}
                           {r.warning ? ` · ${t("m03AttendanceWarning")}` : ""}
@@ -237,6 +243,12 @@ export function ClassAttendanceTab({ classId, readOnly }: ClassTabProps) {
                     <span>{rate(r.rate)}</span>
                   </summary>
                   <div className="mt-3 space-y-2">
+                    <Link
+                      href={`/giaovien/hoc-vien/${encodeURIComponent(r.studentId)}`}
+                      className="inline-flex rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      {t("m03AttendanceOpenStudent")}
+                    </Link>
                     {visible.map((l) => {
                       const c = r.cells.find((x) => x.lessonId === l.id)!;
                       return (

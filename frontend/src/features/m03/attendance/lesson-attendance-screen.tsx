@@ -60,6 +60,7 @@ type Entry = {
 };
 type Roster = {
   membershipId: string;
+  studentId: string;
   studentCode: string;
   studentName: string;
   eligible: boolean;
@@ -98,6 +99,11 @@ type Payload = {
   } | null;
 };
 const LIST_PATH = "/giaovien/diem-danh";
+const studentPath = (studentId: string) =>
+  `/giaovien/hoc-vien/${encodeURIComponent(studentId)}`;
+/** Tên học viên trong danh sách điểm danh: link thật tới hồ sơ học viên. */
+const STUDENT_LINK =
+  "rounded-sm underline-offset-4 outline-none transition-colors hover:text-primary hover:underline focus-visible:text-primary focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring/50";
 const defaults = (data: Payload) =>
   Object.fromEntries(
     data.roster.map((r) => [
@@ -142,7 +148,8 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stale, setStale] = useState<Payload | null>(null);
-  const [leaveOpen, setLeaveOpen] = useState(false);
+  /** Đích đang chờ xác nhận rời trang khi còn thay đổi chưa lưu. */
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [privateFor, setPrivateFor] = useState<Roster | null>(null);
@@ -150,6 +157,8 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const listRef = useRef<HTMLOListElement>(null);
   const loaded = useRef(false);
+  /** Đã chọn rời trang trong hộp xác nhận: không hỏi lại bằng `beforeunload`. */
+  const leaving = useRef(false);
   const load = useCallback(
     async (replace = true) => {
       const r = await apiRequest<Payload>(
@@ -199,7 +208,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
   const dirty = loaded.current && JSON.stringify(entries) !== base;
   useEffect(() => {
     const before = (event: BeforeUnloadEvent) => {
-      if (dirty) {
+      if (dirty && !leaving.current) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -313,7 +322,24 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
       return;
     }
     setBase(JSON.stringify(entries));
-    window.location.href = LIST_PATH;
+    leaving.current = true;
+    window.location.href = leaveTo ?? LIST_PATH;
+  }
+  /**
+   * Bấm link rời trang (về danh sách, mở hồ sơ học viên) khi còn thay đổi
+   * chưa lưu: hỏi trước. Mở tab mới (Ctrl/⌘/Shift/chuột giữa) giữ nguyên
+   * trang này nên không cần hỏi.
+   */
+  function guardLeave(event: React.MouseEvent) {
+    if (!dirty) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+      return;
+    const href = (event.target as HTMLElement)
+      .closest("a")
+      ?.getAttribute("href");
+    if (!href) return;
+    event.preventDefault();
+    setLeaveTo(href);
   }
   async function voidResult() {
     if (!voidId) return;
@@ -391,14 +417,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
-      <div
-        onClickCapture={(event) => {
-          if (dirty && (event.target as HTMLElement).closest("a")) {
-            event.preventDefault();
-            setLeaveOpen(true);
-          }
-        }}
-      >
+      <div onClickCapture={guardLeave}>
         <Link
           href={LIST_PATH}
           className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -634,7 +653,13 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">
-                          {r.studentName}
+                          <Link
+                            href={studentPath(r.studentId)}
+                            onClick={guardLeave}
+                            className={STUDENT_LINK}
+                          >
+                            {r.studentName}
+                          </Link>
                         </p>
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                           <span>{r.studentCode}</span>
@@ -785,7 +810,15 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
                 return (
                   <li key={r.membershipId} className="space-y-2 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <p className="text-sm font-medium">{r.studentName}</p>
+                      <p className="text-sm font-medium">
+                        <Link
+                          href={studentPath(r.studentId)}
+                          onClick={guardLeave}
+                          className={STUDENT_LINK}
+                        >
+                          {r.studentName}
+                        </Link>
+                      </p>
                       <p className="text-xs text-muted-foreground">
                         {r.studentCode} ·{" "}
                         {t(
@@ -938,7 +971,12 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={leaveOpen} onOpenChange={setLeaveOpen}>
+      <Dialog
+        open={leaveTo !== null}
+        onOpenChange={(open) => {
+          if (!open) setLeaveTo(null);
+        }}
+      >
         <DialogContent
           closeLabel={t("m03AttendanceClose")}
           className="gap-4 p-5 sm:max-w-md"
@@ -952,8 +990,8 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
               variant="ghost"
               onClick={() => {
                 setBase(JSON.stringify(entries));
-                setLeaveOpen(false);
-                window.location.href = LIST_PATH;
+                leaving.current = true;
+                window.location.href = leaveTo ?? LIST_PATH;
               }}
             >
               {t("m03AttendanceLeave")}
@@ -961,7 +999,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
             <Button variant="outline" onClick={() => void leaveWithDraft()}>
               {t("m03AttendanceSaveDraft")}
             </Button>
-            <Button onClick={() => setLeaveOpen(false)}>
+            <Button onClick={() => setLeaveTo(null)}>
               {t("m03AttendanceContinue")}
             </Button>
           </DialogFooter>

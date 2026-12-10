@@ -148,6 +148,37 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       await expect(
         page.getByText("1/1 có mặt").filter({ visible: true }).first(),
       ).toBeVisible();
+      // Tên học viên trong buổi là link tới hồ sơ; còn thay đổi chưa lưu thì
+      // hỏi trước, chọn "Rời trang" thì mở đúng hồ sơ học viên đó.
+      await page.goto(`/giaovien/diem-danh/${lessonId}`);
+      const studentLink = page.getByRole("link", {
+        name: "Học viên attendance-ui",
+        exact: true,
+      });
+      await expect(studentLink).toHaveAttribute(
+        "href",
+        `/giaovien/hoc-vien/${studentId}`,
+      );
+      await page.getByRole("radio").nth(1).click();
+      await studentLink.click();
+      const leave = page.getByRole("dialog");
+      await leave.getByRole("button", { name: "Tiếp tục điểm danh" }).click();
+      await expect(leave).toBeHidden();
+      await expect(page).toHaveURL(new RegExp(`/diem-danh/${lessonId}$`));
+      await studentLink.click();
+      await leave.getByRole("button", { name: "Rời trang" }).click();
+      await expect(page).toHaveURL(
+        new RegExp(`/giaovien/hoc-vien/${studentId}$`),
+      );
+      await expect(
+        page.getByRole("heading", { name: /Học viên attendance-ui/ }),
+      ).toBeVisible();
+      // Ma trận chuyên cần của lớp cũng dẫn tên học viên tới hồ sơ.
+      await page.goto(`/giaovien/lop-hoc/${classId}?tab=diem-danh`);
+      await expect(page.getByText("Ma trận chuyên cần")).toBeVisible();
+      await expect(
+        page.locator(`a[href="/giaovien/hoc-vien/${studentId}"]`),
+      ).not.toHaveCount(0);
     }
     await page.goto(`/giaovien/hoc-vien/${studentId}?tab=diem-danh`);
     await expect(
