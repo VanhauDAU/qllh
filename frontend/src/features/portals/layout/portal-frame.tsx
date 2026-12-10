@@ -7,6 +7,7 @@ import {
   getAvatarUrl,
   getViewer,
   getViewerPortalAccess,
+  getViewerStudentBrandColor,
   getViewerWorkspace,
 } from "../shared/viewer";
 import { portalPathForRole, portalRoles, type PortalKey } from "../paths";
@@ -58,18 +59,23 @@ export async function PortalFrame({
   if (!(await requirePortalAccess(portal, true))) return children;
 
   const { actor, profile, timeZone } = await getViewer();
-  const [workspace, avatarUrl, announcements] = await Promise.all([
-    portal === "teacher" ? getViewerWorkspace() : null,
-    getAvatarUrl(),
-    listActiveAnnouncements(actor),
-  ]);
+  const [workspace, studentBrandColor, avatarUrl, announcements] =
+    await Promise.all([
+      portal === "teacher" ? getViewerWorkspace() : null,
+      portal === "student" ? getViewerStudentBrandColor() : null,
+      getAvatarUrl(),
+      listActiveAnnouncements(actor),
+    ]);
   const cookieStore = await cookies();
   const themeValue = cookieStore.get("theme")?.value;
   const initialTheme: Theme =
     themeValue === "light" || themeValue === "dark" ? themeValue : "system";
 
-  // Màu chủ đạo của workspace chỉ áp dụng trong cổng giáo viên.
-  const themeCss = brandCss(workspace?.profile?.brandColor);
+  // Màu chủ đạo do giáo viên cấu hình (Cài đặt workspace → Giao diện): áp
+  // cho cổng giáo viên và cho học viên của workspace đó, để hai bên đồng bộ.
+  const themeCss = brandCss(
+    portal === "student" ? studentBrandColor : workspace?.profile?.brandColor,
+  );
 
   return (
     <>

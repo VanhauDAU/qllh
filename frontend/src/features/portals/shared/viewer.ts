@@ -6,6 +6,7 @@ import { resolvePortalAccess } from "@qllh/backend/portals/access";
 import { DomainError, type Role } from "@qllh/domain";
 import {
   createMediaDownloadUrl,
+  getMemberBrandColor,
   getOwnProfile,
   getTeacherWorkspace,
 } from "@qllh/services";
@@ -64,5 +65,34 @@ export const getViewerWorkspace = cache(async () => {
     if (error instanceof DomainError && error.code === "WORKSPACE_NOT_FOUND")
       return null;
     throw error;
+  }
+});
+
+/**
+ * Actor học viên dựng từ hồ sơ đã đọc (email lấy từ hồ sơ), tránh đọc phiên
+ * thêm một lần; null nếu người xem không phải học viên.
+ */
+export const getViewerStudentActor = cache(async () => {
+  const { actor, profile } = await getViewer();
+  if (actor.role !== "STUDENT" || !profile?.email) return null;
+  return {
+    id: actor.id,
+    role: "STUDENT" as const,
+    email: profile.email,
+    requestId: actor.requestId,
+  };
+});
+
+/**
+ * Màu chủ đạo cho cổng học viên: màu giáo viên cấu hình ở Cài đặt workspace
+ * của lớp đang học. Lỗi đọc màu không được làm hỏng khung cổng.
+ */
+export const getViewerStudentBrandColor = cache(async () => {
+  const student = await getViewerStudentActor();
+  if (!student) return null;
+  try {
+    return await getMemberBrandColor(student);
+  } catch {
+    return null;
   }
 });
