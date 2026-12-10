@@ -229,7 +229,8 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("button", { name: "Lưu trữ" })
     .click();
   await expect(page.getByRole("button", { name: "Khôi phục" })).toBeVisible();
-  // Đã chuyển qua nhiều tab, nút Quay lại vẫn về danh sách lớp.
+  // Đã chuyển qua nhiều tab, nút Quay lại vẫn về danh sách lớp: trang tạo
+  // lớp đã được thay bằng trang lớp sau khi lưu nên không còn là trang trước.
   await page.getByRole("link", { name: "Quay lại Lớp học" }).click();
   await expect(page).toHaveURL(/\/giaovien\/lop-hoc(\?.*)?$/);
 });

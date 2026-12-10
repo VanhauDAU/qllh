@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@qllh/ui/lib/utils";
@@ -14,6 +14,8 @@ import { cn } from "@qllh/ui/lib/utils";
 type Entry = { path: string; url: string; label?: string };
 
 const KEY = "qllh.nav";
+/** Đường dẫn sắp tới thay cho trang hiện tại (xem `useReplaceRoute`). */
+const REPLACE_KEY = "qllh.nav.replace";
 const EVENT = "qllh:nav";
 const LIMIT = 30;
 
@@ -31,8 +33,17 @@ function write(entries: Entry[]) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Ghi lại mỗi lần đổi trang; đổi query trên cùng trang (tab, bộ lọc) chỉ cập nhật trang hiện tại. */
-export function recordNavigation(stack: Entry[], path: string, url: string) {
+/**
+ * Ghi lại mỗi lần đổi trang; đổi query trên cùng trang (tab, bộ lọc) chỉ cập
+ * nhật trang hiện tại. `replace`: trang mới thay chỗ trang vừa rời (ví dụ trang
+ * tạo lớp sau khi lưu), để nút quay lại bỏ qua trang đó.
+ */
+export function recordNavigation(
+  stack: Entry[],
+  path: string,
+  url: string,
+  replace = false,
+) {
   const next = stack.map((entry) => ({ ...entry }));
   const last = next.at(-1);
   if (last?.path === path) last.url = url;
@@ -40,8 +51,25 @@ export function recordNavigation(stack: Entry[], path: string, url: string) {
     // Quay về đúng trang trước (nút quay lại hoặc link): bỏ trang vừa rời.
     next.pop();
     next.at(-1)!.url = url;
-  } else next.push({ path, url });
+  } else if (replace && last) next[next.length - 1] = { path, url };
+  else next.push({ path, url });
   return next.slice(-LIMIT);
+}
+
+/**
+ * `router.replace` kèm báo cho lịch sử của nút quay lại: trang hiện tại (ví dụ
+ * trang tạo mới vừa lưu xong) không còn là "trang trước" của trang đích.
+ */
+export function useReplaceRoute() {
+  const router = useRouter();
+  return useCallback(
+    (href: string) => {
+      const path = new URL(href, window.location.origin).pathname;
+      sessionStorage.setItem(REPLACE_KEY, path);
+      router.replace(href);
+    },
+    [router],
+  );
 }
 
 export function NavigationTracker() {
@@ -49,11 +77,14 @@ export function NavigationTracker() {
   const search = useSearchParams().toString();
 
   useEffect(() => {
+    const replacing = sessionStorage.getItem(REPLACE_KEY);
+    if (replacing) sessionStorage.removeItem(REPLACE_KEY);
     write(
       recordNavigation(
         read(),
         pathname,
         search ? `${pathname}?${search}` : pathname,
+        replacing === pathname,
       ),
     );
   }, [pathname, search]);

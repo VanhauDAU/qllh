@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   ArrowLeft,
@@ -31,7 +30,10 @@ import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
-import { BackButton } from "@/features/portals/shared/back-navigation";
+import {
+  BackButton,
+  useReplaceRoute,
+} from "@/features/portals/shared/back-navigation";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import {
@@ -120,7 +122,9 @@ export function ClassCreatePage({
   const t = useTranslations();
   const errorText = useErrorText();
   const feeText = useFeeText();
-  const router = useRouter();
+  // Sau khi lưu, trang lớp thay chỗ trang tạo lớp: nút Quay lại (cả của
+  // trình duyệt) về danh sách lớp chứ không về form tạo lớp đã xong.
+  const replaceRoute = useReplaceRoute();
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const [chosenCourseId, setCourseId] = useState<string | null>(null);
@@ -331,7 +335,7 @@ export function ClassCreatePage({
     }
     setDone(true);
     toast.success(t("m02ClassroomsDraftSaved"));
-    router.push(`/giaovien/lop-hoc/${created.data.id}`);
+    replaceRoute(`/giaovien/lop-hoc/${created.data.id}`);
   }
 
   async function createAndOpen() {
@@ -355,7 +359,7 @@ export function ClassCreatePage({
       toast.error(
         t("m02ClassroomsOpenFailed", { reason: errorText(opened.code) }),
       );
-      router.push(detailHref);
+      replaceRoute(detailHref);
       return;
     }
     toast.success(t("m02ClassroomsOpened"));
@@ -397,7 +401,7 @@ export function ClassCreatePage({
         target = `${detailHref}?tab=hoc-vien`;
       }
     }
-    router.push(target);
+    replaceRoute(target);
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
