@@ -5,6 +5,9 @@
  *   membership ACTIVE; không nhắc buổi đã qua.
  * - Giáo viên: buổi trực tuyến thiếu link trước 60 phút; buổi trực tiếp thiếu
  *   địa điểm trước 24 giờ (chỉ web).
+ * - Giáo viên: buổi đã bắt đầu 30 phút / 24 giờ mà chưa lưu điểm danh lần nào
+ *   (`attendanceVersion = 0`; thiết kế mục 14, N22 — chỉ web).
+ * - Workspace không `ACTIVE` (bị khóa): không nhắc gì (AT-005).
  *
  * Quét theo cửa sổ thời gian quanh mốc nhắc, tối đa 500 buổi/lượt/loại, mỗi
  * buổi một transaction riêng. `ReminderDispatch` (lessonId, kind, version,
@@ -41,7 +44,15 @@ export type ReminderGroup =
   | "student_24h"
   | "student_15m"
   | "teacher_link_missing"
-  | "teacher_location_missing";
+  | "teacher_location_missing"
+  | "teacher_attendance_30m"
+  | "teacher_attendance_24h";
+
+/** Nhóm nhắc tính SAU giờ bắt đầu (điểm danh); các nhóm khác tính trước giờ học. */
+const AFTER_START = new Set<ReminderGroup>([
+  "teacher_attendance_30m",
+  "teacher_attendance_24h",
+]);
 
 /** Bản ghi ReminderDispatch của mỗi nhóm (24 giờ: một dòng cho web, một cho email). */
 const DISPATCH_KINDS: Record<ReminderGroup, ReminderKind[]> = {
@@ -49,6 +60,8 @@ const DISPATCH_KINDS: Record<ReminderGroup, ReminderKind[]> = {
   student_15m: ["STUDENT_15M_WEB"],
   teacher_link_missing: ["TEACHER_LINK_MISSING"],
   teacher_location_missing: ["TEACHER_LOCATION_MISSING"],
+  teacher_attendance_30m: ["TEACHER_ATTENDANCE_30M"],
+  teacher_attendance_24h: ["TEACHER_ATTENDANCE_24H"],
 };
 
 const NOTIFY_KIND: Record<ReminderGroup, string> = {
@@ -56,6 +69,8 @@ const NOTIFY_KIND: Record<ReminderGroup, string> = {
   student_15m: "lesson_starting_soon",
   teacher_link_missing: "lesson_link_missing",
   teacher_location_missing: "lesson_location_missing",
+  teacher_attendance_30m: "attendance_due",
+  teacher_attendance_24h: "attendance_due",
 };
 
 /** Sweeper chạy mỗi 5 phút; cửa sổ 10 phút để lượt trễ không bỏ sót. */
@@ -75,6 +90,18 @@ export function reminderRange(now: Date, offsetMinutes: number) {
   return { gt: from, lte: to };
 }
 
+/**
+ * Khoảng `startsAt` cho nhắc sau giờ bắt đầu: (now − mốc − cửa sổ, now − mốc].
+ * Chạy lại trong cửa sổ không gửi trùng nhờ `ReminderDispatch`.
+ */
+export function overdueRange(now: Date, offsetMinutes: number) {
+  const to = new Date(now.getTime() - offsetMinutes * MINUTE);
+  return {
+    gt: new Date(to.getTime() - REMINDER_WINDOW_MINUTES * MINUTE),
+    lte: to,
+  };
+}
+
 type Candidate = { id: string; workspaceId: string };
 
 async function candidates(
@@ -84,18 +111,24 @@ async function candidates(
 ): Promise<Candidate[]> {
   return scan(requestId, (tx) =>
     tx.lesson.findMany({
-      where: {
-        status: "SCHEDULED",
-        startsAt: range,
-        ...(group === "teacher_link_missing"
-          ? { mode: "ONLINE", meetingUrlCipher: null }
-          : group === "teacher_location_missing"
-            ? {
-                mode: "IN_PERSON",
-                OR: [{ location: null }, { location: "" }],
-              }
-            : {}),
-      },
+      where: AFTER_START.has(group)
+        ? {
+            status: { in: ["SCHEDULED", "COMPLETED"] },
+            startsAt: range,
+            attendanceVersion: 0,
+          }
+        : {
+            status: "SCHEDULED",
+            startsAt: range,
+            ...(group === "teacher_link_missing"
+              ? { mode: "ONLINE", meetingUrlCipher: null }
+              : group === "teacher_location_missing"
+                ? {
+                    mode: "IN_PERSON",
+                    OR: [{ location: null }, { location: "" }],
+                  }
+                : {}),
+          },
       select: { id: true, workspaceId: true },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: BATCH,
@@ -115,6 +148,15 @@ async function recipients(
   return owner ? [owner] : [];
 }
 
+/** Workspace bị khóa (AT-005): giữ lịch nhưng dừng mọi nhắc. */
+async function workspaceActive(tx: Tx, workspaceId: string) {
+  const row = await tx.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { status: true },
+  });
+  return row?.status === "ACTIVE";
+}
+
 /** Buổi còn cần nhắc theo nhóm (giáo viên có thể đã bổ sung link/địa điểm). */
 function stillDue(
   group: ReminderGroup,
@@ -123,8 +165,14 @@ function stillDue(
     mode: string;
     location: string | null;
     hasLink: boolean;
+    attendanceVersion: number;
   },
 ) {
+  if (AFTER_START.has(group))
+    return (
+      (lesson.status === "SCHEDULED" || lesson.status === "COMPLETED") &&
+      lesson.attendanceVersion === 0
+    );
   if (lesson.status !== "SCHEDULED") return false;
   if (group === "teacher_link_missing")
     return lesson.mode === "ONLINE" && !lesson.hasLink;
@@ -150,6 +198,7 @@ async function remindLesson(
         mode: true,
         location: true,
         startsAt: true,
+        attendanceVersion: true,
       },
     });
     // Chỉ biết có link hay không; không đọc bản mã hóa vào bộ nhớ worker.
@@ -164,7 +213,10 @@ async function remindLesson(
           })) > 0
         : false;
     if (!lesson || !stillDue(group, { ...lesson, hasLink })) return 0;
-    if (lesson.startsAt <= (await dbNow(tx))) return 0;
+    const now = await dbNow(tx);
+    if (AFTER_START.has(group) ? lesson.startsAt > now : lesson.startsAt <= now)
+      return 0;
+    if (!(await workspaceActive(tx, lesson.workspaceId))) return 0;
     const kinds = DISPATCH_KINDS[group];
     const people = await recipients(tx, group, lesson);
     if (!people.length) return 0;
@@ -239,6 +291,8 @@ export async function runM03ReminderSweep(
     student_15m: settings["schedule.student_reminder_minutes"],
     teacher_link_missing: 60,
     teacher_location_missing: 24 * 60,
+    teacher_attendance_30m: 30,
+    teacher_attendance_24h: 24 * 60,
   };
   const result = {} as ReminderSweepResult;
   for (const group of Object.keys(offsets) as ReminderGroup[]) {
@@ -246,7 +300,9 @@ export async function runM03ReminderSweep(
     const rows = await candidates(
       requestId,
       group,
-      reminderRange(now, offsets[group]),
+      AFTER_START.has(group)
+        ? overdueRange(now, offsets[group])
+        : reminderRange(now, offsets[group]),
     );
     for (const row of rows) {
       try {
@@ -282,15 +338,22 @@ async function reminderContext(tx: Tx, event: OutboxLike) {
   if (!isGroup(group) || !workspaceId) return null;
   const lesson = await tx.lesson.findFirst({
     where: { workspaceId, id: str(payload.lessonId) },
-    select: { ...lessonFactsSelect, workspaceId: true },
+    select: {
+      ...lessonFactsSelect,
+      workspaceId: true,
+      attendanceVersion: true,
+    },
   });
+  if (!lesson || lesson.version !== Number(payload.lessonVersion)) return null;
+  const now = await dbNow(tx);
+  // Recheck lúc phát: buổi đổi/hủy, đã điểm danh hoặc workspace vừa bị khóa → bỏ.
   if (
-    !lesson ||
-    lesson.status !== "SCHEDULED" ||
-    lesson.version !== Number(payload.lessonVersion) ||
-    lesson.startsAt <= (await dbNow(tx))
+    AFTER_START.has(group)
+      ? !stillDue(group, { ...lesson, hasLink: false })
+      : lesson.status !== "SCHEDULED" || lesson.startsAt <= now
   )
     return null;
+  if (!(await workspaceActive(tx, workspaceId))) return null;
   const wanted = new Set(strings(payload.userIds));
   const people = (await recipients(tx, group, lesson)).filter((row) =>
     wanted.has(row.userId),
@@ -327,9 +390,10 @@ export async function reminderNotifications(event: OutboxLike) {
     return notify(tx, {
       eventId: event.id,
       workspaceId,
-      category: "SCHEDULE",
+      category: AFTER_START.has(group) ? "ATTENDANCE" : "SCHEDULE",
       kind: NOTIFY_KIND[group],
-      targetType: "Lesson",
+      // Nhắc điểm danh mở thẳng màn điểm danh của buổi.
+      targetType: AFTER_START.has(group) ? "LessonAttendance" : "Lesson",
       targetId: lesson.id,
       userIds: context.people.map((row) => row.userId),
       params: {

@@ -359,6 +359,27 @@ export async function m03NotificationsForOutbox(
       });
     });
 
+  if (event.type === M03_EVENTS.attendanceWarning)
+    return system(workspaceId, requestId, async (tx) => {
+      const owner = await workspaceOwner(tx, workspaceId);
+      const member = await membershipStudent(
+        tx,
+        workspaceId,
+        str(payload.membershipId),
+      );
+      if (!owner || !member || member.status !== "ACTIVE") return 0;
+      return notify(tx, {
+        eventId: event.id,
+        workspaceId,
+        category: "ATTENDANCE",
+        kind: "attendance_warning",
+        targetType: "Membership",
+        targetId: member.membershipId,
+        userIds: [owner.userId],
+        params: { classId: member.classId },
+      });
+    });
+
   if (event.type === M03_EVENTS.pauseLongReminder)
     return system(workspaceId, requestId, async (tx) => {
       const owner = await workspaceOwner(tx, workspaceId);
