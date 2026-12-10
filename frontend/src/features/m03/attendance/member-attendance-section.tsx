@@ -5,7 +5,7 @@ import { Button } from "@qllh/ui/components/button";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { MemberSectionProps } from "../shared/coming";
@@ -280,6 +280,7 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
+  const idempotency = useIdempotencyKey();
   const { lessons, absences, error, load } = useMemberData(membershipId);
   const [selected, setSelected] = useState<string[]>([]);
   const [reason, setReason] = useState("");
@@ -303,12 +304,15 @@ export function MemberAbsencesSection({ membershipId }: MemberSectionProps) {
     ok ? toast.success(text) : toast.error(errorText(code));
   async function submit() {
     setSending(true);
+    const body = { membershipId, lessonIds: selected, reason };
     const r = await apiRequest("/api/m03/me/absences", {
-      body: { membershipId, lessonIds: selected, reason },
+      body,
+      idempotencyKey: idempotency.keyFor(body),
     });
     setSending(false);
     notify(r.ok, r.ok ? "" : r.code, t("m03AttendanceAbsenceSent"));
     if (r.ok) {
+      idempotency.reset();
       setSelected([]);
       setReason("");
       void load();

@@ -100,6 +100,30 @@ Theo [phân công M03](m03-phan-cong.md) mục 7. Codex đọc mục “Nền đ
 - Quyết định nhỏ: không báo `absence.cancelled` (học viên đã nhận thư hủy buổi/đổi trạng thái lớp); email xác nhận lại theo SQ-M03-05 dù bảng N22 chỉ ghi phía giáo viên.
 - Kiểm thử: `pnpm lint`, `typecheck`, `test` (176), `build` đạt. `test:integration`: `m03-worker` (7, gồm 3 ca mới: báo vắng/duyệt/từ chối/xác nhận lại; điểm danh/sửa/vô hiệu + đối soát mở/rút/trả lời; quét payload outbox và email không có link họp/token), `m03-attendance/schedule/students/foundation` (34), `m02-admissions-acceptance` (20) đạt. Test gọi trực tiếp hàm dispatch, không cần worker chạy nền; chưa kiểm tra thư thật trong Mailpit và chưa xem chuông trên trình duyệt. Chưa có ca test riêng cho `absence.decision_changed`.
 
+## 10/12/2026 — `test/m03-acceptance` (M03-08 nghiệm thu)
+
+- Bổ sung phần thiết kế đã duyệt nhưng chưa làm:
+  - Nhắc giáo viên điểm danh 30 phút và 24 giờ sau giờ bắt đầu (sweeper, nhóm `teacher_attendance_30m/24h`, loại thông báo `attendance_due`, mở thẳng `/giaovien/diem-danh/{lessonId}`).
+  - Cảnh báo chuyên cần hằng ngày, chỉ gửi khi học viên vừa vượt ngưỡng (`attendance_warning`, chỉ giáo viên). Hàm `attendanceWarning` được tách ra để ma trận và job cùng dùng.
+  - Dọn `AttendanceDraft` của buổi hủy quá 30 ngày, kèm migration `202612110501_m03_draft_cleanup`.
+  - Sweeper và lúc phát nhắc bỏ qua workspace không `ACTIVE` (AT-005).
+- Idempotency-Key (race 15.2 mục 10), do agent con làm:
+  - Helper `m01/idempotency.ts` trên bảng `IdempotencyRecord` có sẵn.
+  - Áp dụng cho tạo buổi, tạo lịch lặp, gửi báo vắng và ghi thay báo vắng.
+  - Header `Idempotency-Key` ở 4 route; hook `useIdempotencyKey` ở hai dialog tạo lịch và form báo vắng.
+  - Mã lỗi `IDEMPOTENCY_CONFLICT`; test `m03-idempotency.test.ts`.
+- Test nghiệm thu `tests/integration/m03-acceptance.test.ts` (14 ca):
+  - AT-004, AT-005, AT-014 (giữ chỗ, thôi học), AT-015 (khoảng cách < 15 phút).
+  - AT-016 (múi giờ, cửa sổ vào lớp), AT-017 (7/9, cảnh báo, roster, sửa sau 7 ngày), AT-018 (khôi phục không hồi sinh báo vắng, nhắc điểm danh).
+  - Race 3 và 8.
+- E2E `tests/e2e/m03-schedule.spec.ts`: giáo viên tạo và công bố lịch lặp qua giao diện, học viên thấy buổi và được chuyển 303 tới link họp; chạy ở desktop và 390 px, Việt/Trung, Sáng/Tối.
+- Lỗi a11y tìm thấy khi chạy E2E: nút chuyển Tuần/Danh sách trên điện thoại thiếu tên truy cập. Đã thêm `aria-label`.
+- Tài liệu: [trạng thái triển khai M03](m03-trang-thai-trien-khai.md).
+- Kiểm thử:
+  - Chạy trên worktree tạm chỉ chứa thay đổi của nhánh này, vì một phiên khác đang sửa dở các file M02/M03 (chuyển sang react-query) ngay trong thư mục chính: `pnpm lint`, `typecheck`, `test` (176) và `build` đạt.
+  - `test:integration`: 149/150 đạt. Ca còn lại là `foundation.test.ts` "delivers a queued email through the worker to Mailpit", trượt vì worker Docker gửi qua Gmail SMTP thật và Gmail báo hết hạn mức gửi trong ngày (`550-5.4.5`), không phải do code.
+  - E2E M03 (`m03-schedule/attendance/absences/students`, desktop và mobile) đạt. Chưa chạy lại E2E của M01/M02.
+
 ## Yêu cầu từ Codex
 
 (Codex ghi yêu cầu ở `m03-nhat-ky-codex.md`; Claude trả lời tại đây kèm commit.)

@@ -216,6 +216,14 @@ async function resolveTarget(
               ? `/giaovien/lop-hoc/${encodeURIComponent(lesson.classId)}?tab=lich-hoc`
               : null;
           }
+          // Nhắc điểm danh → mở thẳng màn điểm danh của buổi.
+          case "LessonAttendance":
+            return (await tx.lesson.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? `/giaovien/diem-danh/${encodeURIComponent(id)}`
+              : null;
           case "Membership": {
             const membership = await tx.membership.findFirst({
               where: { id, workspaceId },

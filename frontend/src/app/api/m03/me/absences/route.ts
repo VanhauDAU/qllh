@@ -1,7 +1,7 @@
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getStudentActor } from "@qllh/backend/m02";
 import { listMyAbsences, submitAbsences } from "@qllh/services";
-import { jsonResponse, readJson } from "@/lib/m01-route";
+import { idempotencyKey, jsonResponse, readJson } from "@/lib/m01-route";
 export async function GET(request: Request) {
   try {
     const actor = await getStudentActor(request.headers);
@@ -19,7 +19,9 @@ export async function POST(request: Request) {
   try {
     const actor = await getStudentActor(request.headers, { mutation: true });
     return jsonResponse({
-      data: await submitAbsences(actor, await readJson(request)),
+      data: await submitAbsences(actor, await readJson(request), {
+        idempotencyKey: idempotencyKey(request),
+      }),
     });
   } catch (error) {
     return m01ErrorResponse(error);

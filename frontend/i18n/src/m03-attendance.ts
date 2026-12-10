@@ -180,6 +180,10 @@ export const m03Attendance = {
       "Đối soát buổi {time} lớp {className} đã được trả lời: kết quả đã sửa.",
     m03AttendanceNotify_dispute_resolved_unchanged:
       "Đối soát buổi {time} lớp {className} đã được trả lời: giữ nguyên kết quả.",
+    m03AttendanceNotify_attendance_due:
+      "Buổi {time} lớp {className} đã bắt đầu nhưng chưa điểm danh.",
+    m03AttendanceNotify_attendance_warning:
+      "Một học viên lớp {className} cần chú ý chuyên cần (tỷ lệ thấp hoặc vắng không phép liên tiếp).",
   },
   en: {
     m03AttendanceTitle: "Attendance",
@@ -363,6 +367,10 @@ export const m03Attendance = {
       "Your dispute for the {className} lesson at {time} was answered: the result was updated.",
     m03AttendanceNotify_dispute_resolved_unchanged:
       "Your dispute for the {className} lesson at {time} was answered: the result stays the same.",
+    m03AttendanceNotify_attendance_due:
+      "The {time} lesson of {className} has started but attendance is not taken yet.",
+    m03AttendanceNotify_attendance_warning:
+      "A student in {className} needs attention: low attendance or repeated unexcused absences.",
   },
   "zh-CN": {
     m03AttendanceTitle: "考勤",
@@ -536,5 +544,9 @@ export const m03Attendance = {
       "您对 {className} {time} 考勤的申诉已回复：结果已修改。",
     m03AttendanceNotify_dispute_resolved_unchanged:
       "您对 {className} {time} 考勤的申诉已回复：维持原结果。",
+    m03AttendanceNotify_attendance_due:
+      "{className} {time} 的课次已开始，但尚未点名。",
+    m03AttendanceNotify_attendance_warning:
+      "{className} 有一名学员出勤需要关注（出勤率偏低或连续无故缺勤）。",
   },
 } as const;

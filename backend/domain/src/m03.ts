@@ -248,6 +248,8 @@ export const m03ErrorCodes = [
   "INVALID_TIMEZONE",
   "HOLIDAY_EXISTS",
   "HOLIDAY_NOT_FOUND",
+  // Mã chung M01 (IdempotencyRecord) — lệnh tạo M03 gửi lại cùng key khác payload.
+  "IDEMPOTENCY_CONFLICT",
 ] as const;
 export type M03ErrorCode = (typeof m03ErrorCodes)[number];
 

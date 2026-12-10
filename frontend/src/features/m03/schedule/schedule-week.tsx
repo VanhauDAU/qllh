@@ -183,6 +183,8 @@ export function WeekToolbar({
               type="button"
               role="radio"
               aria-checked={week.view === value}
+              // Điện thoại ẩn chữ, chỉ còn biểu tượng: vẫn phải có tên truy cập.
+              aria-label={t(key)}
               onClick={() => week.setView(value)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",

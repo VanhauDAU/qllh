@@ -19,7 +19,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { holidayLookup, type Holiday } from "./holidays-editor";
 import { LabeledInput, Warning } from "./recurrence-dialog";
 import type { TeacherLesson } from "./schedule-parts";
@@ -96,6 +96,7 @@ export function LessonDialog({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
+  const idempotency = useIdempotencyKey();
   const reasonId = useId();
   const editing = mode.type === "edit" ? mode.lesson : null;
   const [localDate, setLocalDate] = useState("");
@@ -200,20 +201,23 @@ export function LessonDialog({
       toast.success(t("m03ScheduleLessonSaved"));
     } else {
       const create = mode as Extract<Mode, { type: "create" }>;
+      const body = {
+        kind: create.kind,
+        makeupForId: create.makeupFor?.id,
+        localDate,
+        startLocal,
+        durationMin: Number(duration),
+        title: title || undefined,
+        plan: plan || undefined,
+        pastReason: reason.trim() || undefined,
+      };
       const result = await apiRequest(`/api/m03/classes/${classId}/lessons`, {
-        body: {
-          kind: create.kind,
-          makeupForId: create.makeupFor?.id,
-          localDate,
-          startLocal,
-          durationMin: Number(duration),
-          title: title || undefined,
-          plan: plan || undefined,
-          pastReason: reason.trim() || undefined,
-        },
+        body,
+        idempotencyKey: idempotency.keyFor({ classId, body }),
       });
       setBusy(false);
       if (!result.ok) return handleError(result.code);
+      idempotency.reset();
       toast.success(t("m03ScheduleLessonCreated"));
     }
     onOpenChange(false);

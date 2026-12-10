@@ -1,7 +1,13 @@
 import { Prisma } from "@qllh/database";
 import { z } from "zod";
 import { studentTransaction } from "@qllh/database";
-import { writeAudit, writeOutbox } from "../../m01/shared";
+import {
+  withIdempotency,
+  writeAudit,
+  writeOutbox,
+  type IdempotencyGuard,
+  type IdempotencyOptions,
+} from "../../m01/shared";
 import { dbNow } from "../../m02/shared/coordinator";
 import { teacherTransaction, type M02Actor } from "../../m02/shared/context";
 import type { M01Actor } from "../../m01/shared";
@@ -133,89 +139,111 @@ async function revision(
   });
 }
 
-export async function submitAbsences(actor: M01Actor, raw: unknown) {
+export async function submitAbsences(
+  actor: M01Actor,
+  raw: unknown,
+  options?: IdempotencyOptions,
+) {
   const input = submit.parse(raw);
+  return withIdempotency(
+    {
+      actorId: actor.id,
+      operation: "m03.absence.submit",
+      key: options?.idempotencyKey,
+      payload: input,
+    },
+    (guard) => submitAbsencesOnce(actor, input, guard),
+  );
+}
+
+async function submitAbsencesOnce(
+  actor: M01Actor,
+  input: z.infer<typeof submit>,
+  guard: IdempotencyGuard,
+) {
   try {
-    return await memberTransaction(actor, input.membershipId, async (scope) => {
-      const { tx, workspaceId } = scope;
-      const state = await loadMemberState(scope);
-      if (
-        state.workspaceStatus !== "ACTIVE" ||
-        state.classStatus !== "ACTIVE" ||
-        state.membership.status !== "ACTIVE"
-      )
-        throw m03Error("MEMBERSHIP_STATE_INVALID");
-      const max = await readM03Setting(
-        tx,
-        "attendance.absence_max_lessons_per_submit",
-      );
-      if (
-        input.lessonIds.length > max ||
-        new Set(input.lessonIds).size !== input.lessonIds.length
-      )
-        throw m03Error("ABSENCE_LIMIT");
-      const now = await dbNow(tx);
-      const horizon = new Date(now);
-      horizon.setUTCDate(horizon.getUTCDate() + 399);
-      const visible = await memberLessons(tx, now, horizon);
-      const rows = input.lessonIds.map((id) =>
-        visible.find(
-          (l) => l.id === id && l.membershipId === input.membershipId,
-        ),
-      );
-      if (
-        rows.some(
-          (l) =>
-            !l ||
-            l.classId !== state.membership.classId ||
-            l.status !== "SCHEDULED" ||
-            l.startsAt <= now,
+    return await memberTransaction(actor, input.membershipId, (scope) =>
+      guard(scope.tx, async () => {
+        const { tx, workspaceId } = scope;
+        const state = await loadMemberState(scope);
+        if (
+          state.workspaceStatus !== "ACTIVE" ||
+          state.classStatus !== "ACTIVE" ||
+          state.membership.status !== "ACTIVE"
         )
-      )
-        throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const existing = await tx.absenceRequest.findMany({
-        where: {
-          membershipId: input.membershipId,
-          lessonId: { in: input.lessonIds },
-          status: { in: ["PENDING", "APPROVED"] },
-        },
-      });
-      if (existing.length)
-        throw m03Error("ABSENCE_EXISTS", {
-          requestIds: existing.map((r) => r.id),
-        });
-      const made = [];
-      for (const l of rows) {
-        const code = await nextAbsenceCode(tx, workspaceId);
-        const row = await tx.absenceRequest.create({
-          data: {
-            workspaceId,
-            lessonId: l!.id,
+          throw m03Error("MEMBERSHIP_STATE_INVALID");
+        const max = await readM03Setting(
+          tx,
+          "attendance.absence_max_lessons_per_submit",
+        );
+        if (
+          input.lessonIds.length > max ||
+          new Set(input.lessonIds).size !== input.lessonIds.length
+        )
+          throw m03Error("ABSENCE_LIMIT");
+        const now = await dbNow(tx);
+        const horizon = new Date(now);
+        horizon.setUTCDate(horizon.getUTCDate() + 399);
+        const visible = await memberLessons(tx, now, horizon);
+        const rows = input.lessonIds.map((id) =>
+          visible.find(
+            (l) => l.id === id && l.membershipId === input.membershipId,
+          ),
+        );
+        if (
+          rows.some(
+            (l) =>
+              !l ||
+              l.classId !== state.membership.classId ||
+              l.status !== "SCHEDULED" ||
+              l.startsAt <= now,
+          )
+        )
+          throw m03Error("ABSENCE_WINDOW_CLOSED");
+        const existing = await tx.absenceRequest.findMany({
+          where: {
             membershipId: input.membershipId,
-            code,
-            status: "PENDING",
-            reason: input.reason,
-            source: "STUDENT",
-            lessonVersion: l!.version,
-            requestedById: actor.id,
-            requestedAt: now,
+            lessonId: { in: input.lessonIds },
+            status: { in: ["PENDING", "APPROVED"] },
           },
         });
-        await revision(tx, row, "SUBMITTED", actor.id);
-        await event(
-          tx,
-          actor.id,
-          actor.requestId ?? "",
-          workspaceId,
-          M03_EVENTS.absenceSubmitted,
-          "AbsenceRequest",
-          row.id,
-          { classId: l!.classId, lessonId: l!.id, requestId: row.id },
-        );
-        made.push({ id: row.id, code, version: row.version });
-      }
-      return made;
-    });
+        if (existing.length)
+          throw m03Error("ABSENCE_EXISTS", {
+            requestIds: existing.map((r) => r.id),
+          });
+        const made = [];
+        for (const l of rows) {
+          const code = await nextAbsenceCode(tx, workspaceId);
+          const row = await tx.absenceRequest.create({
+            data: {
+              workspaceId,
+              lessonId: l!.id,
+              membershipId: input.membershipId,
+              code,
+              status: "PENDING",
+              reason: input.reason,
+              source: "STUDENT",
+              lessonVersion: l!.version,
+              requestedById: actor.id,
+              requestedAt: now,
+            },
+          });
+          await revision(tx, row, "SUBMITTED", actor.id);
+          await event(
+            tx,
+            actor.id,
+            actor.requestId ?? "",
+            workspaceId,
+            M03_EVENTS.absenceSubmitted,
+            "AbsenceRequest",
+            row.id,
+            { classId: l!.classId, lessonId: l!.id, requestId: row.id },
+          );
+          made.push({ id: row.id, code, version: row.version });
+        }
+        return made;
+      }),
+    );
   } catch (error) {
     throw mapM03UniqueViolation(error) ?? error;
   }
@@ -526,12 +554,28 @@ export async function createAbsenceOnBehalf(
   actor: M02Actor,
   lessonId: string,
   raw: unknown,
+  options?: IdempotencyOptions,
 ) {
   const input = onBehalf.parse(raw);
-  return teacherTransaction(
-    actor,
-    { write: true },
-    async ({ tx, workspaceId }) => {
+  return withIdempotency(
+    {
+      actorId: actor.id,
+      operation: "m03.absence.on-behalf",
+      key: options?.idempotencyKey,
+      payload: { lessonId, input },
+    },
+    (guard) => createAbsenceOnBehalfOnce(actor, lessonId, input, guard),
+  );
+}
+
+function createAbsenceOnBehalfOnce(
+  actor: M02Actor,
+  lessonId: string,
+  input: z.infer<typeof onBehalf>,
+  guard: IdempotencyGuard,
+) {
+  return teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+    guard(tx, async () => {
       const lesson = await tx.lesson.findFirst({
         where: { id: lessonId, workspaceId },
         select: {
@@ -582,7 +626,7 @@ export async function createAbsenceOnBehalf(
         { classId: lesson.classId, lessonId, requestId: row.id },
       );
       return { id: row.id, code, version: row.version };
-    },
+    }),
   );
 }
 
