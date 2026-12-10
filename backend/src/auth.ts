@@ -10,7 +10,11 @@ import { twoFactor } from "better-auth/plugins";
 import { db } from "@qllh/database";
 import { M01_LIMITS, normalizeEmail } from "@qllh/domain";
 import { passwordWeakReason } from "@qllh/domain/server";
-import { enqueueMail, summarizeUserAgent } from "@qllh/services";
+import {
+  consumeStudentCredentials,
+  enqueueMail,
+  summarizeUserAgent,
+} from "@qllh/services";
 
 /** Thiết bị dạng "Chrome · macOS"; không đưa user-agent thô vào email. */
 function deviceText(userAgent: string | null) {
@@ -40,6 +44,17 @@ function configureAuth() {
       resetPasswordTokenExpiresIn: M01_LIMITS.passwordResetSeconds,
       revokeSessionsOnPasswordReset: true,
       onPasswordReset: async ({ user }) => {
+        // ADR 0009: học viên tự đặt mật khẩu thì mật khẩu tạm hết hiệu lực.
+        // Chưa có số điện thoại thì vẫn giữ cờ để bổ sung ở trang lần đầu.
+        await db.user.updateMany({
+          where: {
+            id: user.id,
+            mustChangePassword: true,
+            phoneE164: { not: null },
+          },
+          data: { mustChangePassword: false },
+        });
+        await consumeStudentCredentials(db, user.id);
         await enqueueMail({
           to: user.email,
           recipientName: user.name || undefined,
@@ -176,6 +191,11 @@ function configureAuth() {
         credentialVersion: {
           type: "number",
           defaultValue: 1,
+          input: false,
+        },
+        mustChangePassword: {
+          type: "boolean",
+          defaultValue: false,
           input: false,
         },
       },

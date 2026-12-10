@@ -26,7 +26,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, type ApiResult } from "@/lib/api-client";
 import { acceptedExtensions } from "../shared/format-meta";
 import { UPLOAD_BATCH_MAX, useUploads } from "../shared/upload-tray";
 import { FolderDialogs } from "./folder-tree";
@@ -336,12 +336,25 @@ export function LinkDialog({
   onOpenChange,
   folderId,
   documentId,
+  description,
+  successText,
+  onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   folderId?: string;
   /** Có: thêm phiên bản liên kết mới cho tài liệu này (đổi URL). */
   documentId?: string;
+  description?: React.ReactNode;
+  successText?: React.ReactNode;
+  /**
+   * Việc tiếp theo sau khi tạo tài liệu liên kết (ví dụ gắn vào buổi); lỗi của
+   * nó hiện ngay trong hộp thoại.
+   */
+  onCreated?: (created: {
+    id: string;
+    versionId: string;
+  }) => Promise<ApiResult>;
 }) {
   const t = useTranslations();
   const urlId = useId();
@@ -355,9 +368,12 @@ export function LinkDialog({
         documentId ? t("m04LibraryLinkVersionTitle") : t("m04LibraryAddLink")
       }
       successText={
-        documentId ? t("m04LibraryLinkVersionAdded") : t("m04LibraryLinkAdded")
+        successText ??
+        (documentId
+          ? t("m04LibraryLinkVersionAdded")
+          : t("m04LibraryLinkAdded"))
       }
-      description={t("m04LibraryLinkHint")}
+      description={description ?? t("m04LibraryLinkHint")}
       submitLabel={
         documentId
           ? t("m04LibraryLinkVersionSubmit")
@@ -372,13 +388,18 @@ export function LinkDialog({
                 changeNote: String(form.get("changeNote") ?? "") || null,
               },
             })
-          : apiRequest("/api/m04/documents", {
-              body: {
-                folderId,
-                url: String(form.get("url") ?? ""),
-                name: String(form.get("name") ?? "") || undefined,
+          : apiRequest<{ id: string; versionId: string }>(
+              "/api/m04/documents",
+              {
+                body: {
+                  folderId,
+                  url: String(form.get("url") ?? ""),
+                  name: String(form.get("name") ?? "") || undefined,
+                },
               },
-            })
+            ).then((result) =>
+              result.ok && onCreated ? onCreated(result.data) : result,
+            )
       }
     >
       <Field>

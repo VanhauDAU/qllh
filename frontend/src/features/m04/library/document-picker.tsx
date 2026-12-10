@@ -20,14 +20,15 @@ import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
 import { useApiQuery } from "@/lib/api-query";
 import { FormatTile, LIBRARY_BASE, useVersionLine } from "./library-parts";
-import type { DocumentRowView } from "./types";
+import type { DocumentRowView, LibraryGroup } from "./types";
 
 /** Một phiên bản tài liệu được chọn từ kho. */
 export type PickedVersion = {
   documentId: string;
   versionId: string;
   name: string;
-  group: FormatGroup;
+  /** `LINK` chỉ có khi bật `includeLinks`. */
+  group: LibraryGroup;
   bytes: number | null;
 };
 
@@ -37,13 +38,15 @@ export type DocumentPickerProps = {
   multiple: boolean;
   /** Chỉ cho chọn các nhóm định dạng này (ví dụ `["AUDIO"]` cho audio từ vựng). */
   accept?: FormatGroup[];
+  /** Cho chọn cả liên kết ngoài (YouTube, Drive…) — nơi chia sẻ cho lớp nhận liên kết. */
+  includeLinks?: boolean;
   onPick: (versions: PickedVersion[]) => void;
 };
 
 /**
  * Hộp thoại chọn tài liệu từ kho (tab Tài liệu lớp, đính kèm nhật ký, audio
  * từ vựng): tìm theo tên, chỉ hiện tài liệu đã sẵn sàng; chọn phiên bản hiện
- * tại. Liên kết ngoài không chọn được ở đây (chỉ tệp).
+ * tại. Liên kết ngoài chỉ chọn được khi bật `includeLinks`.
  */
 export function DocumentPicker(props: DocumentPickerProps) {
   const t = useTranslations();
@@ -70,6 +73,7 @@ export function DocumentPicker(props: DocumentPickerProps) {
 function PickerBody({
   multiple,
   accept,
+  includeLinks = false,
   onPick,
   onOpenChange,
 }: DocumentPickerProps) {
@@ -90,10 +94,14 @@ function PickerBody({
     `/api/m04/documents?${params}`,
     { keepPrevious: true },
   );
-  const rows = (list.data?.items ?? []).filter((row) => row.kind === "FILE");
+  const rows = (list.data?.items ?? []).filter(
+    (row) => row.kind === "FILE" || (includeLinks && row.kind === "LINK"),
+  );
 
   const toPicked = (row: DocumentRowView): PickedVersion | null =>
-    row.current && row.current.group && row.current.group !== "LINK"
+    row.current &&
+    row.current.group &&
+    (includeLinks || row.current.group !== "LINK")
       ? {
           documentId: row.id,
           versionId: row.current.id,
@@ -152,7 +160,9 @@ function PickerBody({
             {rows.map((row) => {
               const value = toPicked(row);
               const allowed =
-                Boolean(value) && (!accept || accept.includes(value!.group));
+                value !== null &&
+                (!accept ||
+                  (value.group !== "LINK" && accept.includes(value.group)));
               const selected = picked.has(row.id);
               return (
                 <li key={row.id}>

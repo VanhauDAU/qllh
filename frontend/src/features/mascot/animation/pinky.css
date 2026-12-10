@@ -91,6 +91,10 @@
 }
 
 /* ---------- Hover (interactive) ---------- */
+.pinky[data-interactive="true"] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 @media (hover: hover) and (pointer: fine) {
   .pinky[data-interactive="true"]:hover [data-rig="head-hover"] {
     transform: rotate(-5deg);

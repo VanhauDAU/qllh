@@ -1,17 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Eye, Paperclip, Plus, X } from "lucide-react";
+import {
+  ChevronDown,
+  Eye,
+  FolderOpen,
+  Link2,
+  Paperclip,
+  Plus,
+  Upload,
+  X,
+} from "lucide-react";
+import { fileExtension } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@qllh/ui/components/dropdown-menu";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
+import { acceptedExtensions } from "../shared/format-meta";
+import { UPLOAD_BATCH_MAX, useUploads } from "../shared/upload-tray";
 import { DocumentPicker, type PickedVersion } from "./document-picker";
+import { LinkDialog } from "./library-actions";
 import {
   FormatTile,
   ShareStateBadge,
@@ -40,10 +62,13 @@ type LessonDocuments = {
 };
 
 /**
- * "Tài liệu buổi" ngay trong chi tiết buổi của Lịch dạy (thiết kế 12.3,
- * `DOCUMENT-041–043`): xem tài liệu đã gắn, thêm từ kho, gỡ khỏi buổi —
- * không phải sang tab lớp rồi tìm lại buổi. Buổi nháp: tài liệu chờ tới khi
- * công bố buổi mới chia sẻ cho lớp. Gỡ khỏi buổi không thu hồi chia sẻ.
+ * "Tài liệu buổi" ngay trong chi tiết buổi (thiết kế 12.3,
+ * `DOCUMENT-041–043`): xem tài liệu đã gắn, gỡ khỏi buổi, và thêm tài liệu
+ * bằng ba cách — chọn từ kho, tải tệp lên, thêm liên kết (YouTube, Drive…) —
+ * không phải sang trang Tài liệu rồi quay lại. Tài liệu mới vào thư mục gốc
+ * của kho; người dùng đã chọn thêm cho buổi này nên được gắn kèm xác nhận chia
+ * sẻ (hộp thêm nói rõ điều đó). Buổi nháp: tài liệu chờ tới khi công bố buổi
+ * mới chia sẻ cho lớp. Gỡ khỏi buổi không thu hồi chia sẻ.
  */
 export function LessonDocumentsSection({
   lessonId,
@@ -57,6 +82,8 @@ export function LessonDocumentsSection({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
+  const uploads = useUploads();
+  const fileInput = useRef<HTMLInputElement>(null);
   const versionLine = useVersionLine();
   const preview = useVersionPreview();
   const query = useApiQuery<LessonDocuments>(
@@ -64,6 +91,7 @@ export function LessonDocumentsSection({
     { keepPrevious: true },
   );
   const [picking, setPicking] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Tài liệu cần xác nhận chia sẻ cho lớp trước khi gắn vào buổi đã công bố. */
   const [confirm, setConfirm] = useState<{
@@ -74,7 +102,7 @@ export function LessonDocumentsSection({
   const data = query.data;
   const refresh = () => void query.refetch();
 
-  const request = (picked: PickedVersion[], confirmShare: boolean) =>
+  const request = (picked: { versionId: string }[], confirmShare: boolean) =>
     apiRequest<{ attached: number; pending: boolean }>(
       `/api/m04/lessons/${encodeURIComponent(lessonId)}/documents`,
       {
@@ -115,6 +143,72 @@ export function LessonDocumentsSection({
     toast.error(errorText(result.code));
   }
 
+  /**
+   * Tải tệp từ máy vào thư mục gốc của kho rồi tự gắn vào buổi khi tệp sẵn
+   * sàng. Trùng tên thì lưu thành tên gợi ý, không bao giờ ghi đè
+   * (`DOCUMENT-016`). Tiến độ hiện ở khay tải lên chung; đóng hộp chi tiết
+   * vẫn tải tiếp và vẫn gắn.
+   */
+  async function uploadFiles(input: FileList | null) {
+    if (!input?.length) return;
+    const files = Array.from(input).slice(0, UPLOAD_BATCH_MAX);
+    if (input.length > UPLOAD_BATCH_MAX)
+      toast.warning(
+        t("m04UploadBatchLimit", {
+          max: UPLOAD_BATCH_MAX,
+          count: input.length - UPLOAD_BATCH_MAX,
+        }),
+      );
+    const check = await apiRequest<{
+      conflicts: { fileName: string; suggestion: string }[];
+    }>("/api/m04/documents/name-check", {
+      body: { names: files.map((file) => file.name) },
+    });
+    if (!check.ok) {
+      toast.error(errorText(check.code));
+      return;
+    }
+    const rename = new Map(
+      check.data.conflicts.map((item) => [item.fileName, item.suggestion]),
+    );
+    const named = files.map((file) => {
+      const suggestion = rename.get(file.name);
+      if (!suggestion) return file;
+      const extension = fileExtension(file.name);
+      return new File(
+        [file],
+        `${suggestion}${extension ? `.${extension}` : ""}`,
+        { type: file.type },
+      );
+    });
+    uploads.enqueue(named, {
+      purpose: "DOCUMENT_FILE",
+      context: {},
+      onReady: (result, file) => {
+        if (!result.versionId) return;
+        void request([{ versionId: result.versionId }], true).then(
+          (attached) => {
+            if (attached.ok) {
+              toast.success(
+                t("m04LibraryLessonUploadAttached", {
+                  name: file.name,
+                  code: lessonCode,
+                }),
+              );
+              refresh();
+            } else toast.error(errorText(attached.code));
+          },
+        );
+      },
+    });
+    toast.info(
+      t("m04LibraryLessonUploadQueued", {
+        count: named.length,
+        code: lessonCode,
+      }),
+    );
+  }
+
   const items = data?.items ?? null;
 
   return (
@@ -134,16 +228,52 @@ export function LessonDocumentsSection({
           ) : null}
         </h3>
         {editable ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="min-h-9"
-            disabled={busy}
-            onClick={() => setPicking(true)}
-          >
-            <Plus aria-hidden />
-            {t("m04LibraryLessonAdd")}
-          </Button>
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              tabIndex={-1}
+              accept={acceptedExtensions("DOCUMENT_FILE").join(",")}
+              onChange={(event) => {
+                void uploadFiles(event.target.files);
+                event.target.value = "";
+              }}
+            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={busy}
+                render={
+                  <Button variant="ghost" size="sm" className="min-h-9" />
+                }
+              >
+                <Plus aria-hidden />
+                {t("m04LibraryLessonAdd")}
+                <ChevronDown aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={() => setPicking(true)}>
+                  <FolderOpen />
+                  {t("m04LibraryLessonPick")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="font-normal">
+                    {t("m04LibraryLessonNewLabel")}
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem onClick={() => fileInput.current?.click()}>
+                    <Upload />
+                    {t("m04LibraryLessonUpload")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLinkOpen(true)}>
+                    <Link2 />
+                    {t("m04LibraryLessonAddLink")}
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         ) : null}
       </div>
 
@@ -227,10 +357,28 @@ export function LessonDocumentsSection({
         </p>
       ) : null}
 
+      {editable ? (
+        <LinkDialog
+          open={linkOpen}
+          onOpenChange={setLinkOpen}
+          description={t("m04LibraryLessonLinkHint", { code: lessonCode })}
+          successText={t("m04LibraryLessonLinkAdded", { code: lessonCode })}
+          onCreated={async (created) => {
+            const result = await request(
+              [{ versionId: created.versionId }],
+              true,
+            );
+            if (result.ok) refresh();
+            return result;
+          }}
+        />
+      ) : null}
+
       <DocumentPicker
         open={picking}
         onOpenChange={setPicking}
         multiple
+        includeLinks
         onPick={(versions) => {
           if (versions.length) void attach(versions);
         }}

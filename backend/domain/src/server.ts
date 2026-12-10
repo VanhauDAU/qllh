@@ -4,3 +4,4 @@
  */
 export * from "./password";
 export * from "./m02-activation";
+export * from "./temp-password";

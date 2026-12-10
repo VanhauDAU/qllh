@@ -1,8 +1,8 @@
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { DomainError } from "@qllh/domain";
+import { approveApplicationAndEnrol } from "@qllh/backend/m02";
 import {
-  approveApplication,
   noteApplication,
   rejectApplication,
   restoreApplication,
@@ -15,7 +15,7 @@ const actions: Record<
   string,
   (actor: Actor, id: string, body: unknown) => Promise<unknown>
 > = {
-  approve: approveApplication,
+  approve: approveApplicationAndEnrol,
   reject: rejectApplication,
   waitlist: (actor, id) => waitlistApplication(actor, id),
   restore: (actor, id) => restoreApplication(actor, id),

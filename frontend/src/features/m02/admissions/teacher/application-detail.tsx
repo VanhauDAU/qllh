@@ -17,6 +17,10 @@ import {
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { useFormSubmit } from "@/features/portals/account/form-status";
+import {
+  CredentialsResultDialog,
+  type AddResultRow,
+} from "@/features/m02/accounts/credentials-result-dialog";
 import { AdmissionBadge } from "../admission-badge";
 
 export type ApplicationDetailData = {
@@ -39,6 +43,7 @@ export type ApplicationDetailData = {
   privateNote: string | null;
   internalReason: string | null;
   publicReason: string | null;
+  classId: string;
   classLabel: string;
   classFee: { baseFee: string; feePolicy: FeePolicy };
   submittedAt: string;
@@ -73,7 +78,6 @@ export function ApplicationDetail({
   const t = useTranslations();
   const { pending, run } = useFormSubmit();
   const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
-  const [choice, setChoice] = useState<FeeChoice | null>(null);
   const open = app.status === "PENDING" || app.status === "WAITLISTED";
   const action = (name: string, body: unknown = {}) =>
     apiRequest(`/api/m02/applications/${app.id}/${name}`, { body });
@@ -104,7 +108,7 @@ export function ApplicationDetail({
           <div className="flex flex-wrap gap-2">
             {open ? (
               <Button size="sm" onClick={() => setDialog("approve")}>
-                {t("m02AdmissionsApproveInvite")}
+                {t("m02AdmissionsApprove")}
               </Button>
             ) : null}
             {app.status === "PENDING" ? (
@@ -250,44 +254,17 @@ export function ApplicationDetail({
           </Button>
         </form>
       </div>
-      <ActionDialog
+      <ApproveDialog
+        application={{
+          id: app.id,
+          name: app.name,
+          email: app.email,
+          classId: app.classId,
+          classFee: app.classFee,
+        }}
         open={dialog === "approve"}
         onOpenChange={(value) => setDialog(value ? "approve" : null)}
-        title={t("m02AdmissionsApproveInvite")}
-        description={t("m02AdmissionsApproveHint")}
-        submitLabel={t("m02AdmissionsSendInvitation")}
-        successText={t("m02AdmissionsInvitationSent")}
-        reason={false}
-        onSubmit={(form) => {
-          const text = (key: string) =>
-            String(form.get(key) ?? "").trim() || undefined;
-          return action("approve", {
-            message: text("message"),
-            feeOverride: text("feeOverride") ?? null,
-            feeReason: text("feeReason"),
-            waitlistBypassReason: text("waitlistBypassReason"),
-            ...(choice ? { feeChoice: choice } : {}),
-          });
-        }}
-      >
-        {hasFeeChoice(app.classFee.feePolicy) ? (
-          <Field>
-            <FieldLabel htmlFor="approve-fee-choice">
-              {t("m02TuitionChoiceLabel")}
-            </FieldLabel>
-            <FeeChoicePicker
-              id="approve-fee-choice"
-              className="w-full"
-              policy={app.classFee.feePolicy}
-              baseFee={app.classFee.baseFee}
-              value={choice}
-              onChange={setChoice}
-            />
-            <FieldDescription>{t("m02TuitionChoiceHint")}</FieldDescription>
-          </Field>
-        ) : null}
-        <InvitationExtraFields />
-      </ActionDialog>
+      />
       <ActionDialog
         open={dialog === "reject"}
         onOpenChange={(value) => setDialog(value ? "reject" : null)}
@@ -321,6 +298,113 @@ export function ApplicationDetail({
         </Field>
       </ActionDialog>
     </DataPanel>
+  );
+}
+
+/** Đơn cần duyệt: đủ thông tin để duyệt và hiện mật khẩu tạm sau đó. */
+export type ApproveTarget = {
+  id: string;
+  name: string;
+  email: string;
+  classId: string;
+  classFee: { baseFee: string; feePolicy: FeePolicy };
+};
+
+/**
+ * Duyệt một đơn = vào lớp ngay (Q18). Người nộp chưa có tài khoản được cấp
+ * tài khoản với mật khẩu tạm; mật khẩu hiện ngay trong hộp kết quả chung để
+ * giáo viên gửi nếu cần (email cũng đã được gửi).
+ */
+export function ApproveDialog({
+  application,
+  open,
+  onOpenChange,
+  onApproved,
+}: {
+  application: ApproveTarget | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onApproved?: () => void;
+}) {
+  const t = useTranslations();
+  const [choice, setChoice] = useState<FeeChoice | null>(null);
+  const [result, setResult] = useState<AddResultRow[] | null>(null);
+  const [resultClass, setResultClass] = useState("");
+  return (
+    <>
+      <ActionDialog
+        open={open && application !== null}
+        onOpenChange={(value) => {
+          onOpenChange(value);
+          if (!value) setChoice(null);
+        }}
+        title={
+          application
+            ? t("m02AdmissionsApproveTitle", { name: application.name })
+            : t("m02AdmissionsApprove")
+        }
+        description={t("m02AdmissionsApproveHint")}
+        submitLabel={t("m02AdmissionsApprove")}
+        successText={t("m02AccountsApproved")}
+        reason={false}
+        onSubmit={async (form) => {
+          const target = application!;
+          const text = (key: string) =>
+            String(form.get(key) ?? "").trim() || undefined;
+          const response = await apiRequest<{
+            outcome: string;
+            password?: string;
+          }>(`/api/m02/applications/${target.id}/approve`, {
+            body: {
+              message: text("message"),
+              feeOverride: text("feeOverride") ?? null,
+              feeReason: text("feeReason"),
+              waitlistBypassReason: text("waitlistBypassReason"),
+              ...(choice ? { feeChoice: choice } : {}),
+            },
+          });
+          if (response.ok) {
+            setChoice(null);
+            onApproved?.();
+            if (response.data.password) {
+              setResultClass(target.classId);
+              setResult([
+                {
+                  name: target.name,
+                  email: target.email,
+                  outcome: response.data.outcome,
+                  password: response.data.password,
+                },
+              ]);
+            }
+          }
+          return response;
+        }}
+      >
+        {application && hasFeeChoice(application.classFee.feePolicy) ? (
+          <Field>
+            <FieldLabel htmlFor="approve-fee-choice">
+              {t("m02TuitionChoiceLabel")}
+            </FieldLabel>
+            <FeeChoicePicker
+              id="approve-fee-choice"
+              className="w-full"
+              policy={application.classFee.feePolicy}
+              baseFee={application.classFee.baseFee}
+              value={choice}
+              onChange={setChoice}
+            />
+            <FieldDescription>{t("m02TuitionChoiceHint")}</FieldDescription>
+          </Field>
+        ) : null}
+        <InvitationExtraFields />
+      </ActionDialog>
+      <CredentialsResultDialog
+        classId={resultClass}
+        rows={result}
+        onClose={() => setResult(null)}
+      />
+    </>
   );
 }
 

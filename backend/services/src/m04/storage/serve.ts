@@ -99,7 +99,9 @@ async function deliver(
   )
     throw m04Error("OBJECT_NOT_READY");
   const previewable = isPreviewable(asset.formatGroup);
-  // Office/CSV luôn tải xuống (M04-D03).
+  // Nhóm không xem trước được luôn tải xuống. Office/CSV phục vụ `inline` chỉ
+  // để giao diện đọc byte và tự vẽ lại; trình duyệt không tự hiển thị chúng
+  // (MIME Office + `CSP: sandbox` + `nosniff`).
   const mode: ServeMode = previewable ? options.mode : "attachment";
   if (mode === "attachment" && !options.canDownload)
     throw m04Error(previewable ? "SHARE_NOT_ALLOWED" : "PREVIEW_UNSUPPORTED");

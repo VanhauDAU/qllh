@@ -15,6 +15,9 @@ import {
   resolveVisualState,
   transientDuration,
 } from "../animation/registry";
+import { useMascotSound } from "../hooks/useMascotSound";
+import { pokeCue } from "../sound/cues";
+import { consumeFirstMeeting } from "../sound/player";
 import {
   useBlink,
   useLookAt,
@@ -39,7 +42,10 @@ export interface MascotProps {
   state?: MascotState;
   size?: MascotSize | number;
   motion?: MascotMotion;
-  /** Bật nhìn theo con trỏ và nghiêng đầu khi hover (chỉ pointer fine). */
+  /**
+   * Bật nhìn theo con trỏ, nghiêng đầu khi hover (chỉ pointer fine) và cho
+   * người dùng bấm vào Pinky: Pinky đáp lại bằng hiệu ứng ngắn + âm thanh.
+   */
   interactive?: boolean;
   /** true (mặc định): aria-hidden. false: cần `label` làm accessible name. */
   decorative?: boolean;
@@ -51,6 +57,11 @@ export interface MascotProps {
   onAnimationEnd?: () => void;
   ref?: Ref<MascotHandle>;
 }
+
+const RAPID_WINDOW_MS = 1500;
+const RAPID_POKES = 3;
+/** Đã chào trong phiên trang này chưa (dùng chung mọi instance). */
+let greetedInPage = false;
 
 export function sizeToPx(size: MascotSize | number) {
   return typeof size === "number" ? size : MASCOT_SIZES[size];
@@ -118,6 +129,38 @@ export function Mascot({
   useEffect(() => () => clearTimeout(actionTimer.current), []);
   useImperativeHandle(ref, () => ({ play }), [play]);
 
+  // Bấm vào Pinky: chào lần đầu, sau đó cười khúc khích; bấm liên tục thì "nhột".
+  const { play: playSound, prefetch } = useMascotSound();
+  const pokes = useRef<number[]>([]);
+  const poke = useCallback(() => {
+    const now = Date.now();
+    pokes.current = [
+      ...pokes.current.filter((t) => now - t < RAPID_WINDOW_MS),
+      now,
+    ];
+    const cue = pokeCue(anim, {
+      firstEver: consumeFirstMeeting(),
+      firstInPage: !greetedInPage,
+      rapid: pokes.current.length >= RAPID_POKES,
+    });
+    greetedInPage = true;
+    play(
+      cue === "meet" || cue === "greet"
+        ? "wave"
+        : cue === "tickle"
+          ? "jump"
+          : cue === "pokeThinking" || cue === "pokeEmpty"
+            ? "head_tilt"
+            : "wink",
+    );
+    void playSound(cue);
+  }, [anim, play, playSound]);
+  const warmUp = useCallback(() => {
+    prefetch(greetedInPage ? "poke" : "greet");
+    if (anim === "thinking") prefetch("pokeThinking");
+    else if (anim === "empty") prefetch("pokeEmpty");
+  }, [anim, prefetch]);
+
   const blink = useBlink(!still && visible && !compact);
   useLookAt(rootRef, svgRef, interactive && !still && visible);
 
@@ -134,6 +177,8 @@ export function Mascot({
       data-paused={visible ? undefined : "true"}
       data-compact={compact ? "true" : undefined}
       data-interactive={interactive ? "true" : undefined}
+      onClick={interactive ? poke : undefined}
+      onPointerEnter={interactive ? warmUp : undefined}
       {...(decorative
         ? { "aria-hidden": true }
         : { role: "img", "aria-label": label })}

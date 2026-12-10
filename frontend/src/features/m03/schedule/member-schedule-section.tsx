@@ -1,12 +1,16 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CalendarArrowDown, MapPin, Video } from "lucide-react";
-import { Button, buttonVariants } from "@qllh/ui/components/button";
-import { cn } from "@qllh/ui/lib/utils";
+import {
+  AlertTriangle,
+  CalendarArrowDown,
+  Paperclip,
+  Video,
+} from "lucide-react";
+import { buttonVariants } from "@qllh/ui/components/button";
 import { useErrorText } from "@/lib/api-client";
+import { QueryLink } from "@/features/portals/shared/query-link";
 import { useApiQuery } from "@/lib/api-query";
 import {
   NativeSelect,
@@ -19,12 +23,18 @@ import type { MemberSectionProps } from "../shared/coming";
 import {
   LessonKindBadge,
   LessonStatusBadge,
-  groupByDay,
   localDateKey,
   useLessonTime,
   type LessonKind,
   type LessonStatus,
 } from "./schedule-parts";
+import {
+  LessonTimeline,
+  TimelineFilterBar,
+  filterLessons,
+  isPastLesson,
+  type TimelineFilter,
+} from "./lesson-timeline";
 import {
   NextLessonCard,
   WeekCalendar,
@@ -63,26 +73,59 @@ type MemberSchedule = {
   lessons: MemberLesson[];
 };
 
-/** Lịch học trong chi tiết một lớp của học viên. */
+/**
+ * Lịch học trong chi tiết một lớp của học viên: dải tóm tắt số buổi, bộ lọc
+ * Sắp tới/Đã qua/Tất cả có đếm, dòng thời gian gọn theo tháng (cùng thành phần
+ * với tab Lịch học của giáo viên), nút "Vào lớp" khi phòng đã mở.
+ */
 export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [showPast, setShowPast] = useState(false);
+  const [filter, setFilter] = useState<TimelineFilter>("upcoming");
   // Cache: quay lại tab hiện lịch ngay rồi làm mới ngầm.
   const query = useApiQuery<MemberSchedule>(
     `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
   );
   const data = query.data ?? null;
   const error = !data && query.error ? errorText(query.error.code) : null;
+  const now = data ? new Date(data.now).getTime() : 0;
+  // Cùng URL với tab Tài liệu nên dùng chung cache; lỗi thì bỏ qua huy hiệu.
+  const documents = useApiQuery<{
+    items: Array<{ lessons: Array<{ id: string }> }>;
+  }>(`/api/m04/me/documents?${new URLSearchParams({ membershipId })}`);
+  const documentCount = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const item of documents.data?.items ?? [])
+      for (const lesson of item.lessons)
+        count.set(lesson.id, (count.get(lesson.id) ?? 0) + 1);
+    return count;
+  }, [documents.data]);
 
-  const lessons = useMemo(() => {
-    if (!data) return [];
-    const now = new Date(data.now).getTime();
-    const past = (row: MemberLesson) => new Date(row.endsAt).getTime() <= now;
-    return showPast
-      ? data.lessons.filter(past).reverse()
-      : data.lessons.filter((row) => !past(row));
-  }, [data, showPast]);
+  const visible = useMemo(
+    () => (data ? filterLessons(data.lessons, filter, now) : []),
+    [data, filter, now],
+  );
+  const summary = useMemo(() => {
+    const lessons = data?.lessons ?? [];
+    const active = lessons.filter((row) => row.status !== "CANCELLED");
+    const done = active.filter((row) => isPastLesson(row, now)).length;
+    return {
+      counts: {
+        upcoming: filterLessons(lessons, "upcoming", now).length,
+        past: filterLessons(lessons, "past", now).length,
+        all: lessons.length,
+      },
+      stats: [
+        { label: t("lessonTimelineStatTotal"), value: active.length },
+        { label: t("lessonTimelineStatDone"), value: done },
+        { label: t("lessonTimelineStatLeft"), value: active.length - done },
+        {
+          label: t("lessonTimelineStatCancelled"),
+          value: lessons.length - active.length,
+        },
+      ],
+    };
+  }, [data, now, t]);
 
   if (error)
     return (
@@ -98,19 +141,83 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   return (
     <DataPanel
       title={t("m03ScheduleStudentTitle")}
-      actions={
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setShowPast((v) => !v)}
-        >
-          {showPast
-            ? t("m03ScheduleFilterUpcoming")
-            : t("m03ScheduleFilterPast")}
-        </Button>
+      description={
+        data.lessons[0]
+          ? t("m03ScheduleTimezoneNote", { timezone: data.lessons[0].timezone })
+          : undefined
       }
     >
-      <MemberLessonList schedule={data} lessons={lessons} showClass={false} />
+      <dl className="grid grid-cols-2 border-b sm:grid-cols-4 sm:divide-x">
+        {summary.stats.map((item) => (
+          <div key={item.label} className="px-4 py-3">
+            <dt className="text-xs text-muted-foreground">{item.label}</dt>
+            <dd className="text-xl font-semibold tabular-nums">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="border-b px-4 py-2.5">
+        <TimelineFilterBar
+          value={filter}
+          onChange={setFilter}
+          counts={summary.counts}
+        />
+      </div>
+      <LessonTimeline
+        key={filter}
+        now={now}
+        rows={visible.map((row) => ({
+          id: row.id,
+          code: row.code,
+          title: row.title,
+          startsAt: row.startsAt,
+          endsAt: row.endsAt,
+          timezone: row.timezone,
+          mode: row.mode,
+          place:
+            row.mode === "ONLINE"
+              ? t("m03ScheduleOnline")
+              : row.location || t("m03ScheduleInPerson"),
+          status: row.status,
+          kind: row.kind,
+          note: row.cancelReason,
+          badges: (
+            <>
+              {row.conflict ? (
+                <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                  <AlertTriangle aria-hidden className="size-3" />
+                  {t("m03ScheduleStudentConflict")}
+                </span>
+              ) : null}
+              {documentCount.get(row.id) && row.status !== "CANCELLED" ? (
+                <QueryLink
+                  href={`?tab=tai-lieu&lessonId=${encodeURIComponent(row.id)}`}
+                  aria-label={t("lessonTimelineDocuments", {
+                    count: documentCount.get(row.id)!,
+                  })}
+                  title={t("lessonTimelineDocuments", {
+                    count: documentCount.get(row.id)!,
+                  })}
+                  className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-primary/10 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <Paperclip aria-hidden className="size-3" />
+                  {documentCount.get(row.id)}
+                </QueryLink>
+              ) : null}
+            </>
+          ),
+          action: joinable(data, row, now) ? (
+            <JoinButton lessonId={row.id} size="sm" />
+          ) : undefined,
+        }))}
+        empty={
+          <MascotNotice
+            variant="empty"
+            density="compact"
+            title={t("m03ScheduleStudentEmpty")}
+            description={t("m03ScheduleStudentEmptyHint")}
+          />
+        }
+      />
     </DataPanel>
   );
 }
@@ -186,7 +293,7 @@ export function StudentScheduleScreen() {
     tone: toneOf(row.classId),
     cancelled: row.status === "CANCELLED",
     draft: false,
-    href: `/hocvien/lop-hoc/${row.membershipId}`,
+    href: `/hocvien/lop-hoc/${row.membershipId}?tab=lich-hoc`,
     badge:
       row.status !== "SCHEDULED" || row.kind !== "REGULAR" || row.conflict ? (
         <>
@@ -315,110 +422,5 @@ function JoinButton({
       <Video aria-hidden />
       {t("m03ScheduleJoin")}
     </a>
-  );
-}
-
-function MemberLessonList({
-  schedule,
-  lessons,
-  showClass,
-}: {
-  schedule: MemberSchedule;
-  lessons: MemberLesson[];
-  showClass: boolean;
-}) {
-  const t = useTranslations();
-  const time = useLessonTime();
-  if (lessons.length === 0)
-    return (
-      <div className="p-4">
-        <MascotNotice
-          variant="empty"
-          density="compact"
-          title={t("m03ScheduleStudentEmpty")}
-          description={t("m03ScheduleStudentEmptyHint")}
-        />
-      </div>
-    );
-  const now = new Date(schedule.now).getTime();
-  return (
-    <ol className="divide-y">
-      {groupByDay(lessons).map((group) => (
-        <li key={group.key} className="grid gap-2 px-4 py-3">
-          <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {time.day(group.first.startsAt, group.first.timezone)}
-          </h3>
-          <ul className="grid gap-2">
-            {group.items.map((lesson) => {
-              const start = new Date(lesson.startsAt).getTime();
-              const end = new Date(lesson.endsAt).getTime();
-              const open =
-                lesson.status === "SCHEDULED" &&
-                lesson.mode === "ONLINE" &&
-                now >= start - schedule.joinOpenBeforeMinutes * 60_000 &&
-                now <= end + schedule.joinCloseAfterMinutes * 60_000;
-              const Icon = lesson.mode === "ONLINE" ? Video : MapPin;
-              return (
-                <li
-                  key={lesson.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2"
-                >
-                  <span className="w-24 text-sm font-medium tabular-nums">
-                    {time.time(lesson.startsAt, lesson.timezone)}–
-                    {time.time(lesson.endsAt, lesson.timezone)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-2 text-sm">
-                      {showClass ? (
-                        <Link
-                          href={`/hocvien/lop-hoc/${lesson.membershipId}`}
-                          className="font-medium hover:underline"
-                        >
-                          {lesson.className}
-                        </Link>
-                      ) : null}
-                      <span
-                        className={cn(
-                          lesson.status === "CANCELLED" && "line-through",
-                        )}
-                      >
-                        {lesson.title || lesson.code}
-                      </span>
-                      <LessonKindBadge kind={lesson.kind} />
-                    </span>
-                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Icon aria-hidden className="size-3" />
-                      {lesson.mode === "ONLINE"
-                        ? t("m03ScheduleOnline")
-                        : lesson.location || t("m03ScheduleInPerson")}
-                      {lesson.conflict ? (
-                        <span className="ml-2 inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
-                          <AlertTriangle aria-hidden className="size-3" />
-                          {t("m03ScheduleStudentConflict")}
-                        </span>
-                      ) : null}
-                    </span>
-                  </span>
-                  {lesson.status !== "SCHEDULED" ? (
-                    <LessonStatusBadge status={lesson.status} />
-                  ) : null}
-                  {open ? (
-                    <a
-                      href={`/api/m03/lessons/${lesson.id}/join`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={buttonVariants({ size: "sm" })}
-                    >
-                      <Video aria-hidden />
-                      {t("m03ScheduleJoin")}
-                    </a>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        </li>
-      ))}
-    </ol>
   );
 }

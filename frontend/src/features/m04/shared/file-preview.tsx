@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Download, ExternalLink, RotateCcw, X } from "lucide-react";
 import { isPreviewable, type FormatGroup } from "@qllh/domain";
@@ -17,6 +18,13 @@ import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
 import { MascotNotice } from "@/features/mascot";
 import { formatIcon } from "./format-meta";
+import {
+  classifyPreviewError,
+  fetchPreview,
+  probePreviewSource,
+  readPreviewBody,
+  type PreviewFailure,
+} from "./preview-failure";
 
 /** Chỉ nhúng hai nguồn đã kiểm soát (thiết kế 8.8); URL khác không nhúng. */
 const EMBED_HOSTS = new Set(["www.youtube-nocookie.com", "drive.google.com"]);
@@ -31,6 +39,33 @@ export function safeEmbedUrl(value: string | null | undefined) {
   } catch {
     return null;
   }
+}
+
+/** Bộ đọc Office/CSV chỉ tải khi mở loại tệp này (giữ gói JS trang nhỏ). */
+const OfficePreview = dynamic(
+  () =>
+    import("./office/office-preview").then((module) => module.OfficePreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-3 p-6" aria-busy>
+        <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    ),
+  },
+);
+
+function isOfficeGroup(
+  group: FormatGroup,
+): group is "WORD" | "EXCEL" | "POWERPOINT" | "CSV" {
+  return (
+    group === "WORD" ||
+    group === "EXCEL" ||
+    group === "POWERPOINT" ||
+    group === "CSV"
+  );
 }
 
 /** Giới hạn ký tự hiện cho TXT; phần còn lại tải xuống để xem. */
@@ -53,7 +88,13 @@ export type FilePreviewProps = {
   description?: React.ReactNode;
 };
 
-function TextPreview({ src, onError }: { src: string; onError: () => void }) {
+function TextPreview({
+  src,
+  onError,
+}: {
+  src: string;
+  onError: (failure: PreviewFailure) => void;
+}) {
   const t = useTranslations();
   const [state, setState] = useState<{
     src: string;
@@ -63,10 +104,9 @@ function TextPreview({ src, onError }: { src: string; onError: () => void }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(src, { signal: controller.signal, credentials: "same-origin" })
+    fetchPreview(src, controller.signal)
       .then(async (response) => {
-        if (!response.ok) throw new Error(String(response.status));
-        const text = await response.text();
+        const text = await readPreviewBody(() => response.text());
         setState({
           src,
           text: text.slice(0, TEXT_PREVIEW_CHARS),
@@ -74,7 +114,7 @@ function TextPreview({ src, onError }: { src: string; onError: () => void }) {
         });
       })
       .catch((error: unknown) => {
-        if ((error as { name?: string })?.name !== "AbortError") onError();
+        if (!controller.signal.aborted) onError(classifyPreviewError(error));
       });
     return () => controller.abort();
   }, [src, onError]);
@@ -146,10 +186,66 @@ function DownloadCard({
   );
 }
 
+/** Tiêu đề + hướng dẫn cho từng nguyên nhân lỗi. */
+const FAILURE_TEXT = {
+  missing: ["m04PreviewMissingTitle", "m04PreviewMissingHint"],
+  denied: ["m04PreviewDeniedTitle", "m04PreviewDeniedHint"],
+  unreadable: ["m04PreviewUnreadableTitle", "m04PreviewUnreadableHint"],
+  network: ["m04PreviewNetworkTitle", "m04PreviewNetworkHint"],
+  server: ["m04PreviewServerTitle", "m04PreviewServerHint"],
+} as const satisfies Record<PreviewFailure, readonly [string, string]>;
+
+/** Thử lại chỉ có ích khi lỗi có thể tự hết (mạng, máy chủ, phiên đăng nhập). */
+const RETRYABLE = new Set<PreviewFailure>(["network", "server", "denied"]);
+
+function FailureNotice({
+  failure,
+  downloadHref,
+  onRetry,
+}: {
+  failure: PreviewFailure;
+  downloadHref?: string | null;
+  onRetry: () => void;
+}) {
+  const t = useTranslations();
+  const [title, hint] = FAILURE_TEXT[failure];
+  let action: React.ReactNode = null;
+  if (RETRYABLE.has(failure))
+    action = (
+      <Button variant="outline" className="min-h-11" onClick={onRetry}>
+        <RotateCcw aria-hidden />
+        {t("m04PreviewRetry")}
+      </Button>
+    );
+  else if (failure === "unreadable" && downloadHref)
+    action = (
+      <a
+        href={downloadHref}
+        download
+        className={cn(buttonVariants({ variant: "outline" }), "min-h-11 px-4")}
+      >
+        <Download aria-hidden />
+        {t("m04PreviewDownloadToOpen")}
+      </a>
+    );
+  return (
+    <div className="flex h-full items-center justify-center p-4">
+      <MascotNotice
+        variant={failure === "missing" ? "empty" : "error"}
+        density="compact"
+        title={t(title)}
+        description={t(hint)}
+        action={action}
+        className="max-w-md"
+      />
+    </div>
+  );
+}
+
 /**
  * Xem trước tệp trong hộp thoại (toàn màn hình trên điện thoại): ảnh, PDF
  * (trình xem của trình duyệt), TXT, âm thanh/video (tua được), YouTube/Drive
- * nhúng. Word/Excel/PowerPoint/CSV hiện thẻ "Tải xuống để mở".
+ * nhúng; Word/Excel/PowerPoint/CSV đọc và vẽ lại ngay trên trình duyệt.
  */
 export function FilePreview({
   open,
@@ -162,36 +258,43 @@ export function FilePreview({
   description,
 }: FilePreviewProps) {
   const t = useTranslations();
-  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{
+    key: string;
+    kind: PreviewFailure;
+  } | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const embed = safeEmbedUrl(embedUrl);
   const key = `${embed ?? src ?? ""}#${attempt}`;
-  const failed = failedKey === key;
+  const failed = failure?.key === key ? failure.kind : null;
   const loaded = loadedKey === key;
   const markLoaded = () => setLoadedKey(key);
-  const markFailed = () => setFailedKey(key);
+  const markFailed = useCallback(
+    (kind: PreviewFailure) => setFailure({ key, kind }),
+    [key],
+  );
+  // `<img>`/`<audio>`/`<video>` không cho biết mã HTTP: hỏi lại route rồi
+  // mới báo. Bỏ kết quả nếu người dùng đã chuyển tệp hoặc bấm thử lại.
+  const keyRef = useRef(key);
+  useEffect(() => {
+    keyRef.current = key;
+  });
+  const probeFailed = () => {
+    if (!src) return;
+    const probedKey = key;
+    void probePreviewSource(src).then((kind) => {
+      if (keyRef.current === probedKey) setFailure({ key: probedKey, kind });
+    });
+  };
 
   let body: React.ReactNode;
   if (failed) {
     body = (
-      <div className="flex h-full items-center justify-center p-4">
-        <MascotNotice
-          variant="error"
-          density="compact"
-          title={t("m04PreviewError")}
-          action={
-            <Button
-              variant="outline"
-              className="min-h-11"
-              onClick={() => setAttempt((value) => value + 1)}
-            >
-              <RotateCcw aria-hidden />
-              {t("m04PreviewRetry")}
-            </Button>
-          }
-        />
-      </div>
+      <FailureNotice
+        failure={failed}
+        downloadHref={downloadHref}
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
     );
   } else if (embedUrl !== undefined && embedUrl !== null) {
     body = embed ? (
@@ -213,6 +316,10 @@ export function FilePreview({
     );
   } else if (!group || !src || !isPreviewable(group)) {
     body = <DownloadCard group={group} downloadHref={downloadHref} />;
+  } else if (isOfficeGroup(group)) {
+    body = (
+      <OfficePreview key={key} src={src} group={group} onError={markFailed} />
+    );
   } else if (group === "IMAGE" || group === "GIF") {
     body = (
       <div className="relative flex h-full items-center justify-center bg-muted/40 p-2 sm:p-4">
@@ -224,7 +331,7 @@ export function FilePreview({
           alt={name}
           decoding="async"
           onLoad={markLoaded}
-          onError={markFailed}
+          onError={probeFailed}
           className={cn(
             "relative max-h-full max-w-full rounded-md object-contain transition-opacity motion-reduce:transition-none",
             loaded ? "opacity-100" : "opacity-0",
@@ -269,7 +376,7 @@ export function FilePreview({
           src={src}
           controls
           preload="metadata"
-          onError={markFailed}
+          onError={probeFailed}
           className="w-full max-w-xl"
         >
           <track kind="captions" />
@@ -285,7 +392,7 @@ export function FilePreview({
           controls
           playsInline
           preload="metadata"
-          onError={markFailed}
+          onError={probeFailed}
           className="max-h-full max-w-full"
         >
           <track kind="captions" />

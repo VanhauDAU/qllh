@@ -4,11 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  ArrowDown,
+  ArrowUp,
   Copy,
   Eye,
+  Folder,
   FolderInput,
   History,
-  MoreHorizontal,
+  MoreVertical,
   Pencil,
   Share2,
   Star,
@@ -25,32 +28,55 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { cn } from "@qllh/ui/lib/utils";
-import { formatDate } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
 import { useDocumentActions } from "./document-actions";
+import { FOLDER_DOT, FolderActionsMenu } from "./folder-tree";
 import {
   DocumentStatusBadge,
   FormatTile,
+  LIBRARY_BASE,
   documentHref,
   useVersionLine,
   useVersionPreview,
 } from "./library-parts";
 import type { DocumentRowView, FolderView } from "./types";
 
+export type SortKey = "updated" | "name" | "created" | "bytes";
+export type SortDir = "asc" | "desc";
+
+/** Cột bấm được để sắp xếp: khóa đang dùng, chiều và link khi bấm từng cột. */
+export type ListSort = {
+  key: SortKey;
+  dir: SortDir;
+  hrefs: Record<"name" | "updated" | "bytes", string>;
+};
+
+const GRID =
+  "grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] items-center gap-x-3 gap-y-1 px-4 md:grid-cols-[1.5rem_minmax(0,1fr)_7rem_8.5rem_2.5rem] lg:grid-cols-[1.5rem_minmax(0,1fr)_7rem_8.5rem_6rem_2.5rem]";
+
 /**
- * Danh sách tài liệu (thiết kế 12.2): dòng có biểu tượng định dạng, tên, dòng
- * phụ "PDF · 2,4 MB · Phiên bản 3", số lớp đang dùng, ngày sửa, trạng thái và
- * menu "⋯". Chọn nhiều hiện thanh thao tác hàng loạt dính dưới.
+ * Danh sách kiểu Google Drive (thiết kế 12.2): thư mục và tài liệu cùng cấp
+ * nằm chung một bảng, thư mục luôn ở trên. Cột Tên, Sửa lần cuối, Kích thước
+ * bấm được để sắp xếp. Chọn nhiều tài liệu hiện thanh thao tác dính dưới.
  */
 export function DocumentList({
   rows,
+  folderRows = [],
   folders,
   timeZone,
   readOnly,
+  sort,
+  showLocation = false,
 }: {
   rows: DocumentRowView[];
+  /** Thư mục con hiện trước tài liệu (cùng cấp với tài liệu). */
+  folderRows?: FolderView[];
   folders: FolderView[];
   timeZone: string;
   readOnly: boolean;
+  sort?: ListSort;
+  /** Ghi thư mục chứa tài liệu (khi tìm kiếm hoặc xem Yêu thích). */
+  showLocation?: boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -64,6 +90,48 @@ export function DocumentList({
   const visible = new Set(rows.map((row) => row.id));
   const picked = rows.filter((row) => selected.has(row.id));
   const allChecked = rows.length > 0 && picked.length === rows.length;
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const childCount = new Map<string, number>();
+  for (const folder of folders)
+    if (folder.parentId)
+      childCount.set(
+        folder.parentId,
+        (childCount.get(folder.parentId) ?? 0) + 1,
+      );
+  const location = (folderId: string) => {
+    const folder = byId.get(folderId);
+    if (!folder) return null;
+    return t("m04LibraryInFolder", {
+      name: folder.isRoot ? t("m04LibraryAll") : folder.name,
+    });
+  };
+
+  const header = (key: "name" | "updated" | "bytes", label: string) => {
+    if (!sort) return <span>{label}</span>;
+    const active = sort.key === key;
+    const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <Link
+        href={sort.hrefs[key]}
+        scroll={false}
+        aria-label={t("m04LibrarySortBy", { column: label })}
+        className={cn(
+          "inline-flex w-fit items-center gap-1 rounded-md py-1 hover:text-foreground",
+          active && "text-foreground",
+        )}
+      >
+        {label}
+        {active ? (
+          <>
+            <Arrow aria-hidden className="size-3.5" />
+            <span className="sr-only">
+              {t(`m04LibrarySortDir_${sort.dir}`)}
+            </span>
+          </>
+        ) : null}
+      </Link>
+    );
+  };
 
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
@@ -75,23 +143,115 @@ export function DocumentList({
 
   return (
     <div className="relative">
-      <div className="hidden grid-cols-[2.5rem_minmax(0,1fr)_7rem_8.5rem_2.5rem] items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground md:grid">
+      <div
+        className={cn(
+          GRID,
+          "hidden border-b py-2 text-xs font-medium text-muted-foreground md:grid",
+        )}
+      >
         <input
           type="checkbox"
           aria-label={t("m04LibrarySelectAll")}
           className="size-4 accent-primary"
-          disabled={readOnly}
+          disabled={readOnly || !rows.length}
           checked={allChecked}
           onChange={(event) =>
             setSelected(event.target.checked ? new Set(visible) : new Set())
           }
         />
-        <span>{t("m04LibraryColumnName")}</span>
+        {header("name", t("m04LibraryColumnName"))}
         <span>{t("m04LibraryColumnClasses")}</span>
-        <span>{t("m04LibraryColumnUpdated")}</span>
+        {header("updated", t("m04LibraryColumnUpdated"))}
+        <span className="hidden lg:block">
+          {header("bytes", t("m04LibraryColumnSize"))}
+        </span>
         <span className="sr-only">{t("m04LibraryColumnActions")}</span>
       </div>
       <ul className="divide-y">
+        {folderRows.map((folder) => {
+          const href = `${LIBRARY_BASE}?folder=${encodeURIComponent(folder.id)}`;
+          const subs = childCount.get(folder.id) ?? 0;
+          const summary = [
+            folder.documentCount
+              ? t("m04LibraryFolderDocCount", { count: folder.documentCount })
+              : null,
+            subs ? t("m04LibraryFolderSubCount", { count: subs }) : null,
+          ].filter(Boolean);
+          return (
+            <li
+              key={folder.id}
+              className={cn(GRID, "py-2.5 transition-colors hover:bg-muted/50")}
+            >
+              <span aria-hidden />
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  aria-hidden
+                  className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"
+                >
+                  <Folder
+                    className={cn(
+                      "size-5",
+                      FOLDER_DOT[folder.color ?? ""] ?? "text-muted-foreground",
+                    )}
+                  />
+                </span>
+                <div className="min-w-0">
+                  <Link
+                    href={href}
+                    className="flex items-center gap-1.5 font-medium hover:underline"
+                  >
+                    <span className="truncate">{folder.name}</span>
+                    {folder.favorite ? (
+                      <Star
+                        aria-label={t("m04LibraryFavorite")}
+                        className="size-3.5 shrink-0 fill-amber-400 text-amber-400"
+                      />
+                    ) : null}
+                  </Link>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {[
+                      summary.length
+                        ? summary.join(" · ")
+                        : t("m04LibraryFolderEmptyShort"),
+                      showLocation && folder.parentId
+                        ? location(folder.parentId)
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    <span className="md:hidden">
+                      {" · "}
+                      {formatDate(folder.updatedAt, locale, timeZone)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <span className="hidden text-sm text-muted-foreground md:block">
+                —
+              </span>
+              <span className="hidden text-sm text-muted-foreground md:block">
+                {formatDate(folder.updatedAt, locale, timeZone)}
+              </span>
+              <span className="hidden text-sm text-muted-foreground lg:block">
+                —
+              </span>
+              {readOnly ? (
+                <span aria-hidden />
+              ) : (
+                <FolderActionsMenu
+                  folders={folders}
+                  folder={folder}
+                  showOpen
+                  trigger={
+                    <Button variant="ghost" size="icon" className="size-10" />
+                  }
+                >
+                  <MoreVertical />
+                </FolderActionsMenu>
+              )}
+            </li>
+          );
+        })}
         {rows.map((row) => {
           const version = row.current ?? row.latest;
           const checked = selected.has(row.id);
@@ -99,8 +259,9 @@ export function DocumentList({
             <li
               key={row.id}
               className={cn(
-                "grid grid-cols-[1.5rem_minmax(0,1fr)_2.5rem] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[2.5rem_minmax(0,1fr)_7rem_8.5rem_2.5rem]",
-                checked && "bg-accent/50",
+                GRID,
+                "py-2.5 transition-colors",
+                checked ? "bg-accent/50" : "hover:bg-muted/50",
               )}
             >
               <input
@@ -136,9 +297,15 @@ export function DocumentList({
                     ) : null}
                   </Link>
                   <p className="truncate text-xs text-muted-foreground">
-                    {versionLine(version)}
+                    <span className="lg:hidden">{versionLine(version)}</span>
+                    <span className="hidden lg:inline">
+                      {versionLine(version, { bytes: false })}
+                    </span>
                     {row.tags.length
                       ? ` · ${row.tags.map((tag) => `#${tag}`).join(" ")}`
+                      : ""}
+                    {showLocation && location(row.folderId)
+                      ? ` · ${location(row.folderId)}`
                       : ""}
                   </p>
                   <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:hidden">
@@ -168,6 +335,11 @@ export function DocumentList({
               <span className="hidden text-sm text-muted-foreground md:block">
                 {formatDate(row.updatedAt, locale, timeZone)}
               </span>
+              <span className="hidden text-sm text-muted-foreground tabular-nums lg:block">
+                {version?.bytes != null && version.group !== "LINK"
+                  ? formatBytes(version.bytes, locale)
+                  : "—"}
+              </span>
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label={t("m04LibraryDocumentActions", {
@@ -177,7 +349,7 @@ export function DocumentList({
                     <Button variant="ghost" size="icon" className="size-10" />
                   }
                 >
-                  <MoreHorizontal />
+                  <MoreVertical />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuItem

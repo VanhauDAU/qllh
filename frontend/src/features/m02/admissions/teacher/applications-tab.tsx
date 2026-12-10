@@ -214,6 +214,7 @@ export async function ApplicationsTab({
               privateNote: detail.privateNote,
               internalReason: detail.internalReason,
               publicReason: detail.publicReason,
+              classId: detail.classId,
               classLabel: `${detail.classroom.code} · ${detail.classroom.name}`,
               classFee: {
                 baseFee: detail.classroom.baseFee,

@@ -1,138 +1,13 @@
 "use client";
 
 import { QueryLink } from "@/features/portals/shared/query-link";
-import { useFormatter, useTranslations } from "next-intl";
-import { Download, Pencil } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { Pencil } from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@qllh/ui/components/table";
-import { StatusBadge } from "@/features/portals/shared/status-badge";
-import { Mascot, MascotLoader, MascotNotice } from "@/features/mascot";
+import { MascotNotice } from "@/features/mascot";
 import { ScheduleSummary, scheduleViewFromDetail } from "../schedule-fields";
-import { Card } from "./overview-tab";
-import { tabHref, type ClassDetail, type ClassStudent } from "./types";
+import { tabHref, type ClassDetail } from "./types";
 import { ClassScheduleTab } from "@/features/m03/schedule/class-schedule-tab";
-
-export function StudentsTab({
-  classId,
-  students,
-  addAction,
-}: {
-  classId: string;
-  students: ClassStudent[] | null;
-  /** Nút "Thêm học viên" (chỉ khi lớp đang mở). */
-  addAction?: React.ReactNode;
-}) {
-  const t = useTranslations();
-  const format = useFormatter();
-  const status = (value: string) =>
-    value === "ACTIVE"
-      ? t("m02ClassroomsActive")
-      : value === "COMPLETED"
-        ? t("m02ClassroomsCompleted")
-        : value === "PAUSED"
-          ? t("m02ClassroomsPaused")
-          : value === "TRANSFERRED"
-            ? t("m02ClassroomsTransferred")
-            : t("m02ClassroomsWithdrawn");
-  return (
-    <Card
-      title={
-        students
-          ? t("m02ClassroomsStudentsCount", { count: students.length })
-          : t("m02ClassroomsTabStudents")
-      }
-      aside={
-        <div className="flex flex-wrap gap-2">
-          {students?.length ? (
-            <a
-              href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-              download
-            >
-              <Download aria-hidden />
-              {t("m02ClassroomsExportStudents")}
-            </a>
-          ) : null}
-          {addAction}
-        </div>
-      }
-    >
-      {students === null ? (
-        <MascotLoader active message={t("m02ClassroomsLoading")} size="md" />
-      ) : students.length === 0 ? (
-        <div
-          data-mascot-area=""
-          className="grid justify-items-center gap-2 py-8 text-center"
-        >
-          <Mascot state="empty" size="md" interactive />
-          <p className="font-medium">{t("m02ClassroomsStudentsEmpty")}</p>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            {t("m02ClassroomsStudentsEmptyHint")}
-          </p>
-          <QueryLink
-            href={tabHref("tuyen-sinh")}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            {t("m02ClassroomsGoAdmissions")}
-          </QueryLink>
-          {/* Vẫn cho xuất CSV rỗng (có dòng tiêu đề) để giáo viên lấy mẫu. */}
-          <a
-            href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
-            className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-            download
-          >
-            {t("m02ClassroomsExportStudents")}
-          </a>
-        </div>
-      ) : (
-        <div className="-mx-5 -mb-5 border-t">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">
-                  {t("m02ClassroomsStudentCode")}
-                </TableHead>
-                <TableHead>{t("m02ClassroomsStudentName")}</TableHead>
-                <TableHead>{t("m02ClassroomsStatus")}</TableHead>
-                <TableHead className="pr-5">
-                  {t("m02ClassroomsJoinedAt")}
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {students.map((student) => (
-                <TableRow key={student.id}>
-                  <TableCell className="pl-5 font-mono text-xs">
-                    {student.code}
-                  </TableCell>
-                  <TableCell className="font-medium">{student.name}</TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      status={student.status}
-                      label={status(student.status)}
-                    />
-                  </TableCell>
-                  <TableCell className="pr-5 text-muted-foreground">
-                    {format.dateTime(new Date(student.joinedAt), {
-                      dateStyle: "medium",
-                    })}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </Card>
-  );
-}
 
 export function ScheduleTab({ detail }: { detail: ClassDetail }) {
   const t = useTranslations();
@@ -140,6 +15,8 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
   return (
     <ClassScheduleTab
       classId={detail.id}
+      classCode={detail.code}
+      className={detail.name}
       readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
       planned={<ScheduleSummary bare value={scheduleViewFromDetail(detail)} />}
       plannedAction={

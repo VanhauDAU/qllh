@@ -180,6 +180,7 @@ export const m02ErrorCodes = [
   "CLASS_NOT_FOUND",
   "COURSE_NOT_FOUND",
   "INVALID_CURSOR",
+  "CREDENTIAL_NOT_REISSUABLE",
 ] as const;
 export type M02ErrorCode = (typeof m02ErrorCodes)[number];
 
@@ -682,6 +683,32 @@ export const invitationAcceptSchema = z
     acceptTerms: z.boolean().optional(),
   })
   .optional();
+/**
+ * Giáo viên cấp tài khoản Student (mật khẩu tạm) và thêm vào lớp ngay
+ * (ADR 0009, M02 8.11). Thiếu tên thì service lấy phần trước `@`.
+ */
+export const studentProvisionSchema = z.object({
+  recipients: z
+    .array(
+      z.object({
+        email: emailSchema,
+        name: optionalText(M02_LIMITS.applicantNameMax),
+      }),
+    )
+    .min(1)
+    .max(M02_LIMITS.bulkInviteMax),
+  /** Gửi email thông tin đăng nhập riêng cho từng học viên (mặc định bật). */
+  sendEmail: z.boolean().default(true),
+  feeOverride: vndAmountSchema.nullable().optional(),
+  feeReason: optionalText(M02_LIMITS.reasonMax),
+  feeChoice: feeChoiceInputSchema,
+  waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
+});
+export type StudentProvisionInput = z.input<typeof studentProvisionSchema>;
+export const credentialReissueSchema = z.object({
+  sendEmail: z.boolean().default(true),
+});
+
 /** Giáo viên thêm thẳng học viên đã có trong workspace vào lớp. */
 export const classMemberAddSchema = z.object({
   studentIds: z

@@ -44,9 +44,6 @@ export const m03Students = {
     m03StudentsJoined: "Ngày vào",
     m03StudentsEmpty: "Chưa có học viên phù hợp",
     m03StudentsMore: "Xem thêm",
-    m03StudentsImport: "Mời từ CSV",
-    m03StudentsImportHelp:
-      "Chọn lớp, tải tệp CSV danh sách email rồi xem trước trước khi gửi lời mời.",
     m03StudentsClassId: "ID lớp nhận lời mời",
     m03StudentsEmails: "email",
     m03StudentsInvite: "Gửi lời mời",
@@ -124,15 +121,7 @@ export const m03Students = {
     m03StudentsReviewed: "Đã xử lý yêu cầu",
     m03StudentsKeepSeatHint:
       "Giữ chỗ trong lớp để học viên quay lại bất cứ lúc nào.",
-    m03StudentsInviteClass: "Lớp nhận lời mời",
-    m03StudentsCsvFile: "Tệp CSV",
-    m03StudentsCsvFormat:
-      "Mỗi dòng: email, họ tên (họ tên không bắt buộc). Tối đa 1 MB.",
     m03StudentsCsvEmpty: "Không tìm thấy email hợp lệ trong tệp.",
-    m03StudentsCsvPreview: "{count} email sẽ được mời",
-    m03StudentsInviteCount: "Gửi {count} lời mời",
-    m03StudentsInvitedCount: "Đã gửi {count} lời mời",
-    m03StudentsInvitePartial: "Đã gửi {sent}/{total} lời mời rồi dừng: {error}",
     m03StudentsAllClassesTab: "Các lớp",
     m03StudentsJoinedOn: "Tham gia {date}",
     m03StudentsNoCurrentClass: "Học viên hiện không học lớp nào",
@@ -204,9 +193,6 @@ export const m03Students = {
     m03StudentsJoined: "Joined",
     m03StudentsEmpty: "No matching students",
     m03StudentsMore: "Load more",
-    m03StudentsImport: "Invite from CSV",
-    m03StudentsImportHelp:
-      "Pick a class, upload a CSV of emails and review the list before sending invitations.",
     m03StudentsClassId: "Class ID for invitations",
     m03StudentsEmails: "emails",
     m03StudentsInvite: "Send invitations",
@@ -287,19 +273,7 @@ export const m03Students = {
     m03StudentsReviewed: "Request handled",
     m03StudentsKeepSeatHint:
       "Hold the seat so the student can return at any time.",
-    m03StudentsInviteClass: "Invite to class",
-    m03StudentsCsvFile: "CSV file",
-    m03StudentsCsvFormat:
-      "One row per person: email, name (name optional). Up to 1 MB.",
     m03StudentsCsvEmpty: "No valid emails found in the file.",
-    m03StudentsCsvPreview:
-      "{count, plural, =1 {1 email} other {# emails}} will be invited",
-    m03StudentsInviteCount:
-      "Send {count, plural, =1 {1 invitation} other {# invitations}}",
-    m03StudentsInvitedCount:
-      "Sent {count, plural, =1 {1 invitation} other {# invitations}}",
-    m03StudentsInvitePartial:
-      "Sent {sent}/{total} invitations, then stopped: {error}",
     m03StudentsAllClassesTab: "Classes",
     m03StudentsJoinedOn: "Joined {date}",
     m03StudentsNoCurrentClass: "Not currently in any class",
@@ -369,9 +343,6 @@ export const m03Students = {
     m03StudentsJoined: "加入日期",
     m03StudentsEmpty: "没有匹配的学员",
     m03StudentsMore: "加载更多",
-    m03StudentsImport: "从 CSV 邀请",
-    m03StudentsImportHelp:
-      "选择班级，上传邮箱 CSV 文件，确认名单后再发送邀请。",
     m03StudentsClassId: "邀请班级 ID",
     m03StudentsEmails: "个邮箱",
     m03StudentsInvite: "发送邀请",
@@ -446,14 +417,7 @@ export const m03Students = {
     m03StudentsRejectHint: "学员会看到您填写的原因。",
     m03StudentsReviewed: "已处理申请",
     m03StudentsKeepSeatHint: "保留名额，学员可随时返回。",
-    m03StudentsInviteClass: "邀请加入的班级",
-    m03StudentsCsvFile: "CSV 文件",
-    m03StudentsCsvFormat: "每行：邮箱, 姓名（姓名可选）。最大 1 MB。",
     m03StudentsCsvEmpty: "文件中没有有效的邮箱。",
-    m03StudentsCsvPreview: "将邀请 {count} 个邮箱",
-    m03StudentsInviteCount: "发送 {count} 份邀请",
-    m03StudentsInvitedCount: "已发送 {count} 份邀请",
-    m03StudentsInvitePartial: "已发送 {sent}/{total} 份邀请后停止：{error}",
     m03StudentsAllClassesTab: "班级",
     m03StudentsJoinedOn: "{date} 加入",
     m03StudentsNoCurrentClass: "目前没有在读班级",

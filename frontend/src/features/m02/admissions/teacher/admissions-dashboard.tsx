@@ -31,7 +31,7 @@ import { formatDateTime } from "@/lib/format";
 import { feeText } from "../admission-badge";
 import { ApplicationsTab } from "./applications-tab";
 import { InvitationsTab, WaitlistTab } from "./invitations-tab";
-import { InviteDialog } from "./invite-dialog";
+import { AddStudentsDialog } from "./add-students-dialog";
 import {
   ADMISSIONS_PATH,
   admissionsHref,
@@ -85,7 +85,7 @@ export async function AdmissionsDashboard({ query }: { query: SearchParams }) {
       <PageHeader
         title={t("navAdmissions")}
         description={t("m02AdmissionsPageDescription")}
-        actions={<InviteDialog classes={inviteClasses} />}
+        actions={<AddStudentsDialog classes={inviteClasses} />}
       />
       <SectionTabs
         tabs={tabs}

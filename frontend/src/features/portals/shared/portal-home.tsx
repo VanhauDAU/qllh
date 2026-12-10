@@ -2,14 +2,14 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { getAdminDashboard } from "@qllh/services";
 import { type PortalKey } from "../paths";
-import { Mascot } from "@/features/mascot";
+import { StudentHome } from "../student/student-home";
 import { TeacherHome } from "../teacher/teacher-home";
 import { getViewer, getViewerWorkspace } from "./viewer";
 
 export async function PortalHome({ portal }: { portal: PortalKey }) {
   const t = await getTranslations();
   // Dùng chung actor/hồ sơ/workspace đã đọc cho khung layout trong cùng request.
-  const { actor, profile } = await getViewer();
+  const { actor } = await getViewer();
   const heading = {
     admin: t("portalAdmin"),
     teacher: t("portalTeacher"),
@@ -62,27 +62,7 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
     }
     return <TeacherHome workspace={workspace} />;
   }
-  return (
-    <>
-      <header className="portal-page-heading portal-heading-mascot">
-        <div>
-          <h1>{heading}</h1>
-          <p>{t("navComingLater")}</p>
-        </div>
-        <Mascot state="idle" size="md" interactive />
-      </header>
-      <div className="portal-grid">
-        <section className="portal-panel">
-          <h2>{t("dashboardProfile")}</h2>
-          <p>{profile?.name ?? t("dashboardEmpty")}</p>
-          <p className="portal-muted">{profile?.email}</p>
-          <Link className="button button-secondary" href="/hocvien/account">
-            {t("navAccount")}
-          </Link>
-        </section>
-      </div>
-    </>
-  );
+  return <StudentHome />;
 }
 
 function Metric({ label, value }: { label: string; value: string | number }) {

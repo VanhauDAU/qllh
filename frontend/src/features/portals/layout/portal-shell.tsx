@@ -25,14 +25,15 @@ import { PageTitle } from "./page-title";
 import { PortalShellContext } from "./shell-context";
 import { PortalSidebar } from "./portal-sidebar";
 import { PortalTabBar } from "./portal-tab-bar";
+import { MascotSoundToggle } from "@/features/mascot";
 import { ThemeSwitcher } from "./theme-switcher";
 import { UserMenu, type PortalUser } from "./user-menu";
 
-/** Độ rộng nội dung theo cổng: Admin/giáo viên làm việc với bảng nên rộng hơn. */
+/** Độ rộng nội dung theo cổng: cả ba cổng dùng chung một bề rộng cho đồng bộ. */
 const contentWidth: Record<PortalKey, string> = {
   admin: "max-w-[1440px]",
   teacher: "max-w-[1440px]",
-  student: "max-w-5xl",
+  student: "max-w-[1440px]",
 };
 
 export function PortalShell({
@@ -79,6 +80,7 @@ export function PortalShell({
                   {portal === "admin" ? null : <NotificationBell />}
                   <LocaleSwitcher />
                   <ThemeSwitcher initialTheme={initialTheme} />
+                  <MascotSoundToggle />
                   <Separator
                     orientation="vertical"
                     className="mx-1 my-4 hidden sm:block"

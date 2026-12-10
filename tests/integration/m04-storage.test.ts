@@ -495,7 +495,7 @@ describe("M04 lưu trữ — quota (AT-019)", () => {
 });
 
 describe("M04 lưu trữ — phục vụ (AT-020)", () => {
-  it("Range 206, header an toàn, Office luôn tải xuống", async () => {
+  it("Range 206, header an toàn, Office inline nhưng trình duyệt không tự mở", async () => {
     const actor = actorOf(a);
     const { ticket } = await upload(
       a,
@@ -538,9 +538,17 @@ describe("M04 lưu trữ — phục vụ (AT-020)", () => {
       mode: "inline",
       range: null,
     });
+    // ADR 0007 (bổ sung 10/12/2026): Office phục vụ `inline` để giao diện tự
+    // đọc và vẽ lại; MIME Office + `CSP: sandbox` + `nosniff` giữ trình duyệt
+    // không tự hiển thị hay chạy nội dung tệp.
     expect(office.kind).toBe("stream");
     if (office.kind === "stream") {
-      expect(office.headers["Content-Disposition"]).toMatch(/^attachment;/);
+      expect(office.headers["Content-Disposition"]).toMatch(/^inline;/);
+      expect(office.headers["Content-Type"]).toBe(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      expect(office.headers["X-Content-Type-Options"]).toBe("nosniff");
+      expect(office.headers["Content-Security-Policy"]).toMatch(/^sandbox;/);
       office.body.destroy();
     }
   });

@@ -7,6 +7,7 @@ export * from "./invitations";
 export * from "./review";
 export * from "./acceptance";
 export * from "./members";
+export * from "./provisioning";
 export * from "./dispatch";
 export * from "./jobs";
 export * from "./notifications";

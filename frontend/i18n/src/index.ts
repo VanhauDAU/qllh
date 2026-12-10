@@ -1,4 +1,5 @@
 import type { Locale } from "@qllh/domain";
+import { m02Accounts } from "./m02-accounts";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
 import { m02Shared } from "./m02-shared";
@@ -12,6 +13,7 @@ import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
+import { studentPortal } from "./student-portal";
 import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
@@ -2452,6 +2454,7 @@ function compose<L extends Locale>(locale: L) {
     ...m02Shared[locale],
     ...m02Classrooms[locale],
     ...m02Admissions[locale],
+    ...m02Accounts[locale],
     ...m02Tuition[locale],
     ...m03Shared[locale],
     ...m03Students[locale],
@@ -2462,6 +2465,7 @@ function compose<L extends Locale>(locale: L) {
     ...m04Storage[locale],
     ...m04Library[locale],
     ...teacherHome[locale],
+    ...studentPortal[locale],
     ...mascotMessages[locale],
   };
 }
@@ -2472,6 +2476,7 @@ export const messageParts = {
   m02Shared,
   m02Classrooms,
   m02Admissions,
+  m02Accounts,
   m02Tuition,
   m03Shared,
   m03Students,
@@ -2482,6 +2487,7 @@ export const messageParts = {
   m04Storage,
   m04Library,
   teacherHome,
+  studentPortal,
   mascot: mascotMessages,
 } as const;
 

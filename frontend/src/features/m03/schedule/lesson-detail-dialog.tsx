@@ -49,6 +49,7 @@ export function LessonDetailDialog({
   className,
   classCode,
   tone,
+  showClassLink = true,
   editable,
   canPublish,
   canTakeAttendance,
@@ -60,6 +61,8 @@ export function LessonDetailDialog({
   className: string;
   classCode: string;
   tone: number;
+  /** Ẩn link về trang lớp khi hộp được mở ngay trong trang lớp đó. */
+  showClassLink?: boolean;
   editable: boolean;
   canPublish: boolean;
   /** Lớp `ACTIVE`/`COMPLETED`: server nhận điểm danh (ATTENDANCE_NOT_OPEN nếu không). */
@@ -165,13 +168,19 @@ export function LessonDetailDialog({
           )}
         >
           <div className="flex flex-wrap items-center gap-2 pr-8 text-xs">
-            <Link
-              href={`/giaovien/lop-hoc/${lesson.classId}?tab=lich-hoc`}
-              className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
-            >
-              {classCode} · {className}
-              <ExternalLink aria-hidden className="size-3" />
-            </Link>
+            {showClassLink ? (
+              <Link
+                href={`/giaovien/lop-hoc/${lesson.classId}?tab=lich-hoc`}
+                className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
+              >
+                {classCode} · {className}
+                <ExternalLink aria-hidden className="size-3" />
+              </Link>
+            ) : (
+              <span className="font-medium text-muted-foreground">
+                {classCode} · {className}
+              </span>
+            )}
           </div>
           <DialogTitle
             className={cn(

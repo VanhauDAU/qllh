@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import {
   CircleCheckIcon,
   InfoIcon,
@@ -29,14 +30,32 @@ function subscribe(onChange: () => void) {
 const readTheme = (): "dark" | "light" =>
   document.documentElement.classList.contains("dark") ? "dark" : "light";
 
-/** Toast nổi ở góc trên bên phải: không chen vào bố cục form. */
+const noopSubscribe = () => () => {};
+
+/**
+ * Toast nổi ở góc trên bên phải: không chen vào bố cục form.
+ *
+ * Toaster được portal thẳng vào <body>, ngang hàng với portal của Dialog/
+ * Sheet/AlertDialog/Menu. Nếu để trong cây ứng dụng, nó bị nhốt trong
+ * stacking context của `.root` (`isolation: isolate`), nên mọi popup gắn ở
+ * cuối <body> đều phủ lên toast dù z-index của Sonner rất cao. Dialog modal
+ * của base-ui chỉ đóng khi bấm vào chính backdrop của nó và vẫn giữ vùng
+ * `aria-live`, nên toast vẫn đọc được, bấm/đóng được khi popup đang mở.
+ */
 function Toaster({ toastOptions, ...props }: ToasterProps) {
   const theme = useSyncExternalStore(
     subscribe,
     readTheme,
     (): "dark" | "light" => "light",
   );
-  return (
+  // Chỉ portal sau khi hydrate (server không có document.body).
+  const mounted = useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false,
+  );
+  if (!mounted) return null;
+  return createPortal(
     <Sonner
       theme={theme}
       position="top-right"
@@ -66,7 +85,8 @@ function Toaster({ toastOptions, ...props }: ToasterProps) {
         classNames: { toast: "font-sans", ...toastOptions?.classNames },
       }}
       {...props}
-    />
+    />,
+    document.body,
   );
 }
 

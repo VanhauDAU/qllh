@@ -251,9 +251,10 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
   // Chi tiết tài liệu chưa chia sẻ → "Chia sẻ cho lớp" (một nút chính).
   await page.goto(`/giaovien/tai-lieu/${unsharedId}`);
   await expect(
-    page.getByText(
-      "Chưa chia sẻ cho lớp nào — học viên chưa thấy tài liệu này.",
-    ),
+    page
+      .getByText("Chưa chia sẻ cho lớp nào — học viên chưa thấy tài liệu này.")
+      .filter({ visible: true })
+      .first(),
   ).toBeVisible();
   await audit(page);
   await page.screenshot({

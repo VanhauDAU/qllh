@@ -130,18 +130,20 @@ enum SettingScope {
 }
 
 model User {
-  id                String     @id
-  name              String
-  email             String     @unique
-  emailVerified     Boolean    @default(false)
-  image             String?
-  phoneE164         String?    @db.VarChar(16)
-  role              Role       @default(STUDENT)
-  status            UserStatus @default(PENDING_ACTIVATION)
-  credentialVersion Int        @default(1)
-  twoFactorEnabled  Boolean    @default(false)
-  createdAt         DateTime   @default(now()) @db.Timestamptz
-  updatedAt         DateTime   @updatedAt @db.Timestamptz
+  id                 String     @id
+  name               String
+  email              String     @unique
+  emailVerified      Boolean    @default(false)
+  image              String?
+  phoneE164          String?    @db.VarChar(16)
+  role               Role       @default(STUDENT)
+  status             UserStatus @default(PENDING_ACTIVATION)
+  credentialVersion  Int        @default(1)
+  twoFactorEnabled   Boolean    @default(false)
+  /// Tài khoản Student do giáo viên cấp với mật khẩu tạm: phải đổi ở lần đăng nhập đầu (ADR 0009).
+  mustChangePassword Boolean    @default(false)
+  createdAt          DateTime   @default(now()) @db.Timestamptz
+  updatedAt          DateTime   @updatedAt @db.Timestamptz
 
   sessions                Session[]
   accounts                Account[]
@@ -173,6 +175,7 @@ model User {
   notifications     Notification[]
   ageAssessments    AgeAssessment[]
   consentRecords    ConsentRecord[]
+  credentialIssues  StudentCredentialIssue[]
 
   @@index([role, status])
   @@index([status, createdAt])
@@ -372,6 +375,7 @@ model Workspace {
   membershipChanges    MembershipChange[]
   completionSnapshots  CompletionSnapshot[]
   receivables          Receivable[]
+  credentialIssues     StudentCredentialIssue[]
 
   // M03
   membershipRequests     MembershipRequest[]
@@ -935,9 +939,9 @@ model Classroom {
   createdAt            DateTime        @default(now()) @db.Timestamptz
   updatedAt            DateTime        @updatedAt @db.Timestamptz
 
-  workspace           Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  course              Course                 @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
-  imageAsset          MediaAsset?            @relation("ClassImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
+  workspace           Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  course              Course                   @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
+  imageAsset          MediaAsset?              @relation("ClassImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
   note                ClassPrivateNote?
   formVersions        AdmissionFormVersion[]
   applications        Application[]
@@ -946,6 +950,7 @@ model Classroom {
   seatHolds           SeatHold[]
   memberships         Membership[]
   studentNotes        StudentNote[]
+  credentialIssues    StudentCredentialIssue[]
   recurrences         Recurrence[]
   lessons             Lesson[]
   // M04
@@ -2312,4 +2317,30 @@ model CompletionMaterial {
 
   @@unique([workspaceId, id])
   @@index([workspaceId, classId, completedAt])
+}
+
+/// Mật khẩu tạm của tài khoản Student do giáo viên cấp (ADR 0009, M02 8.11).
+/// Bản mã AES-GCM chỉ giữ tới khi học viên đổi/đặt lại mật khẩu, bị cấp lại
+/// hoặc hết hạn; sau đó `passwordCipher` = null. Không bao giờ lưu mật khẩu thô.
+model StudentCredentialIssue {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  classId        String?
+  invitationId   String?
+  userId         String
+  issuedById     String
+  passwordCipher Bytes?
+  keyVersion     Int       @default(1)
+  emailRequested Boolean   @default(true)
+  issuedAt       DateTime  @default(now()) @db.Timestamptz
+  expiresAt      DateTime  @db.Timestamptz
+  consumedAt     DateTime? @db.Timestamptz
+  revokedAt      DateTime? @db.Timestamptz
+
+  workspace Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom? @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, classId, issuedAt])
+  @@index([userId, issuedAt])
 }
