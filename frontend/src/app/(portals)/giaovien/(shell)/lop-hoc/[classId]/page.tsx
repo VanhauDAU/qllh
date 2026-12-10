@@ -16,17 +16,16 @@ export async function generateMetadata({
   );
 }
 
+/** Tab (`?tab=`, `?muc=`) do màn hình client tự đọc: đổi tab không gọi máy chủ. */
 export default async function ClassDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ classId: string }>;
-  searchParams: Promise<{ tab?: string; muc?: string }>;
 }) {
-  const [{ classId }, { tab, muc }] = await Promise.all([params, searchParams]);
+  const { classId } = await params;
   return (
     <PortalGuard portal="teacher">
-      <ClassDetailScreen classId={classId} tab={tab} section={muc} />
+      <ClassDetailScreen classId={classId} />
     </PortalGuard>
   );
 }

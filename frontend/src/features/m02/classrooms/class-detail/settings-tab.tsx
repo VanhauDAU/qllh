@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   CalendarClock,
@@ -43,6 +41,10 @@ import {
   type ScheduleDraft,
 } from "../schedule-fields";
 import { TabScroller } from "@/features/portals/shared/tab-scroller";
+import {
+  QueryLink,
+  useQueryNavigate,
+} from "@/features/portals/shared/query-link";
 import { tabHref, type ClassDetail, type SettingsSectionId } from "./types";
 
 type CourseOption = { id: string; name: string; status: string };
@@ -141,7 +143,7 @@ export function SettingsTab({
   onSaved: () => void;
 }) {
   const t = useTranslations();
-  const router = useRouter();
+  const navigate = useQueryNavigate();
   const active: SettingsSectionId =
     SECTIONS.find((item) => item.id === section)?.id ?? "thong-tin";
   const errorText = useErrorText();
@@ -196,7 +198,7 @@ export function SettingsTab({
       const first = Object.keys(errors)[0]!;
       const target = FIELD_SECTION[first] ?? "lich-hoc";
       if (target !== active)
-        router.replace(tabHref("cai-dat", target), { scroll: false });
+        navigate(tabHref("cai-dat", target), { replace: true });
       window.setTimeout(
         () =>
           document
@@ -285,10 +287,9 @@ export function SettingsTab({
               const current = id === active;
               return (
                 <li key={id} className="shrink-0">
-                  <Link
+                  <QueryLink
                     href={tabHref("cai-dat", id)}
                     replace
-                    scroll={false}
                     aria-current={current ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -299,7 +300,7 @@ export function SettingsTab({
                   >
                     <Icon aria-hidden className="size-4 shrink-0" />
                     {t(label)}
-                  </Link>
+                  </QueryLink>
                 </li>
               );
             })}

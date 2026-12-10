@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Check, CalendarDays, X } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -15,6 +15,7 @@ import {
 } from "@qllh/ui/components/dialog";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { MinuteField, StatusBadge, StatusSegment, type Mark } from "./status";
@@ -90,24 +91,17 @@ export function AbsenceReviewList({
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Absence[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Absence | null>(null);
   const [decision, setDecision] = useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const a = await apiRequest<Absence[]>(
-      `/api/m03/absences${classId ? `?classId=${encodeURIComponent(classId)}` : ""}`,
-    );
-    if (a.ok) {
-      setRows(a.data);
-      setError(null);
-    } else setError(errorText(a.code));
-  }, [classId, errorText]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Cache: quay lại danh sách báo vắng hiện ngay rồi làm mới ngầm.
+  const query = useApiQuery<Absence[]>(
+    `/api/m03/absences${classId ? `?classId=${encodeURIComponent(classId)}` : ""}`,
+  );
+  const rows = query.data ?? null;
+  const error = !rows && query.error ? errorText(query.error.code) : null;
+  const load = () => query.refetch();
   async function review(
     row: Absence,
     choice: "APPROVED" | "REJECTED",
@@ -305,23 +299,16 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Dispute[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Dispute | null>(null);
   const [response, setResponse] = useState("");
   const [mark, setMark] = useState<Mark>("PRESENT");
   const [lateMinutes, setLateMinutes] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    const d = await apiRequest<Dispute[]>("/api/m03/disputes");
-    if (d.ok) {
-      setRows(d.data);
-      setError(null);
-    } else setError(errorText(d.code));
-  }, [errorText]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Cache: quay lại danh sách khiếu nại hiện ngay rồi làm mới ngầm.
+  const query = useApiQuery<Dispute[]>("/api/m03/disputes");
+  const rows = query.data ?? null;
+  const error = !rows && query.error ? errorText(query.error.code) : null;
+  const load = () => query.refetch();
   function pick(dispute: Dispute) {
     setSelected(dispute);
     setResponse("");
