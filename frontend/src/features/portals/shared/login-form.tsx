@@ -11,6 +11,7 @@ import { portalPaths, type PortalKey } from "@/features/portals/paths";
 import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
 import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
+import { PasswordInput } from "@/components/password-input";
 
 export type PortalLoginLabels = {
   heading: string;
@@ -174,9 +175,8 @@ export function LoginForm({
             <span>{labels.password}</span>
             <span className="field-hint">{labels.passwordHint}</span>
           </span>
-          <Input
+          <PasswordInput
             name="password"
-            type="password"
             autoComplete="current-password"
             minLength={12}
             maxLength={24}

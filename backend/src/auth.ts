@@ -10,7 +10,13 @@ import { twoFactor } from "better-auth/plugins";
 import { db } from "@qllh/database";
 import { M01_LIMITS, normalizeEmail } from "@qllh/domain";
 import { passwordWeakReason } from "@qllh/domain/server";
-import { enqueueMail } from "@qllh/services";
+import { enqueueMail, summarizeUserAgent } from "@qllh/services";
+
+/** Thiết bị dạng "Chrome · macOS"; không đưa user-agent thô vào email. */
+function deviceText(userAgent: string | null) {
+  const { browser, operatingSystem } = summarizeUserAgent(userAgent);
+  return browser === "Unknown" ? "—" : `${browser} · ${operatingSystem}`;
+}
 import {
   checkSignInAllowed,
   clearSignInFailures,
@@ -36,8 +42,13 @@ function configureAuth() {
       onPasswordReset: async ({ user }) => {
         await enqueueMail({
           to: user.email,
+          recipientName: user.name || undefined,
           subject: "QLLH · Mật khẩu đã được đặt lại / 密码已重置",
-          text: "Mật khẩu của bạn vừa được đặt lại. / 您的密码刚刚被重置。",
+          text: [
+            "Mật khẩu tài khoản của bạn vừa được đặt lại thành công. / 您的账号密码已成功重置。",
+            "Nếu không phải bạn thực hiện, hãy liên hệ quản trị viên ngay để khóa tài khoản. / 如非本人操作，请立即联系管理员锁定账号。",
+          ].join("\n\n"),
+          securityNote: true,
         });
       },
       password: {
@@ -55,8 +66,14 @@ function configureAuth() {
       sendResetPassword: async ({ user, url }) => {
         await enqueueMail({
           to: user.email,
+          recipientName: user.name || undefined,
           subject: "QLLH · Đặt lại mật khẩu / 重置密码",
-          text: `Đặt lại mật khẩu / 重置密码: ${url}`,
+          text: [
+            "Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. / 我们收到了重置您账号密码的请求。",
+            `Đặt lại mật khẩu / 重置密码: ${url}`,
+            "Liên kết chỉ dùng được một lần và sẽ sớm hết hạn. / 链接仅可使用一次，并将很快失效。",
+          ].join("\n\n"),
+          securityNote: true,
         });
       },
     },
@@ -65,8 +82,13 @@ function configureAuth() {
       sendVerificationEmail: async ({ user, url }) => {
         await enqueueMail({
           to: user.email,
+          recipientName: user.name || undefined,
           subject: "QLLH · Xác minh email / 验证邮箱",
-          text: `Xác minh email / 验证邮箱: ${url}`,
+          text: [
+            "Vui lòng xác minh địa chỉ email để hoàn tất thiết lập tài khoản. / 请验证您的邮箱地址以完成账号设置。",
+            `Xác minh email / 验证邮箱: ${url}`,
+          ].join("\n\n"),
+          securityNote: true,
         });
       },
     },
@@ -100,13 +122,24 @@ function configureAuth() {
           await Promise.all([
             enqueueMail({
               to: user.email,
+              recipientName: user.name || undefined,
               subject: "QLLH · Yêu cầu đổi email / 更改邮箱",
-              text: `Email mới / 新邮箱: ${newEmail}`,
+              text: [
+                "Có yêu cầu đổi email đăng nhập của tài khoản bạn. / 您的账号有一项更改登录邮箱的请求。",
+                `Email mới / 新邮箱: ${newEmail}`,
+                "Email mới chỉ có hiệu lực sau khi được xác minh. / 新邮箱验证后才会生效。",
+              ].join("\n\n"),
+              securityNote: true,
             }),
             enqueueMail({
               to: newEmail,
+              recipientName: user.name || undefined,
               subject: "QLLH · Xác minh email mới / 验证新邮箱",
-              text: `Xác minh / 验证: ${url}`,
+              text: [
+                "Xác nhận đây là email đăng nhập mới của bạn. / 请确认这是您的新登录邮箱。",
+                `Xác minh email mới / 验证新邮箱: ${url}`,
+              ].join("\n\n"),
+              securityNote: true,
             }),
           ]);
         },
@@ -344,8 +377,16 @@ function configureAuth() {
         };
         await enqueueMail({
           to: current.user.email,
+          recipientName: current.user.name || undefined,
           subject: `QLLH · ${labels[path] ?? "Cảnh báo bảo mật / 安全提醒"}`,
-          text: labels[path] ?? "Cảnh báo bảo mật / 安全提醒",
+          text: [
+            "Tài khoản của bạn vừa có thay đổi bảo mật. / 您的账号刚刚发生了安全变更。",
+            `Sự kiện / 事件: ${labels[path] ?? "Cảnh báo bảo mật / 安全提醒"}`,
+            `Thiết bị / 设备: ${deviceText(current.session.userAgent ?? null)}`,
+            `Thời điểm / 时间: ${new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date())} (GMT+7)`,
+            "Nếu không phải bạn, hãy đổi mật khẩu và liên hệ quản trị viên ngay. / 如非本人操作，请立即修改密码并联系管理员。",
+          ].join("\n\n"),
+          securityNote: true,
         });
       }),
     },

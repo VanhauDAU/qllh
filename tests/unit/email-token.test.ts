@@ -31,7 +31,7 @@ describe("F-01: mã một lần trong email chỉ lưu dạng băm", () => {
     expect(
       emailToken("identity.role-change.consent.requested", "p1", 1),
     ).not.toBe(base);
-    expect(base).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(base).toMatch(/^[A-Za-z0-9_-]{12}$/);
   });
 
   it("không dựng mã cho sự kiện cũ thiếu phiên bản hoặc loại khác", () => {

@@ -69,7 +69,12 @@ export const teacherNavigation: PortalNavigation = {
           icon: ClipboardCheck,
           href: "/giaovien/diem-danh",
         },
-        { type: "link", label: "navJournal", icon: NotebookPen },
+        {
+          type: "link",
+          label: "navJournal",
+          icon: NotebookPen,
+          href: "/giaovien/nhat-ky",
+        },
       ],
     },
     {
@@ -91,7 +96,12 @@ export const teacherNavigation: PortalNavigation = {
       label: "navLearning",
       icon: Library,
       items: [
-        { type: "link", label: "navDocuments", icon: FolderOpen },
+        {
+          type: "link",
+          label: "navDocuments",
+          icon: FolderOpen,
+          href: "/giaovien/tai-lieu",
+        },
         { type: "link", label: "navAssignments", icon: FilePen },
         { type: "link", label: "navGrading", icon: Award },
       ],

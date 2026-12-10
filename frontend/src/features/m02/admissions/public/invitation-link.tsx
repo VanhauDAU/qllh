@@ -19,6 +19,7 @@ import { authClient } from "@/lib/auth-client";
 import type { FeeChoice, FeePolicy, FeeUnit } from "@qllh/domain/client";
 import { feeChoiceText } from "@/features/m02/tuition/summary";
 import { useFeeText } from "../admission-badge";
+import { PasswordInput } from "@/components/password-input";
 
 type Invitation = {
   code: string;
@@ -198,10 +199,9 @@ export function InvitationLink({ token }: { token: string }) {
               <FieldLabel htmlFor="student-password">
                 {t("password")}
               </FieldLabel>
-              <Input
+              <PasswordInput
                 id="student-password"
                 name="password"
-                type="password"
                 required
                 minLength={12}
                 autoComplete="new-password"

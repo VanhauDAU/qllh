@@ -1,6 +1,10 @@
 import { getTranslations } from "next-intl/server";
 import { HardDrive } from "lucide-react";
-import { getStorageSummary, searchWorkspaces } from "@qllh/services";
+import {
+  getM04StorageHealth,
+  getStorageSummary,
+  searchWorkspaces,
+} from "@qllh/services";
 import {
   Table,
   TableBody,
@@ -10,6 +14,7 @@ import {
   TableRow,
 } from "@qllh/ui/components/table";
 import { formatBytes, formatPercent, toNumber } from "@/lib/format";
+import { AdminStorageHealth } from "@/features/m04/storage/admin-storage-health";
 import { DataPanel, EmptyState } from "../shared/data-panel";
 import { FilterBar } from "../shared/filter-bar";
 import { ListPagination } from "../shared/list-pagination";
@@ -23,9 +28,10 @@ const BASE = "/admin/storage";
 /** ADMIN-024: chỉ thống kê theo workspace/loại/quota, không mở nội dung tệp. */
 export async function StorageScreen({ params }: { params: SearchParams }) {
   const t = await getTranslations();
-  const { actor, locale } = await getViewer();
-  const [summary, result] = await Promise.all([
+  const { actor, locale, timeZone } = await getViewer();
+  const [summary, health, result] = await Promise.all([
     getStorageSummary(actor),
+    getM04StorageHealth(actor),
     searchWorkspaces(actor, {
       query: params.q,
       usage: params.usage,
@@ -50,6 +56,10 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
       value: formatBytes(summary.documentBytes, locale),
     },
     {
+      label: t("m04StorageJournal"),
+      value: formatBytes(health.journalBytes, locale),
+    },
+    {
       label: t("storageSubmissions"),
       value: formatBytes(summary.submissionBytes, locale),
     },
@@ -60,7 +70,7 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
         title={t("navStorage")}
         description={t("storagePageDescription")}
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {stats.map((stat) => (
           <div
             key={stat.label}
@@ -76,6 +86,7 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
           </div>
         ))}
       </div>
+      <AdminStorageHealth health={health} locale={locale} timeZone={timeZone} />
       <DataPanel>
         <FilterBar
           basePath={BASE}
@@ -114,6 +125,9 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
                   {t("storageDocuments")}
                 </TableHead>
                 <TableHead className="text-right">
+                  {t("m04StorageJournal")}
+                </TableHead>
+                <TableHead className="text-right">
                   {t("storageSubmissions")}
                 </TableHead>
                 <TableHead className="pr-4 text-right">
@@ -142,6 +156,9 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatBytes(workspace.usage?.documentBytes, locale)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatBytes(workspace.usage?.journalBytes, locale)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatBytes(workspace.usage?.submissionBytes, locale)}

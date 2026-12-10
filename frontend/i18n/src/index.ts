@@ -9,6 +9,8 @@ import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
 import { m04Shared } from "./m04-shared";
+import { m04Storage } from "./m04-storage";
+import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
 import { teacherHome } from "./teacher-home";
 
@@ -183,7 +185,7 @@ export const coreMessages = {
     // Activation
     activateTitle: "Kích hoạt tài khoản",
     activateSubtitle:
-      "Nhập mã kích hoạt từ email lời mời để hoàn tất thiết lập tài khoản giáo viên.",
+      "Đặt số điện thoại và mật khẩu để hoàn tất thiết lập tài khoản giáo viên.",
     activateAdminTitle: "Kích hoạt quản trị viên",
     activateAdminSubtitle:
       "Thiết lập mật khẩu cho tài khoản quản trị. Sau khi đăng nhập cần bật TOTP.",
@@ -195,7 +197,11 @@ export const coreMessages = {
     phonePlaceholder: "0901 234 567",
     timezone: "Múi giờ",
     activate: "Kích hoạt tài khoản",
-    activationDone: "Tài khoản đã được kích hoạt. Bạn có thể đăng nhập ngay.",
+    activationDone:
+      "Tài khoản đã được kích hoạt. Đang chuyển đến trang đăng nhập…",
+    activationTokenReady: "Đã nhận mã kích hoạt từ email của bạn",
+    showPassword: "Hiện mật khẩu",
+    hidePassword: "Ẩn mật khẩu",
 
     // Two-factor
     totpSetupTitle: "Thiết lập xác thực hai lớp (TOTP)",
@@ -1008,7 +1014,7 @@ export const coreMessages = {
     // Activation
     activateTitle: "Activate account",
     activateSubtitle:
-      "Enter the activation token from your invitation email to finish setting up your teacher account.",
+      "Set your phone number and password to finish setting up your teacher account.",
     activateAdminTitle: "Activate administrator",
     activateAdminSubtitle:
       "Set a password for the administrator account. TOTP setup is required after sign-in.",
@@ -1020,7 +1026,10 @@ export const coreMessages = {
     phonePlaceholder: "+84 901 234 567",
     timezone: "Time zone",
     activate: "Activate account",
-    activationDone: "Account activated. You can now sign in.",
+    activationDone: "Account activated. Taking you to sign in…",
+    activationTokenReady: "Activation code received from your email",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
 
     // Two-factor
     totpSetupTitle: "Set up two-factor authentication (TOTP)",
@@ -1836,7 +1845,7 @@ export const coreMessages = {
 
     // Activation
     activateTitle: "激活账号",
-    activateSubtitle: "输入邀请邮件中的激活码，完成教师账号设置。",
+    activateSubtitle: "设置手机号和密码，完成教师账号设置。",
     activateAdminTitle: "激活管理员账号",
     activateAdminSubtitle: "为管理员账号设置密码，登录后需启用 TOTP 验证。",
     activationToken: "激活码",
@@ -1847,7 +1856,10 @@ export const coreMessages = {
     phonePlaceholder: "+84 901 234 567",
     timezone: "时区",
     activate: "激活账号",
-    activationDone: "账号已激活，现在可以登录。",
+    activationDone: "账号已激活，正在跳转到登录页…",
+    activationTokenReady: "已从邮件中获取激活码",
+    showPassword: "显示密码",
+    hidePassword: "隐藏密码",
 
     // Two-factor
     totpSetupTitle: "设置两步验证 (TOTP)",
@@ -2441,6 +2453,8 @@ function compose<L extends Locale>(locale: L) {
     ...m03Attendance[locale],
     ...m04Shared[locale],
     ...m04Errors[locale],
+    ...m04Storage[locale],
+    ...m04Library[locale],
     ...teacherHome[locale],
     ...mascotMessages[locale],
   };
@@ -2459,6 +2473,8 @@ export const messageParts = {
   m03Attendance,
   m04Shared,
   m04Errors,
+  m04Storage,
+  m04Library,
   teacherHome,
   mascot: mascotMessages,
 } as const;
