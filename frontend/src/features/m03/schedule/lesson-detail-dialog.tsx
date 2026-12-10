@@ -37,7 +37,7 @@ import {
 } from "./schedule-parts";
 import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
 import { LessonNoteSection } from "./lesson-note";
-import { classTone } from "./schedule-week";
+import { CATEGORY_STYLE, lessonCategory } from "./schedule-week";
 
 /**
  * Chi tiết một buổi ngay trên trang Lịch dạy: thời gian, hình thức, nội dung
@@ -48,7 +48,6 @@ export function LessonDetailDialog({
   lesson,
   className,
   classCode,
-  tone,
   showClassLink = true,
   editable,
   canPublish,
@@ -60,7 +59,6 @@ export function LessonDetailDialog({
   lesson: TeacherLesson;
   className: string;
   classCode: string;
-  tone: number;
   /** Ẩn link về trang lớp khi hộp được mở ngay trong trang lớp đó. */
   showClassLink?: boolean;
   editable: boolean;
@@ -164,7 +162,13 @@ export function LessonDetailDialog({
         <DialogHeader
           className={cn(
             "gap-2 border-b border-l-4 px-5 py-4",
-            classTone(tone).card,
+            CATEGORY_STYLE[
+              lessonCategory({
+                cancelled: lesson.status === "CANCELLED",
+                makeup: lesson.kind === "MAKEUP",
+                mode: lesson.mode,
+              })
+            ].card,
           )}
         >
           <div className="flex flex-wrap items-center gap-2 pr-8 text-xs">
