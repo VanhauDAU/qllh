@@ -38,7 +38,7 @@ import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { SectionTabs } from "@/features/portals/shared/section-tabs";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
-import { useJournalDate, useJournalText } from "./text";
+import { useJournalDate, useJournalScheduleTime, useJournalText } from "./text";
 import "./journal-print.css";
 
 type Word = {
@@ -112,6 +112,7 @@ type Journal = {
   publishedRevision: Revision | null;
   privateNote: PrivateNote | null;
   images: Array<{ id: string; assetId: string }>;
+  unsharedVersionIds: string[];
 };
 const EMPTY: Draft = {
   title: "",
@@ -134,12 +135,17 @@ const PRIVATE: PrivateNote = {
   objectiveStatus: "NOT_ASSESSED",
 };
 const newKey = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+const localDateTime = (value: number) => {
+  const date = new Date(value - new Date(value).getTimezoneOffset() * 60_000);
+  return date.toISOString().slice(0, 16);
+};
 
 export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const t = useJournalText();
   const uploadReason = useUploadReason();
   const locale = useLocale();
   const date = useJournalDate();
+  const scheduleTime = useJournalScheduleTime();
   const errorText = useErrorText();
   const idem = useIdempotencyKey();
   const router = useRouter();
@@ -162,6 +168,9 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [picker, setPicker] = useState(false);
   const [audioKey, setAudioKey] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [unscheduleOpen, setUnscheduleOpen] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -211,7 +220,12 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     const status = item.docVersion?.asset?.status;
     if (status === "FAILED" || status === "REJECTED") return "fileError";
     if (status && status !== "READY") return "processing";
-    return item.share ? "shared" : "pendingShare";
+    return item.share ||
+      (item.docVersion &&
+        row &&
+        !row.unsharedVersionIds.includes(item.versionId))
+      ? "shared"
+      : "pendingShare";
   };
   const onImageUpload = useCallback(
     async (file: File) => {
@@ -431,6 +445,65 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     return result;
   }
 
+  function openSchedule() {
+    if (!row) return;
+    setScheduleAt(
+      localDateTime(
+        Math.max(Date.now() + 120_000, new Date(row.lesson.startsAt).getTime()),
+      ),
+    );
+    setShareIds(row.unsharedVersionIds);
+    setScheduleOpen(true);
+  }
+
+  async function schedule() {
+    if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
+    if (dirty && !(await save()))
+      return { ok: false as const, code: "JOURNAL_DRAFT_STALE" };
+    const at = new Date(scheduleAt);
+    if (!Number.isFinite(at.getTime()))
+      return { ok: false as const, code: "JOURNAL_TOO_EARLY" };
+    const latest = await apiRequest<Journal>(`/api/m04/journals/${journalId}`);
+    if (!latest.ok) return latest;
+    if (latest.data.version !== row.version)
+      return { ok: false as const, code: "STALE_VERSION" };
+    setShareIds(latest.data.unsharedVersionIds);
+    const result = await apiRequest<{ scheduledPublishAt: string }>(
+      `/api/m04/journals/${journalId}/schedule`,
+      {
+        method: "POST",
+        body: {
+          expectedVersion: row.version,
+          scheduledPublishAt: at.toISOString(),
+          confirmShareVersionIds: latest.data.unsharedVersionIds,
+          notify,
+        },
+      },
+    );
+    if (!result.ok) {
+      if (result.code === "SHARES_CONFIRMATION_REQUIRED")
+        setShareIds((result.details?.versionIds as string[]) ?? []);
+      return result;
+    }
+    setScheduleOpen(false);
+    setShareIds([]);
+    await query.refetch();
+    return result;
+  }
+
+  async function unschedule() {
+    if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
+    const result = await apiRequest(
+      `/api/m04/journals/${journalId}/unschedule`,
+      {
+        method: "POST",
+        body: { expectedVersion: row.version },
+      },
+    );
+    if (result.ok) await query.refetch();
+    return result;
+  }
+
   async function startEdit() {
     if (!row) return;
     const result = await apiRequest(`/api/m04/journals/${journalId}/edit`, {
@@ -482,12 +555,31 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     { id: "ghi-chu", label: t("privateNote"), icon: LockKeyhole },
   ];
   const statusLabel = row.scheduledPublishAt
-    ? t("scheduled")
+    ? t("scheduledAt").replace(
+        "{time}",
+        scheduleTime(row.scheduledPublishAt, row.lesson.timezone),
+      )
     : row.status === "PUBLISHED"
       ? t("published")
       : row.status === "UNPUBLISHED"
         ? t("unpublished")
         : t("draft");
+  const needsSchedule =
+    isEditable &&
+    !row.scheduledPublishAt &&
+    row.classroom.status === "ACTIVE" &&
+    new Date(row.lesson.startsAt).getTime() > Date.now();
+  const mainActionLabel = row.scheduledPublishAt
+    ? t("unschedule")
+    : needsSchedule
+      ? t("schedule")
+      : t("publish");
+  const mainAction = () =>
+    row.scheduledPublishAt
+      ? setUnscheduleOpen(true)
+      : needsSchedule
+        ? openSchedule()
+        : setPublishOpen(true);
   return (
     <div className="min-w-0 pb-36 sm:pb-0">
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
@@ -501,7 +593,10 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
                 {draft.title || row.code}
               </h1>
-              <StatusBadge status={row.status} label={statusLabel} />
+              <StatusBadge
+                status={row.scheduledPublishAt ? "SCHEDULED" : row.status}
+                label={statusLabel}
+              />
             </div>
           </div>
           <span aria-live="polite" className="text-xs text-muted-foreground">
@@ -537,9 +632,9 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
           {isEditable && (
             <Button
               className="hidden min-h-11 sm:inline-flex"
-              onClick={() => setPublishOpen(true)}
+              onClick={mainAction}
             >
-              {t("publish")}
+              {mainActionLabel}
             </Button>
           )}
           <details className="relative">
@@ -1286,11 +1381,8 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
       )}
       {isEditable && (
         <div className="fixed inset-x-0 bottom-20 z-20 border-t bg-background p-3 sm:hidden">
-          <Button
-            className="min-h-11 w-full"
-            onClick={() => setPublishOpen(true)}
-          >
-            {t("publish")}
+          <Button className="min-h-11 w-full" onClick={mainAction}>
+            {mainActionLabel}
           </Button>
         </div>
       )}
@@ -1490,6 +1582,69 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
           />
         )}
       </ActionDialog>
+      <ActionDialog
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        title={t("schedule")}
+        description={t("scheduleHint")}
+        submitLabel={t("schedule")}
+        reason={false}
+        onSubmit={schedule}
+      >
+        <label
+          className="grid gap-2 text-sm font-medium"
+          htmlFor="journal-schedule-at"
+        >
+          {t("scheduleAtField")}
+          <Input
+            id="journal-schedule-at"
+            type="datetime-local"
+            className="min-h-11"
+            min={localDateTime(
+              Math.max(Date.now(), new Date(row.lesson.startsAt).getTime()),
+            )}
+            value={scheduleAt}
+            onChange={(event) => setScheduleAt(event.target.value)}
+            required
+          />
+        </label>
+        {attachments.length > 0 && (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium">{t("scheduleShareTitle")}</p>
+            <ul className="list-inside list-disc">
+              {attachments
+                .filter(
+                  (item) =>
+                    !shareIds.length || shareIds.includes(item.versionId),
+                )
+                .map((item) => (
+                  <li key={item.versionId}>{attachmentName(item)}</li>
+                ))}
+            </ul>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" required className="mt-1" />
+              {t("scheduleShareConfirm")}
+            </label>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(event) => setNotify(event.target.checked)}
+          />
+          {t("notify")}
+        </label>
+      </ActionDialog>
+      <ActionDialog
+        open={unscheduleOpen}
+        onOpenChange={setUnscheduleOpen}
+        title={t("unschedule")}
+        description={t("unscheduleHint")}
+        submitLabel={t("unschedule")}
+        reason={false}
+        onSubmit={unschedule}
+      />
       <ActionDialog
         open={unpublishOpen}
         onOpenChange={setUnpublishOpen}

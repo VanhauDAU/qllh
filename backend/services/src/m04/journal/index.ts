@@ -394,8 +394,16 @@ export async function getJournal(actor: M01Actor, journalId: string) {
             },
           })),
         };
+      const unsharedVersionIds = row.draftRevision
+        ? await listUnsharedVersions(
+            { tx, workspaceId },
+            row.classId,
+            row.draftRevision.attachments.map((item) => item.versionId),
+          )
+        : [];
       return {
         ...row,
+        unsharedVersionIds,
         draftRevision: safeRevision(row.draftRevision),
         publishedRevision: safeRevision(row.publishedRevision),
       };
@@ -1111,6 +1119,19 @@ export async function scheduleJournal(
       assertPublishableContent(draft, {
         hasAttachments: row.draftRevision.attachments.length > 0,
       });
+      const imageIds = collectImageIds(draft.body);
+      if (imageIds.length) {
+        const ready = await tx.journalImage.count({
+          where: {
+            workspaceId,
+            journalId,
+            id: { in: imageIds },
+            asset: { status: "READY" },
+          },
+        });
+        if (ready !== imageIds.length)
+          throw m04Error("OBJECT_NOT_READY", { imageIds });
+      }
       const ids = row.draftRevision.attachments.map((item) => item.versionId);
       await assertVersionsReady({ tx, workspaceId }, ids);
       const missing = await listUnsharedVersions(
@@ -1310,6 +1331,11 @@ registerObjectHooks("JOURNAL_IMAGE", {
       where: { workspaceId: ctx.workspaceId, assetId: ctx.assetId },
     });
   },
+  async onRejected(tx, ctx) {
+    await tx.journalImage.deleteMany({
+      where: { workspaceId: ctx.workspaceId, assetId: ctx.assetId },
+    });
+  },
 });
 
 registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
@@ -1323,7 +1349,16 @@ registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
       draftRevisionId: true,
       classroom: { select: { status: true } },
       lesson: { select: { status: true } },
-      images: { select: { id: true } },
+      images: {
+        where: {
+          asset: {
+            status: {
+              in: ["PENDING", "UPLOADED", "SCANNING", "FAILED", "READY"],
+            },
+          },
+        },
+        select: { id: true },
+      },
     },
   });
   if (

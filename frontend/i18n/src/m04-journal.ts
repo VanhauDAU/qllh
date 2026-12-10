@@ -97,6 +97,15 @@ export const m04Journal = {
     studentPreview: "Học viên sẽ thấy",
     publish: "Đăng nhật ký",
     schedule: "Hẹn giờ đăng",
+    scheduledAt: "Đã hẹn {time}",
+    scheduleHint:
+      "Chọn giờ đăng không sớm hơn giờ bắt đầu buổi học. Tài liệu được liệt kê sẽ chia sẻ cho lớp khi nhật ký đăng.",
+    scheduleAtField: "Thời gian đăng",
+    scheduleShareTitle: "Tài liệu sẽ chia sẻ cho lớp",
+    scheduleShareConfirm: "Tôi xác nhận chia sẻ các tài liệu này khi đăng.",
+    unschedule: "Hủy hẹn",
+    unscheduleHint:
+      "Hủy lịch đăng tự động. Bản nháp và tài liệu đính kèm vẫn được giữ lại.",
     publishConfirm:
       "Tài liệu đính kèm sẽ được chia sẻ cho lớp khi đăng nhật ký.",
     notify: "Thông báo cho học viên",
@@ -221,6 +230,15 @@ export const m04Journal = {
     studentPreview: "Students will see",
     publish: "Publish journal",
     schedule: "Schedule publication",
+    scheduledAt: "Scheduled for {time}",
+    scheduleHint:
+      "Choose a time no earlier than the lesson start. The listed documents will be shared when the journal is published.",
+    scheduleAtField: "Publication time",
+    scheduleShareTitle: "Documents to share with the class",
+    scheduleShareConfirm: "I confirm sharing these documents when published.",
+    unschedule: "Cancel schedule",
+    unscheduleHint:
+      "Cancel automatic publication. The draft and attachments will be kept.",
     publishConfirm:
       "Attached documents will be shared with the class when published.",
     notify: "Notify students",
@@ -341,6 +359,14 @@ export const m04Journal = {
     studentPreview: "学员将看到",
     publish: "发布日志",
     schedule: "预约发布",
+    scheduledAt: "已预约 {time}",
+    scheduleHint:
+      "选择不早于课时开始的发布时间。日志发布时将向班级分享所列资料。",
+    scheduleAtField: "发布时间",
+    scheduleShareTitle: "将分享给班级的资料",
+    scheduleShareConfirm: "我确认发布时分享这些资料。",
+    unschedule: "取消预约",
+    unscheduleHint: "取消自动发布。草稿和附件将保留。",
     publishConfirm: "发布日志时，附件资料将分享给班级。",
     notify: "通知学员",
     changeNote: "修改说明",

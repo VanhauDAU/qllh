@@ -197,6 +197,12 @@ describe("M04 nhật ký", () => {
     await expect(
       publishJournal(actor(), created.id, { expectedVersion: 0 }),
     ).rejects.toMatchObject({ code: "OBJECT_NOT_READY" });
+    await expect(
+      scheduleJournal(actor(), created.id, {
+        expectedVersion: 0,
+        scheduledPublishAt: new Date(Date.now() + 120_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ code: "OBJECT_NOT_READY" });
     expect(
       (
         await fetch(ticket.url!, {
@@ -214,6 +220,36 @@ describe("M04 nhật ký", () => {
         requestId: ids.requestId,
       }),
     ).toMatchObject({ status: "READY" });
+    const invalidBytes = Buffer.from("%PDF-1.4\n%%EOF");
+    const invalid = await createUpload(actor(), {
+      purpose: "JOURNAL_IMAGE",
+      name: "sai-dinh-dang.png",
+      bytes: invalidBytes.length,
+      declaredMime: "image/png",
+      context: { journalId: created.id },
+    });
+    expect(
+      (
+        await fetch(invalid.url!, {
+          method: "PUT",
+          headers: { "content-type": "image/png" },
+          body: new Uint8Array(invalidBytes),
+        })
+      ).ok,
+    ).toBe(true);
+    await completeUpload(actor(), invalid.uploadId, {});
+    expect(
+      await processUploadedObject({
+        assetId: invalid.uploadId,
+        workspaceId: teacher.workspaceId,
+        requestId: ids.requestId,
+      }),
+    ).toMatchObject({ status: "REJECTED" });
+    expect(
+      await owner.journalImage.count({
+        where: { journalId: created.id, assetId: invalid.uploadId },
+      }),
+    ).toBe(0);
     for (let index = 0; index < 19; index++) {
       const asset = await m04Asset(owner, {
         workspaceId: teacher.workspaceId,

@@ -2,9 +2,11 @@
 
 ## 10/12/2026 — Nối nhật ký với tệp thật (`feat/m04-journal-media`)
 
-- Đã nối `JOURNAL_IMAGE` vào hook giữ chỗ để tạo `JournalImage`, khóa hàng nhật ký khi kiểm giới hạn 20 ảnh; editor tải ảnh qua transport, đưa `imageId` vào JSON sau khi tệp `READY`.
+- Đã nối `JOURNAL_IMAGE` vào hook giữ chỗ để tạo `JournalImage`, khóa hàng nhật ký khi kiểm giới hạn 20 ảnh; ảnh bị từ chối/hủy được gỡ liên kết để trả lại vị trí. Editor tải ảnh qua transport, đưa `imageId` vào JSON sau khi tệp `READY`.
 - Đã thêm route tệp học viên theo nhật ký: kiểm projection `member_journals`, đối chiếu ảnh của bản đăng hoặc chia sẻ đính kèm, rồi dùng `serveMemberObject`. Bản xem giáo viên và học viên hiển thị ảnh, audio, tài liệu với quyền tải xuống.
 - Test tích hợp dùng PostgreSQL và RustFS thật cho ảnh, giới hạn 21 ảnh, ảnh chưa `READY`, quyền tải của học viên, lớp khác và workspace khóa.
+- Sau khi PR `feat/m04-worker` vào `dev`, đã gộp `dev` và mở route nhận lịch hẹn. Trang soạn có nút chính Hẹn giờ đăng trước giờ buổi, hộp chọn giờ/xác nhận chia sẻ, chip giờ hẹn và nút Hủy hẹn; bảng nhật ký cũng hiện giờ hẹn. Service chặn lịch hẹn khi ảnh chưa `READY`.
+- Kiểm thử sau khi gộp worker: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (248 ca), `pnpm build`, `pnpm test:integration tests/integration/m04-journal.test.ts` (11 ca) và E2E Nhật ký (10 ca desktop/mobile, vi/Sáng và zh-CN/Tối cho màn media/hẹn giờ, axe serious/critical bằng 0) đều PASS. Ảnh ở `tests/e2e/screenshots/m04-journal-media-*`.
 
 ### Yêu cầu
 
@@ -14,7 +16,6 @@
 ### Chưa làm, lý do
 
 - Sao chép nhật ký/buổi bù có ảnh chờ hàm storage ở yêu cầu 1.
-- Mở lịch hẹn và UI hẹn đăng chờ `feat/m04-worker` vào `dev` theo yêu cầu của chủ dự án.
 
 ## 10/12/2026
 

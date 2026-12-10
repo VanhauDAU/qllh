@@ -23,3 +23,16 @@ export function useJournalDate() {
         : { dateStyle: "medium", timeZone },
     ).format(new Date(value));
 }
+
+export function useJournalScheduleTime() {
+  const locale = useLocale();
+  const tag =
+    locale === "vi" ? "vi-VN" : locale === "zh-CN" ? "zh-CN" : "en-US";
+  return (value: string, timeZone: string) =>
+    new Intl.DateTimeFormat(tag, {
+      weekday: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(new Date(value));
+}
