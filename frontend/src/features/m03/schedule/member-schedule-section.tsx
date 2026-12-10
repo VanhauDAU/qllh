@@ -36,10 +36,10 @@ import {
   type TimelineFilter,
 } from "./lesson-timeline";
 import {
+  CalendarToolbar,
   NextLessonCard,
-  WeekCalendar,
-  WeekToolbar,
-  useWeek,
+  ScheduleCalendar,
+  useCalendar,
   type CalendarItem,
 } from "./schedule-week";
 
@@ -236,17 +236,17 @@ function joinable(schedule: MemberSchedule, lesson: MemberLesson, now: number) {
 
 /**
  * Lịch học tổng của học viên (mọi lớp): buổi tiếp theo + nút vào lớp,
- * lịch tuần 7 cột/danh sách, lọc theo lớp, tải `.ics`.
+ * lịch Tuần/Tháng (màu theo loại buổi, có chú thích), lọc theo lớp, tải `.ics`.
  */
 export function StudentScheduleScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const week = useWeek();
+  const week = useCalendar();
   const classFilterId = useId();
   const [classId, setClassId] = useState("");
-  // Cache theo tuần: quay lại trang/tuần đã xem hiện ngay; chuyển tuần giữ
-  // lịch cũ trong lúc tải tuần mới thay vì nháy về khung chờ.
+  // Cache theo khoảng đang xem: quay lại tuần/tháng đã xem hiện ngay; chuyển
+  // khoảng giữ lịch cũ trong lúc tải khoảng mới thay vì nháy về khung chờ.
   const calendar = useApiQuery<MemberSchedule>(
     `/api/m03/me/lessons?${new URLSearchParams({
       from: week.range.from.toISOString(),
@@ -267,11 +267,6 @@ export function StudentScheduleScreen() {
     for (const row of lessons) map.set(row.classId, row.className);
     return [...map].map(([id, name]) => ({ id, name }));
   }, [lessons]);
-  const toneOf = (id: string) =>
-    Math.max(
-      0,
-      classes.findIndex((item) => item.id === id),
-    );
   const visible = lessons.filter((row) => !classId || row.classId === classId);
 
   const toItem = (
@@ -290,8 +285,8 @@ export function StudentScheduleScreen() {
       row.mode === "ONLINE"
         ? t("m03ScheduleOnline")
         : row.location || t("m03ScheduleInPerson"),
-    tone: toneOf(row.classId),
     cancelled: row.status === "CANCELLED",
+    makeup: row.kind === "MAKEUP",
     draft: false,
     href: `/hocvien/lop-hoc/${row.membershipId}?tab=lich-hoc`,
     badge:
@@ -347,7 +342,7 @@ export function StudentScheduleScreen() {
         />
       ) : null}
       <DataPanel>
-        <WeekToolbar week={week}>
+        <CalendarToolbar calendar={week}>
           {classes.length > 1 ? (
             <div className="grid gap-1">
               <label
@@ -373,7 +368,7 @@ export function StudentScheduleScreen() {
               </NativeSelect>
             </div>
           ) : null}
-        </WeekToolbar>
+        </CalendarToolbar>
         {error ? (
           <div className="p-4">
             <MascotNotice
@@ -386,14 +381,18 @@ export function StudentScheduleScreen() {
         ) : !data ? (
           <MascotLoader active layout="block" />
         ) : (
-          <WeekCalendar
-            week={week}
+          <ScheduleCalendar
+            calendar={week}
             items={visible.map((row) => toItem(row, data))}
             empty={
               <MascotNotice
                 variant="empty"
                 density="compact"
-                title={t("m03ScheduleWeekEmpty")}
+                title={
+                  week.view === "month"
+                    ? t("m03ScheduleMonthEmpty")
+                    : t("m03ScheduleWeekEmpty")
+                }
                 description={t("m03ScheduleStudentEmptyHint")}
               />
             }

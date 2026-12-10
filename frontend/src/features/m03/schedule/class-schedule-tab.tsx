@@ -383,7 +383,6 @@ export function ClassScheduleTab({
           lesson={selected}
           className={className}
           classCode={classCode}
-          tone={0}
           showClassLink={false}
           editable={editable}
           canPublish={canPublish}
