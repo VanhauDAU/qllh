@@ -43,7 +43,12 @@ export const studentNavigation: PortalNavigation = {
       label: "navStudy",
       icon: BookOpen,
       items: [
-        { type: "link", label: "navMaterials", icon: FolderOpen },
+        {
+          type: "link",
+          label: "navMaterials",
+          icon: FolderOpen,
+          href: "/hocvien/tai-lieu",
+        },
         { type: "link", label: "navAssignments", icon: FilePen },
         { type: "link", label: "navResults", icon: Award },
         { type: "link", label: "navFeedback", icon: MessageSquareHeart },

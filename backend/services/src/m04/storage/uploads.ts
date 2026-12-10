@@ -29,6 +29,7 @@ import {
   runPurposeGuard,
   teacherTransaction,
 } from "../shared";
+import { objectHooks } from "./hooks";
 import { releaseReservation, reserveBytes } from "./quota";
 import {
   abortMultipart,
@@ -126,6 +127,17 @@ export async function createUpload(
       });
       await tx.uploadReservation.create({
         data: { workspaceId, assetId: id, bytes, expiresAt },
+      });
+      await objectHooks(purpose).onReserved?.(tx, {
+        workspaceId,
+        assetId: id,
+        purpose,
+        uploaderId: actor.id,
+        requestId: actor.requestId,
+        name,
+        extension: check.extension,
+        bytes: input.bytes,
+        context: input.context,
       });
       await writeAudit(tx, {
         actorId: actor.id,
@@ -388,6 +400,13 @@ export async function cancelUpload(actor: M02Actor, uploadId: string) {
       });
       if (!moved.count) return;
       await releaseReservation(tx, workspaceId, asset.id);
+      await objectHooks(asset.purpose).onCancelled?.(tx, {
+        workspaceId,
+        assetId: asset.id,
+        purpose: asset.purpose,
+        uploaderId: asset.createdById,
+        requestId: actor.requestId,
+      });
       await writeAudit(tx, {
         actorId: actor.id,
         action: "storage.upload.cancelled",

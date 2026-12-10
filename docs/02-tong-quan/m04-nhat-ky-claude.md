@@ -3,6 +3,49 @@
 Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" của Codex (xem
 [phân công](m04-phan-cong.md) mục 7). Mới nhất ở trên.
 
+## 10/12/2026 — Kho tài liệu (`feat/m04-library`, M04-03)
+
+**Đã xong:**
+
+- `services/m04/library/*`: thư mục (cây, độ sâu, chu trình), tài liệu (tệp/liên kết, tìm
+  kiếm, lọc, sắp xếp, ghi chú riêng, hàng loạt), phiên bản, sao chép, thùng rác, chia sẻ
+  (sửa, thu hồi, đổi phiên bản cho một lớp), gắn tài liệu vào buổi học, phần học viên
+  (chỉ qua `member_documents`) và tác vụ hằng ngày dọn thùng rác.
+- API `frontend/src/app/api/m04/{folders,documents,versions,shares,classes,lessons,trash,library,me}`.
+- Giao diện: trang `/giaovien/tai-lieu` (cây thư mục, kéo thả, hỏi trùng tên, thanh thao
+  tác hàng loạt, thùng rác), chi tiết `/giaovien/tai-lieu/[id]` (Tổng quan / Phiên bản /
+  Chia sẻ và nơi dùng / Cài đặt), `ClassDocumentsTab`, `DocumentPicker`,
+  `StudentDocumentsTab`, trang `/hocvien/tai-lieu`; i18n `m04-library.ts`; menu
+  "Tài liệu" của giáo viên và học viên đã có đường dẫn.
+
+**Lệch/bổ sung so với thiết kế (ghi để Codex và phần nghiệm thu biết):**
+
+- Thêm cột `Document.purgedAt` (migration `202612140401_m04_library_purge`): tài liệu xóa
+  vĩnh viễn giữ hàng ẩn vì bản đã đăng/`CompletionMaterial` còn tham chiếu phiên bản.
+- Hook lưu trữ mới: `onReserved`/`onCancelled` (tạo/xóa tài liệu-phiên bản ngay khi xin
+  URL tải lên) và `registerStorageDailyTask` (chạy sau dọn mồ côi, trước xóa vật lý).
+- Hook buổi học M03 thêm loại `published`: khi công bố buổi, tài liệu đang chờ của buổi
+  được chia sẻ cho lớp. **Codex:** `switch` vét cạn trên `LessonHookEvent` cần thêm nhánh này.
+- "Đổi phiên bản cho lớp" chỉ chuyển tài liệu của buổi học; nhật ký nháp dùng bản cũ chỉ
+  được báo số lượng (nhật ký thuộc nhánh Codex).
+- Xóa thư mục = xóa khi trống (không có thùng rác thư mục).
+- Kiểm tra trùng tên dùng advisory lock theo workspace; client hỏi trước qua
+  `POST /api/m04/documents/name-check`.
+- Sao chép tài liệu: chép đối tượng rồi cho worker xác minh lại như tệp mới.
+- `listDocuments` nhận `all=true` (hộp chọn tài liệu) để không giới hạn ở thư mục gốc.
+- `ActionDialog` bỏ qua toast khi `onSubmit` trả mã `HANDLED` (đã tự báo lỗi chi tiết).
+- Test lưu trữ vẫn đăng ký guard rỗng cho `DOCUMENT_FILE`; có thể bỏ khi gộp.
+
+**Chưa làm trong nhánh này:** giao diện gắn tài liệu trong hộp thoại buổi học (API
+`/api/m04/lessons/[id]/documents` đã có), chia sẻ cả thư mục từ cây (service đã hỗ trợ
+`folderId`), thông báo cho học viên (nhánh worker).
+
+**Kiểm thử đã chạy:** `pnpm lint`, `pnpm typecheck`, `pnpm format:check` (chỉ lệch ở
+worktree của phiên khác), `pnpm test` 240/240, `pnpm build`, `pnpm test:integration`
+182/182 (gồm `m04-library` 8/8), e2e `tests/e2e/m04-library.spec.ts` desktop + mobile
+(Việt/Trung, Sáng/Tối, axe, không cuộn ngang; ảnh ở `tests/e2e/screenshots/m04-library/`).
+E2E chạy trên container `qllh-web-1` sau khi build lại để Prisma client có `purgedAt`.
+
 ## 10/12/2026 — Lưu trữ (`feat/m04-storage`, M04-02)
 
 **Đã xong** (`backend/services/src/m04/storage/`):
