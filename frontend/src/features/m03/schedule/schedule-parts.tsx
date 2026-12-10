@@ -137,6 +137,10 @@ export function useLessonTime() {
         }).format(new Date(iso)),
       weekday: (iso: string, timeZone: string) =>
         formatter(locale, { weekday: "long", timeZone }).format(new Date(iso)),
+      weekdayShort: (iso: string, timeZone: string) =>
+        formatter(locale, { weekday: "short", timeZone }).format(new Date(iso)),
+      dayOfMonth: (iso: string, timeZone: string) =>
+        formatter(locale, { day: "numeric", timeZone }).format(new Date(iso)),
       time: (iso: string, timeZone: string) =>
         formatter(locale, {
           hour: "2-digit",

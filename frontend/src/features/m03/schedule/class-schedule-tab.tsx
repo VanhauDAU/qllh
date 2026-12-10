@@ -6,10 +6,8 @@ import {
   CalendarOff,
   CalendarPlus,
   CalendarRange,
-  MapPin,
   MoreHorizontal,
   Send,
-  Video,
 } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -37,13 +35,12 @@ import {
   type LessonAction,
 } from "./lesson-actions";
 import {
-  HolidayBadge,
-  LessonKindBadge,
-  LessonStatusBadge,
-  groupByDay,
-  useLessonTime,
-  type TeacherLesson,
-} from "./schedule-parts";
+  LessonTimeline,
+  TimelineFilterBar,
+  filterLessons,
+  type TimelineFilter,
+} from "./lesson-timeline";
+import { HolidayBadge, type TeacherLesson } from "./schedule-parts";
 
 type ClassLessons = {
   classStatus: string;
@@ -61,8 +58,6 @@ type ClassLessons = {
     overdue: number;
   };
 };
-
-type Filter = "upcoming" | "past" | "all";
 
 /**
  * Tab Lịch học của lớp (giáo viên): thống kê số buổi, danh sách theo ngày,
@@ -82,8 +77,7 @@ export function ClassScheduleTab({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const time = useLessonTime();
-  const [filter, setFilter] = useState<Filter>("upcoming");
+  const [filter, setFilter] = useState<TimelineFilter>("upcoming");
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
 
@@ -99,21 +93,19 @@ export function ClassScheduleTab({
     onChanged: () => void load(),
   });
 
-  const visible = useMemo(() => {
-    if (!data) return [];
-    const now = new Date(data.now).getTime();
-    if (filter === "all") return data.lessons;
-    if (filter === "upcoming")
-      return data.lessons.filter(
-        (row) => new Date(row.endsAt).getTime() > now || row.status === "DRAFT",
-      );
-    return data.lessons
-      .filter(
-        (row) =>
-          new Date(row.endsAt).getTime() <= now && row.status !== "DRAFT",
-      )
-      .reverse();
-  }, [data, filter]);
+  const now = data ? new Date(data.now).getTime() : 0;
+  const visible = useMemo(
+    () => (data ? filterLessons(data.lessons, filter, now) : []),
+    [data, filter, now],
+  );
+  const counts = useMemo(
+    () => ({
+      upcoming: data ? filterLessons(data.lessons, "upcoming", now).length : 0,
+      past: data ? filterLessons(data.lessons, "past", now).length : 0,
+      all: data?.lessons.length ?? 0,
+    }),
+    [data, now],
+  );
 
   const holidayOf = useMemo(() => holidayLookup(data?.holidays ?? []), [data]);
   // Buổi sắp tới còn hiệu lực rơi vào ngày nghỉ: việc giáo viên cần xem lại.
@@ -290,37 +282,50 @@ export function ClassScheduleTab({
           ) : null
         }
       >
-        <div
-          role="tablist"
-          aria-label={t("m03ScheduleFilter")}
-          className="flex gap-1 border-b px-4 py-2"
-        >
-          {(["upcoming", "past", "all"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={filter === value}
-              onClick={() => setFilter(value)}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                filter === value
-                  ? "bg-secondary font-medium text-secondary-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t(
-                value === "upcoming"
-                  ? "m03ScheduleFilterUpcoming"
-                  : value === "past"
-                    ? "m03ScheduleFilterPast"
-                    : "m03ScheduleFilterAll",
-              )}
-            </button>
-          ))}
+        <div className="border-b px-4 py-2.5">
+          <TimelineFilterBar
+            value={filter}
+            onChange={setFilter}
+            counts={counts}
+          />
         </div>
-        {visible.length === 0 ? (
-          <div className="p-4">
+        <LessonTimeline
+          key={filter}
+          now={now}
+          rows={visible.map((lesson) => {
+            const holiday =
+              lesson.status !== "CANCELLED"
+                ? holidayOf.get(lesson.localOrigin.localDate)
+                : undefined;
+            return {
+              id: lesson.id,
+              code: lesson.code,
+              title: lesson.title,
+              startsAt: lesson.startsAt,
+              endsAt: lesson.endsAt,
+              timezone: lesson.timezone,
+              mode: lesson.mode,
+              place:
+                lesson.mode === "ONLINE"
+                  ? lesson.meetingUrl
+                    ? t("m03ScheduleOnline")
+                    : t("m03ScheduleNoLink")
+                  : lesson.location || t("m03ScheduleInPerson"),
+              status: lesson.status,
+              kind: lesson.kind,
+              note: lesson.cancelReason,
+              badges: holiday ? <HolidayBadge name={holiday} /> : undefined,
+              action: editable ? (
+                <LessonMenu
+                  lesson={lesson}
+                  now={data.now}
+                  canPublish={canPublish}
+                  onAction={(action) => actions.run(action, lesson)}
+                />
+              ) : undefined,
+            };
+          })}
+          empty={
             <MascotNotice
               variant="empty"
               density="compact"
@@ -337,35 +342,8 @@ export function ClassScheduleTab({
                 ) : undefined
               }
             />
-          </div>
-        ) : (
-          <ol className="divide-y">
-            {groupByDay(visible).map((group) => (
-              <li key={group.key} className="grid gap-1 px-4 py-3">
-                <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                  {time.day(group.first.startsAt, group.first.timezone)}
-                </h3>
-                <ul className="grid gap-1">
-                  {group.items.map((lesson) => (
-                    <LessonRow
-                      key={lesson.id}
-                      lesson={lesson}
-                      holiday={
-                        lesson.status !== "CANCELLED"
-                          ? holidayOf.get(lesson.localOrigin.localDate)
-                          : undefined
-                      }
-                      now={data.now}
-                      editable={editable}
-                      canPublish={canPublish}
-                      onAction={(action) => actions.run(action, lesson)}
-                    />
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        )}
+          }
+        />
       </DataPanel>
 
       <RecurrenceDialog
@@ -388,87 +366,49 @@ export function ClassScheduleTab({
   );
 }
 
-function LessonRow({
+/** Menu thao tác của một buổi (sửa, hủy, bù, hoàn thành…). */
+function LessonMenu({
   lesson,
-  holiday,
   now,
-  editable,
   canPublish,
   onAction,
 }: {
   lesson: TeacherLesson;
-  holiday?: string;
   now: string;
-  editable: boolean;
   canPublish: boolean;
   onAction: (action: LessonAction) => void;
 }) {
   const t = useTranslations();
-  const time = useLessonTime();
   const label = useLessonActionLabel();
-  const Icon = lesson.mode === "ONLINE" ? Video : MapPin;
   const items = lessonActions(lesson, { canPublish });
+  if (!items.length) return <span aria-hidden className="size-8 shrink-0" />;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg py-1.5">
-      <span className="w-24 text-sm font-medium tabular-nums">
-        {time.time(lesson.startsAt, lesson.timezone)}–
-        {time.time(lesson.endsAt, lesson.timezone)}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-xs text-muted-foreground">
-            {lesson.code}
-          </span>
-          <span
-            className={cn(
-              "truncate text-sm",
-              lesson.status === "CANCELLED" && "line-through",
-            )}
-          >
-            {lesson.title || t("m03ScheduleUntitled")}
-          </span>
-          <LessonKindBadge kind={lesson.kind} />
-          {holiday ? <HolidayBadge name={holiday} /> : null}
-        </span>
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <Icon aria-hidden className="size-3" />
-          {lesson.mode === "ONLINE"
-            ? lesson.meetingUrl
-              ? t("m03ScheduleOnline")
-              : t("m03ScheduleNoLink")
-            : lesson.location || t("m03ScheduleInPerson")}
-          {lesson.cancelReason ? ` · ${lesson.cancelReason}` : null}
-        </span>
-      </span>
-      <LessonStatusBadge status={lesson.status} />
-      {editable && items.length ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("m03ScheduleActionsFor", { code: lesson.code })}
-              />
-            }
-          >
-            <MoreHorizontal aria-hidden />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            {items.map((action) => (
-              <Fragment key={action}>
-                {DESTRUCTIVE.has(action) ? <DropdownMenuSeparator /> : null}
-                <DropdownMenuItem
-                  variant={DESTRUCTIVE.has(action) ? "destructive" : "default"}
-                  onClick={() => onAction(action)}
-                >
-                  {label(action, lesson, new Date(now).getTime())}
-                </DropdownMenuItem>
-              </Fragment>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
-    </li>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0"
+            aria-label={t("m03ScheduleActionsFor", { code: lesson.code })}
+          />
+        }
+      >
+        <MoreHorizontal aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        {items.map((action) => (
+          <Fragment key={action}>
+            {DESTRUCTIVE.has(action) ? <DropdownMenuSeparator /> : null}
+            <DropdownMenuItem
+              variant={DESTRUCTIVE.has(action) ? "destructive" : "default"}
+              onClick={() => onAction(action)}
+            >
+              {label(action, lesson, new Date(now).getTime())}
+            </DropdownMenuItem>
+          </Fragment>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
