@@ -381,6 +381,83 @@ html[lang="zh-CN"] h3 {
   color: var(--muted-foreground);
 }
 
+.auth-footer p {
+  margin: 0;
+}
+
+.auth-footer-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--muted-foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-footer-link:hover {
+  color: var(--primary);
+}
+
+/* Trang đọc dài công khai (chính sách bảo mật): thẻ rộng, căn trên. */
+.auth-shell-wide .auth-main {
+  justify-content: flex-start;
+}
+
+.auth-shell-wide .auth-card {
+  max-width: 760px;
+  padding: 36px 40px;
+}
+
+.legal-doc {
+  color: var(--foreground);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.legal-doc h1 {
+  margin: 0 0 4px;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.legal-updated {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.legal-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.legal-section {
+  padding-top: 20px;
+}
+
+.legal-section h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.legal-doc p {
+  margin: 0 0 10px;
+}
+
+.legal-doc ul {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.legal-doc li + li {
+  margin-top: 4px;
+}
+
+.legal-doc li::marker {
+  color: var(--primary);
+}
+
 /* Login: a quiet study desk with a small Chinese character seal. */
 .auth-shell-login {
   background:
@@ -873,6 +950,14 @@ textarea.input {
 
   .auth-card {
     padding: 22px 18px;
+  }
+
+  .auth-shell-wide .auth-card {
+    padding: 24px 18px;
+  }
+
+  .legal-doc h1 {
+    font-size: 22px;
   }
 
   .auth-shell-login .auth-card {
