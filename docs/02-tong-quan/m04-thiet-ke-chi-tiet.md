@@ -618,10 +618,10 @@ Mọi màn có `vi`, `en`, `zh-CN`; Sáng/Tối/Theo thiết bị; mobile 390 px
 - **Trang soạn nhật ký** (`/giaovien/nhat-ky/[journalId]`):
   - **Thanh trên cố định:** buổi (mã, ngày giờ, lớp), trạng thái, chỉ báo tự lưu ("Đang lưu…", "Đã lưu 10:42", "Lỗi lưu — Thử lại"). Nút **Xem trước**; nút chính **Đăng** (hoặc **Hẹn giờ đăng** khi chưa tới giờ buổi); menu ⋯: Lưu làm mẫu, Sao chép sang buổi khác, In, Lịch sử, Thu hồi, Xóa.
   - **Thân trang chia mục bằng tab pills:**
-    1. Nội dung lớp: tiêu đề, tóm tắt, mục tiêu, nội dung chính (editor), trọng tâm, ôn tập;
+    1. Nội dung lớp: tiêu đề, tóm tắt, mục tiêu, nội dung chính (editor), trọng tâm, ôn tập — mặc định chỉ hiện tiêu đề và nội dung chính, các mục còn lại thêm bằng nút "+ Thêm mục" (Q14);
     2. Từ vựng (bảng nhập nhanh, thêm dòng bằng Enter, audio từ kho);
     3. Ngữ pháp;
-    4. Tài liệu đính kèm (từ kho / tải lên; hiện trạng thái chia sẻ từng mục);
+    4. Tài liệu: chính là **Tài liệu buổi** của buổi này (Q13) — chọn từ kho, tải lên, thêm liên kết; không còn danh sách đính kèm riêng của nhật ký;
     5. Bài tập ("Sắp có — M05");
     6. **Ghi chú riêng** (khung nền khác màu, biểu tượng khóa, "Học viên không bao giờ thấy phần này", có đánh giá mục tiêu 4 mức).
   - **Hộp thoại Đăng:** liệt kê tài liệu sẽ được chia sẻ cho lớp, ô "Thông báo cho học viên", ô ghi chú thay đổi (khi đăng lại). Nút "Đăng nhật ký".
@@ -759,6 +759,17 @@ Chủ dự án chấp nhận **toàn bộ** phương án ở cột "Quyết đ�
 | Q10 | In/PDF nhật ký                                                                                                                 | Dùng chức năng in của trình duyệt với giao diện in riêng (có "Lưu thành PDF"), không thêm thư viện PDF.                                                                                                                                                            |
 | Q11 | Office đời cũ DOC/XLS/PPT (có thể chứa macro, không kiểm được khi không có máy quét)                                           | **Chặn** tải lên DOC/XLS/PPT, chỉ nhận DOCX/XLSX/PPTX (đã kiểm không có macro); giao diện gợi ý "Lưu lại bằng định dạng mới". Phương án khác: cho tải lên, chỉ cho tải xuống kèm cảnh báo. Đổi danh sách định dạng của quy tắc lưu trữ V1 nên cần chủ dự án duyệt. |
 | Q12 | Workspace bị khóa                                                                                                              | Giáo viên vẫn xem/tải kho của mình (chỉ chặn ghi); học viên bị chặn hết.                                                                                                                                                                                           |
+
+### 18.1 Quyết định bổ sung (10/12/2026)
+
+Chủ dự án duyệt sau khi dùng thử form nhật ký: hai chỗ gắn tài liệu cho cùng một buổi gây rối, và form "Nội dung lớp" hiện quá nhiều ô.
+
+| Mã  | Nội dung                                   | Quyết định                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q13 | Tài liệu của nhật ký và tài liệu của buổi  | **Gộp làm một danh sách: Tài liệu buổi (`LessonDocument`).** Tab "Tài liệu" của trình soạn nhật ký hiện và sửa chính danh sách đó (chọn từ kho, tải lên, thêm liên kết). Học viên thấy tài liệu ở chi tiết buổi, và bài nhật ký hiện lại đúng danh sách đó ở cuối bài. Hệ quả chấp nhận: tài liệu thêm từ nhật ký hiện cho học viên ngay khi buổi đã công bố, không chờ đăng nhật ký. Trình soạn không tạo `JournalAttachment` loại `DOCUMENT` mới; audio từ vựng (`VOCAB_AUDIO`) giữ nguyên. Đính kèm `DOCUMENT` đã có vẫn được đọc/hiển thị và giáo viên chỉ gỡ được (không thêm, không thay phiên bản). Không đổi schema. |
+| Q14 | Form "Nội dung lớp" của trình soạn nhật ký | Mặc định chỉ hiện **Tiêu đề** và **Nội dung chính**. Tóm tắt, Mục tiêu, Trọng tâm, Ôn tập là mục tùy chọn, thêm bằng nút "+ Thêm mục"; mục đã có nội dung luôn hiện. Tab Từ vựng/Ngữ pháp/Tài liệu hiện số mục đã có. Dữ liệu và schema không đổi.                                                                                                                                                                                                                                                                                                                                                                           |
+
+Phía học viên của Q13 (hiện Tài liệu buổi ở cuối bài nhật ký) làm sau khi thay đổi đang dở ở `student-journal-tab.tsx`/`member-documents.tsx` (nhóm tài liệu học viên theo buổi) vào `dev`, để tránh sửa đè.
 
 ## 19. Phát hiện lệch từ M01–M03 cần xử lý trong M04
 
