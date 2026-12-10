@@ -1,4 +1,10 @@
 import { randomUUID } from "node:crypto";
+import sharp from "../../backend/services/node_modules/sharp/dist/index.mjs";
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { activateStudent } from "@qllh/backend/m02";
@@ -7,6 +13,7 @@ import {
   saveJournalDraft,
   publishJournal,
   saveJournalPrivateNote,
+  processUploadedObject,
   issueClassInvitations,
   hashToken,
   m02TokenLink,
@@ -19,6 +26,11 @@ import {
   resetLoopbackSignInLimit,
 } from "../support/m01-fixtures";
 import { m03Class, m03Lesson } from "../support/m03-fixtures";
+import { m04Document, m04Share } from "../support/m04-fixtures";
+import {
+  m04Bucket,
+  m04Storage,
+} from "../../backend/services/src/m04/storage/s3";
 
 const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
@@ -188,6 +200,19 @@ test.beforeAll(async () => {
   ).id;
 });
 test.afterAll(async () => {
+  if (teacher) {
+    const listed = await m04Storage.send(
+      new ListObjectsV2Command({
+        Bucket: m04Bucket(),
+        Prefix: `ws/${teacher.workspaceId}/`,
+      }),
+    );
+    for (const item of listed.Contents ?? [])
+      if (item.Key)
+        await m04Storage.send(
+          new DeleteObjectCommand({ Bucket: m04Bucket(), Key: item.Key }),
+        );
+  }
   await cleanupFixtures(suffix);
   await owner.$disconnect();
 });
@@ -387,4 +412,361 @@ test("hai tab xung đột: xác nhận lưu bản của mình thành nháp mới
   await expect
     .poll(() => owner.journalRevision.count({ where: { journalId } }))
     .toBe(2);
+});
+
+test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên tải tệp", async ({
+  page,
+}, info) => {
+  test.setTimeout(180_000);
+  if (info.project.name === "mobile")
+    await page.setViewportSize({ width: 390, height: 844 });
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const lesson = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    teacherId: teacher.userId,
+    startsAt: new Date("2026-01-05T12:00:00Z"),
+    status: "COMPLETED",
+  });
+  const mediaJournal = await createJournal(actor, lesson.id);
+  await saveJournalDraft(actor, mediaJournal.id, {
+    expectedVersion: 0,
+    draft: {
+      title: "Ảnh và tài liệu lớp",
+      summary: null,
+      objectives: null,
+      body: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Bài có ảnh" }],
+          },
+        ],
+      },
+      keyPoints: null,
+      review: null,
+      vocabulary: [],
+      grammar: [],
+    },
+  });
+  const document = await m04Document(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    name: "Tài liệu cho lớp.pdf",
+  });
+  await m04Storage.send(
+    new PutObjectCommand({
+      Bucket: m04Bucket(),
+      Key: document.asset.derivedObjectKey!,
+      Body: Buffer.concat([
+        Buffer.from("%PDF-1.4\n%%EOF"),
+        Buffer.alloc(986, 32),
+      ]),
+      ContentType: "application/pdf",
+    }),
+  );
+  await m04Share(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    versionId: document.version.id,
+  });
+  await signIn(page);
+  await page.goto(`/giaovien/nhat-ky/${mediaJournal.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Ảnh và tài liệu lớp" }).first(),
+  ).toBeVisible();
+  const png = await sharp({
+    create: { width: 320, height: 180, channels: 3, background: "#137c63" },
+  })
+    .png()
+    .toBuffer();
+  await page
+    .locator('input[type="file"][accept*=".png"]')
+    .setInputFiles({ name: "anh-lop.png", mimeType: "image/png", buffer: png });
+  let assetId = "";
+  await expect
+    .poll(
+      async () => {
+        const image = await owner.journalImage.findFirst({
+          where: { journalId: mediaJournal.id },
+          include: { asset: true },
+        });
+        if (image) assetId = image.assetId;
+        return (
+          image?.asset.status === "UPLOADED" || image?.asset.status === "READY"
+        );
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  if (
+    (await owner.mediaAsset.findUniqueOrThrow({ where: { id: assetId } }))
+      .status === "UPLOADED"
+  )
+    await processUploadedObject({
+      assetId,
+      workspaceId: teacher.workspaceId,
+      requestId: ids.requestId,
+    });
+  await expect(page.locator(`img[src*="${assetId}"]`).first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect
+    .poll(
+      () =>
+        owner.journalRevisionImage.count({
+          where: { revision: { journalId: mediaJournal.id } },
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await page.goto(`/giaovien/nhat-ky/${mediaJournal.id}?tab=tai-lieu`);
+  await page.getByRole("button", { name: "Chọn tài liệu" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Tài liệu cho lớp/ })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Chọn 1 tài liệu" })
+    .click();
+  await expect(page.getByText("Tài liệu cho lớp.pdf").first()).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        owner.journalAttachment.count({
+          where: { revision: { journalId: mediaJournal.id } },
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(1);
+  await page.getByRole("button", { name: "Xem trước" }).first().click();
+  await expect(page.locator(`img[src*="${assetId}"]`).first()).toBeVisible();
+  await expect(page.getByText("Tài liệu cho lớp.pdf").first()).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-vi-light-preview.png`,
+    fullPage: true,
+  });
+  const baseURL = info.project.use.baseURL ?? "http://localhost:3101";
+  await page.context().addCookies([
+    { name: "locale", value: "zh-CN", url: baseURL },
+    { name: "theme", value: "dark", url: baseURL },
+  ]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`/giaovien/nhat-ky/${mediaJournal.id}`);
+  await page.getByRole("button", { name: "预览" }).first().click();
+  await expect(page.locator(`img[src*="${assetId}"]`).first()).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-zh-CN-dark-preview.png`,
+    fullPage: true,
+  });
+  await page.context().addCookies([
+    { name: "locale", value: "vi", url: baseURL },
+    { name: "theme", value: "light", url: baseURL },
+  ]);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`/giaovien/nhat-ky/${mediaJournal.id}`);
+  await page
+    .getByRole("button", { name: "Đăng nhật ký" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Đăng nhật ký" })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await owner.journal.findUniqueOrThrow({
+            where: { id: mediaJournal.id },
+          })
+        ).status,
+    )
+    .toBe("PUBLISHED");
+  await page.context().clearCookies();
+  await resetLoopbackSignInLimit();
+  await page.goto("/hocvien");
+  await page.getByRole("textbox", { name: "Email" }).fill(studentEmail);
+  await page.locator('input[name="password"]').fill(studentPassword);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Đăng nhập", exact: true }),
+  ).toHaveCount(0);
+  await page.goto(`/hocvien/lop-hoc/${membershipId}?tab=nhat-ky`);
+  await expect(
+    page.getByText("Ảnh và tài liệu lớp", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("heading", { name: "Ảnh và tài liệu lớp" })
+    .locator("xpath=ancestor::li[1]")
+    .getByRole("button", { name: "Xem nội dung" })
+    .click();
+  await expect(
+    page
+      .locator(`img[src*="/api/m04/me/journals/${mediaJournal.id}/files/"]`)
+      .first(),
+  ).toBeVisible();
+  const download = page.getByRole("link", { name: "Tải xuống" }).last();
+  await expect(download).toBeVisible();
+  const response = await page.request.get(await download.getAttribute("href")!);
+  expect(response.status()).toBe(200);
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-vi-light-student.png`,
+    fullPage: true,
+  });
+  await page.context().addCookies([
+    { name: "locale", value: "zh-CN", url: baseURL },
+    { name: "theme", value: "dark", url: baseURL },
+  ]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`/hocvien/lop-hoc/${membershipId}?tab=nhat-ky`);
+  await page
+    .getByRole("heading", { name: "Ảnh và tài liệu lớp" })
+    .locator("xpath=ancestor::li[1]")
+    .getByRole("button", { name: "阅读日志" })
+    .click();
+  await expect(
+    page
+      .locator(`img[src*="/api/m04/me/journals/${mediaJournal.id}/files/"]`)
+      .first(),
+  ).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-zh-CN-dark-student.png`,
+    fullPage: true,
+  });
+});
+
+test("hẹn đăng rồi hủy hẹn trong giao diện giáo viên", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  if (info.project.name === "mobile")
+    await page.setViewportSize({ width: 390, height: 844 });
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const startsAt = new Date(
+    Math.ceil((Date.now() + 3_600_000) / 60_000) * 60_000,
+  );
+  const lesson = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    teacherId: teacher.userId,
+    startsAt,
+    status: "SCHEDULED",
+  });
+  const journal = await createJournal(actor, lesson.id);
+  const scheduledDoc = await m04Document(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    name: "Tài liệu hẹn chia sẻ.pdf",
+  });
+  await saveJournalDraft(actor, journal.id, {
+    expectedVersion: 0,
+    draft: {
+      title: "Nhật ký hẹn đăng",
+      summary: null,
+      objectives: null,
+      body: {
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Nội dung hẹn đăng" }],
+          },
+        ],
+      },
+      keyPoints: null,
+      review: null,
+      vocabulary: [],
+      grammar: [],
+    },
+    attachments: [{ kind: "DOCUMENT", versionId: scheduledDoc.version.id }],
+  });
+  await signIn(page);
+  await page.goto(`/giaovien/nhat-ky/${journal.id}`);
+  await page
+    .getByRole("button", { name: "Hẹn giờ đăng" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator('input[type="datetime-local"]')).not.toHaveValue(
+    "",
+  );
+  await expect(dialog.getByText("Tài liệu hẹn chia sẻ.pdf")).toBeVisible();
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByRole("button", { name: "Hẹn giờ đăng" }).click();
+  await expect
+    .poll(async () =>
+      Boolean(
+        (await owner.journal.findUniqueOrThrow({ where: { id: journal.id } }))
+          .scheduledPublishAt,
+      ),
+    )
+    .toBe(true);
+  expect(
+    (await owner.journal.findUniqueOrThrow({ where: { id: journal.id } }))
+      .scheduledShareVersionIds,
+  ).toContain(scheduledDoc.version.id);
+  await expect(page.getByText(/Đã hẹn/).first()).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-vi-light-scheduled.png`,
+    fullPage: true,
+  });
+  await page.goto("/giaovien/nhat-ky");
+  const scheduledRow = page
+    .getByText("Nhật ký hẹn đăng", { exact: true })
+    .first()
+    .locator("xpath=ancestor::li[1]");
+  await expect(scheduledRow.getByText(/Đã hẹn/)).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-vi-light-scheduled-list.png`,
+    fullPage: true,
+  });
+  const baseURL = info.project.use.baseURL ?? "http://localhost:3101";
+  await page.context().addCookies([
+    { name: "locale", value: "zh-CN", url: baseURL },
+    { name: "theme", value: "dark", url: baseURL },
+  ]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`/giaovien/nhat-ky/${journal.id}`);
+  await expect(page.getByText(/已预约/).first()).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-zh-CN-dark-scheduled.png`,
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "取消预约" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "取消预约" })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (await owner.journal.findUniqueOrThrow({ where: { id: journal.id } }))
+          .scheduledPublishAt,
+    )
+    .toBeNull();
 });

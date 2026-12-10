@@ -1,5 +1,22 @@
 # M04 — Nhật ký phía Codex
 
+## 10/12/2026 — Nối nhật ký với tệp thật (`feat/m04-journal-media`)
+
+- Đã nối `JOURNAL_IMAGE` vào hook giữ chỗ để tạo `JournalImage`, khóa hàng nhật ký khi kiểm giới hạn 20 ảnh; ảnh bị từ chối/hủy được gỡ liên kết để trả lại vị trí. Editor tải ảnh qua transport, đưa `imageId` vào JSON sau khi tệp `READY`.
+- Đã thêm route tệp học viên theo nhật ký: kiểm projection `member_journals`, đối chiếu ảnh của bản đăng hoặc chia sẻ đính kèm, rồi dùng `serveMemberObject`. Bản xem giáo viên và học viên hiển thị ảnh, audio, tài liệu với quyền tải xuống.
+- Test tích hợp dùng PostgreSQL và RustFS thật cho ảnh, giới hạn 21 ảnh, ảnh chưa `READY`, quyền tải của học viên, lớp khác và workspace khóa.
+- Sau khi PR `feat/m04-worker` vào `dev`, đã gộp `dev` và mở route nhận lịch hẹn. Trang soạn có nút chính Hẹn giờ đăng trước giờ buổi, hộp chọn giờ/xác nhận chia sẻ, chip giờ hẹn và nút Hủy hẹn; bảng nhật ký cũng hiện giờ hẹn. Service chặn lịch hẹn khi ảnh chưa `READY`.
+- Kiểm thử sau khi gộp worker: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (248 ca), `pnpm build`, `pnpm test:integration tests/integration/m04-journal.test.ts` (11 ca) và E2E Nhật ký (10 ca desktop/mobile, vi/Sáng và zh-CN/Tối cho màn media/hẹn giờ, axe serious/critical bằng 0) đều PASS. Ảnh ở `tests/e2e/screenshots/m04-journal-media-*`.
+
+### Yêu cầu
+
+1. **Storage cần export hàm sao chép đối tượng ảnh nhật ký kèm dự trữ quota theo transaction.** Hiện `storage/index.ts` không export hàm này; `copyObject` ở `storage/s3.ts` chỉ sao chép byte, không dự trữ quota, tạo asset mới hay xử lý rollback. Phần `createJournal`/`copyJournal` còn chặn ảnh bằng `IMAGE_COPY_REQUIRES_STORAGE` cho tới khi nền cung cấp hợp đồng này. Không gọi S3 trực tiếp trong journal.
+2. **Editor dùng chung cần node ảnh tạm có tiến độ nội tuyến.** `M04RichTextEditor` hiện chỉ gọi `onImageUpload(file)` và chèn node sau khi promise trả `imageId`, nên phần Nhật ký không thể giữ một khung ảnh đúng kích thước trong nội dung trước khi `READY`. UI hiện có khung tiến độ phủ trên editor, không làm thay đổi kích thước editor, nhưng cần component dùng chung hỗ trợ placeholder ngay vị trí chèn để đáp ứng đầy đủ thiết kế 5.1.
+
+### Chưa làm, lý do
+
+- Sao chép nhật ký/buổi bù có ảnh chờ hàm storage ở yêu cầu 1.
+
 ## 10/12/2026
 
 Đã tạo nhánh `feat/m04-journal` từ `origin/dev` sau PR #64, gộp PR #65 vào nhánh và đối chiếu hợp đồng cập nhật.

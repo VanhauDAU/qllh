@@ -13,7 +13,7 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { MascotLoader } from "@/features/mascot";
-import { useJournalDate, useJournalText } from "./text";
+import { useJournalDate, useJournalScheduleTime, useJournalText } from "./text";
 
 export type ClassJournalTabProps = { classId: string; readOnly: boolean };
 type Row = {
@@ -45,6 +45,7 @@ export function JournalList({
 }) {
   const t = useJournalText();
   const date = useJournalDate();
+  const scheduleTime = useJournalScheduleTime();
   const errorText = useErrorText();
   const idem = useIdempotencyKey();
   const router = useRouter();
@@ -78,7 +79,8 @@ export function JournalList({
   const todos = rows.filter(
     (row) =>
       new Date(row.startsAt).getTime() <= Date.now() &&
-      (!row.journal || row.journal.status === "DRAFT"),
+      (!row.journal ||
+        (row.journal.status === "DRAFT" && !row.journal.scheduledPublishAt)),
   ).length;
 
   async function create(lessonId: string) {
@@ -173,7 +175,13 @@ export function JournalList({
                   : state === "DRAFT"
                     ? t("draft")
                     : state === "SCHEDULED"
-                      ? t("scheduled")
+                      ? t("scheduledAt").replace(
+                          "{time}",
+                          scheduleTime(
+                            row.journal!.scheduledPublishAt!,
+                            row.timezone,
+                          ),
+                        )
                       : state === "PUBLISHED"
                         ? t("published")
                         : t("unpublished");

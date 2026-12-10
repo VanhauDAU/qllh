@@ -37,18 +37,22 @@ import {
   mapM04UniqueViolation,
   measureLimits,
   memberJournalById,
+  memberAccess,
   memberJournals,
   nextJournalCode,
   normalizeJournalContent,
   parseJournalDraft,
   recordCompletionMaterial,
   registerPurposeGuard,
+  memberDocumentByShare,
   revisionToDraft,
   studentReadTransaction,
   syncRevisionImages,
   teacherTransaction,
   workspaceIsActive,
 } from "../shared";
+import { registerObjectHooks } from "../storage/hooks";
+import { serveMemberObject, type ServeMode } from "../storage/serve";
 
 type Tx = Prisma.TransactionClient;
 const json = (value: unknown) => value as Prisma.InputJsonValue;
@@ -337,13 +341,72 @@ export async function getJournal(actor: M01Actor, journalId: string) {
             },
           },
           classroom: { select: { name: true, status: true } },
-          draftRevision: { include: { attachments: true } },
-          publishedRevision: { include: { attachments: true } },
+          draftRevision: {
+            include: {
+              attachments: {
+                include: {
+                  docVersion: {
+                    select: {
+                      assetId: true,
+                      bytes: true,
+                      document: { select: { name: true } },
+                      asset: { select: { status: true, formatGroup: true } },
+                    },
+                  },
+                  share: { select: { id: true } },
+                },
+              },
+            },
+          },
+          publishedRevision: {
+            include: {
+              attachments: {
+                include: {
+                  docVersion: {
+                    select: {
+                      assetId: true,
+                      bytes: true,
+                      document: { select: { name: true } },
+                      asset: { select: { status: true, formatGroup: true } },
+                    },
+                  },
+                  share: { select: { id: true } },
+                },
+              },
+            },
+          },
+          images: { select: { id: true, assetId: true } },
           privateNote: true,
         },
       });
       if (!row) throw m04Error("JOURNAL_NOT_FOUND");
-      return row;
+      const safeRevision = (revision: typeof row.draftRevision) =>
+        revision && {
+          ...revision,
+          attachments: revision.attachments.map((item) => ({
+            ...item,
+            docVersion: {
+              ...item.docVersion,
+              bytes:
+                item.docVersion.bytes === null
+                  ? null
+                  : Number(item.docVersion.bytes),
+            },
+          })),
+        };
+      const unsharedVersionIds = row.draftRevision
+        ? await listUnsharedVersions(
+            { tx, workspaceId },
+            row.classId,
+            row.draftRevision.attachments.map((item) => item.versionId),
+          )
+        : [];
+      return {
+        ...row,
+        unsharedVersionIds,
+        draftRevision: safeRevision(row.draftRevision),
+        publishedRevision: safeRevision(row.publishedRevision),
+      };
     },
   );
 }
@@ -1056,6 +1119,19 @@ export async function scheduleJournal(
       assertPublishableContent(draft, {
         hasAttachments: row.draftRevision.attachments.length > 0,
       });
+      const imageIds = collectImageIds(draft.body);
+      if (imageIds.length) {
+        const ready = await tx.journalImage.count({
+          where: {
+            workspaceId,
+            journalId,
+            id: { in: imageIds },
+            asset: { status: "READY" },
+          },
+        });
+        if (ready !== imageIds.length)
+          throw m04Error("OBJECT_NOT_READY", { imageIds });
+      }
       const ids = row.draftRevision.attachments.map((item) => item.versionId);
       await assertVersionsReady({ tx, workspaceId }, ids);
       const missing = await listUnsharedVersions(
@@ -1141,9 +1217,22 @@ export async function getStudentJournals(
       .normalize("NFD")
       .replace(/\p{M}/gu, "")
       .toLocaleLowerCase();
-    return term
+    const visible = term
       ? rows.filter((row) => row.searchText.toLocaleLowerCase().includes(term))
       : rows;
+    const result = [];
+    for (const row of visible) {
+      const attachments = [];
+      for (const item of row.attachments)
+        attachments.push({
+          ...item,
+          assetId:
+            (await memberDocumentByShare(tx, membershipId, item.shareId))
+              ?.assetId ?? null,
+        });
+      result.push({ ...row, attachments });
+    }
+    return result;
   });
 }
 
@@ -1159,13 +1248,100 @@ export async function getStudentJournal(
       journalIdSchema.parse(journalId),
     );
     if (!row) throw m04Error("JOURNAL_NOT_FOUND");
-    return row;
+    const attachments = [];
+    for (const item of row.attachments)
+      attachments.push({
+        ...item,
+        assetId:
+          (await memberDocumentByShare(tx, membershipId, item.shareId))
+            ?.assetId ?? null,
+      });
+    return { ...row, attachments };
   });
 }
+
+/** Chỉ phục vụ object nằm trong projection của bản nhật ký học viên đọc được. */
+export async function serveStudentJournalFile(
+  actor: M01Actor,
+  input: { membershipId: string; journalId: string; assetId: string },
+  options: { mode: ServeMode; range: string | null },
+) {
+  const { membershipId, journalId, assetId } = input;
+  if (!membershipId || !journalId || !assetId)
+    throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  const access = await studentReadTransaction(actor, async (tx) => {
+    const row = await memberJournalById(tx, membershipId, journalId);
+    if (!row) return null;
+    const member = await memberAccess(tx, membershipId);
+    if (!member || member.mode === "NONE") return null;
+    const shares = [];
+    for (const item of row.attachments)
+      shares.push(await memberDocumentByShare(tx, membershipId, item.shareId));
+    const attachment = shares.find((item) => item?.assetId === assetId);
+    return {
+      workspaceId: member.workspaceId,
+      imageIds: row.imageIds,
+      allowDownload: attachment?.allowDownload ?? false,
+      attachmentFound: Boolean(attachment),
+    };
+  });
+  if (!access) throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  const imageFound = await m04SystemWorkspaceTransaction(
+    access.workspaceId,
+    actor.requestId,
+    async (tx) =>
+      await tx.journalImage.findFirst({
+        where: {
+          workspaceId: access.workspaceId,
+          journalId,
+          OR: [{ assetId }, { id: assetId }],
+          id: { in: access.imageIds },
+        },
+        select: { assetId: true },
+      }),
+  );
+  if (!imageFound && !access.attachmentFound)
+    throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  return serveMemberObject(
+    actor,
+    {
+      membershipId,
+      assetId: imageFound?.assetId ?? assetId,
+      allowDownload: !imageFound && access.allowDownload,
+    },
+    options,
+  );
+}
+
+registerObjectHooks("JOURNAL_IMAGE", {
+  async onReserved(tx, ctx) {
+    if (!ctx.context.journalId || !ctx.uploaderId)
+      throw m04Error("JOURNAL_NOT_FOUND");
+    await tx.journalImage.create({
+      data: {
+        workspaceId: ctx.workspaceId,
+        journalId: ctx.context.journalId,
+        assetId: ctx.assetId,
+        createdById: ctx.uploaderId,
+      },
+    });
+  },
+  async onCancelled(tx, ctx) {
+    await tx.journalImage.deleteMany({
+      where: { workspaceId: ctx.workspaceId, assetId: ctx.assetId },
+    });
+  },
+  async onRejected(tx, ctx) {
+    await tx.journalImage.deleteMany({
+      where: { workspaceId: ctx.workspaceId, assetId: ctx.assetId },
+    });
+  },
+});
 
 registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
   const journalId = ctx.context.journalId;
   if (!journalId) throw m04Error("JOURNAL_NOT_FOUND");
+  await tx.$queryRaw`SELECT id FROM "Journal" WHERE id = ${journalId} AND "workspaceId" = ${ctx.workspaceId} FOR UPDATE`;
   const row = await tx.journal.findFirst({
     where: { id: journalId, workspaceId: ctx.workspaceId },
     select: {
@@ -1173,7 +1349,16 @@ registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
       draftRevisionId: true,
       classroom: { select: { status: true } },
       lesson: { select: { status: true } },
-      images: { select: { id: true } },
+      images: {
+        where: {
+          asset: {
+            status: {
+              in: ["PENDING", "UPLOADED", "SCANNING", "FAILED", "READY"],
+            },
+          },
+        },
+        select: { id: true },
+      },
     },
   });
   if (

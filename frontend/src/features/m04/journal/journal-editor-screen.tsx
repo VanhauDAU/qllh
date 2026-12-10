@@ -18,6 +18,16 @@ import { toast } from "@qllh/ui/components/sonner";
 import { RichTextView } from "@qllh/ui/components/rich-text/rich-text-view";
 import { M04RichTextEditor } from "@/features/m04/shared/rich-text";
 import {
+  browserTransportDeps,
+  precheckFile,
+  UploadJob,
+} from "@/features/m04/shared/upload-transport";
+import { useUploadReason } from "@/features/m04/shared/upload-reason";
+import { FilePreview } from "@/features/m04/shared/file-preview";
+import { formatBytes } from "@/lib/format";
+import { useLocale } from "next-intl";
+import type { FormatGroup } from "@qllh/domain";
+import {
   DocumentPicker,
   type PickedVersion,
 } from "@/features/m04/library/document-picker";
@@ -28,7 +38,7 @@ import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { SectionTabs } from "@/features/portals/shared/section-tabs";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
-import { useJournalDate, useJournalText } from "./text";
+import { useJournalDate, useJournalScheduleTime, useJournalText } from "./text";
 import "./journal-print.css";
 
 type Word = {
@@ -64,6 +74,15 @@ type Attachment = {
   position: number;
   vocabKey: string | null;
   id?: string;
+  docVersion?: {
+    assetId: string | null;
+    bytes: bigint | number | null;
+    asset: { status: string; formatGroup: FormatGroup | null } | null;
+    document: { name: string };
+  };
+  share?: { id: string } | null;
+  group?: FormatGroup;
+  bytes?: number | null;
 };
 type Revision = Draft & {
   id: string;
@@ -92,6 +111,8 @@ type Journal = {
   draftRevision: Revision | null;
   publishedRevision: Revision | null;
   privateNote: PrivateNote | null;
+  images: Array<{ id: string; assetId: string }>;
+  unsharedVersionIds: string[];
 };
 const EMPTY: Draft = {
   title: "",
@@ -114,10 +135,17 @@ const PRIVATE: PrivateNote = {
   objectiveStatus: "NOT_ASSESSED",
 };
 const newKey = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+const localDateTime = (value: number) => {
+  const date = new Date(value - new Date(value).getTimezoneOffset() * 60_000);
+  return date.toISOString().slice(0, 16);
+};
 
 export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const t = useJournalText();
+  const uploadReason = useUploadReason();
+  const locale = useLocale();
   const date = useJournalDate();
+  const scheduleTime = useJournalScheduleTime();
   const errorText = useErrorText();
   const idem = useIdempotencyKey();
   const router = useRouter();
@@ -140,12 +168,18 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [picker, setPicker] = useState(false);
   const [audioKey, setAudioKey] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [unscheduleOpen, setUnscheduleOpen] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState("");
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [previewMobile, setPreviewMobile] = useState(false);
+  const [newImages, setNewImages] = useState<Record<string, string>>({});
+  const [imageProgress, setImageProgress] = useState<number | null>(null);
+  const [filePreview, setFilePreview] = useState<Attachment | null>(null);
   const lessonChoices = useApiQuery<
     Array<{
       id: string;
@@ -163,6 +197,78 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [newExamples, setNewExamples] = useState<Record<string, string>>({});
   const generation = useRef(0);
   const saving = useRef(false);
+  const resolveImageSrc = useCallback(
+    (imageId: string) => {
+      const assetId =
+        newImages[imageId] ??
+        row?.images?.find((item) => item.id === imageId)?.assetId;
+      return assetId ? `/api/m04/files/${encodeURIComponent(assetId)}` : null;
+    },
+    [newImages, row],
+  );
+  const attachmentName = (item: Attachment) =>
+    item.docVersion?.document.name ?? item.caption ?? t("documents");
+  const attachmentGroup = (item: Attachment) =>
+    item.docVersion?.asset?.formatGroup ?? item.group ?? null;
+  const attachmentBytes = (item: Attachment) =>
+    item.docVersion?.bytes ?? item.bytes ?? null;
+  const attachmentSrc = (item: Attachment) =>
+    item.docVersion?.assetId
+      ? `/api/m04/files/${encodeURIComponent(item.docVersion.assetId)}`
+      : `/api/m04/versions/${encodeURIComponent(item.versionId)}/file`;
+  const attachmentStatus = (item: Attachment) => {
+    const status = item.docVersion?.asset?.status;
+    if (status === "FAILED" || status === "REJECTED") return "fileError";
+    if (status && status !== "READY") return "processing";
+    return item.share ||
+      (item.docVersion &&
+        row &&
+        !row.unsharedVersionIds.includes(item.versionId))
+      ? "shared"
+      : "pendingShare";
+  };
+  const onImageUpload = useCallback(
+    async (file: File) => {
+      const checked = precheckFile(file, "JOURNAL_IMAGE");
+      if (!checked.ok) {
+        toast.error(uploadReason(checked.code, checked.details));
+        return null;
+      }
+      const job = new UploadJob(
+        file,
+        { purpose: "JOURNAL_IMAGE", context: { journalId } },
+        browserTransportDeps(),
+        (snapshot) => {
+          setImageProgress(
+            snapshot.phase === "uploading"
+              ? Math.round(
+                  (snapshot.loaded / Math.max(snapshot.total, 1)) * 100,
+                )
+              : snapshot.phase === "processing"
+                ? 100
+                : null,
+          );
+        },
+      );
+      const snapshot = await job.start();
+      setImageProgress(null);
+      const result = snapshot.result;
+      if (snapshot.phase !== "ready" || !result?.imageId) {
+        toast.error(
+          snapshot.code
+            ? uploadReason(snapshot.code, snapshot.details)
+            : t("imageUploadFailed"),
+        );
+        return null;
+      }
+      setNewImages((current) => ({
+        ...current,
+        [result.imageId!]: result.uploadId,
+      }));
+      return { imageId: result.imageId };
+    },
+    [uploadReason, journalId, t],
+  );
 
   useEffect(() => {
     if (!row) return;
@@ -339,6 +445,65 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     return result;
   }
 
+  function openSchedule() {
+    if (!row) return;
+    setScheduleAt(
+      localDateTime(
+        Math.max(Date.now() + 120_000, new Date(row.lesson.startsAt).getTime()),
+      ),
+    );
+    setShareIds(row.unsharedVersionIds);
+    setScheduleOpen(true);
+  }
+
+  async function schedule() {
+    if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
+    if (dirty && !(await save()))
+      return { ok: false as const, code: "JOURNAL_DRAFT_STALE" };
+    const at = new Date(scheduleAt);
+    if (!Number.isFinite(at.getTime()))
+      return { ok: false as const, code: "JOURNAL_TOO_EARLY" };
+    const latest = await apiRequest<Journal>(`/api/m04/journals/${journalId}`);
+    if (!latest.ok) return latest;
+    if (latest.data.version !== row.version)
+      return { ok: false as const, code: "STALE_VERSION" };
+    setShareIds(latest.data.unsharedVersionIds);
+    const result = await apiRequest<{ scheduledPublishAt: string }>(
+      `/api/m04/journals/${journalId}/schedule`,
+      {
+        method: "POST",
+        body: {
+          expectedVersion: row.version,
+          scheduledPublishAt: at.toISOString(),
+          confirmShareVersionIds: latest.data.unsharedVersionIds,
+          notify,
+        },
+      },
+    );
+    if (!result.ok) {
+      if (result.code === "SHARES_CONFIRMATION_REQUIRED")
+        setShareIds((result.details?.versionIds as string[]) ?? []);
+      return result;
+    }
+    setScheduleOpen(false);
+    setShareIds([]);
+    await query.refetch();
+    return result;
+  }
+
+  async function unschedule() {
+    if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
+    const result = await apiRequest(
+      `/api/m04/journals/${journalId}/unschedule`,
+      {
+        method: "POST",
+        body: { expectedVersion: row.version },
+      },
+    );
+    if (result.ok) await query.refetch();
+    return result;
+  }
+
   async function startEdit() {
     if (!row) return;
     const result = await apiRequest(`/api/m04/journals/${journalId}/edit`, {
@@ -390,12 +555,31 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     { id: "ghi-chu", label: t("privateNote"), icon: LockKeyhole },
   ];
   const statusLabel = row.scheduledPublishAt
-    ? t("scheduled")
+    ? t("scheduledAt").replace(
+        "{time}",
+        scheduleTime(row.scheduledPublishAt, row.lesson.timezone),
+      )
     : row.status === "PUBLISHED"
       ? t("published")
       : row.status === "UNPUBLISHED"
         ? t("unpublished")
         : t("draft");
+  const needsSchedule =
+    isEditable &&
+    !row.scheduledPublishAt &&
+    row.classroom.status === "ACTIVE" &&
+    new Date(row.lesson.startsAt).getTime() > Date.now();
+  const mainActionLabel = row.scheduledPublishAt
+    ? t("unschedule")
+    : needsSchedule
+      ? t("schedule")
+      : t("publish");
+  const mainAction = () =>
+    row.scheduledPublishAt
+      ? setUnscheduleOpen(true)
+      : needsSchedule
+        ? openSchedule()
+        : setPublishOpen(true);
   return (
     <div className="min-w-0 pb-36 sm:pb-0">
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
@@ -409,7 +593,10 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
                 {draft.title || row.code}
               </h1>
-              <StatusBadge status={row.status} label={statusLabel} />
+              <StatusBadge
+                status={row.scheduledPublishAt ? "SCHEDULED" : row.status}
+                label={statusLabel}
+              />
             </div>
           </div>
           <span aria-live="polite" className="text-xs text-muted-foreground">
@@ -445,9 +632,9 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
           {isEditable && (
             <Button
               className="hidden min-h-11 sm:inline-flex"
-              onClick={() => setPublishOpen(true)}
+              onClick={mainAction}
             >
-              {t("publish")}
+              {mainActionLabel}
             </Button>
           )}
           <details className="relative">
@@ -504,14 +691,35 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
             {draft.objectives && (
               <p className="whitespace-pre-wrap">{draft.objectives}</p>
             )}
-            <RichTextView content={draft.body} resolveImageSrc={() => null} />
+            <RichTextView
+              content={draft.body}
+              resolveImageSrc={resolveImageSrc}
+            />
             {draft.vocabulary.length > 0 && (
               <section>
                 <h3 className="font-semibold">{t("vocabulary")}</h3>
                 <ul>
                   {draft.vocabulary.map((item) => (
-                    <li key={item.key}>
+                    <li key={item.key} className="py-2">
                       {item.hanzi} · {item.pinyin} · {item.meaning}
+                      {(() => {
+                        const audio = attachments.find(
+                          (entry) =>
+                            entry.kind === "VOCAB_AUDIO" &&
+                            entry.vocabKey === item.key,
+                        );
+                        return (
+                          audio && (
+                            <audio
+                              controls
+                              preload="none"
+                              className="mt-1 h-11 w-full max-w-sm"
+                              src={attachmentSrc(audio)}
+                              aria-label={`${t("audio")} ${item.hanzi}`}
+                            />
+                          )
+                        );
+                      })()}
                     </li>
                   ))}
                 </ul>
@@ -537,6 +745,30 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                     </li>
                   ))}
                 </ul>
+              </section>
+            )}
+            {attachments.some((item) => item.kind === "DOCUMENT") && (
+              <section className="space-y-2">
+                <h3 className="font-semibold">{t("attachments")}</h3>
+                {attachments
+                  .filter((item) => item.kind === "DOCUMENT")
+                  .map((item) => (
+                    <div
+                      key={item.versionId}
+                      className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border p-3"
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        {attachmentName(item)}
+                      </span>
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={() => setFilePreview(item)}
+                      >
+                        {t("preview")}
+                      </Button>
+                    </div>
+                  ))}
               </section>
             )}
           </div>
@@ -576,18 +808,34 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                     onChange={(v) => change({ objectives: v })}
                     disabled={!isEditable}
                   />
-                  <div className="space-y-2">
+                  <div className="relative space-y-2">
                     <h3 className="text-sm font-medium">{t("body")}</h3>
+                    {imageProgress !== null && (
+                      <div
+                        className="absolute inset-x-2 top-12 z-10 flex h-28 items-center justify-center rounded-xl border bg-muted/80 text-sm font-medium backdrop-blur-sm"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {t("uploadingImage").replace(
+                          "{percent}",
+                          String(imageProgress),
+                        )}
+                      </div>
+                    )}
                     {isEditable ? (
                       <M04RichTextEditor
                         value={draft.body}
                         onChange={(body) => change({ body })}
-                        resolveImageSrc={() => null}
+                        resolveImageSrc={resolveImageSrc}
+                        onImageUpload={onImageUpload}
+                        onPasteExternalImage={() =>
+                          toast.info(t("externalImage"))
+                        }
                       />
                     ) : (
                       <RichTextView
                         content={draft.body}
-                        resolveImageSrc={() => null}
+                        resolveImageSrc={resolveImageSrc}
                       />
                     )}
                   </div>
@@ -690,14 +938,30 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                           }
                         />
                         <div className="sm:col-span-3 flex flex-wrap items-center gap-2 text-sm">
-                          <span>
-                            {t("audio")}:{" "}
-                            {attachments.find(
+                          {(() => {
+                            const audio = attachments.find(
                               (item) =>
                                 item.kind === "VOCAB_AUDIO" &&
                                 item.vocabKey === word.key,
-                            )?.caption ?? "—"}
-                          </span>
+                            );
+                            const src = audio && attachmentSrc(audio);
+                            return audio ? (
+                              <div className="min-w-0 flex-1">
+                                <span>{attachmentName(audio)}</span>
+                                {src && (
+                                  <audio
+                                    controls
+                                    preload="none"
+                                    className="mt-1 h-11 w-full max-w-sm"
+                                    src={src}
+                                    aria-label={`${t("audio")} ${word.hanzi}`}
+                                  />
+                                )}
+                              </div>
+                            ) : (
+                              <span>{t("audio")}: —</span>
+                            );
+                          })()}
                           {isEditable &&
                             row.classroom.status !== "COMPLETED" && (
                               <Button
@@ -969,29 +1233,75 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                       ? t("publishConfirm")
                       : t("noDocuments")}
                   </p>
-                  {attachments.map((item) => (
-                    <div
-                      key={`${item.kind}:${item.versionId}:${item.vocabKey ?? ""}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-                    >
-                      <span>{item.caption || item.versionId}</span>
-                      {isEditable && (
-                        <Button
-                          variant="ghost"
-                          className="min-h-11"
-                          onClick={() =>
-                            removeAttachment(
-                              (other) =>
-                                other.versionId === item.versionId &&
-                                other.kind === item.kind,
-                            )
-                          }
-                        >
-                          {t("removeAttachment")}
-                        </Button>
-                      )}
-                    </div>
-                  ))}
+                  {attachments
+                    .filter((item) => item.kind === "DOCUMENT")
+                    .map((item) => (
+                      <div
+                        key={`${item.kind}:${item.versionId}`}
+                        className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium">
+                            {attachmentName(item)}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {attachmentGroup(item) ?? ""}
+                            {attachmentBytes(item) != null
+                              ? ` · ${formatBytes(Number(attachmentBytes(item)), locale)}`
+                              : ""}
+                          </p>
+                        </div>
+                        <StatusBadge
+                          status={attachmentStatus(item)}
+                          label={t(attachmentStatus(item))}
+                        />
+                        <details className="relative">
+                          <summary
+                            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border"
+                            aria-label={t("more")}
+                          >
+                            ⋯
+                          </summary>
+                          <div className="absolute right-0 z-10 mt-1 grid min-w-40 rounded-lg border bg-popover p-1 shadow-lg">
+                            <Button
+                              variant="ghost"
+                              className="justify-start"
+                              onClick={() => setFilePreview(item)}
+                            >
+                              {t("preview")}
+                            </Button>
+                            {isEditable &&
+                              row.classroom.status !== "COMPLETED" && (
+                                <Button
+                                  variant="ghost"
+                                  className="justify-start"
+                                  onClick={() => {
+                                    setAudioKey(null);
+                                    setPicker(true);
+                                  }}
+                                >
+                                  {t("replaceVersion")}
+                                </Button>
+                              )}
+                            {isEditable && (
+                              <Button
+                                variant="ghost"
+                                className="justify-start"
+                                onClick={() =>
+                                  removeAttachment(
+                                    (other) =>
+                                      other.versionId === item.versionId &&
+                                      other.kind === item.kind,
+                                  )
+                                }
+                              >
+                                {t("removeAttachment")}
+                              </Button>
+                            )}
+                          </div>
+                        </details>
+                      </div>
+                    ))}
                   {isEditable && row.classroom.status !== "COMPLETED" && (
                     <Button
                       variant="outline"
@@ -1071,11 +1381,8 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
       )}
       {isEditable && (
         <div className="fixed inset-x-0 bottom-20 z-20 border-t bg-background p-3 sm:hidden">
-          <Button
-            className="min-h-11 w-full"
-            onClick={() => setPublishOpen(true)}
-          >
-            {t("publish")}
+          <Button className="min-h-11 w-full" onClick={mainAction}>
+            {mainActionLabel}
           </Button>
         </div>
       )}
@@ -1092,7 +1399,7 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
             <p className="whitespace-pre-wrap">{draft.objectives}</p>
           </section>
         )}
-        <RichTextView content={draft.body} resolveImageSrc={() => null} />
+        <RichTextView content={draft.body} resolveImageSrc={resolveImageSrc} />
         {draft.keyPoints && (
           <section className="mt-5">
             <h2 className="font-semibold">{t("keyPoints")}</h2>
@@ -1170,6 +1477,8 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               caption: item.name,
               position: attachments.length + index,
               vocabKey: audioKey,
+              group: item.group,
+              bytes: item.bytes,
             })),
           ]);
           generation.current++;
@@ -1177,6 +1486,20 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
           setPicker(false);
           setAudioKey(null);
         }}
+      />
+      <FilePreview
+        open={Boolean(filePreview)}
+        onOpenChange={(open) => {
+          if (!open) setFilePreview(null);
+        }}
+        name={filePreview ? attachmentName(filePreview) : ""}
+        group={filePreview ? attachmentGroup(filePreview) : null}
+        src={filePreview ? attachmentSrc(filePreview) : null}
+        downloadHref={
+          filePreview && attachmentSrc(filePreview)
+            ? `${attachmentSrc(filePreview)}?download=1`
+            : null
+        }
       />
       <ActionDialog
         open={staleOpen}
@@ -1259,6 +1582,69 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
           />
         )}
       </ActionDialog>
+      <ActionDialog
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        title={t("schedule")}
+        description={t("scheduleHint")}
+        submitLabel={t("schedule")}
+        reason={false}
+        onSubmit={schedule}
+      >
+        <label
+          className="grid gap-2 text-sm font-medium"
+          htmlFor="journal-schedule-at"
+        >
+          {t("scheduleAtField")}
+          <Input
+            id="journal-schedule-at"
+            type="datetime-local"
+            className="min-h-11"
+            min={localDateTime(
+              Math.max(Date.now(), new Date(row.lesson.startsAt).getTime()),
+            )}
+            value={scheduleAt}
+            onChange={(event) => setScheduleAt(event.target.value)}
+            required
+          />
+        </label>
+        {attachments.length > 0 && (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium">{t("scheduleShareTitle")}</p>
+            <ul className="list-inside list-disc">
+              {attachments
+                .filter(
+                  (item) =>
+                    !shareIds.length || shareIds.includes(item.versionId),
+                )
+                .map((item) => (
+                  <li key={item.versionId}>{attachmentName(item)}</li>
+                ))}
+            </ul>
+            <label className="flex items-start gap-2">
+              <input type="checkbox" required className="mt-1" />
+              {t("scheduleShareConfirm")}
+            </label>
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(event) => setNotify(event.target.checked)}
+          />
+          {t("notify")}
+        </label>
+      </ActionDialog>
+      <ActionDialog
+        open={unscheduleOpen}
+        onOpenChange={setUnscheduleOpen}
+        title={t("unschedule")}
+        description={t("unscheduleHint")}
+        submitLabel={t("unschedule")}
+        reason={false}
+        onSubmit={unschedule}
+      />
       <ActionDialog
         open={unpublishOpen}
         onOpenChange={setUnpublishOpen}
