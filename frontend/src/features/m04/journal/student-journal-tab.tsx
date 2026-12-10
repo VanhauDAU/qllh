@@ -191,7 +191,7 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                 >
                   <span
                     className={cn(
-                      "grid w-14 shrink-0 justify-items-center rounded-xl border py-1.5 leading-none",
+                      "grid w-14 shrink-0 justify-items-center rounded-xl border py-1.5 leading-none whitespace-nowrap",
                       open
                         ? "border-primary bg-primary text-primary-foreground"
                         : "bg-background",

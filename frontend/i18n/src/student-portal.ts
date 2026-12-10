@@ -4,6 +4,12 @@
  */
 export const studentPortal = {
   vi: {
+    lessonTimelineDocuments: "{count, plural, other {# tài liệu của buổi này}}",
+    studentDocumentsLessonFilter: "Đang xem tài liệu của buổi {lesson}",
+    studentDocumentsShowAll: "Xem tất cả",
+    studentDocumentsLesson: "Buổi học",
+    studentDocumentsShared: "Tài liệu dùng chung",
+    studentDocumentsSharedHint: "Dùng cho cả khóa, không gắn với buổi nào",
     lessonTimelineShowMore: "{count, plural, other {Xem thêm # buổi}}",
     lessonTimelineStatTotal: "Tổng số buổi",
     lessonTimelineStatDone: "Đã học",
@@ -73,6 +79,13 @@ export const studentPortal = {
     studentDocumentsCount: "{count, plural, other {# tài liệu}}",
   },
   en: {
+    lessonTimelineDocuments:
+      "{count, plural, one {# file for this lesson} other {# files for this lesson}}",
+    studentDocumentsLessonFilter: "Showing files for lesson {lesson}",
+    studentDocumentsShowAll: "Show all",
+    studentDocumentsLesson: "Lesson",
+    studentDocumentsShared: "General materials",
+    studentDocumentsSharedHint: "For the whole course, not tied to a lesson",
     lessonTimelineShowMore:
       "{count, plural, one {Show # more lesson} other {Show # more lessons}}",
     lessonTimelineStatTotal: "Total lessons",
@@ -144,6 +157,12 @@ export const studentPortal = {
       "{count, plural, one {# document} other {# documents}}",
   },
   "zh-CN": {
+    lessonTimelineDocuments: "{count, plural, other {本节课 # 份资料}}",
+    studentDocumentsLessonFilter: "正在查看课次 {lesson} 的资料",
+    studentDocumentsShowAll: "查看全部",
+    studentDocumentsLesson: "课次",
+    studentDocumentsShared: "通用资料",
+    studentDocumentsSharedHint: "适用于整个课程，不属于某一节课",
     lessonTimelineShowMore: "{count, plural, other {再显示 # 节}}",
     lessonTimelineStatTotal: "总课时",
     lessonTimelineStatDone: "已上",

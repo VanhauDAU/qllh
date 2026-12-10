@@ -2,9 +2,15 @@
 
 import { useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CalendarArrowDown, Video } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarArrowDown,
+  Paperclip,
+  Video,
+} from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
 import { useErrorText } from "@/lib/api-client";
+import { QueryLink } from "@/features/portals/shared/query-link";
 import { useApiQuery } from "@/lib/api-query";
 import {
   NativeSelect,
@@ -83,6 +89,17 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   const data = query.data ?? null;
   const error = !data && query.error ? errorText(query.error.code) : null;
   const now = data ? new Date(data.now).getTime() : 0;
+  // Cùng URL với tab Tài liệu nên dùng chung cache; lỗi thì bỏ qua huy hiệu.
+  const documents = useApiQuery<{
+    items: Array<{ lessons: Array<{ id: string }> }>;
+  }>(`/api/m04/me/documents?${new URLSearchParams({ membershipId })}`);
+  const documentCount = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const item of documents.data?.items ?? [])
+      for (const lesson of item.lessons)
+        count.set(lesson.id, (count.get(lesson.id) ?? 0) + 1);
+    return count;
+  }, [documents.data]);
 
   const visible = useMemo(
     () => (data ? filterLessons(data.lessons, filter, now) : []),
@@ -163,12 +180,31 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
           status: row.status,
           kind: row.kind,
           note: row.cancelReason,
-          badges: row.conflict ? (
-            <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
-              <AlertTriangle aria-hidden className="size-3" />
-              {t("m03ScheduleStudentConflict")}
-            </span>
-          ) : undefined,
+          badges: (
+            <>
+              {row.conflict ? (
+                <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
+                  <AlertTriangle aria-hidden className="size-3" />
+                  {t("m03ScheduleStudentConflict")}
+                </span>
+              ) : null}
+              {documentCount.get(row.id) && row.status !== "CANCELLED" ? (
+                <QueryLink
+                  href={`?tab=tai-lieu&lessonId=${encodeURIComponent(row.id)}`}
+                  aria-label={t("lessonTimelineDocuments", {
+                    count: documentCount.get(row.id)!,
+                  })}
+                  title={t("lessonTimelineDocuments", {
+                    count: documentCount.get(row.id)!,
+                  })}
+                  className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-primary/10 px-2 text-xs font-medium text-primary transition-colors hover:bg-primary/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <Paperclip aria-hidden className="size-3" />
+                  {documentCount.get(row.id)}
+                </QueryLink>
+              ) : null}
+            </>
+          ),
           action: joinable(data, row, now) ? (
             <JoinButton lessonId={row.id} size="sm" />
           ) : undefined,

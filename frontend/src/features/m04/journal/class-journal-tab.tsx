@@ -114,7 +114,7 @@ function JournalRow({
         cancelled && "opacity-60",
       )}
     >
-      <span className="grid w-12 shrink-0 justify-items-center rounded-lg border bg-background py-1 leading-none">
+      <span className="grid w-14 shrink-0 justify-items-center rounded-lg border bg-background py-1 leading-none whitespace-nowrap">
         <span className="text-[10px] font-medium text-muted-foreground uppercase">
           {part({ month: "short" })}
         </span>
