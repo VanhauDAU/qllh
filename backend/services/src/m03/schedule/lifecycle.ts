@@ -11,6 +11,64 @@ export const CLASS_COMPLETED_REASON = "CLASS_COMPLETED";
 
 registerCompletionEffect({
   key: "m03.schedule",
+  // Thiết kế M03 mục 8.13: completion-preview cảnh báo số buổi tương lai bị
+  // hủy và số buổi đã qua chưa điểm danh/chưa hoàn thành — không chặn.
+  async preview({ tx, workspaceId, classId, now }) {
+    const [futureScheduled, futureDrafts, pastUnrecorded, pastUncompleted] =
+      await Promise.all([
+        tx.lesson.count({
+          where: {
+            workspaceId,
+            classId,
+            startsAt: { gt: now },
+            status: "SCHEDULED",
+          },
+        }),
+        tx.lesson.findMany({
+          where: {
+            workspaceId,
+            classId,
+            startsAt: { gt: now },
+            status: "DRAFT",
+          },
+          select: { id: true },
+        }),
+        tx.lesson.count({
+          where: {
+            workspaceId,
+            classId,
+            startsAt: { lte: now },
+            status: { in: ["SCHEDULED", "COMPLETED"] },
+            attendanceVersion: 0,
+          },
+        }),
+        tx.lesson.count({
+          where: {
+            workspaceId,
+            classId,
+            endsAt: { lte: now },
+            status: "SCHEDULED",
+          },
+        }),
+      ]);
+    // Nháp có buổi bù trỏ tới thì giữ lại (giống onComplete).
+    const kept = futureDrafts.length
+      ? await tx.lesson.findMany({
+          where: {
+            workspaceId,
+            makeupForId: { in: futureDrafts.map((row) => row.id) },
+          },
+          select: { makeupForId: true },
+          distinct: ["makeupForId"],
+        })
+      : [];
+    return {
+      lessonsToCancel: futureScheduled,
+      draftsToRemove: futureDrafts.length - kept.length,
+      lessonsWithoutAttendance: pastUnrecorded,
+      lessonsNotCompleted: pastUncompleted,
+    };
+  },
   async onComplete({ tx, workspaceId, classId, now, actorId, requestId }) {
     const future = await tx.lesson.findMany({
       where: {

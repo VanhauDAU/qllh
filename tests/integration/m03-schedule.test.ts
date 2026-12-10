@@ -10,6 +10,7 @@ import {
   cancelLesson,
   completeClass,
   completeLesson,
+  completionPreview,
   createHoliday,
   createLesson,
   createSchedule,
@@ -680,6 +681,15 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
     });
     const fresh = await owner.classroom.findUniqueOrThrow({
       where: { id: klass.id },
+    });
+    // Mục 8.13: preview báo trước số buổi bị hủy/xóa, không chặn.
+    const preview = await completionPreview(teacher(a), klass.id);
+    expect(preview.effects).toContain("m03.schedule");
+    expect(preview.warnings).toMatchObject({
+      lessonsToCancel: 3,
+      draftsToRemove: 3,
+      lessonsWithoutAttendance: 0,
+      lessonsNotCompleted: 0,
     });
     await completeClass(teacher(a), klass.id, {
       completionMode: "RESULTS_ONLY",

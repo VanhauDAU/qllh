@@ -27,7 +27,8 @@ type Result = {
   voidedAt: string | null;
   eligible: boolean;
   canDispute: boolean;
-  disputes: { status: string; response: string | null }[];
+  /** Mới nhất trước (API sắp theo `createdAt` giảm dần). */
+  disputes: { id: string; status: string; response: string | null }[];
 };
 type Absence = {
   id: string;
@@ -131,6 +132,18 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
     toast.success(t("m03AttendanceSaved"));
     void load();
   }
+  async function withdrawDispute(id: string) {
+    const r = await apiRequest(`/api/m03/me/disputes/${id}/withdraw`, {
+      body: { membershipId },
+    });
+    if (!r.ok) {
+      toast.error(errorText(r.code));
+      void load();
+      return;
+    }
+    toast.success(t("m03AttendanceDisputeWithdrawDone"));
+    void load();
+  }
   if (!lessons || !results)
     return <LoadingError error={error} onRetry={() => void load()} />;
   return (
@@ -163,6 +176,8 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
           <div className="divide-y">
             {valid.map((r) => {
               const lesson = lessons.lessons.find((l) => l.id === r.lessonId);
+              const latest = r.disputes[0];
+              const open = latest?.status === "OPEN";
               return (
                 <div
                   key={r.id}
@@ -183,27 +198,47 @@ export function MemberAttendanceSection({ membershipId }: MemberSectionProps) {
                     {r.studentNote && (
                       <p className="text-sm">{r.studentNote}</p>
                     )}
-                    {!r.canDispute && (
+                    {latest ? (
+                      <p
+                        className={cn(
+                          "text-sm",
+                          open
+                            ? "font-medium text-amber-700 dark:text-amber-300"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {open
+                          ? t("m03AttendanceDisputePending")
+                          : latest.status === "WITHDRAWN"
+                            ? t("m03AttendanceDisputeWithdrawn")
+                            : latest.response
+                              ? t("m03AttendanceTeacherReply", {
+                                  response: latest.response,
+                                })
+                              : null}
+                      </p>
+                    ) : null}
+                    {!r.canDispute && !open && (
                       <p className="text-sm text-muted-foreground">
                         {t("m03AttendanceDisputeExpired")}
                       </p>
                     )}
-                    {r.disputes.length > 0 && (
-                      <p className="text-sm text-muted-foreground">
-                        {r.disputes[0]?.response ??
-                          t("m03AttendanceDisputesOpen")}
-                      </p>
-                    )}
                   </div>
-                  {r.canDispute &&
-                    !r.disputes.some((d) => d.status === "OPEN") && (
-                      <Button
-                        variant="outline"
-                        onClick={() => setDisputeId(r.id)}
-                      >
-                        {t("m03AttendanceOpenDispute")}
-                      </Button>
-                    )}
+                  {open ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => void withdrawDispute(latest.id)}
+                    >
+                      {t("m03AttendanceDisputeWithdraw")}
+                    </Button>
+                  ) : r.canDispute ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => setDisputeId(r.id)}
+                    >
+                      {t("m03AttendanceOpenDispute")}
+                    </Button>
+                  ) : null}
                 </div>
               );
             })}

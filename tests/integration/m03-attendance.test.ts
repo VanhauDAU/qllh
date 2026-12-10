@@ -8,7 +8,12 @@ import {
   submitAbsences,
   listMyAbsences,
   attendanceMatrix,
+  listMyAttendance,
+  openMyDispute,
   provisionTeacher,
+  resolveDispute,
+  saveAttendancePrivateNote,
+  withdrawMyDispute,
 } from "@qllh/services";
 import {
   cleanupFixtures,
@@ -179,5 +184,98 @@ describe("M03 điểm danh, báo vắng và race", () => {
       matrix.rows[0]?.cells.find((c) => c.lessonId === second.id)?.status,
     ).toBeNull();
     expect(results.some((r) => r.status === "fulfilled")).toBe(true);
+  });
+  it("đối soát: rút, trả lời kèm sửa kết quả trong một lệnh; ghi chú nội bộ không lộ cho học viên", async () => {
+    const mine = await listMyAttendance(studentActor(), member.id);
+    const result = mine.find((r) => r.lessonId === pastLesson)!;
+    expect(result.status).toBe("PRESENT");
+    const lessonBefore = await owner.lesson.findUniqueOrThrow({
+      where: { id: pastLesson },
+    });
+
+    const first = await openMyDispute(studentActor(), {
+      membershipId: member.id,
+      attendanceId: result.id,
+      body: "Em vào muộn 10 phút",
+    });
+    await withdrawMyDispute(studentActor(), first.id, {
+      membershipId: member.id,
+    });
+    await expect(
+      withdrawMyDispute(studentActor(), first.id, { membershipId: member.id }),
+    ).rejects.toMatchObject({ code: "DISPUTE_NOT_OPEN" });
+    await expect(
+      resolveDispute(teacherActor(), first.id, {
+        changed: false,
+        response: "Giữ nguyên",
+      }),
+    ).rejects.toMatchObject({ code: "DISPUTE_NOT_OPEN" });
+
+    const second = await openMyDispute(studentActor(), {
+      membershipId: member.id,
+      attendanceId: result.id,
+      body: "Em vào muộn 10 phút",
+    });
+    // Sửa mà không đổi gì → lỗi, cả transaction (kể cả đóng đối soát) rollback.
+    await expect(
+      resolveDispute(teacherActor(), second.id, {
+        changed: true,
+        response: "Đã xem",
+        correction: { status: "PRESENT" },
+      }),
+    ).rejects.toMatchObject({ code: "ATTENDANCE_UNCHANGED" });
+    // "Đã sửa" khi kết quả chưa được sửa sau lúc mở đối soát → từ chối.
+    await expect(
+      resolveDispute(teacherActor(), second.id, {
+        changed: true,
+        response: "Đã sửa",
+      }),
+    ).rejects.toMatchObject({ code: "CORRECTION_REASON_REQUIRED" });
+
+    const resolved = await resolveDispute(teacherActor(), second.id, {
+      changed: true,
+      response: "Đúng là em vào muộn, thầy đã sửa.",
+      correction: { status: "LATE", lateMinutes: 10 },
+    });
+    expect(resolved.status).toBe("RESOLVED_CHANGED");
+    const corrected = await owner.attendance.findUniqueOrThrow({
+      where: { id: result.id },
+      include: { revisions: { orderBy: { version: "desc" }, take: 1 } },
+    });
+    expect(corrected).toMatchObject({ status: "LATE", lateMinutes: 10 });
+    expect(corrected.revisions[0]).toMatchObject({
+      kind: "CORRECTED",
+      reason: "Đúng là em vào muộn, thầy đã sửa.",
+    });
+    expect(
+      (await owner.lesson.findUniqueOrThrow({ where: { id: pastLesson } }))
+        .attendanceVersion,
+    ).toBe(lessonBefore.attendanceVersion + 1);
+    await expect(
+      resolveDispute(teacherActor(), second.id, {
+        changed: false,
+        response: "Lần hai",
+      }),
+    ).rejects.toMatchObject({ code: "DISPUTE_NOT_OPEN" });
+
+    const note = await saveAttendancePrivateNote(teacherActor(), result.id, {
+      body: "Ghi chú nội bộ: hay vào muộn",
+      expectedVersion: null,
+    });
+    expect(note.version).toBe(0);
+    await expect(
+      saveAttendancePrivateNote(teacherActor(), result.id, {
+        body: "Ghi đè từ tab cũ",
+        expectedVersion: null,
+      }),
+    ).rejects.toMatchObject({ code: "ATTENDANCE_STALE" });
+    const view = await getLessonAttendance(teacherActor(), pastLesson);
+    expect(view.roster[0]?.attendance?.privateNote).toEqual({
+      body: "Ghi chú nội bộ: hay vào muộn",
+      version: 0,
+    });
+    expect(
+      JSON.stringify(await listMyAttendance(studentActor(), member.id)),
+    ).not.toContain("hay vào muộn");
   });
 });

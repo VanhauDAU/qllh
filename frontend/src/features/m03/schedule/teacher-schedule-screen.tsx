@@ -378,6 +378,10 @@ export function TeacherScheduleScreen() {
             currentClass?.status === "DRAFT"
           }
           canPublish={currentClass?.status === "ACTIVE"}
+          canTakeAttendance={
+            currentClass?.status === "ACTIVE" ||
+            currentClass?.status === "COMPLETED"
+          }
           now={Date.now()}
           onOpenChange={(open) => !open && setSelected(null)}
           onAction={(action) => {

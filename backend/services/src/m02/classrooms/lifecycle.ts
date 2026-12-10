@@ -11,6 +11,7 @@ import {
   completionEffectKeys,
   M02_EVENTS,
   m02Error,
+  previewCompletionEffects,
   registerCompletionEffect,
   runCompletionEffects,
   runReopenEffects,
@@ -115,6 +116,7 @@ export async function completionPreview(actor: M02Actor, classId: string) {
         where: { workspaceId, id: classId },
       });
       if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
+      const now = await dbNow(tx);
       const [applications, invitations, holds, memberships] = await Promise.all(
         [
           tx.application.count({
@@ -149,6 +151,13 @@ export async function completionPreview(actor: M02Actor, classId: string) {
         holds,
         memberships,
         effects: completionEffectKeys(),
+        // Cảnh báo của các milestone sau (không chặn kết thúc lớp).
+        warnings: await previewCompletionEffects({
+          tx,
+          workspaceId,
+          classId,
+          now,
+        }),
       };
     },
   );

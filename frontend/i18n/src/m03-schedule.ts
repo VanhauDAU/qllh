@@ -263,6 +263,25 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "Lớp học hiện không hoạt động.",
     m03ScheduleLobbyAccountInactive: "Tài khoản của bạn hiện không hoạt động.",
     m03ScheduleBackToSchedule: "Về lịch học",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, other {# buổi sắp tới đã công bố sẽ bị hủy và học viên được báo.}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, other {# buổi nháp sắp tới sẽ bị xóa.}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, other {# buổi đã diễn ra chưa được điểm danh.}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, other {# buổi đã qua chưa đánh dấu hoàn thành.}}",
+    m03ScheduleTakeAttendance: "Điểm danh",
+    m03ScheduleAttendanceNotYet: "Điểm danh mở khi buổi học bắt đầu.",
+    m03ScheduleNote: "Ghi chú riêng",
+    m03ScheduleNoteHint:
+      "Chỉ giáo viên trong lớp thấy. Học viên không thấy ghi chú này.",
+    m03ScheduleNotePlaceholder: "Ví dụ: nhắc lại bài 3, mang tài liệu in…",
+    m03ScheduleNoteSave: "Lưu ghi chú",
+    m03ScheduleNoteSaved: "Đã lưu ghi chú",
+    m03ScheduleNoteStale:
+      "Ghi chú vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
+    m03ScheduleNoteCount: "{count}/{max} ký tự",
   },
   en: {
     m03ScheduleLessons: "Lessons",
@@ -529,6 +548,25 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "This class is not active.",
     m03ScheduleLobbyAccountInactive: "Your account is not active.",
     m03ScheduleBackToSchedule: "Back to schedule",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, one {# upcoming published lesson will be cancelled and students notified.} other {# upcoming published lessons will be cancelled and students notified.}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, one {# upcoming draft lesson will be deleted.} other {# upcoming draft lessons will be deleted.}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, one {# past lesson has no attendance yet.} other {# past lessons have no attendance yet.}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, one {# past lesson is not marked as taught.} other {# past lessons are not marked as taught.}}",
+    m03ScheduleTakeAttendance: "Take attendance",
+    m03ScheduleAttendanceNotYet: "Attendance opens when the lesson starts.",
+    m03ScheduleNote: "Private note",
+    m03ScheduleNoteHint:
+      "Only teachers of this class can see it. Students cannot.",
+    m03ScheduleNotePlaceholder: "E.g. revise unit 3, bring printed handouts…",
+    m03ScheduleNoteSave: "Save note",
+    m03ScheduleNoteSaved: "Note saved",
+    m03ScheduleNoteStale:
+      "The note was changed elsewhere. The latest version has been loaded.",
+    m03ScheduleNoteCount: "{count}/{max} characters",
   },
   "zh-CN": {
     m03ScheduleLessons: "课次",
@@ -764,5 +802,22 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "该班级当前未开课。",
     m03ScheduleLobbyAccountInactive: "您的账号当前不可用。",
     m03ScheduleBackToSchedule: "返回课表",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, other {# 节已发布的后续课次将被取消，并通知学员。}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, other {# 节后续草稿课次将被删除。}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, other {# 节已上过的课次尚未点名。}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, other {# 节已过去的课次尚未标记为已上课。}}",
+    m03ScheduleTakeAttendance: "点名",
+    m03ScheduleAttendanceNotYet: "课次开始后才能点名。",
+    m03ScheduleNote: "私人备注",
+    m03ScheduleNoteHint: "仅本班老师可见，学员看不到。",
+    m03ScheduleNotePlaceholder: "例如：复习第 3 课，带打印资料…",
+    m03ScheduleNoteSave: "保存备注",
+    m03ScheduleNoteSaved: "备注已保存",
+    m03ScheduleNoteStale: "备注已在其他地方被修改，已载入最新版本。",
+    m03ScheduleNoteCount: "{count}/{max} 个字符",
   },
 } as const;
