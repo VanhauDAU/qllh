@@ -26,6 +26,8 @@ type NotificationItem = {
     count: number | null;
     /** M03: giờ bắt đầu buổi (ISO), hiển thị theo múi giờ người xem. */
     startsAt?: string | null;
+    /** M04: mã buổi hiển thị (B003). */
+    code?: string | null;
   };
   readAt: string | null;
   createdAt: string;
@@ -90,6 +92,21 @@ const M03_ATTENDANCE_KINDS = new Set([
   "attendance_warning",
 ]);
 
+/** Loại thông báo M04 (tài liệu, nhật ký, lưu trữ) — chuỗi `m04Notify_*`. */
+const M04_KINDS = new Set([
+  "document_shared",
+  "journal_published",
+  "journal_republished",
+  "journal_unpublished",
+  "journal_hidden_lesson_cancelled",
+  "journal_schedule_failed",
+  "object_rejected",
+  "object_failed",
+  "quota_80",
+  "quota_90",
+  "quota_100",
+]);
+
 const POLL_MS = 60_000;
 
 /**
@@ -145,7 +162,9 @@ export function NotificationBell() {
             minute: "2-digit",
           })
         : "",
+      code: item.params.code ?? "",
     };
+    if (M04_KINDS.has(item.kind)) return t(`m04Notify_${item.kind}`, values);
     if (M03_KINDS.has(item.kind))
       return t(`m03ScheduleNotify_${item.kind}`, values);
     if (M03_ATTENDANCE_KINDS.has(item.kind))

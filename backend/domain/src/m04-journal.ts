@@ -470,11 +470,35 @@ export function normalizeJournalContent(
 }
 
 /** Nội dung đã sạch tuyệt đối (khi đăng): chuẩn hóa không bỏ gì và giống hệt đầu vào. */
+/**
+ * So sánh JSON theo cấu trúc, bỏ qua thứ tự khóa: PostgreSQL `jsonb` sắp lại
+ * khóa đối tượng nên `JSON.stringify` của bản đọc từ DB khác bản gốc.
+ */
+export function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+      return false;
+    return a.every((item, index) => sameJsonValue(item, b[index]));
+  }
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  // Khóa mang `undefined` không có trong JSON nên coi như vắng mặt.
+  const keys = (value: Record<string, unknown>) =>
+    Object.keys(value).filter((key) => value[key] !== undefined);
+  const leftKeys = keys(left);
+  if (leftKeys.length !== keys(right).length) return false;
+  return leftKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      sameJsonValue(left[key], right[key]),
+  );
+}
+
 export function isCleanJournalContent(raw: unknown) {
   const { content, removed } = normalizeJournalContent(raw);
-  return (
-    removed.length === 0 && JSON.stringify(content) === JSON.stringify(raw)
-  );
+  return removed.length === 0 && sameJsonValue(content, raw);
 }
 
 // ---------------------------------------------------------------------------
