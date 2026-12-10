@@ -50,11 +50,16 @@ export function useVersionLine() {
   const t = useTranslations();
   const locale = useLocale();
   const groupLabel = useGroupLabel();
-  return (version: VersionView | null, options: { number?: boolean } = {}) => {
+  return (
+    version: VersionView | null,
+    options: { number?: boolean; bytes?: boolean } = {},
+  ) => {
     if (!version) return "";
     return [
       groupLabel(version.group),
-      version.bytes !== null && version.group !== "LINK"
+      options.bytes !== false &&
+      version.bytes !== null &&
+      version.group !== "LINK"
         ? formatBytes(version.bytes, locale)
         : null,
       options.number === false

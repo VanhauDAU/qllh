@@ -3,11 +3,23 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   // next-intl là dependency của frontend; alias để test component dùng cùng một bản.
   resolve: {
-    alias: {
-      "next-intl": fileURLToPath(
-        new URL("./frontend/node_modules/next-intl", import.meta.url),
-      ),
-    },
+    alias: [
+      {
+        find: "next-intl",
+        replacement: fileURLToPath(
+          new URL("./frontend/node_modules/next-intl", import.meta.url),
+        ),
+      },
+      // Component frontend dùng `next/*` và alias `@/` (frontend/tsconfig.json).
+      {
+        find: /^next\//,
+        replacement: `${fileURLToPath(new URL("./frontend/node_modules/next/", import.meta.url))}`,
+      },
+      {
+        find: /^@\//,
+        replacement: `${fileURLToPath(new URL("./frontend/src/", import.meta.url))}`,
+      },
+    ],
   },
   test: {
     include: ["tests/unit/**/*.test.{ts,tsx}"],

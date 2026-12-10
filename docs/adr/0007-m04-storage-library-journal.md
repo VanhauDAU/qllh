@@ -27,7 +27,7 @@ Ngày 10/12/2026 chủ dự án quyết định:
    - kiểm tra chữ ký byte và cấu trúc tối thiểu;
    - OOXML không được có macro (`vbaProject.bin`);
    - ảnh luôn xử lý lại, bỏ EXIF/GPS;
-   - phục vụ với `nosniff` + `CSP: sandbox`, Office/CSV luôn tải xuống.
+   - phục vụ với `nosniff` + `CSP: sandbox`; Office/CSV không để trình duyệt tự mở (xem bổ sung 10/12/2026).
 
    `scanResult = SKIPPED_SCAN_DISABLED` để quét bù nếu sau này có máy quét. ClamAV trong Compose local thành profile tùy chọn; test không phụ thuộc ClamAV.
 
@@ -45,3 +45,14 @@ Ngày 10/12/2026 chủ dự án quyết định:
 - Bucket cần CORS `ExposeHeaders: ETag` cho multipart.
 - Cần sửa nền M01–M03: dự trữ ảnh lớp, đối soát byte, xóa buổi nháp tính phụ thuộc nhật ký/tài liệu, áp dụng `CompletionMode` (thiết kế mục 19).
 - Muốn bật lại máy quét sau này: thêm dịch vụ quét, đặt `VIRUS_SCANNER`, chạy job quét bù các đối tượng `SKIPPED_SCAN_DISABLED`. Cần ADR mới.
+
+## Bổ sung 10/12/2026 — Xem trước Office/CSV trên trình duyệt
+
+Chủ dự án duyệt cho xem trước DOCX, XLSX, PPTX và CSV ngay trong hộp thoại xem trước, thay cho "Office/CSV luôn tải xuống" (Q07).
+
+- Giao diện tải byte qua route tệp có kiểm quyền (`inline`), tự giải nén ZIP bằng `DecompressionStream` và đọc XML bằng `DOMParser`, rồi vẽ lại thành phần tử React. Không `innerHTML`, không chạy macro/trường động, không nhúng trình xem bên ngoài (Office Online cần URL công khai nên bị loại).
+- Không thêm dependency (giữ M04-D13). Bộ đọc chỉ tải khi mở loại tệp này.
+- Hiển thị đơn giản hóa: Word (tiêu đề, đậm/nghiêng, danh sách, bảng, ảnh, liên kết http/https/mailto), Excel (trang tính, giá trị đã lưu, ngày, ô gộp; không tính lại công thức), PowerPoint (hộp chữ, ảnh, bảng chữ, màu nền đơn; không hiệu ứng/SmartArt/biểu đồ), CSV (bảng). Có ghi chú "bố cục có thể khác bản gốc".
+- Giới hạn chống treo máy: tệp > 60 MB, mục ZIP giải nén > 64 MB hoặc tổng > 256 MB thì không xem trước; bảng hiện tối đa 2.000 dòng × 100 cột; Word tối đa 5.000 khối; PowerPoint tối đa 300 trang.
+- Máy chủ vẫn `nosniff` + `CSP: sandbox`; Office/CSV nay thuộc nhóm xem trước được nên chia sẻ "chỉ xem trước" (`allowDownload = false`) áp dụng được cho các định dạng này.
+- Chuyển đổi Office → PDF phía máy chủ (`STORAGE-028`) vẫn ngoài phạm vi.

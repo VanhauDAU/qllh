@@ -66,6 +66,8 @@ export type FolderNode = {
   depth: number;
   documentCount: number;
   version: number;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 async function mapFolderErrors<T>(work: () => Promise<T>) {
@@ -112,6 +114,8 @@ export async function listFolderTree(actor: M02Actor) {
           depth: folder.depth,
           documentCount: byFolder.get(folder.id) ?? 0,
           version: folder.version,
+          createdAt: folder.createdAt,
+          updatedAt: folder.updatedAt,
         })),
       };
     },
