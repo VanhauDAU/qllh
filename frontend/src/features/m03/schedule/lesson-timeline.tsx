@@ -35,6 +35,8 @@ export type TimelineRow = {
   badges?: React.ReactNode;
   /** Nút bên phải (vào lớp, menu thao tác). */
   action?: React.ReactNode;
+  /** Có: bấm ngày + nội dung buổi để mở chi tiết buổi. */
+  onOpen?: () => void;
 };
 
 const PAGE = 10;
@@ -199,77 +201,79 @@ export function LessonTimeline({
                     next && "bg-accent/40",
                   )}
                 >
-                  <div
-                    className={cn(
-                      "grid w-12 shrink-0 justify-items-center rounded-lg border py-1 leading-none",
-                      today
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "bg-background",
-                      (past || cancelled) && !today && "opacity-60",
-                    )}
-                  >
-                    <span
+                  <OpenArea onOpen={row.onOpen}>
+                    <div
                       className={cn(
-                        "text-[10px] font-medium uppercase",
-                        !today && "text-muted-foreground",
+                        "grid w-12 shrink-0 justify-items-center rounded-lg border py-1 leading-none",
+                        today
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "bg-background",
+                        (past || cancelled) && !today && "opacity-60",
                       )}
                     >
-                      {time.weekdayShort(row.startsAt, row.timezone)}
-                    </span>
-                    <span className="mt-0.5 text-lg font-semibold tabular-nums">
-                      {time.dayOfMonth(row.startsAt, row.timezone)}
-                    </span>
-                  </div>
-                  <div
-                    className={cn(
-                      "min-w-0 flex-1",
-                      (past || cancelled) && "text-muted-foreground",
-                    )}
-                  >
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
                         className={cn(
-                          "text-sm font-semibold tabular-nums",
-                          cancelled && "line-through",
+                          "text-[10px] font-medium uppercase",
+                          !today && "text-muted-foreground",
                         )}
                       >
-                        {time.time(row.startsAt, row.timezone)}–
-                        {time.time(row.endsAt, row.timezone)}
+                        {time.weekdayShort(row.startsAt, row.timezone)}
                       </span>
-                      {live ? (
-                        <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                          {t("m03LessonOngoing")}
+                      <span className="mt-0.5 text-lg font-semibold tabular-nums">
+                        {time.dayOfMonth(row.startsAt, row.timezone)}
+                      </span>
+                    </div>
+                    <div
+                      className={cn(
+                        "min-w-0 flex-1",
+                        (past || cancelled) && "text-muted-foreground",
+                      )}
+                    >
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className={cn(
+                            "text-sm font-semibold tabular-nums",
+                            cancelled && "line-through",
+                          )}
+                        >
+                          {time.time(row.startsAt, row.timezone)}–
+                          {time.time(row.endsAt, row.timezone)}
                         </span>
-                      ) : next ? (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-                          {t("m03ScheduleNextLesson")}
-                        </span>
-                      ) : null}
-                      <LessonKindBadge kind={row.kind} />
-                      {row.badges}
-                    </p>
-                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="truncate">
-                        {row.title ? (
-                          <span
-                            className={cn(
-                              "font-medium",
-                              !past && !cancelled && "text-foreground",
-                            )}
-                          >
-                            {row.title} ·{" "}
+                        {live ? (
+                          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                            {t("m03LessonOngoing")}
+                          </span>
+                        ) : next ? (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                            {t("m03ScheduleNextLesson")}
                           </span>
                         ) : null}
-                        <span className="font-mono">{row.code}</span>
-                      </span>
-                      <span aria-hidden>·</span>
-                      <Icon aria-hidden className="size-3.5 shrink-0" />
-                      <span className="truncate">
-                        {row.place}
-                        {row.note ? ` · ${row.note}` : null}
-                      </span>
-                    </p>
-                  </div>
+                        <LessonKindBadge kind={row.kind} />
+                        {row.badges}
+                      </p>
+                      <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="truncate">
+                          {row.title ? (
+                            <span
+                              className={cn(
+                                "font-medium",
+                                !past && !cancelled && "text-foreground",
+                              )}
+                            >
+                              {row.title} ·{" "}
+                            </span>
+                          ) : null}
+                          <span className="font-mono">{row.code}</span>
+                        </span>
+                        <span aria-hidden>·</span>
+                        <Icon aria-hidden className="size-3.5 shrink-0" />
+                        <span className="truncate">
+                          {row.place}
+                          {row.note ? ` · ${row.note}` : null}
+                        </span>
+                      </p>
+                    </div>
+                  </OpenArea>
                   {row.status !== "SCHEDULED" ? (
                     <span className="shrink-0">
                       <LessonStatusBadge status={row.status} />
@@ -295,5 +299,31 @@ export function LessonTimeline({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Vùng ngày + nội dung của một buổi: là nút mở chi tiết khi có `onOpen`,
+ * nếu không chỉ là khung bố cục. Nút thao tác bên phải nằm ngoài vùng này.
+ */
+function OpenArea({
+  onOpen,
+  children,
+}: {
+  onOpen?: () => void;
+  children: React.ReactNode;
+}) {
+  if (!onOpen)
+    return (
+      <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
+    );
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="-mx-2 -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {children}
+    </button>
   );
 }
