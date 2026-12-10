@@ -66,6 +66,14 @@ export const optionalApplicationFields = [
   "questions",
 ] as const;
 
+/**
+ * Hình thức tính học phí của lớp (quyết định chủ dự án 10/12/2026): số tiền là
+ * trọn khóa, mỗi tháng, mỗi buổi hoặc mỗi gói nhiều buổi. Lời mời và khoản
+ * phải thu chụp lại cùng số tiền.
+ */
+export const feeUnits = ["COURSE", "MONTH", "SESSION", "PACKAGE"] as const;
+export type FeeUnit = (typeof feeUnits)[number];
+
 // Giới hạn cố định M02 theo SRS (không cấu hình được) — đơn vị byte thập phân
 export const M02_LIMITS = {
   nameMin: 2,
@@ -76,6 +84,7 @@ export const M02_LIMITS = {
   classNoteMax: 5000,
   classImageBytes: 5_000_000, // STORAGE-012: MB thập phân
   feeMaxDigits: 15,
+  feePackageSessionsMax: 200,
   plannedSessionsMax: 500,
   applicantNameMin: 2,
   applicantNameMax: 100,

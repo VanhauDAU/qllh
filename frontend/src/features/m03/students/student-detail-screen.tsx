@@ -38,7 +38,11 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
-import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
+import type { FeeUnit } from "@qllh/domain/client";
+import {
+  AdmissionBadge,
+  useFeeText,
+} from "@/features/m02/admissions/admission-badge";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { CorrectionDialog } from "./correction-dialog";
 import { StudentAttendanceTab } from "../attendance/student-attendance-tab";
@@ -54,7 +58,12 @@ export type Member = {
   joinedAt: string;
   endedAt: string | null;
   version: number;
-  fee: { originalFee: string; currency: string } | null;
+  fee: {
+    originalFee: string;
+    unit: FeeUnit;
+    packageSessions: number | null;
+    currency: string;
+  } | null;
   changes: {
     id: string;
     fromStatus: string | null;
@@ -329,6 +338,7 @@ function MemberCard({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const feeText = useFeeText();
   const day = (value: string) =>
     format.dateTime(new Date(value), {
       dateStyle: "medium",
@@ -345,11 +355,11 @@ function MemberCard({
     {
       label: t("m03StudentsFeeSnapshot"),
       value: member.fee
-        ? format.number(Number(member.fee.originalFee), {
-            style: "currency",
-            currency: member.fee.currency,
-            maximumFractionDigits: 0,
-          })
+        ? feeText(
+            member.fee.originalFee,
+            member.fee.unit,
+            member.fee.packageSessions,
+          )
         : "—",
     },
   ];

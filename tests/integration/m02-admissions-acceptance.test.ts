@@ -22,6 +22,7 @@ import {
   listAdmissionHistory,
   listMyApplications,
   listMyClasses,
+  reissueInvitation,
   listNotifications,
   M02_LINK,
   m02ClassImageJob,
@@ -979,6 +980,79 @@ describe("M02 admissions acceptance", () => {
         recipients: [{ email: email("at11-z") }],
       }),
     ).rejects.toMatchObject({ code: "CLASS_FULL" });
+  });
+
+  it("snapshots the fee type on invitations and receivables (Q14)", async () => {
+    const classroom = await openClass(a, 5);
+    await owner.classroom.update({
+      where: { id: classroom.id },
+      data: { baseFee: 1_600_000n, feeUnit: "PACKAGE", feePackageSessions: 8 },
+    });
+    const invitation = await inviteOne(a, classroom.id, "fee-unit");
+    const toAccept = await inviteOne(a, classroom.id, "fee-unit-accept");
+    expect(invitation).toMatchObject({
+      feeSnapshot: 1_600_000n,
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+      feeReason: null,
+    });
+
+    // Lớp đổi sang theo tháng: lời mời đã phát hành giữ nguyên hình thức.
+    await owner.classroom.update({
+      where: { id: classroom.id },
+      data: { baseFee: 900_000n, feeUnit: "MONTH", feePackageSessions: null },
+    });
+    await expect(
+      owner.invitation.update({
+        where: { id: invitation.id },
+        data: { feeUnit: "MONTH", feePackageSessions: null },
+      }),
+    ).rejects.toThrow(/M02_IMMUTABLE_COLUMN/);
+
+    // Phát hành lại giữ hình thức của lời mời cũ.
+    const reissued = await reissueInvitation(actor(), invitation.id, {
+      email: invitation.emailNormalized,
+      reason: "Gửi lại địa chỉ",
+    });
+    const replacement = await owner.invitation.findUniqueOrThrow({
+      where: { id: reissued.invitationId },
+    });
+    expect(replacement).toMatchObject({
+      feeSnapshot: 1_600_000n,
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+    });
+
+    // Lời mời mới (không học phí riêng) theo hình thức hiện tại của lớp.
+    const fresh = await inviteOne(a, classroom.id, "fee-unit-new");
+    expect(fresh).toMatchObject({
+      feeSnapshot: 900_000n,
+      feeUnit: "MONTH",
+      feePackageSessions: null,
+    });
+
+    // Nhận lời sau khi lớp đã đổi: khoản phải thu theo bản chụp của lời mời.
+    const student = await studentFromInvitation(
+      toAccept.id,
+      toAccept.emailNormalized,
+    );
+    const { membershipId } = await acceptInvitation(
+      student,
+      toAccept.id,
+      consent,
+    );
+    const receivable = await owner.receivable.findFirstOrThrow({
+      where: { membershipId },
+    });
+    expect(receivable).toMatchObject({
+      originalFee: 1_600_000n,
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+    });
+    const mine = await listMyClasses(student);
+    expect(mine.find((row) => row.membershipId === membershipId)).toMatchObject(
+      { feeUnit: "PACKAGE", feePackageSessions: 8 },
+    );
   });
 
   it("AT-012: resend keeps the deadline, old link dies, other account refused, expiry without worker", async () => {

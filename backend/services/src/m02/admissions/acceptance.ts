@@ -21,6 +21,7 @@ import {
   normalizeEmail,
   openApplicationStatuses,
   toSearchText,
+  type FeeUnit,
 } from "@qllh/domain";
 import { z } from "zod";
 import { createId, jsonObject } from "../../m01/shared";
@@ -69,6 +70,8 @@ function invitationPublicView(
     recipientName: string | null;
     message: string | null;
     feeSnapshot: bigint;
+    feeUnit: FeeUnit;
+    feePackageSessions: number | null;
     expiresAt: Date;
     status: string;
     classroom: {
@@ -89,6 +92,8 @@ function invitationPublicView(
     recipientName: invitation.recipientName,
     message: invitation.message,
     fee: invitation.feeSnapshot,
+    feeUnit: invitation.feeUnit,
+    feePackageSessions: invitation.feePackageSessions,
     expiresAt: invitation.expiresAt,
     status: isInvitationLive(
       invitation.status as "PENDING",
@@ -495,6 +500,8 @@ export async function enrollInLock(
       membershipId: membership.id,
       code: await nextCode(tx, workspaceId, "HP"),
       originalFee: invitation.feeSnapshot,
+      feeUnit: invitation.feeUnit,
+      feePackageSessions: invitation.feePackageSessions,
       feeReason: invitation.feeReason,
     },
   });
@@ -749,7 +756,14 @@ export async function listMyClasses(actor: StudentActor) {
       orderBy: { joinedAt: "desc" },
       include: {
         student: { select: { code: true } },
-        receivable: { select: { originalFee: true, code: true } },
+        receivable: {
+          select: {
+            originalFee: true,
+            feeUnit: true,
+            feePackageSessions: true,
+            code: true,
+          },
+        },
         classroom: {
           select: {
             code: true,
@@ -772,6 +786,8 @@ export async function listMyClasses(actor: StudentActor) {
       joinedAt: row.joinedAt,
       studentCode: row.student.code,
       fee: row.receivable?.originalFee ?? null,
+      feeUnit: row.receivable?.feeUnit ?? null,
+      feePackageSessions: row.receivable?.feePackageSessions ?? null,
       receivableCode: row.receivable?.code ?? null,
       classCode: row.classroom.code,
       className: row.classroom.name,

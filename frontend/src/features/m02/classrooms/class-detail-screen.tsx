@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -16,7 +16,7 @@ import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
-import { formatFee } from "@/features/m02/admissions/admission-badge";
+import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
@@ -65,7 +65,7 @@ export function ClassDetailScreen({
   section?: string;
 }) {
   const t = useTranslations();
-  const locale = useLocale();
+  const feeText = useFeeText();
   const errorText = useErrorText();
   const router = useRouter();
   const [detail, setDetail] = useState<ClassDetail | null>(null);
@@ -222,7 +222,11 @@ export function ClassDetailScreen({
                   {
                     id: classId,
                     label: `${detail.code} · ${detail.name}`,
-                    fee: formatFee(detail.baseFee, locale),
+                    fee: feeText(
+                      detail.baseFee,
+                      detail.feeUnit,
+                      detail.feePackageSessions,
+                    ),
                   },
                 ]}
                 defaultClassId={classId}

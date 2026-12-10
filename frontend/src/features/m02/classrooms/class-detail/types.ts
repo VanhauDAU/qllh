@@ -1,3 +1,4 @@
+import type { FeeUnit } from "@qllh/domain/client";
 import {
   BookOpenCheck,
   CalendarClock,
@@ -26,6 +27,8 @@ export type ClassDetail = {
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
+  feeUnit: FeeUnit;
+  feePackageSessions: number | null;
   timezone: string;
   plannedWeekdays?: number[];
   plannedStartTime?: string | null;

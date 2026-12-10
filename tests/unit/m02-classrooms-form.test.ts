@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   caretAfterDigits,
+  feePayload,
   formatMoney,
   moneyDigits,
   normalizeUrl,
@@ -16,6 +17,8 @@ const draft = (patch: Partial<ClassDraft> = {}): ClassDraft => ({
   description: "",
   capacity: "20",
   baseFee: "1800000",
+  feeUnit: "COURSE",
+  feePackageSessions: "",
   mode: "ONLINE",
   location: "",
   meetingUrl: "",
@@ -31,6 +34,40 @@ const draft = (patch: Partial<ClassDraft> = {}): ClassDraft => ({
 });
 
 describe("M02 class form logic", () => {
+  it("requires lessons per package only for package fees", () => {
+    expect(validateClassDraft(draft()).feePackageSessions).toBeUndefined();
+    expect(
+      validateClassDraft(draft({ feeUnit: "PACKAGE" })).feePackageSessions,
+    ).toEqual({
+      key: "m02ClassroomsErrPackageSessions",
+      values: { min: 1, max: 200 },
+    });
+    expect(
+      validateClassDraft(
+        draft({ feeUnit: "PACKAGE", feePackageSessions: "201" }),
+      ).feePackageSessions,
+    ).toBeDefined();
+    expect(
+      validateClassDraft(draft({ feeUnit: "PACKAGE", feePackageSessions: "8" }))
+        .feePackageSessions,
+    ).toBeUndefined();
+    // Gói chỉ gửi số buổi khi đang chọn gói.
+    expect(
+      feePayload(draft({ feeUnit: "MONTH", feePackageSessions: "8" })),
+    ).toEqual({
+      baseFee: "1800000",
+      feeUnit: "MONTH",
+      feePackageSessions: null,
+    });
+    expect(
+      feePayload(draft({ feeUnit: "PACKAGE", feePackageSessions: "8" })),
+    ).toEqual({
+      baseFee: "1800000",
+      feeUnit: "PACKAGE",
+      feePackageSessions: 8,
+    });
+  });
+
   it("keeps only digits for money and formats per locale", () => {
     expect(moneyDigits("1.800.000 ₫")).toBe("1800000");
     expect(moneyDigits("000250")).toBe("250");

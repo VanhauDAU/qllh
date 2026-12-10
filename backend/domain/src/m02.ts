@@ -7,6 +7,7 @@
 import { z } from "zod";
 import {
   applicationLevels,
+  feeUnits,
   M02_LIMITS,
   optionalApplicationFields,
 } from "./constants";
@@ -47,6 +48,7 @@ export const applicationStatuses = [
   "CANCELLED",
 ] as const;
 export { applicationLevels } from "./constants";
+export { feeUnits, type FeeUnit } from "./constants";
 export const waitlistStatuses = [
   "WAITING",
   "INVITED",
@@ -335,6 +337,15 @@ const classFields = {
   expectedStart: calendarDateSchema.nullable().optional(),
   expectedEnd: calendarDateSchema.nullable().optional(),
   baseFee: vndAmountSchema,
+  feeUnit: z.enum(feeUnits).default("COURSE"),
+  /** Chỉ dùng khi `feeUnit = PACKAGE`; loại khác server ghi null. */
+  feePackageSessions: z
+    .number()
+    .int()
+    .min(1)
+    .max(M02_LIMITS.feePackageSessionsMax)
+    .nullable()
+    .optional(),
   timezone: timezoneSchema,
   plannedWeekdays: z
     .array(z.number().int().min(0).max(6))
@@ -355,6 +366,8 @@ const classFields = {
 function refineClass(
   value: {
     mode: LessonMode;
+    feeUnit: (typeof feeUnits)[number];
+    feePackageSessions?: number | null;
     meetingUrl?: string | null;
     expectedStart?: string | null;
     expectedEnd?: string | null;
@@ -365,6 +378,12 @@ function refineClass(
   },
   ctx: z.RefinementCtx,
 ) {
+  if (value.feeUnit === "PACKAGE" && value.feePackageSessions == null)
+    ctx.addIssue({
+      code: "custom",
+      path: ["feePackageSessions"],
+      message: "FEE_PACKAGE_SESSIONS_REQUIRED",
+    });
   if (Boolean(value.plannedStartTime) !== Boolean(value.plannedEndTime))
     ctx.addIssue({
       code: "custom",

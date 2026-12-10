@@ -28,7 +28,7 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { SectionTabs } from "@/features/portals/shared/section-tabs";
 import { getViewer } from "@/features/portals/shared/viewer";
 import { formatDateTime } from "@/lib/format";
-import { formatFee } from "../admission-badge";
+import { feeText } from "../admission-badge";
 import { ApplicationsTab } from "./applications-tab";
 import { InvitationsTab, WaitlistTab } from "./invitations-tab";
 import { InviteDialog } from "./invite-dialog";
@@ -76,7 +76,7 @@ export async function AdmissionsDashboard({ query }: { query: SearchParams }) {
       id: row.id,
       label: `${row.code} · ${row.name}`,
       active: true,
-      fee: formatFee(row.baseFee, locale),
+      fee: feeText(t, locale, row.baseFee, row.feeUnit, row.feePackageSessions),
     }));
   return (
     <>

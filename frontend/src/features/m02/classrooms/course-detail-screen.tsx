@@ -21,7 +21,6 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
-import { ClassCreateDialog } from "./class-create-dialog";
 import { ClassCollection, type ClassListItem } from "./class-list";
 import {
   CourseArchiveDialog,
@@ -58,7 +57,6 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [creating, setCreating] = useState(false);
 
   const loadCourse = useCallback(async () => {
     const result = await apiRequest<CourseDetail>(
@@ -268,10 +266,13 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
               {t("m02ClassroomsViewAllClasses")}
             </Link>
             {active && (
-              <Button size="sm" onClick={() => setCreating(true)}>
+              <Link
+                href={`/giaovien/lop-hoc/moi?courseId=${encodeURIComponent(course.id)}`}
+                className={buttonVariants({ size: "sm" })}
+              >
                 <Plus aria-hidden />
                 {t("m02ClassroomsCreateClassInCourse")}
-              </Button>
+              </Link>
             )}
             <ViewModeToggle mode={view} onChange={setView} />
           </div>
@@ -326,15 +327,6 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
         onClose={() => setDeleting(false)}
         onDone={() => router.push("/giaovien/khoa-hoc")}
       />
-      {creating && (
-        <ClassCreateDialog
-          open
-          onOpenChange={setCreating}
-          courses={[course]}
-          defaultCourseId={course.id}
-          onCreated={refresh}
-        />
-      )}
     </div>
   );
 }

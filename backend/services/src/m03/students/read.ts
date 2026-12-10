@@ -24,7 +24,14 @@ const studentInclude = {
           status: true,
         },
       },
-      receivable: { select: { originalFee: true, currency: true } },
+      receivable: {
+        select: {
+          originalFee: true,
+          feeUnit: true,
+          feePackageSessions: true,
+          currency: true,
+        },
+      },
       changes: { orderBy: [{ effectiveAt: "asc" }, { recordedAt: "asc" }] },
     },
   },
@@ -57,6 +64,8 @@ function summary(
       fee: m.receivable
         ? {
             originalFee: String(m.receivable.originalFee),
+            unit: m.receivable.feeUnit,
+            packageSessions: m.receivable.feePackageSessions,
             currency: m.receivable.currency,
           }
         : null,

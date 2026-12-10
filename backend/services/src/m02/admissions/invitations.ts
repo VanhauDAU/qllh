@@ -13,6 +13,7 @@ import {
   isInvitationLive,
   M02_LIMITS,
   type BulkOutcome,
+  type FeeUnit,
   type InvitationSource,
 } from "@qllh/domain";
 import { addSeconds } from "../../m01/shared";
@@ -131,6 +132,12 @@ export type IssueInput = {
   feeReason?: string | null;
   waitlistBypassReason?: string | null;
   replacesId?: string | null;
+  /**
+   * Nội bộ: hình thức học phí cần giữ (phát hành lại giữ hình thức của lời mời
+   * cũ). Không có thì chụp hình thức hiện tại của lớp; học phí riêng chỉ đổi
+   * số tiền, không đổi hình thức.
+   */
+  feeTerms?: { unit: FeeUnit; packageSessions: number | null };
 };
 
 /**
@@ -261,7 +268,18 @@ export async function issueInLock(
 
   const feeSnapshot =
     input.feeOverride != null ? BigInt(input.feeOverride) : classroom.baseFee;
-  if (feeSnapshot !== classroom.baseFee && !input.feeReason?.trim())
+  const feeUnit = input.feeTerms?.unit ?? classroom.feeUnit;
+  const feePackageSessions =
+    feeUnit === "PACKAGE"
+      ? input.feeTerms
+        ? input.feeTerms.packageSessions
+        : classroom.feePackageSessions
+      : null;
+  const feeDiffers =
+    feeSnapshot !== classroom.baseFee ||
+    feeUnit !== classroom.feeUnit ||
+    feePackageSessions !== classroom.feePackageSessions;
+  if (feeDiffers && !input.feeReason?.trim())
     throw new DomainError("VALIDATION_FAILED", undefined, 400, {
       fields: ["feeReason"],
     });
@@ -286,8 +304,9 @@ export async function issueInLock(
       userId: student?.id ?? null,
       message: input.message ?? null,
       feeSnapshot,
-      feeReason:
-        feeSnapshot !== classroom.baseFee ? input.feeReason!.trim() : null,
+      feeUnit,
+      feePackageSessions,
+      feeReason: feeDiffers ? input.feeReason!.trim() : null,
       waitlistBypassReason: input.waitlistBypassReason?.trim() || null,
       issuedAt: lock.now,
       expiresAt,
@@ -666,6 +685,10 @@ export async function reissueInvitation(
               applicationId: old.applicationId,
               message: old.message,
               feeOverride: old.feeSnapshot.toString(),
+              feeTerms: {
+                unit: old.feeUnit,
+                packageSessions: old.feePackageSessions,
+              },
               feeReason: old.feeReason ?? "REISSUE",
               replacesId: old.id,
             },
@@ -734,6 +757,8 @@ export function invitationTeacherView(
     recipientName: string | null;
     status: string;
     feeSnapshot: bigint;
+    feeUnit: FeeUnit;
+    feePackageSessions: number | null;
     issuedAt: Date;
     expiresAt: Date;
     deliveryStatus: string;
@@ -755,6 +780,8 @@ export function invitationTeacherView(
     recipientName: row.recipientName,
     status: expired ? "EXPIRED" : row.status,
     fee: row.feeSnapshot,
+    feeUnit: row.feeUnit,
+    feePackageSessions: row.feePackageSessions,
     issuedAt: row.issuedAt,
     expiresAt: row.expiresAt,
     deliveryStatus: row.deliveryStatus,

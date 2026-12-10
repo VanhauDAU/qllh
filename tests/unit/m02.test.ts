@@ -104,6 +104,32 @@ describe("M02 domain", () => {
       timezone: "Asia/Ho_Chi_Minh",
     };
     expect(classInputSchema.safeParse(valid).success).toBe(true);
+    // Hình thức học phí: mặc định trọn khóa; theo gói phải có số buổi.
+    expect(classInputSchema.parse(valid).feeUnit).toBe("COURSE");
+    for (const feeUnit of ["COURSE", "MONTH", "SESSION"])
+      expect(classInputSchema.safeParse({ ...valid, feeUnit }).success).toBe(
+        true,
+      );
+    expect(
+      classInputSchema.safeParse({ ...valid, feeUnit: "PACKAGE" }).success,
+    ).toBe(false);
+    expect(
+      classInputSchema.safeParse({
+        ...valid,
+        feeUnit: "PACKAGE",
+        feePackageSessions: 8,
+      }).success,
+    ).toBe(true);
+    expect(
+      classInputSchema.safeParse({
+        ...valid,
+        feeUnit: "PACKAGE",
+        feePackageSessions: 201,
+      }).success,
+    ).toBe(false);
+    expect(
+      classInputSchema.safeParse({ ...valid, feeUnit: "YEAR" }).success,
+    ).toBe(false);
     expect(
       classInputSchema.safeParse({ ...valid, mode: "IN_PERSON" }).success,
     ).toBe(false);
