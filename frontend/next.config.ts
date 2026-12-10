@@ -25,6 +25,16 @@ const config: NextConfig = {
         headers: [{ key: "X-Content-Type-Options", value: "nosniff" }],
       },
       {
+        // Âm thanh Pinky có thư mục phiên bản (v1, v2…): cache vĩnh viễn, tải một lần.
+        source: "/mascot/sounds/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
         // Route tệp M04 tự đặt CSP `frame-ancestors 'self'` + `no-referrer`
         // để khung xem trước PDF/ảnh trong ứng dụng chạy (thiết kế M04 8.4).
         source: "/((?!api/m04/).*)",

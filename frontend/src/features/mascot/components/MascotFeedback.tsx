@@ -1,5 +1,8 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
+import { useMascotSound } from "../hooks/useMascotSound";
+import { feedbackCue } from "../sound/cues";
 import type { MascotSize } from "../types";
 import { Mascot } from "./Mascot";
 
@@ -9,6 +12,8 @@ export interface MascotFeedbackProps {
   messageKey: string;
   /** Đổi giá trị (vd. id mutation) để phát lại hiệu ứng. */
   eventId?: string | number;
+  /** Âm thanh phản hồi (mặc định bật; vẫn theo nút bật/tắt âm thanh chung). */
+  sound?: boolean;
   onRetry?: () => void;
   size?: MascotSize | number;
   onAnimationEnd?: () => void;
@@ -23,6 +28,7 @@ export function MascotFeedback({
   status,
   messageKey,
   eventId,
+  sound = true,
   onRetry,
   size = "md",
   onAnimationEnd,
@@ -30,6 +36,15 @@ export function MascotFeedback({
 }: MascotFeedbackProps) {
   const t = useTranslations();
   const isError = status === "error";
+  // Phản hồi luôn đến từ thao tác của người dùng nên được phát âm thanh; thành
+  // công ngay sau lỗi trong cùng khối là "Phew!" (thử lại được).
+  const { play } = useMascotSound();
+  const previous = useRef<typeof status | undefined>(undefined);
+  useEffect(() => {
+    const cue = feedbackCue(status, previous.current);
+    previous.current = status;
+    if (sound && cue) void play(cue);
+  }, [status, eventId, sound, play]);
   return (
     <div
       className={["mascot-feedback", `mascot-${status}`, className]
