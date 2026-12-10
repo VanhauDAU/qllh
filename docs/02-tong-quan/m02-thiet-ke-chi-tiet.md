@@ -451,7 +451,7 @@ Quyết định chủ dự án 10/12/2026, ADR 0009.
 2. Một transaction giáo viên dưới khóa sức chứa, mỗi dòng một savepoint: email thuộc Teacher/Admin → `ROLE_NOT_ELIGIBLE`; email là Student → 8.7b (`ADDED`); email mới → tạo `User(STUDENT, ACTIVE, emailVerified, mustChangePassword)` + credential + `UserProfile` (locale/timezone của giáo viên) + `StudentCredentialIssue` (mật khẩu mã hóa, hạn 7 ngày), phát hành lời mời rồi ghi danh như 8.7b (`CREATED`). Ghi danh lỗi sau khi đã tạo tài khoản thì giữ tài khoản và lời mời `PENDING` (`CREATED_PENDING`).
 3. Outbox `m02.student.credential_issued` (payload chỉ `issueId`) gửi email riêng: email đăng nhập, mật khẩu tạm, link `/login`, hạn. Job email chỉ mang `secretRef`; worker giải mã lúc gửi và bỏ qua nếu bản ghi đã dùng/thu hồi/hết hạn. Email "Đã vào lớp" không gửi thêm cho tài khoản vừa cấp.
 4. Giáo viên xem danh sách tài khoản của lớp (Chưa đăng nhập / Đã đổi mật khẩu / Hết hạn), xuất CSV, in phiếu, cấp lại mật khẩu (chỉ khi học viên chưa đổi; thu hồi bản cũ, tăng `credentialVersion`). Mỗi lần xem mật khẩu/xuất có audit; route trả `Cache-Control: no-store`.
-5. Đăng nhập lần đầu: `mustChangePassword` chặn mọi API trừ màn `/hocvien/bat-dau` (mật khẩu mới, họ tên, tên tiếng Trung, điện thoại, ngôn ngữ, múi giờ). Hoàn tất → tắt cờ, `consumedAt`, xóa bản mã, thu hồi phiên khác. Đặt lại mật khẩu qua email cũng tắt cờ và xóa bản mã.
+5. Đăng nhập lần đầu: `mustChangePassword` chặn mọi API trừ màn `/hocvien/bat-dau` (mật khẩu mới, xác nhận mật khẩu, số điện thoại; hồ sơ khác bổ sung sau ở trang hồ sơ). Hoàn tất → tắt cờ, `consumedAt`, xóa bản mã, thu hồi phiên khác. Đặt lại mật khẩu qua email cũng tắt cờ và xóa bản mã.
 
 ## 9. Sơ đồ tuần tự chính
 

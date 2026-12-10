@@ -18,14 +18,11 @@ export const studentActivationSchema = z.object({
 
 /**
  * Đăng nhập lần đầu của tài khoản Student do giáo viên cấp (ADR 0009): đổi
- * mật khẩu tạm và bổ sung hồ sơ trong một bước. Chính sách mật khẩu kiểm ở
- * adapter (kèm email/tên) để trả đúng mã lỗi `PASSWORD_*` cho giao diện.
+ * mật khẩu tạm và nhập số điện thoại (tài khoản ACTIVE bắt buộc có số, ràng
+ * buộc `User_active_identity_check`). Hồ sơ khác học viên tự bổ sung sau.
+ * Chính sách mật khẩu kiểm ở adapter (kèm email/tên) để trả đúng mã `PASSWORD_*`.
  */
 export const firstLoginSchema = z.object({
   newPassword: z.string().min(1).max(200),
-  name: personNameSchema,
-  chineseName: z.string().trim().max(50).optional().nullable(),
   phoneE164: phoneSchema,
-  locale: z.enum(["vi", "en", "zh-CN"]),
-  timezone: timezoneSchema,
 });

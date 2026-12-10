@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { getM01Actor } from "@qllh/backend/m01";
 import { getFirstLoginState } from "@qllh/services";
 import { AuthShell } from "@/components/auth-shell";
@@ -22,9 +22,8 @@ export default async function FirstLoginPage() {
   if (actor.role !== "STUDENT") redirect(portalPathForRole(actor.role));
   if (!actor.mustChangePassword) redirect("/hocvien/lop-hoc");
 
-  const [t, locale, state] = await Promise.all([
+  const [t, state] = await Promise.all([
     getTranslations(),
-    getLocale(),
     getFirstLoginState(actor),
   ]);
 
@@ -35,8 +34,7 @@ export default async function FirstLoginPage() {
         <h1>{t("m02AccountsFirstLoginTitle")}</h1>
         <p>{t("m02AccountsFirstLoginDescription")}</p>
       </div>
-      {/* Ngôn ngữ mặc định là ngôn ngữ học viên đang xem trang. */}
-      <FirstLoginForm initial={{ ...state, locale }} />
+      <FirstLoginForm email={state.email} phoneE164={state.phoneE164} />
     </AuthShell>
   );
 }

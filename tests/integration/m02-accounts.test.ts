@@ -281,23 +281,19 @@ describe("M02 student accounts (ADR 0009)", () => {
       role: "STUDENT" as const,
       requestId: ids.requestId,
     };
+    const studentPhone = phone();
     await completeStudentFirstLogin(student, {
       passwordHash: `own-hash-${suffix}`,
-      name: "Trần Thị Chi",
-      chineseName: "陈芝",
-      phoneE164: phone(),
-      locale: "zh-CN",
-      timezone: "Asia/Ho_Chi_Minh",
+      phoneE164: studentPhone,
       currentSessionId: `s-current-${suffix}`,
     });
     const after = await owner.user.findUniqueOrThrow({
       where: { id: user.id },
-      include: { accounts: true, profile: true, sessions: true },
+      include: { accounts: true, sessions: true },
     });
     expect(after.mustChangePassword).toBe(false);
-    expect(after.name).toBe("Trần Thị Chi");
+    expect(after.phoneE164).toBe(studentPhone);
     expect(after.accounts[0]!.password).toBe(`own-hash-${suffix}`);
-    expect(after.profile?.locale).toBe("zh-CN");
     expect(after.sessions.map((s) => s.id)).toEqual([`s-current-${suffix}`]);
     const live = await owner.studentCredentialIssue.findMany({
       where: { userId: user.id, passwordCipher: { not: null } },
@@ -323,10 +319,7 @@ describe("M02 student accounts (ADR 0009)", () => {
     await expect(
       completeStudentFirstLogin(student, {
         passwordHash: "x",
-        name: "Trần Thị Chi",
         phoneE164: phone(),
-        locale: "vi",
-        timezone: "Asia/Ho_Chi_Minh",
         currentSessionId: `s-current-${suffix}`,
       }),
     ).rejects.toMatchObject({ code: "STATE_CHANGED" });
