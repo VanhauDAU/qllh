@@ -388,7 +388,8 @@ export const coreMessages = {
     passwordResetSend: "Gửi link đặt lại mật khẩu",
     passwordResetSent: "Đã gửi link đặt lại mật khẩu.",
     passwordRule: "8–24 ký tự, không dùng mật khẩu phổ biến.",
-    passwordWeak: "Mật khẩu chưa hợp lệ. Hãy dùng 8–24 ký tự, không dùng mật khẩu phổ biến.",
+    passwordWeak:
+      "Mật khẩu chưa hợp lệ. Hãy dùng 8–24 ký tự, không dùng mật khẩu phổ biến.",
     provisionCancel: "Hủy lời mời kích hoạt",
     provisionCancelDesc:
       "Link kích hoạt mất hiệu lực, tài khoản chờ kích hoạt bị hủy và workspace được lưu trữ.",
