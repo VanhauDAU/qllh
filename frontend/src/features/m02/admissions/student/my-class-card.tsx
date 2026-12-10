@@ -39,9 +39,21 @@ export type MyClassCardItem = {
 };
 
 /** Lưới thẻ lớp: cùng bố cục với danh sách lớp dạng thẻ của giáo viên. */
-export function MyClassGrid({ rows }: { rows: MyClassCardItem[] }) {
+export function MyClassGrid({
+  rows,
+  columns = 3,
+}: {
+  rows: MyClassCardItem[];
+  /** Số thẻ tối đa một hàng; 2 khi lưới nằm trong cột hẹp (trang Tổng quan). */
+  columns?: 2 | 3;
+}) {
   return (
-    <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <ul
+      className={cn(
+        "grid gap-4 sm:grid-cols-2",
+        columns === 3 && "xl:grid-cols-3",
+      )}
+    >
       {rows.map((row) => (
         <MyClassCard key={row.membershipId} row={row} />
       ))}

@@ -15,7 +15,7 @@ export const studentPortal = {
     lessonTimelineStatDone: "Đã học",
     lessonTimelineStatLeft: "Còn lại",
     lessonTimelineStatCancelled: "Đã hủy",
-    studentHomeTodayCount:
+    studentHomeHeadline:
       "{count, plural, =0 {Hôm nay bạn không có buổi học} other {Hôm nay bạn có # buổi học}}",
     studentHomeAttention: "Cần chú ý",
     studentHomeInvitations:
@@ -29,9 +29,7 @@ export const studentPortal = {
     studentHomeNoClassTitle: "Bạn chưa tham gia lớp học nào",
     studentHomeNoClassHint:
       "Khi giáo viên mời bạn vào lớp hoặc duyệt đơn đăng ký, lớp học và lịch học sẽ hiện ở đây.",
-    studentHomeViewSchedule: "Xem lịch học",
     studentHomeEnded: "Đã kết thúc",
-    studentHomeTodayEmpty: "Hôm nay bạn không có buổi học nào.",
     studentHomeAllClear: "Không có gì cần chú ý.",
     studentHomeAllClearHint:
       "Lời mời vào lớp, buổi học bị hủy hoặc trùng giờ sẽ hiện tại đây.",
@@ -42,7 +40,6 @@ export const studentPortal = {
     studentHomeAllClasses: "Tất cả lớp",
     studentHomeKpiClasses: "Lớp đang học",
     studentHomeKpiLessons: "Buổi học 7 ngày tới",
-    studentHomeKpiInvitations: "Lời mời đang chờ",
     studentHomeKpiApplications: "Đơn đang xử lý",
     studentHomeOpenClass: "Xem lớp học",
     studentClassesSummary: "Tóm tắt lớp học",
@@ -77,6 +74,16 @@ export const studentPortal = {
     studentLobbyWhen: "Thời gian",
     studentLobbyOpensAt: "Mở cửa lúc",
     studentDocumentsCount: "{count, plural, other {# tài liệu}}",
+    studentHomeActionReply: "Trả lời",
+    studentHomeActivityTitle: "Hoạt động học tập",
+    studentHomeActivityLabel:
+      "Lịch hoạt động học tập {weeks} tuần gần đây: {count, plural, other {# buổi}}",
+    studentHomeActivitySummary:
+      "{lessons, plural, other {# buổi}} trong {days, plural, other {# ngày học}}",
+    studentHomeDocsTitle: "Tài liệu mới",
+    studentHomeDocsAll: "Xem tất cả",
+    studentHomeDocsEmpty: "Chưa có tài liệu nào được chia sẻ cho bạn.",
+    studentHomeKpiDocs: "Tài liệu được chia sẻ",
   },
   en: {
     lessonTimelineDocuments:
@@ -92,7 +99,7 @@ export const studentPortal = {
     lessonTimelineStatDone: "Done",
     lessonTimelineStatLeft: "Remaining",
     lessonTimelineStatCancelled: "Cancelled",
-    studentHomeTodayCount:
+    studentHomeHeadline:
       "{count, plural, =0 {No lessons today} one {You have # lesson today} other {You have # lessons today}}",
     studentHomeAttention: "Needs attention",
     studentHomeInvitations:
@@ -106,9 +113,7 @@ export const studentPortal = {
     studentHomeNoClassTitle: "You haven't joined any class yet",
     studentHomeNoClassHint:
       "When a teacher invites you or approves your application, your classes and schedule will appear here.",
-    studentHomeViewSchedule: "View schedule",
     studentHomeEnded: "Ended",
-    studentHomeTodayEmpty: "You have no lessons today.",
     studentHomeAllClear: "Nothing needs your attention.",
     studentHomeAllClearHint:
       "Class invitations, cancelled or overlapping lessons will show up here.",
@@ -119,7 +124,6 @@ export const studentPortal = {
     studentHomeAllClasses: "All classes",
     studentHomeKpiClasses: "Current classes",
     studentHomeKpiLessons: "Lessons in 7 days",
-    studentHomeKpiInvitations: "Pending invitations",
     studentHomeKpiApplications: "Applications in progress",
     studentHomeOpenClass: "View class",
     studentClassesSummary: "Class summary",
@@ -155,6 +159,16 @@ export const studentPortal = {
     studentLobbyOpensAt: "Opens at",
     studentDocumentsCount:
       "{count, plural, one {# document} other {# documents}}",
+    studentHomeActionReply: "Reply",
+    studentHomeActivityTitle: "Learning activity",
+    studentHomeActivityLabel:
+      "Learning activity over the last {weeks} weeks: {count, plural, one {# lesson} other {# lessons}}",
+    studentHomeActivitySummary:
+      "{lessons, plural, one {# lesson} other {# lessons}} on {days, plural, one {# study day} other {# study days}}",
+    studentHomeDocsTitle: "New materials",
+    studentHomeDocsAll: "View all",
+    studentHomeDocsEmpty: "No materials have been shared with you yet.",
+    studentHomeKpiDocs: "Shared materials",
   },
   "zh-CN": {
     lessonTimelineDocuments: "{count, plural, other {本节课 # 份资料}}",
@@ -168,7 +182,7 @@ export const studentPortal = {
     lessonTimelineStatDone: "已上",
     lessonTimelineStatLeft: "剩余",
     lessonTimelineStatCancelled: "已取消",
-    studentHomeTodayCount:
+    studentHomeHeadline:
       "{count, plural, =0 {今天没有课} other {今天有 # 节课}}",
     studentHomeAttention: "需要关注",
     studentHomeInvitations: "{count, plural, other {# 个入班邀请等待你回复}}",
@@ -178,9 +192,7 @@ export const studentPortal = {
     studentHomeNoClassTitle: "你还没有加入任何班级",
     studentHomeNoClassHint:
       "老师邀请你入班或通过你的报名后，班级和课表会显示在这里。",
-    studentHomeViewSchedule: "查看课表",
     studentHomeEnded: "已结束",
-    studentHomeTodayEmpty: "你今天没有课。",
     studentHomeAllClear: "暂无需要关注的事项。",
     studentHomeAllClearHint: "入班邀请、被取消或时间冲突的课会显示在这里。",
     studentHomeUpcomingHint: "未来 7 天的课程",
@@ -189,7 +201,6 @@ export const studentPortal = {
     studentHomeAllClasses: "全部班级",
     studentHomeKpiClasses: "在读班级",
     studentHomeKpiLessons: "未来 7 天课程",
-    studentHomeKpiInvitations: "待回复邀请",
     studentHomeKpiApplications: "处理中的报名",
     studentHomeOpenClass: "查看班级",
     studentClassesSummary: "班级概要",
@@ -224,5 +235,15 @@ export const studentPortal = {
     studentLobbyWhen: "时间",
     studentLobbyOpensAt: "开放时间",
     studentDocumentsCount: "{count, plural, other {# 份资料}}",
+    studentHomeActionReply: "回复",
+    studentHomeActivityTitle: "学习动态",
+    studentHomeActivityLabel:
+      "最近 {weeks} 周的学习动态：{count, plural, other {# 节课}}",
+    studentHomeActivitySummary:
+      "{days, plural, other {# 天}}共上 {lessons, plural, other {# 节课}}",
+    studentHomeDocsTitle: "新资料",
+    studentHomeDocsAll: "查看全部",
+    studentHomeDocsEmpty: "还没有与你共享的资料。",
+    studentHomeKpiDocs: "共享资料",
   },
 } as const;

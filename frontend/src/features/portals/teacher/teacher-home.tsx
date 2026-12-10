@@ -5,47 +5,70 @@ import {
   BookOpen,
   CalendarDays,
   ChevronRight,
-  CircleCheck,
   Circle,
+  CircleCheck,
+  ClipboardCheck,
+  FolderOpen,
   HardDrive,
   Inbox,
   ListOrdered,
   Mail,
   MapPin,
+  MessageSquareWarning,
+  NotebookPen,
   UserRoundPlus,
+  UserX,
   Users,
   UsersRound,
   Video,
-  type LucideIcon,
 } from "lucide-react";
 import {
   getAdmissionOverview,
   listLessons,
   listMembershipRequests,
+  teacherHomeInsights,
 } from "@qllh/services";
 import { buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
-import { Mascot } from "@/features/mascot";
 import { admissionsHref } from "@/features/m02/admissions/teacher/routes";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatBytes, toNumber } from "@/lib/format";
-import { Kpi, startOfZonedDay, zonedHour } from "../shared/home-parts";
+import {
+  Kpi,
+  startOfZonedDay,
+  zonedDayKey,
+  zonedHour,
+} from "../shared/home-parts";
+import {
+  ActivityHeatmap,
+  AttentionPanel,
+  DateCell,
+  HomeHero,
+  QuickActions,
+  StatusPill,
+  TodayLessonCard,
+  type AttentionItem,
+} from "../shared/home-widgets";
+import { TodayTimeline } from "../shared/today-timeline";
 import { getViewer, getViewerWorkspace } from "../shared/viewer";
+import { EnrolmentChart } from "./enrolment-chart";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** Mở nút "Vào phòng học" trước giờ bắt đầu (giống thẻ buổi tiếp theo). */
 const ROOM_OPENS_BEFORE = 30 * 60_000;
-const UPCOMING_LIMIT = 5;
+const UPCOMING_LIMIT = 6;
+const HEATMAP_WEEKS = 16;
 
 type Workspace = NonNullable<Awaited<ReturnType<typeof getViewerWorkspace>>>;
 type Calendar = Awaited<ReturnType<typeof listLessons>>;
 type Lesson = Calendar["lessons"][number];
 
 /**
- * Trang Tổng quan của giáo viên: trả lời ngay "hôm nay dạy gì" và "có gì cần
- * xử lý", kèm vài số liệu chính bấm được. Chỉ hiện mục có dữ liệu, không đổ
- * mọi thứ ra cùng lúc; điện thoại xếp theo thứ tự ưu tiên.
+ * Trang Tổng quan của giáo viên. Đầu trang trả lời "hôm nay dạy gì"; cột phải
+ * là việc đang chờ (có nút đi thẳng tới chỗ làm) và lối tắt; cột chính là lịch
+ * sắp tới, lịch hoạt động 16 tuần và biểu đồ ghi danh. Điện thoại xếp theo thứ
+ * tự ưu tiên: hôm nay → cần xử lý → số liệu.
  */
 export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   const t = await getTranslations();
@@ -54,22 +77,25 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   const todayStart = startOfZonedDay(now, timeZone);
   const tomorrowStart = new Date(todayStart.getTime() + DAY);
   const weekEnd = new Date(todayStart.getTime() + 7 * DAY);
+  const heatFrom = new Date(todayStart.getTime() - HEATMAP_WEEKS * 7 * DAY);
 
-  const [calendar, admissions, requests] = await Promise.all([
+  const [calendar, admissions, requests, insights] = await Promise.all([
     listLessons(actor, {
-      from: todayStart.toISOString(),
+      from: heatFrom.toISOString(),
       to: weekEnd.toISOString(),
     }),
     getAdmissionOverview(actor, {}),
     listMembershipRequests(actor),
+    teacherHomeInsights(actor),
   ]);
 
   const published = calendar.lessons.filter((row) => row.status !== "DRAFT");
-  const today = published.filter((row) => row.startsAt < tomorrowStart);
-  const upcoming = published.filter(
+  const week = published.filter((row) => row.startsAt >= todayStart);
+  const today = week.filter((row) => row.startsAt < tomorrowStart);
+  const upcoming = week.filter(
     (row) => row.startsAt >= tomorrowStart && row.status === "SCHEDULED",
   );
-  const teaching = published.filter((row) => row.status !== "CANCELLED");
+  const teaching = week.filter((row) => row.status !== "CANCELLED");
   const hours =
     Math.round(
       (teaching.reduce(
@@ -79,6 +105,14 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
         HOUR) *
         10,
     ) / 10;
+
+  const heat = new Map<string, number>();
+  for (const row of published) {
+    if (row.status === "CANCELLED" || row.startsAt >= tomorrowStart) continue;
+    const key = zonedDayKey(row.startsAt, timeZone);
+    heat.set(key, (heat.get(key) ?? 0) + 1);
+  }
+  const heatLessons = [...heat.values()].reduce((sum, value) => sum + value, 0);
 
   const time = new Intl.DateTimeFormat(locale, {
     timeZone,
@@ -93,6 +127,15 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
     weekday: "long",
     day: "numeric",
     month: "long",
+  });
+  const dayShort = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    day: "numeric",
+    month: "numeric",
+  });
+  const weekdayShort = new Intl.DateTimeFormat(locale, {
+    timeZone,
+    weekday: "short",
   });
   const place = (row: Lesson) =>
     row.mode === "ONLINE"
@@ -109,25 +152,66 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
         ? "teacherHomeAfternoon"
         : "teacherHomeEvening";
   const teachingToday = today.filter((row) => row.status !== "CANCELLED");
+  const live = week.find(
+    (row) =>
+      row.status === "SCHEDULED" && now >= row.startsAt && now < row.endsAt,
+  );
+  const nextLesson = week.find(
+    (row) => row.status === "SCHEDULED" && row.startsAt > now,
+  );
 
   const pendingRequests = requests.filter(
     (row) => row.status === "PENDING",
   ).length;
-  const attention: {
-    key: string;
-    count: number;
-    icon: LucideIcon;
-    label: string;
-    href: string;
-    urgent?: boolean;
-  }[] = [
+  const oldest = (date: Date | null) =>
+    date ? t("teacherHomeOldest", { date: dayShort.format(date) }) : undefined;
+  const attention: (AttentionItem & { count: number })[] = [
+    {
+      key: "attendance",
+      count: insights.unmarkedLessons.count,
+      icon: ClipboardCheck,
+      label: t("teacherHomeUnmarked", {
+        count: insights.unmarkedLessons.count,
+      }),
+      detail: oldest(insights.unmarkedLessons.oldest),
+      href: "/giaovien/diem-danh",
+      action: t("teacherHomeActionAttendance"),
+      urgent: true,
+    },
     {
       key: "overdue",
       count: calendar.overdue,
       icon: AlertTriangle,
       label: t("teacherHomeOverdue", { count: calendar.overdue }),
       href: "/giaovien/lich-day",
-      urgent: true,
+      action: t("teacherHomeActionView"),
+    },
+    {
+      key: "journals",
+      count: insights.missingJournals.count,
+      icon: NotebookPen,
+      label: t("teacherHomeMissingJournals", {
+        count: insights.missingJournals.count,
+      }),
+      detail: oldest(insights.missingJournals.oldest),
+      href: "/giaovien/nhat-ky",
+      action: t("teacherHomeActionJournal"),
+    },
+    {
+      key: "absences",
+      count: insights.pendingAbsences,
+      icon: UserX,
+      label: t("teacherHomeAbsences", { count: insights.pendingAbsences }),
+      href: "/giaovien/diem-danh?tab=bao-vang",
+      action: t("teacherHomeActionReview"),
+    },
+    {
+      key: "disputes",
+      count: insights.openDisputes,
+      icon: MessageSquareWarning,
+      label: t("teacherHomeDisputes", { count: insights.openDisputes }),
+      href: "/giaovien/diem-danh?tab=doi-soat",
+      action: t("teacherHomeActionView"),
     },
     {
       key: "applications",
@@ -137,6 +221,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
         count: admissions.applications.PENDING ?? 0,
       }),
       href: admissionsHref("applications", { status: "PENDING" }),
+      action: t("teacherHomeActionReview"),
     },
     {
       key: "requests",
@@ -144,6 +229,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
       icon: UsersRound,
       label: t("teacherHomeRequests", { count: pendingRequests }),
       href: "/giaovien/hoc-vien?tab=yeu-cau",
+      action: t("teacherHomeActionReview"),
     },
     {
       key: "waitlist",
@@ -151,6 +237,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
       icon: ListOrdered,
       label: t("teacherHomeWaitlist", { count: admissions.waiting }),
       href: admissionsHref("waitlist"),
+      action: t("teacherHomeActionView"),
     },
     {
       key: "invitations",
@@ -160,6 +247,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
         count: admissions.pendingInvitations,
       }),
       href: admissionsHref("invitations"),
+      action: t("teacherHomeActionView"),
     },
   ].filter((item) => item.count > 0);
 
@@ -169,19 +257,16 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
       done: (usage?.courseCount ?? 0) > 0,
       label: t("teacherHomeSetupCourse"),
       href: "/giaovien/khoa-hoc",
-      icon: BookOpen,
     },
     {
       done: (usage?.classCount ?? 0) > 0,
       label: t("teacherHomeSetupClass"),
       href: "/giaovien/lop-hoc",
-      icon: Users,
     },
     {
       done: (usage?.studentCount ?? 0) > 0,
       label: t("teacherHomeSetupStudents"),
       href: "/giaovien/tuyen-sinh",
-      icon: UserRoundPlus,
     },
   ];
   const setupDone = setup.filter((step) => step.done).length;
@@ -192,39 +277,125 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   const activeClasses = calendar.classes.filter(
     (row) => row.status === "ACTIVE",
   ).length;
-
   const upcomingShown = upcoming.slice(0, UPCOMING_LIMIT);
-  const upcomingDays = new Map<string, Lesson[]>();
-  for (const row of upcomingShown) {
-    const key = dayLabel.format(row.startsAt);
-    upcomingDays.set(key, [...(upcomingDays.get(key) ?? []), row]);
-  }
-  const nextLesson = upcoming[0];
 
   return (
     <div className="grid gap-4">
-      <header className="flex items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm text-muted-foreground first-letter:uppercase">
-            {dayLabel.format(now)}
-          </p>
-          <h1 className="text-xl font-semibold tracking-tight text-balance sm:text-2xl">
-            {t(greetingKey, { name: profile?.name ?? "" })}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("teacherHomeTodayCount", { count: teachingToday.length })}
-            {attention.length
-              ? ` · ${t("teacherHomeAttention").toLowerCase()}: ${attention.length}`
-              : null}
-          </p>
-        </div>
-        <Mascot
-          state="idle"
-          size="md"
-          interactive
-          className="hidden shrink-0 sm:block"
-        />
-      </header>
+      <HomeHero
+        date={dayLabel.format(now)}
+        greeting={t(greetingKey, { name: profile?.name ?? "" })}
+        headline={t("teacherHomeHeadline", { count: teachingToday.length })}
+        detail={
+          live
+            ? t("teacherHomeLiveNow", {
+                name: live.className ?? live.code,
+                time: time.format(live.endsAt),
+              })
+            : nextLesson
+              ? t("teacherHomeNextOn", {
+                  when: `${dayLabel.format(nextLesson.startsAt)} · ${time.format(nextLesson.startsAt)} · ${nextLesson.className ?? nextLesson.code}`,
+                })
+              : null
+        }
+        actions={
+          <>
+            <Link href="/giaovien/lich-day" className={buttonVariants()}>
+              <CalendarDays aria-hidden />
+              {t("teacherHomeViewWeek")}
+            </Link>
+            <Link
+              href="/giaovien/lop-hoc"
+              className={cn(
+                buttonVariants({ variant: "outline" }),
+                "bg-background/70",
+              )}
+            >
+              <Users aria-hidden />
+              {t("teacherHomeOpenClasses")}
+            </Link>
+          </>
+        }
+      >
+        {today.length ? (
+          <TodayTimeline
+            lessons={today.map((row) => ({
+              id: row.id,
+              start: row.startsAt.toISOString(),
+              end: row.endsAt.toISOString(),
+              status: row.status,
+              label: `${range(row)} · ${row.className ?? row.code}`,
+            }))}
+            dayStart={todayStart.toISOString()}
+            initialNow={now.toISOString()}
+            timeZone={timeZone}
+          >
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {today.map((row) => {
+                const isLive =
+                  row.status === "SCHEDULED" &&
+                  now >= row.startsAt &&
+                  now < row.endsAt;
+                const roomOpen =
+                  row.status === "SCHEDULED" &&
+                  row.mode === "ONLINE" &&
+                  row.meetingUrl &&
+                  now.getTime() >= row.startsAt.getTime() - ROOM_OPENS_BEFORE &&
+                  now < row.endsAt;
+                const name = row.className ?? row.code;
+                return (
+                  <TodayLessonCard
+                    lessonId={row.id}
+                    key={row.id}
+                    time={range(row)}
+                    name={name}
+                    href={`/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`}
+                    hrefLabel={t("teacherHomeOpenLesson", { name })}
+                    sub={[row.title || row.code, place(row)].join(" · ")}
+                    modeIcon={row.mode === "ONLINE" ? Video : MapPin}
+                    live={isLive}
+                    dimmed={row.status === "CANCELLED" || now >= row.endsAt}
+                    status={
+                      row.status === "CANCELLED" ? (
+                        <StatusPill tone="danger">
+                          {t("m03LessonCancelled")}
+                        </StatusPill>
+                      ) : row.status === "COMPLETED" ? (
+                        <StatusPill tone="done">
+                          {t("m03LessonCompleted")}
+                        </StatusPill>
+                      ) : isLive ? (
+                        <StatusPill tone="primary">
+                          {t("m03LessonOngoing")}
+                        </StatusPill>
+                      ) : now >= row.endsAt ? (
+                        <StatusPill tone="warn">
+                          {t("teacherHomeNotMarked")}
+                        </StatusPill>
+                      ) : null
+                    }
+                    action={
+                      roomOpen ? (
+                        <a
+                          href={row.meetingUrl!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={cn(
+                            buttonVariants({ size: "sm" }),
+                            "w-full",
+                          )}
+                        >
+                          <Video aria-hidden />
+                          {t("m03ScheduleOpenRoom")}
+                        </a>
+                      ) : null
+                    }
+                  />
+                );
+              })}
+            </ul>
+          </TodayTimeline>
+        ) : null}
+      </HomeHero>
 
       {setupDone < setup.length ? (
         <DataPanel
@@ -273,272 +444,212 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
         </DataPanel>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-        {/* Hôm nay: việc quan trọng nhất, luôn đứng đầu trên điện thoại. */}
-        <DataPanel
-          className="lg:col-span-2"
-          title={t("teacherHomeToday")}
-          actions={
-            <Link
+      <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
+        {/* Cột phải: việc đang chờ và lối tắt; trên điện thoại đứng ngay sau đầu trang. */}
+        <aside className="grid gap-4 md:grid-cols-2 md:items-start xl:sticky xl:top-20 xl:col-start-3 xl:row-start-1 xl:grid-cols-1">
+          <AttentionPanel
+            title={t("teacherHomeAttention")}
+            items={attention}
+            emptyTitle={t("teacherHomeAllClear")}
+            emptyHint={t("teacherHomeAllClearHint")}
+          />
+          <QuickActions
+            title={t("teacherHomeQuickTitle")}
+            items={[
+              {
+                href: "/giaovien/lich-day",
+                icon: CalendarDays,
+                label: t("navSchedule"),
+              },
+              {
+                href: "/giaovien/diem-danh",
+                icon: ClipboardCheck,
+                label: t("navAttendance"),
+              },
+              {
+                href: "/giaovien/nhat-ky",
+                icon: NotebookPen,
+                label: t("navJournal"),
+              },
+              {
+                href: "/giaovien/tai-lieu",
+                icon: FolderOpen,
+                label: t("navDocuments"),
+              },
+              {
+                href: "/giaovien/khoa-hoc",
+                icon: BookOpen,
+                label: t("navCourses"),
+              },
+              {
+                href: "/giaovien/tuyen-sinh",
+                icon: UserRoundPlus,
+                label: t("navAdmissions"),
+              },
+            ]}
+          />
+        </aside>
+
+        <div className="grid min-w-0 gap-4 xl:col-span-2 xl:row-start-1">
+          {/* Số liệu chính: 2 cột trên điện thoại, mỗi ô bấm được. */}
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Kpi
+              href="/giaovien/lop-hoc"
+              icon={Users}
+              label={t("teacherHomeKpiClasses")}
+              value={activeClasses}
+            />
+            <Kpi
+              href="/giaovien/hoc-vien"
+              icon={UsersRound}
+              label={t("teacherHomeKpiStudents")}
+              value={usage?.studentCount ?? 0}
+            />
+            <Kpi
               href="/giaovien/lich-day"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              {t("teacherHomeViewSchedule")}
-              <ChevronRight aria-hidden />
-            </Link>
-          }
-        >
-          {today.length ? (
-            <ul className="divide-y">
-              {today.map((row) => {
-                const live =
-                  row.status === "SCHEDULED" &&
-                  now >= row.startsAt &&
-                  now < row.endsAt;
-                const roomOpen =
-                  row.status === "SCHEDULED" &&
-                  row.mode === "ONLINE" &&
-                  row.meetingUrl &&
-                  now.getTime() >= row.startsAt.getTime() - ROOM_OPENS_BEFORE &&
-                  now < row.endsAt;
-                const badge =
-                  row.status === "CANCELLED"
-                    ? {
-                        text: t("m03LessonCancelled"),
-                        tone: "bg-destructive/10 text-destructive",
-                      }
-                    : row.status === "COMPLETED"
-                      ? {
-                          text: t("m03LessonCompleted"),
-                          tone: "bg-accent text-accent-foreground",
-                        }
-                      : live
-                        ? {
-                            text: t("m03LessonOngoing"),
-                            tone: "bg-primary text-primary-foreground",
-                          }
-                        : now >= row.endsAt
-                          ? {
-                              text: t("teacherHomeNotMarked"),
-                              tone: "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200",
-                            }
-                          : null;
-                const ModeIcon = row.mode === "ONLINE" ? Video : MapPin;
-                const name = row.className ?? row.code;
-                return (
-                  <li
-                    key={row.id}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-3",
-                      live && "bg-primary/5",
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "w-24 shrink-0 text-sm font-semibold tabular-nums",
-                        row.status === "CANCELLED" &&
-                          "text-muted-foreground line-through",
-                      )}
-                    >
-                      {range(row)}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`}
-                        aria-label={t("teacherHomeOpenLesson", { name })}
-                        className="block truncate font-medium hover:underline"
-                      >
-                        {name}
-                      </Link>
-                      <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                        <ModeIcon aria-hidden className="size-3.5 shrink-0" />
-                        <span className="truncate">
-                          {[row.title || row.code, place(row)].join(" · ")}
-                        </span>
-                      </p>
-                    </div>
-                    {roomOpen ? (
-                      <a
-                        href={row.meetingUrl!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={buttonVariants({ size: "sm" })}
-                      >
-                        <Video aria-hidden />
-                        <span className="hidden sm:inline">
-                          {t("m03ScheduleOpenRoom")}
-                        </span>
-                      </a>
-                    ) : badge ? (
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                          badge.tone,
-                        )}
-                      >
-                        {badge.text}
-                      </span>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <div className="flex items-center gap-3 px-4 py-5">
-              <CalendarDays
-                aria-hidden
-                className="size-8 shrink-0 text-muted-foreground/60"
-              />
-              <div className="min-w-0 text-sm">
-                <p className="font-medium">{t("teacherHomeTodayEmpty")}</p>
-                {nextLesson ? (
-                  <p className="text-muted-foreground first-letter:uppercase">
-                    {t("teacherHomeNextOn", {
-                      when: `${dayLabel.format(nextLesson.startsAt)} · ${time.format(nextLesson.startsAt)} · ${nextLesson.className ?? nextLesson.code}`,
-                    })}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-          )}
-        </DataPanel>
+              icon={CalendarDays}
+              label={t("teacherHomeKpiLessons")}
+              value={teaching.length}
+              detail={t("teacherHomeKpiHours", { hours })}
+            />
+            <Kpi
+              href="/giaovien/workspace"
+              icon={HardDrive}
+              label={t("teacherHomeKpiStorage")}
+              value={formatBytes(storageUsed, locale)}
+              detail={
+                storageQuota
+                  ? t("teacherHomeKpiStorageOf", {
+                      total: formatBytes(storageQuota, locale),
+                    })
+                  : undefined
+              }
+              ratio={storageQuota ? storageUsed / storageQuota : undefined}
+            />
+          </div>
 
-        {/* Cần xử lý: chỉ liệt kê việc thật sự đang chờ, mỗi dòng dẫn tới đúng chỗ. */}
-        <DataPanel
-          className="lg:col-start-3 lg:row-span-2 lg:row-start-1"
-          title={t("teacherHomeAttention")}
-        >
-          {attention.length ? (
-            <ul className="divide-y">
-              {attention.map((item) => (
-                <li key={item.key}>
-                  <Link
-                    href={item.href}
-                    className="flex min-h-12 items-center gap-3 px-4 py-3 text-sm transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60"
-                  >
-                    <span
-                      className={cn(
-                        "grid size-8 shrink-0 place-items-center rounded-lg",
-                        item.urgent
-                          ? "bg-amber-100 text-amber-900 dark:bg-amber-400/15 dark:text-amber-200"
-                          : "bg-accent text-accent-foreground",
-                      )}
-                    >
-                      <item.icon aria-hidden className="size-4" />
-                    </span>
-                    <span className="flex-1">{item.label}</span>
-                    <ChevronRight
-                      aria-hidden
-                      className="size-4 shrink-0 text-muted-foreground"
-                    />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="flex items-center gap-3 px-4 py-5 text-sm">
-              <CircleCheck
-                aria-hidden
-                className="size-8 shrink-0 text-primary"
-              />
-              <div>
-                <p className="font-medium">{t("teacherHomeAllClear")}</p>
-                <p className="text-muted-foreground">
-                  {t("teacherHomeAllClearHint")}
-                </p>
-              </div>
-            </div>
-          )}
-        </DataPanel>
-
-        <DataPanel
-          className="lg:col-span-2"
-          title={t("teacherHomeUpcoming")}
-          description={t("teacherHomeUpcomingHint")}
-        >
-          {upcomingShown.length ? (
-            <div className="divide-y">
-              {[...upcomingDays].map(([day, rows]) => (
-                <section key={day} className="px-4 py-3">
-                  <h3 className="mb-1.5 text-xs font-semibold text-muted-foreground first-letter:uppercase">
-                    {day}
-                  </h3>
-                  <ul className="grid gap-1.5">
-                    {rows.map((row) => (
-                      <li key={row.id}>
-                        <Link
-                          href={`/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`}
-                          className="flex items-center gap-3 rounded-lg text-sm outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                        >
-                          <span className="w-24 shrink-0 tabular-nums">
-                            {range(row)}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate font-medium">
-                            {row.className ?? row.code}
-                          </span>
-                          <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                            {place(row)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-              {upcoming.length > UPCOMING_LIMIT ? (
+          <div className="grid gap-4 md:grid-cols-2">
+            <DataPanel
+              title={t("teacherHomeUpcoming")}
+              description={t("teacherHomeUpcomingHint")}
+              actions={
                 <Link
                   href="/giaovien/lich-day"
-                  className="block px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                  className={buttonVariants({ variant: "ghost", size: "sm" })}
                 >
-                  {t("teacherHomeUpcomingMore", {
-                    count: upcoming.length - UPCOMING_LIMIT,
-                  })}
+                  {t("teacherHomeViewWeekShort")}
+                  <ChevronRight aria-hidden />
                 </Link>
-              ) : null}
-            </div>
-          ) : (
-            <p className="px-4 py-5 text-sm text-muted-foreground">
-              {t("teacherHomeUpcomingEmpty")}
-            </p>
-          )}
-        </DataPanel>
-      </div>
+              }
+            >
+              {upcomingShown.length ? (
+                <ul className="divide-y">
+                  {upcomingShown.map((row) => (
+                    <li key={row.id}>
+                      <Link
+                        href={`/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60"
+                      >
+                        <DateCell
+                          day={dayShort.format(row.startsAt)}
+                          weekday={weekdayShort.format(row.startsAt)}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">
+                            {row.className ?? row.code}
+                          </span>
+                          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                            {row.mode === "ONLINE" ? (
+                              <Video
+                                aria-hidden
+                                className="size-3.5 shrink-0"
+                              />
+                            ) : (
+                              <MapPin
+                                aria-hidden
+                                className="size-3.5 shrink-0"
+                              />
+                            )}
+                            <span className="truncate">
+                              <span className="font-medium text-foreground/80 tabular-nums">
+                                {range(row)}
+                              </span>
+                              {" · "}
+                              {place(row)}
+                            </span>
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                  {upcoming.length > UPCOMING_LIMIT ? (
+                    <li>
+                      <Link
+                        href="/giaovien/lich-day"
+                        className="block px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+                      >
+                        {t("teacherHomeUpcomingMore", {
+                          count: upcoming.length - UPCOMING_LIMIT,
+                        })}
+                      </Link>
+                    </li>
+                  ) : null}
+                </ul>
+              ) : (
+                <div className="flex items-center gap-3 px-4 py-5 text-sm text-muted-foreground">
+                  <CalendarDays
+                    aria-hidden
+                    className="size-8 shrink-0 text-muted-foreground/60"
+                  />
+                  {t("teacherHomeUpcomingEmpty")}
+                </div>
+              )}
+            </DataPanel>
 
-      {/* Số liệu chính: nhỏ gọn, 2 cột trên điện thoại, mỗi ô bấm được. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi
-          href="/giaovien/lop-hoc"
-          icon={Users}
-          label={t("teacherHomeKpiClasses")}
-          value={activeClasses}
-        />
-        <Kpi
-          href="/giaovien/hoc-vien"
-          icon={UsersRound}
-          label={t("teacherHomeKpiStudents")}
-          value={usage?.studentCount ?? 0}
-        />
-        <Kpi
-          href="/giaovien/lich-day"
-          icon={CalendarDays}
-          label={t("teacherHomeKpiLessons")}
-          value={teaching.length}
-          detail={t("teacherHomeKpiHours", { hours })}
-        />
-        <Kpi
-          href="/giaovien/workspace"
-          icon={HardDrive}
-          label={t("teacherHomeKpiStorage")}
-          value={formatBytes(storageUsed, locale)}
-          detail={
-            storageQuota
-              ? t("teacherHomeKpiStorageOf", {
-                  total: formatBytes(storageQuota, locale),
-                })
-              : undefined
-          }
-          ratio={storageQuota ? storageUsed / storageQuota : undefined}
-        />
+            <DataPanel
+              title={t("teacherHomeActivityTitle")}
+              description={t("homeActivityHint", { weeks: HEATMAP_WEEKS })}
+            >
+              <div className="p-4">
+                <ActivityHeatmap
+                  counts={heat}
+                  today={todayStart}
+                  weeks={HEATMAP_WEEKS}
+                  locale={locale}
+                  timeZone={timeZone}
+                  label={t("teacherHomeActivityLabel", {
+                    weeks: HEATMAP_WEEKS,
+                    count: heatLessons,
+                  })}
+                  cellLabel={(date, count) =>
+                    t("homeActivityCell", { date, count })
+                  }
+                  monthLabel={(month) => t("homeMonthShort", { month })}
+                  legendLess={t("homeLegendLess")}
+                  legendMore={t("homeLegendMore")}
+                  summary={t("teacherHomeActivitySummary", {
+                    lessons: heatLessons,
+                    days: heat.size,
+                  })}
+                />
+              </div>
+            </DataPanel>
+          </div>
+
+          <DataPanel
+            title={t("teacherHomeTrendTitle")}
+            description={t("teacherHomeTrendHint")}
+          >
+            <EnrolmentChart
+              joins={insights.joins.map((date) => date.toISOString())}
+              applications={insights.applications.map((date) =>
+                date.toISOString(),
+              )}
+              now={insights.now.toISOString()}
+              timeZone={timeZone}
+            />
+          </DataPanel>
+        </div>
       </div>
     </div>
   );
