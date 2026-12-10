@@ -37,6 +37,12 @@ export type TimelineRow = {
   action?: React.ReactNode;
   /** Có: bấm ngày + nội dung buổi để mở chi tiết buổi. */
   onOpen?: () => void;
+  /**
+   * Chế độ chọn nhiều: có giá trị → hiện ô chọn, bấm dòng để chọn/bỏ chọn;
+   * `null` → dòng không chọn được (làm mờ, giữ thẳng hàng). Bỏ trống khi
+   * không ở chế độ chọn.
+   */
+  select?: { checked: boolean; onToggle: () => void } | null;
 };
 
 const PAGE = 10;
@@ -192,16 +198,35 @@ export function LessonTimeline({
                 localDateKey(row.startsAt, row.timezone) ===
                 todayKey(row.timezone);
               const Icon = row.mode === "ONLINE" ? Video : MapPin;
+              const selecting = row.select !== undefined;
+              const checked = row.select?.checked ?? false;
               return (
                 <li
                   key={row.id}
                   className={cn(
                     "flex items-center gap-3 px-4 py-2.5 transition-colors",
-                    live && "bg-primary/5",
-                    next && "bg-accent/40",
+                    !selecting && live && "bg-primary/5",
+                    !selecting && next && "bg-accent/40",
+                    checked && "bg-primary/8",
+                    row.select === null && "opacity-45",
                   )}
                 >
-                  <OpenArea onOpen={row.onOpen}>
+                  {selecting ? (
+                    <input
+                      type="checkbox"
+                      disabled={!row.select}
+                      checked={checked}
+                      onChange={row.select?.onToggle}
+                      aria-label={t("m03ScheduleSelectLesson", {
+                        code: row.code,
+                      })}
+                      className="size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-0"
+                    />
+                  ) : null}
+                  <OpenArea
+                    onOpen={selecting ? row.select?.onToggle : row.onOpen}
+                    toggles={!!row.select}
+                  >
                     <div
                       className={cn(
                         "grid w-12 shrink-0 justify-items-center rounded-lg border py-1 leading-none",
@@ -308,9 +333,12 @@ export function LessonTimeline({
  */
 function OpenArea({
   onOpen,
+  toggles,
   children,
 }: {
   onOpen?: () => void;
+  /** Chế độ chọn: bấm vùng này bật/tắt ô chọn; bàn phím dùng ô chọn. */
+  toggles?: boolean;
   children: React.ReactNode;
 }) {
   if (!onOpen)
@@ -321,6 +349,7 @@ function OpenArea({
     <button
       type="button"
       onClick={onOpen}
+      tabIndex={toggles ? -1 : undefined}
       className="-mx-2 -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       {children}

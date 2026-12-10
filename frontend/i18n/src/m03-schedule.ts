@@ -42,6 +42,22 @@ export const m03Schedule = {
     m03ScheduleCancel: "Hủy buổi",
     m03ScheduleDeleteDraft: "Xóa nháp",
     m03ScheduleDraftDeleted: "Đã xóa buổi nháp.",
+    m03ScheduleSelect: "Chọn nhiều",
+    m03ScheduleSelectHint: "Chọn các buổi nháp để công bố hoặc xóa cùng lúc.",
+    m03ScheduleSelectLesson: "Chọn buổi {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {Chưa chọn buổi nào} other {Đã chọn # buổi nháp}}",
+    m03ScheduleSelectAll: "{count, plural, other {Chọn cả # buổi nháp}}",
+    m03ScheduleSelectNone: "Bỏ chọn",
+    m03ScheduleSelectDone: "Xong",
+    m03SchedulePublishSelected: "{count, plural, other {Công bố # buổi}}",
+    m03ScheduleDeleteSelected: "{count, plural, other {Xóa # buổi}}",
+    m03ScheduleDeleteDraftsTitle: "{count, plural, other {Xóa # buổi nháp?}}",
+    m03ScheduleDeleteDraftsHint:
+      "Buổi nháp chưa công bố nên học viên không thấy. Đã xóa thì không khôi phục được và mã buổi không được dùng lại. Buổi đã có nhật ký, tài liệu hoặc buổi bù sẽ được giữ lại.",
+    m03ScheduleDraftsDeleted: "{count, plural, other {Đã xóa # buổi nháp.}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, other {Giữ lại # buổi đã có dữ liệu liên quan: {codes}}}",
     m03ScheduleCancelLesson: "Hủy buổi {code}",
     m03ScheduleCancelHint:
       "Học viên sẽ được báo buổi bị hủy. Bạn có thể tạo buổi bù hoặc khôi phục sau.",
@@ -343,6 +359,28 @@ export const m03Schedule = {
     m03ScheduleCancel: "Cancel lesson",
     m03ScheduleDeleteDraft: "Delete draft",
     m03ScheduleDraftDeleted: "Draft lesson deleted.",
+    m03ScheduleSelect: "Select",
+    m03ScheduleSelectHint:
+      "Select draft lessons to publish or delete together.",
+    m03ScheduleSelectLesson: "Select lesson {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {No lessons selected} one {# draft selected} other {# drafts selected}}",
+    m03ScheduleSelectAll:
+      "{count, plural, one {Select # draft} other {Select all # drafts}}",
+    m03ScheduleSelectNone: "Clear",
+    m03ScheduleSelectDone: "Done",
+    m03SchedulePublishSelected:
+      "{count, plural, one {Publish # lesson} other {Publish # lessons}}",
+    m03ScheduleDeleteSelected:
+      "{count, plural, one {Delete # lesson} other {Delete # lessons}}",
+    m03ScheduleDeleteDraftsTitle:
+      "{count, plural, one {Delete # draft lesson?} other {Delete # draft lessons?}}",
+    m03ScheduleDeleteDraftsHint:
+      "Draft lessons are not visible to students. Deleted drafts cannot be restored and their codes are not reused. Lessons that already have a journal, documents or a make-up lesson are kept.",
+    m03ScheduleDraftsDeleted:
+      "{count, plural, one {Deleted # draft lesson.} other {Deleted # draft lessons.}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, one {Kept # lesson with related data: {codes}} other {Kept # lessons with related data: {codes}}}",
     m03ScheduleCancelLesson: "Cancel lesson {code}",
     m03ScheduleCancelHint:
       "Students will be told the lesson is cancelled. You can add a make-up lesson or restore it later.",
@@ -645,6 +683,22 @@ export const m03Schedule = {
     m03ScheduleCancel: "取消课次",
     m03ScheduleDeleteDraft: "删除草稿",
     m03ScheduleDraftDeleted: "已删除草稿课次。",
+    m03ScheduleSelect: "批量选择",
+    m03ScheduleSelectHint: "选择草稿课次，一次发布或删除。",
+    m03ScheduleSelectLesson: "选择课次 {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {尚未选择课次} other {已选择 # 节草稿}}",
+    m03ScheduleSelectAll: "{count, plural, other {全选 # 节草稿}}",
+    m03ScheduleSelectNone: "清除选择",
+    m03ScheduleSelectDone: "完成",
+    m03SchedulePublishSelected: "{count, plural, other {发布 # 节}}",
+    m03ScheduleDeleteSelected: "{count, plural, other {删除 # 节}}",
+    m03ScheduleDeleteDraftsTitle: "{count, plural, other {删除 # 节草稿？}}",
+    m03ScheduleDeleteDraftsHint:
+      "草稿课次尚未发布，学员看不到。删除后无法恢复，课次编号也不会再使用。已有日志、资料或补课的课次会被保留。",
+    m03ScheduleDraftsDeleted: "{count, plural, other {已删除 # 节草稿。}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, other {保留了 # 节有关联数据的课次：{codes}}}",
     m03ScheduleCancelLesson: "取消课次 {code}",
     m03ScheduleCancelHint: "学员会收到取消通知。之后可以安排补课或恢复。",
     m03ScheduleCompleteLesson: "完成课次 {code}",
