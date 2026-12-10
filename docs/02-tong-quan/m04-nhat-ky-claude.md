@@ -3,6 +3,23 @@
 Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" của Codex (xem
 [phân công](m04-phan-cong.md) mục 7). Mới nhất ở trên.
 
+## 10/12/2026 — Tài liệu buổi học và chia sẻ thư mục (`feat/m04-library-lessons`, M04-03)
+
+**Đã xong:**
+
+- Hộp thoại chi tiết buổi ở Lịch dạy có mục "Tài liệu buổi": danh sách tài liệu đã gắn
+  (định dạng, phiên bản, trạng thái chia sẻ hoặc "chờ chia sẻ"), xem trước, gỡ khỏi buổi;
+  nút "Thêm tài liệu" mở `DocumentPicker` chọn nhiều. Khi có tài liệu chưa chia sẻ với lớp,
+  API trả `SHARES_CONFIRMATION_REQUIRED` và giao diện hỏi lại kèm danh sách tên trước khi
+  chia sẻ luôn. Buổi đã hủy chỉ xem, không thêm/gỡ.
+- Cây thư mục có lệnh "Chia sẻ cả thư mục" (dùng lại `ShareDialog` với nguồn thư mục).
+- Gợi ý "Dùng trong buổi học" ở trang chi tiết tài liệu trỏ đúng tới Lịch dạy.
+- E2E `tests/e2e/m04-lesson-documents.spec.ts`: thêm → xác nhận chia sẻ → gỡ → chia sẻ
+  thư mục; Việt/Trung, Sáng/Tối, desktop và mobile 390px, axe, không tràn ngang.
+
+**Quyết định nhỏ:** mục tài liệu dùng bố cục khối (`space-y`) thay vì lưới để tên dài được
+cắt gọn trên mobile, không đẩy nút ra ngoài hộp thoại.
+
 ## 10/12/2026 — Worker và thông báo (`feat/m04-worker`, M04-07)
 
 **Đã xong** (`backend/services/src/m04/worker/`):

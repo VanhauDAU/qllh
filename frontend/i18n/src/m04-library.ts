@@ -86,6 +86,30 @@ export const m04Library = {
     m04LibraryOpenPreview: "Mở xem",
     m04LibraryOpenLink: "Mở liên kết",
     m04LibraryShare: "Chia sẻ",
+    m04LibraryShareFolder: "Chia sẻ cả thư mục",
+    m04LibraryPreviewNamed: "Xem trước {name}",
+    m04LibraryLessonDocuments: "Tài liệu buổi",
+    m04LibraryLessonAdd: "Thêm tài liệu",
+    m04LibraryLessonEmpty: "Buổi này chưa có tài liệu.",
+    m04LibraryLessonEmptyHint:
+      "Chưa có tài liệu. Bấm “Thêm tài liệu” để chọn từ kho — học viên thấy tài liệu ngay trong buổi học.",
+    m04LibraryLessonNotShared: "Chưa chia sẻ cho lớp",
+    m04LibraryLessonDraftHint:
+      "Buổi chưa công bố: tài liệu được chia sẻ cho lớp khi bạn công bố lịch.",
+    m04LibraryLessonAttached: "Đã gắn {count} tài liệu vào buổi",
+    m04LibraryLessonAttachedPending:
+      "Đã gắn {count} tài liệu — sẽ chia sẻ khi công bố buổi",
+    m04LibraryLessonAttachedShared: "Đã gắn và chia sẻ tài liệu cho lớp",
+    m04LibraryLessonConfirmTitle: "Chia sẻ {count} tài liệu cho lớp?",
+    m04LibraryLessonConfirmHint:
+      "Các tài liệu dưới đây chưa được chia sẻ cho lớp. Khi gắn vào buổi {code}, mọi học viên của lớp sẽ xem được và nhận thông báo.",
+    m04LibraryLessonConfirmSubmit: "Chia sẻ và gắn vào buổi",
+    m04LibraryLessonRemove: "Gỡ khỏi buổi",
+    m04LibraryLessonRemoveNamed: "Gỡ {name} khỏi buổi",
+    m04LibraryLessonRemoveTitle: "Gỡ “{name}” khỏi buổi {code}?",
+    m04LibraryLessonRemoveHint:
+      "Tài liệu chỉ không còn hiện ở buổi này. Lớp vẫn xem được trong tab Tài liệu; muốn học viên không xem nữa, hãy thu hồi chia sẻ ở tab Tài liệu của lớp.",
+    m04LibraryLessonRemoved: "Đã gỡ tài liệu khỏi buổi",
     m04LibraryShareToClass: "Chia sẻ cho lớp",
     m04LibraryNewVersion: "Tải phiên bản mới",
     m04LibraryUploadAgain: "Tải lên lại",
@@ -299,7 +323,7 @@ export const m04Library = {
       "Đã tạo {created} chia sẻ, bỏ qua {skipped} (đã có hoặc chưa sẵn sàng).",
     m04LibraryUsedInLessons: "Buổi học dùng tài liệu",
     m04LibraryUsedInLessonsHint:
-      "Gắn tài liệu trong buổi học của tab Lịch học ở lớp.",
+      "Mở buổi học trên trang Lịch dạy, mục “Tài liệu buổi” để gắn tài liệu.",
     m04LibraryNoLessons: "Chưa gắn vào buổi học nào",
     m04LibraryNoLessonsHint:
       "Gắn vào buổi học để học viên biết tài liệu dùng cho buổi nào.",
@@ -423,6 +447,32 @@ export const m04Library = {
     m04LibraryOpenPreview: "Open",
     m04LibraryOpenLink: "Open link",
     m04LibraryShare: "Share",
+    m04LibraryShareFolder: "Share whole folder",
+    m04LibraryPreviewNamed: "Preview {name}",
+    m04LibraryLessonDocuments: "Lesson materials",
+    m04LibraryLessonAdd: "Add materials",
+    m04LibraryLessonEmpty: "No materials for this lesson.",
+    m04LibraryLessonEmptyHint:
+      "No materials yet. Tap “Add materials” to pick from your library — students see them right in the lesson.",
+    m04LibraryLessonNotShared: "Not shared with the class",
+    m04LibraryLessonDraftHint:
+      "This lesson isn’t published yet: materials are shared with the class when you publish the schedule.",
+    m04LibraryLessonAttached:
+      "Added {count, plural, one {# document} other {# documents}} to the lesson",
+    m04LibraryLessonAttachedPending:
+      "Added {count, plural, one {# document} other {# documents}} — shared when the lesson is published",
+    m04LibraryLessonAttachedShared: "Materials added and shared with the class",
+    m04LibraryLessonConfirmTitle:
+      "Share {count, plural, one {# document} other {# documents}} with the class?",
+    m04LibraryLessonConfirmHint:
+      "These materials aren’t shared with the class yet. Once added to lesson {code}, every student in the class can view them and gets a notification.",
+    m04LibraryLessonConfirmSubmit: "Share and add to lesson",
+    m04LibraryLessonRemove: "Remove from lesson",
+    m04LibraryLessonRemoveNamed: "Remove {name} from the lesson",
+    m04LibraryLessonRemoveTitle: "Remove “{name}” from lesson {code}?",
+    m04LibraryLessonRemoveHint:
+      "It only stops showing in this lesson. The class can still open it in the Materials tab; to stop students viewing it, revoke the share in the class’s Materials tab.",
+    m04LibraryLessonRemoved: "Removed from the lesson",
     m04LibraryShareToClass: "Share with class",
     m04LibraryNewVersion: "Upload new version",
     m04LibraryUploadAgain: "Upload again",
@@ -637,7 +687,7 @@ export const m04Library = {
       "Created {created} shares, skipped {skipped} (already shared or not ready).",
     m04LibraryUsedInLessons: "Lessons using this document",
     m04LibraryUsedInLessonsHint:
-      "Attach documents to lessons from the class Schedule tab.",
+      "Open a lesson on the Teaching schedule page and use “Lesson materials” to attach documents.",
     m04LibraryNoLessons: "Not attached to any lesson",
     m04LibraryNoLessonsHint:
       "Attach it to a lesson so students know which lesson it's for.",
@@ -762,6 +812,28 @@ export const m04Library = {
     m04LibraryOpenPreview: "打开查看",
     m04LibraryOpenLink: "打开链接",
     m04LibraryShare: "共享",
+    m04LibraryShareFolder: "共享整个文件夹",
+    m04LibraryPreviewNamed: "预览 {name}",
+    m04LibraryLessonDocuments: "课次资料",
+    m04LibraryLessonAdd: "添加资料",
+    m04LibraryLessonEmpty: "本课次暂无资料。",
+    m04LibraryLessonEmptyHint:
+      "暂无资料。点击“添加资料”从资料库选择，学员可在本课次中直接查看。",
+    m04LibraryLessonNotShared: "尚未共享给班级",
+    m04LibraryLessonDraftHint: "本课次尚未发布：发布课表时资料会共享给班级。",
+    m04LibraryLessonAttached: "已添加 {count} 份资料到课次",
+    m04LibraryLessonAttachedPending: "已添加 {count} 份资料，课次发布时共享",
+    m04LibraryLessonAttachedShared: "资料已添加并共享给班级",
+    m04LibraryLessonConfirmTitle: "将 {count} 份资料共享给班级？",
+    m04LibraryLessonConfirmHint:
+      "以下资料尚未共享给班级。添加到课次 {code} 后，班级所有学员都能查看并会收到通知。",
+    m04LibraryLessonConfirmSubmit: "共享并添加到课次",
+    m04LibraryLessonRemove: "从课次移除",
+    m04LibraryLessonRemoveNamed: "从课次移除 {name}",
+    m04LibraryLessonRemoveTitle: "从课次 {code} 移除“{name}”？",
+    m04LibraryLessonRemoveHint:
+      "资料只是不再显示在本课次中，班级仍可在“资料”标签页查看；如需学员无法查看，请在班级的“资料”标签页撤回共享。",
+    m04LibraryLessonRemoved: "已从课次移除",
     m04LibraryShareToClass: "共享给班级",
     m04LibraryNewVersion: "上传新版本",
     m04LibraryUploadAgain: "重新上传",
@@ -959,7 +1031,8 @@ export const m04Library = {
     m04LibraryShareDonePartial:
       "已创建 {created} 个共享，跳过 {skipped} 个（已共享或尚不可用）。",
     m04LibraryUsedInLessons: "使用此资料的课次",
-    m04LibraryUsedInLessonsHint: "在班级的“课表”标签中为课次附加资料。",
+    m04LibraryUsedInLessonsHint:
+      "在“教学日程”页面打开课次，在“课次资料”中附加资料。",
     m04LibraryNoLessons: "尚未附加到任何课次",
     m04LibraryNoLessonsHint: "附加到课次，让学员知道资料用于哪节课。",
     m04LibraryLessonPending: "等待课次发布",

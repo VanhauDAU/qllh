@@ -12,6 +12,7 @@ import {
   Library,
   ListTree,
   MoreHorizontal,
+  Share2,
   Star,
   Trash2,
 } from "lucide-react";
@@ -41,6 +42,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { apiRequest } from "@/lib/api-client";
 import { LIBRARY_BASE } from "./library-parts";
+import { ShareDialog } from "./share-dialog";
 import type { FolderView } from "./types";
 
 /** Màu chấm thư mục (token màu dùng chung với nhật ký). */
@@ -158,13 +160,7 @@ function TreePanel({
     return open;
   }, [folders, activeFolderId]);
   const [expanded, setExpanded] = useState<Set<string>>(ancestors);
-  const [dialog, setDialog] = useState<
-    | { kind: "create"; parentId: string }
-    | { kind: "edit"; folder: FolderView }
-    | { kind: "move"; folder: FolderView }
-    | { kind: "delete"; folder: FolderView }
-    | null
-  >(null);
+  const [dialog, setDialog] = useState<FolderDialogState>(null);
   const root = folders.find((folder) => folder.isRoot);
   const rootActive = view === "folder" && (activeFolderId ?? rootId) === rootId;
 
@@ -309,6 +305,13 @@ function TreePanel({
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
+                      onClick={() => setDialog({ kind: "share", folder })}
+                    >
+                      <Share2 />
+                      {t("m04LibraryShareFolder")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
                       variant="destructive"
                       onClick={() => setDialog({ kind: "delete", folder })}
                     >
@@ -415,6 +418,7 @@ type FolderDialogState =
   | { kind: "edit"; folder: FolderView }
   | { kind: "move"; folder: FolderView }
   | { kind: "delete"; folder: FolderView }
+  | { kind: "share"; folder: FolderView }
   | null;
 
 /** Hộp thoại tạo/sửa/di chuyển/xóa thư mục (dùng ở cây và thanh trên). */
@@ -430,6 +434,19 @@ export function FolderDialogs({
   const t = useTranslations();
   const onOpenChange = (open: boolean) => (open ? undefined : onClose());
   if (!dialog) return null;
+  if (dialog.kind === "share")
+    return (
+      <ShareDialog
+        open
+        onOpenChange={onOpenChange}
+        source={{
+          kind: "folder",
+          folderId: dialog.folder.id,
+          name: dialog.folder.name,
+        }}
+        onDone={onClose}
+      />
+    );
   if (dialog.kind === "create" || dialog.kind === "edit") {
     const folder = dialog.kind === "edit" ? dialog.folder : null;
     return (
