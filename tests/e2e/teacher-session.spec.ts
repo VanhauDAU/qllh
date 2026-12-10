@@ -73,7 +73,7 @@ test("an invited teacher activates, signs in, themes the workspace and signs out
   await page.getByRole("button", { name: "Kích hoạt tài khoản" }).click();
   await expect(toasts.filter({ hasText: "đã được kích hoạt" })).toBeVisible();
 
-  await page.goto("/giaovien");
+  await page.goto("/login");
   await page.getByRole("textbox", { name: "Email" }).fill(ids.email("teacher"));
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -95,13 +95,9 @@ test("an invited teacher activates, signs in, themes the workspace and signs out
 
   await page.getByRole("button", { name: "Mở menu tài khoản" }).click();
   await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Đăng nhập giáo viên" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
   await page.goto("/giaovien/account");
-  await expect(
-    page.getByRole("heading", { name: "Đăng nhập giáo viên" }),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test("an activation link works only once", async ({ page }) => {

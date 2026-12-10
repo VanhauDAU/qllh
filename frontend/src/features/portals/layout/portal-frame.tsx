@@ -9,23 +9,18 @@ import {
   getViewerPortalAccess,
   getViewerWorkspace,
 } from "../shared/viewer";
-import {
-  portalPathForRole,
-  portalPaths,
-  portalRoles,
-  type PortalKey,
-} from "../paths";
+import { portalPathForRole, portalRoles, type PortalKey } from "../paths";
 import { PortalShell } from "./portal-shell";
 
 /** Cookie do sidebar shadcn ghi khi người dùng thu gọn/mở rộng. */
 const SIDEBAR_COOKIE = "sidebar_state";
 
-/** Chuyển hướng khi người xem không được vào cổng; khách đi về form đăng nhập. */
+/** Chuyển hướng khi người xem không được vào cổng; khách đi về `/login`. */
 async function requirePortalAccess(portal: PortalKey, allowGuest: boolean) {
   const access = await getViewerPortalAccess(portalRoles[portal]);
   if (access.kind === "guest") {
     if (allowGuest) return false;
-    redirect(portalPaths[portal]);
+    redirect("/login");
   }
   if (access.kind === "other-portal") redirect(portalPathForRole(access.role));
   if (access.kind === "two-factor-setup") redirect("/admin/two-factor/setup");
@@ -50,8 +45,8 @@ export async function PortalGuard({
 
 /**
  * Khung cổng (sidebar, header), dùng trong `layout.tsx` của nhóm `(shell)` để
- * giữ nguyên khi chuyển trang. Khách chỉ nhận nội dung trang trần: trang chủ
- * cổng hiện form đăng nhập, các trang khác tự chuyển hướng qua `PortalGuard`.
+ * giữ nguyên khi chuyển trang. Khách chỉ nhận nội dung trang trần; mọi trang
+ * tự chuyển khách về `/login` qua `PortalGuard`.
  */
 export async function PortalFrame({
   portal,

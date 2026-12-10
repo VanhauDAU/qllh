@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
-import { portalPaths, type PortalKey } from "../paths";
+import type { PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
 import { portalRoleLabel } from "./portal-labels";
 
@@ -62,7 +62,7 @@ export function UserMenu({
   async function signOut() {
     setSigningOut(true);
     await authClient.signOut();
-    window.location.assign(portalPaths[portal]);
+    window.location.assign("/login");
   }
 
   return (

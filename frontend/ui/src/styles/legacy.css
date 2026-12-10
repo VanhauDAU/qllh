@@ -441,7 +441,7 @@ html[lang="zh-CN"] h3 {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  margin-bottom: 26px;
+  margin-bottom: 20px;
 }
 
 .login-heading h1 {
@@ -477,7 +477,7 @@ html[lang="zh-CN"] h3 {
 }
 
 .login-form {
-  gap: 14px;
+  gap: 12px;
 }
 
 .login-form .field {
@@ -492,7 +492,7 @@ html[lang="zh-CN"] h3 {
 }
 
 .login-form .input {
-  min-height: 48px;
+  min-height: 44px;
   background: #fcfbf8;
 }
 
@@ -506,11 +506,17 @@ html[lang="zh-CN"] h3 {
 
 .login-form .button {
   width: 100%;
-  min-height: 48px;
+  min-height: 44px;
+}
+
+/* Link "Quên mật khẩu?" nằm cùng hàng nhãn, không chiếm thêm dòng. */
+.login-form .field-label-row .text-link {
+  min-height: 24px;
+  font-size: 13px;
 }
 
 .login-panel .auth-links {
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 /* Brand */

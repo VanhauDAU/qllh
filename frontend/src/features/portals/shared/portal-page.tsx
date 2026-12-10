@@ -1,13 +1,9 @@
-import { PortalLoginPage } from "@/features/portals/shared/portal-login-page";
 import { PortalGuard } from "../layout/portal-frame";
-import { getViewerPortalAccess } from "./viewer";
 import { PortalHome } from "./portal-home";
-import { portalRoles, type PortalKey } from "@/features/portals/paths";
+import type { PortalKey } from "@/features/portals/paths";
 
-/** Trang chủ cổng: khách thấy form đăng nhập, người dùng đúng vai trò thấy tổng quan. */
+/** Trang chủ cổng; khách được `PortalGuard` chuyển về `/login`. */
 export async function PortalPage({ portal }: { portal: PortalKey }) {
-  const access = await getViewerPortalAccess(portalRoles[portal]);
-  if (access.kind === "guest") return <PortalLoginPage portal={portal} />;
   return (
     <PortalGuard portal={portal}>
       <PortalHome portal={portal} />

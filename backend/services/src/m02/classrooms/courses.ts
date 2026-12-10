@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   courseInputSchema,
+  DomainError,
   courseUpdateSchema,
   M02_LIMITS,
   normalizeName,
@@ -23,6 +24,14 @@ import {
 } from "../shared";
 
 const idSchema = z.string().min(1);
+
+/**
+ * Một request khác đã đổi khóa học giữa lúc đọc và lúc ghi (COURSE-002/003):
+ * trả cùng mã xung đột phiên bản như khi `expectedVersion` đã cũ.
+ */
+function staleCourse(expected: number): never {
+  throw new DomainError("STALE_VERSION", undefined, 409, { expected });
+}
 const commandSchema = z.object({ expectedVersion: z.number().int().min(0) });
 const listSchema = z.object({
   q: z.string().trim().max(150).optional(),
@@ -235,7 +244,7 @@ export async function updateCourse(
             version: { increment: 1 },
           },
         });
-        if (!result.count) throw m02Error("CLASS_STATE_INVALID");
+        if (!result.count) staleCourse(input.expectedVersion);
         const course = (await tx.course.findUnique({
           where: { id: courseId },
         }))!;
@@ -275,14 +284,25 @@ export async function archiveCourse(
         where: { workspaceId, courseId, status: { in: ["DRAFT", "ACTIVE"] } },
       });
       if (open) throw m02Error("COURSE_HAS_OPEN_CLASSES");
-      const course = await tx.course.update({
-        where: { id: courseId },
+      // Ghi có điều kiện theo version/trạng thái: hai request cùng version chỉ
+      // một request được trừ courseCount (COURSE-002).
+      const result = await tx.course.updateMany({
+        where: {
+          id: courseId,
+          workspaceId,
+          version: current.version,
+          status: "ACTIVE",
+        },
         data: {
           status: "ARCHIVED",
           archivedAt: await dbNow(tx),
           version: { increment: 1 },
         },
       });
+      if (!result.count) staleCourse(input.expectedVersion);
+      const course = (await tx.course.findUnique({
+        where: { id: courseId },
+      }))!;
       await tx.workspaceUsage.update({
         where: { workspaceId },
         data: { courseCount: { decrement: 1 } },
@@ -318,6 +338,22 @@ export async function restoreCourse(
         assertExpectedVersion(current.version, input.expectedVersion);
         if (current.status !== "ARCHIVED")
           throw m02Error("CLASS_STATE_INVALID");
+        // Ghi có điều kiện trước rồi mới cộng courseCount: hai request cùng
+        // version chỉ một request được cộng (COURSE-002).
+        const result = await tx.course.updateMany({
+          where: {
+            id: courseId,
+            workspaceId,
+            version: current.version,
+            status: "ARCHIVED",
+          },
+          data: {
+            status: "ACTIVE",
+            archivedAt: null,
+            version: { increment: 1 },
+          },
+        });
+        if (!result.count) staleCourse(input.expectedVersion);
         const limit = await tx.workspaceLimit.findUnique({
           where: { workspaceId },
         });
@@ -329,14 +365,9 @@ export async function restoreCourse(
           data: { courseCount: { increment: 1 } },
         });
         if (!usage.count) throw m02Error("COURSE_LIMIT_REACHED");
-        const course = await tx.course.update({
+        const course = (await tx.course.findUnique({
           where: { id: courseId },
-          data: {
-            status: "ACTIVE",
-            archivedAt: null,
-            version: { increment: 1 },
-          },
-        });
+        }))!;
         await auditCourse(
           tx,
           actor,
@@ -400,7 +431,7 @@ export async function deleteCourse(
       const result = await tx.course.deleteMany({
         where: { workspaceId, id: courseId, version: current.version },
       });
-      if (!result.count) throw m02Error("CLASS_STATE_INVALID");
+      if (!result.count) staleCourse(input.expectedVersion);
       if (current.status === "ACTIVE")
         await tx.workspaceUsage.update({
           where: { workspaceId },

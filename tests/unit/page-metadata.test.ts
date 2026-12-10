@@ -10,11 +10,10 @@ import { describe, expect, it } from "vitest";
 const appDir = join(process.cwd(), "frontend/src/app");
 
 const exempt: Record<string, string> = {
-  "page.tsx": "chỉ chuyển hướng về /hocvien",
+  "page.tsx": "chỉ chuyển hướng về cổng theo vai trò hoặc /login",
   "account/page.tsx": "chỉ chuyển hướng về cổng theo vai trò",
   "activate/page.tsx": "URL cũ, chuyển hướng về /giaovien/activate",
   "activate-admin/page.tsx": "URL cũ, chuyển hướng về /admin/activate",
-  "login/page.tsx": "chỉ chuyển hướng về cổng đăng nhập",
   "two-factor/page.tsx": "URL cũ, chuyển hướng về /admin/two-factor",
   "two-factor/setup/page.tsx":
     "URL cũ, chuyển hướng về /admin/two-factor/setup",

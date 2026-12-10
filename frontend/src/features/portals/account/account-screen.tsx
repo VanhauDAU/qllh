@@ -104,7 +104,7 @@ export async function AccountScreen({ tab }: { tab?: string }) {
           title={t("linkedAccounts")}
           description={t("linkedAccountsHint")}
         >
-          <LinkedAccounts />
+          <LinkedAccounts allowGoogle={actor.role !== "ADMIN"} />
         </DataPanel>
       ) : null}
 
