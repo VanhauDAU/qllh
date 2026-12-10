@@ -269,7 +269,7 @@ export const M04_EVENTS = {
   /** Payload: { assetId, workspaceId } — worker `m04-object-process` xác minh. */
   objectUploaded: "m04.object.uploaded",
   objectReady: "m04.object.ready",
-  /** Payload: { assetId, uploaderId, code } — báo người tải lên. */
+  /** Payload: { workspaceId, assetId, purpose, uploaderId, code } — báo người tải lên. */
   objectRejected: "m04.object.rejected",
   objectTrashed: "m04.object.trashed",
   objectRestored: "m04.object.restored",

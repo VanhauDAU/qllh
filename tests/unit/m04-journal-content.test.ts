@@ -4,6 +4,7 @@ import {
   collectImageIds,
   extractJournalSearchText,
   isCleanJournalContent,
+  sameJsonValue,
   journalContentProblems,
   normalizeJournalContent,
   parseJournalDraft,
@@ -72,6 +73,31 @@ describe("chuẩn hóa nội dung nhật ký (JOURNAL-012, S15-A)", () => {
     expect(removed).toContain("externalImage");
     expect(removed.length).toBeGreaterThan(1);
     expect(isCleanJournalContent(content)).toBe(true);
+  });
+
+  it("nội dung sạch vẫn sạch khi khóa bị sắp lại (đọc từ jsonb)", () => {
+    const { content } = normalizeJournalContent(
+      doc({
+        type: "paragraph",
+        content: [{ type: "text", text: "你好", marks: [{ type: "bold" }] }],
+      }),
+    );
+    const reorder = (value: unknown): unknown =>
+      Array.isArray(value)
+        ? value.map(reorder)
+        : value && typeof value === "object"
+          ? Object.fromEntries(
+              Object.entries(value)
+                .reverse()
+                .map(([key, item]) => [key, reorder(item)]),
+            )
+          : value;
+    const fromDb = reorder(content);
+    expect(JSON.stringify(fromDb)).not.toBe(JSON.stringify(content));
+    expect(isCleanJournalContent(fromDb)).toBe(true);
+    expect(sameJsonValue({ a: 1, b: [1, 2] }, { b: [1, 2], a: 1 })).toBe(true);
+    expect(sameJsonValue({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameJsonValue([1, 2], [2, 1])).toBe(false);
   });
 
   it("chỉ cho liên kết https/mailto", () => {

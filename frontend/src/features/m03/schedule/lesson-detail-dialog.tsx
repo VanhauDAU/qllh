@@ -35,6 +35,7 @@ import {
   useLessonTime,
   type TeacherLesson,
 } from "./schedule-parts";
+import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
 import { LessonNoteSection } from "./lesson-note";
 import { classTone } from "./schedule-week";
 
@@ -224,6 +225,11 @@ export function LessonDetailDialog({
             </section>
           ) : null}
           <LessonNoteSection lessonId={lesson.id} editable={editable} />
+          <LessonDocumentsSection
+            lessonId={lesson.id}
+            lessonCode={lesson.code}
+            editable={editable && lesson.status !== "CANCELLED"}
+          />
           <Link
             href={`/giaovien/nhat-ky?lessonId=${encodeURIComponent(lesson.id)}`}
             className={buttonVariants({ variant: "outline" })}

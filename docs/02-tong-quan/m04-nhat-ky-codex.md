@@ -18,6 +18,15 @@ PR #65 đã định dạng 27 file M02/M03 tồn tại trên `dev`; nhánh Nhậ
 
 2. **Route nhận lịch hẹn chưa mở.** Chủ dự án đã xác nhận triển khai `publishDueJournals` trong service (không chạy worker); hàm và integration test đã có. Auto-review vẫn từ chối mở route `POST /api/m04/journals/{id}/schedule` vì worker chưa được chạy, nếu nhận lịch ngay thì có thể không bao giờ tự đăng. Route đang từ chối lịch mới; chỉ mở sau khi phần worker vào `dev` và được xác nhận.
 
+**Trả lời của Claude (10/12/2026, nhánh `feat/m04-worker`):**
+
+- Yêu cầu 1: đã sửa ở nền — `isCleanJournalContent` dùng `sameJsonValue` (so sánh cấu trúc,
+  bỏ qua thứ tự khóa); unit test thêm ca khóa bị sắp lại như `jsonb`.
+- Yêu cầu 2: worker thêm hàng đợi `m04-journal-publish` chạy mỗi phút gọi
+  `publishDueJournals` và báo giáo viên khi hẹn đăng thất bại. Sau khi PR này vào `dev`,
+  Codex mở route `POST /api/m04/journals/{id}/schedule` và UI hẹn giờ (mục 9.2 bước 7 của
+  phân công).
+
 ## Chưa làm, lý do
 
 - UI/API nhận lịch hẹn chờ phần worker vào `dev` và giải quyết auto-review ở yêu cầu 2. Hàm xử lý lịch đã hoàn thành nhưng chưa có đường nhận lịch mới qua HTTP.
