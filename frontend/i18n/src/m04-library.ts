@@ -90,9 +90,19 @@ export const m04Library = {
     m04LibraryPreviewNamed: "Xem trước {name}",
     m04LibraryLessonDocuments: "Tài liệu buổi",
     m04LibraryLessonAdd: "Thêm tài liệu",
+    m04LibraryLessonPick: "Chọn từ kho tài liệu",
+    m04LibraryLessonNewLabel: "Thêm mới vào kho và gắn vào buổi",
+    m04LibraryLessonUpload: "Tải tệp từ máy",
+    m04LibraryLessonAddLink: "Thêm liên kết (YouTube, Drive…)",
+    m04LibraryLessonLinkHint:
+      "Liên kết được lưu vào thư mục gốc của kho và gắn vào buổi {code}. Học viên của lớp xem được khi buổi đã công bố. YouTube và Google Drive xem được ngay trong trang.",
+    m04LibraryLessonLinkAdded: "Đã thêm liên kết vào buổi {code}",
+    m04LibraryLessonUploadQueued:
+      "{count, plural, =1 {Đang tải lên 1 tệp} other {Đang tải lên # tệp}}. Tệp được lưu vào thư mục gốc của kho và tự gắn vào buổi {code} khi xử lý xong.",
+    m04LibraryLessonUploadAttached: "Đã gắn “{name}” vào buổi {code}",
     m04LibraryLessonEmpty: "Buổi này chưa có tài liệu.",
     m04LibraryLessonEmptyHint:
-      "Chưa có tài liệu. Bấm “Thêm tài liệu” để chọn từ kho — học viên thấy tài liệu ngay trong buổi học.",
+      "Chưa có tài liệu. Bấm “Thêm tài liệu” để chọn từ kho, tải tệp lên hoặc dán liên kết YouTube — học viên thấy tài liệu ngay trong buổi học.",
     m04LibraryLessonNotShared: "Chưa chia sẻ cho lớp",
     m04LibraryLessonDraftHint:
       "Buổi chưa công bố: tài liệu được chia sẻ cho lớp khi bạn công bố lịch.",
@@ -451,9 +461,19 @@ export const m04Library = {
     m04LibraryPreviewNamed: "Preview {name}",
     m04LibraryLessonDocuments: "Lesson materials",
     m04LibraryLessonAdd: "Add materials",
+    m04LibraryLessonPick: "Choose from library",
+    m04LibraryLessonNewLabel: "Add new to library and this lesson",
+    m04LibraryLessonUpload: "Upload from device",
+    m04LibraryLessonAddLink: "Add link (YouTube, Drive…)",
+    m04LibraryLessonLinkHint:
+      "The link is saved to your library root folder and attached to lesson {code}. Students in the class can see it once the lesson is published. YouTube and Google Drive play right in the page.",
+    m04LibraryLessonLinkAdded: "Link added to lesson {code}",
+    m04LibraryLessonUploadQueued:
+      "{count, plural, =1 {Uploading 1 file} other {Uploading # files}}. Files are saved to your library root folder and attached to lesson {code} when processing finishes.",
+    m04LibraryLessonUploadAttached: "Attached “{name}” to lesson {code}",
     m04LibraryLessonEmpty: "No materials for this lesson.",
     m04LibraryLessonEmptyHint:
-      "No materials yet. Tap “Add materials” to pick from your library — students see them right in the lesson.",
+      "No materials yet. Tap “Add materials” to pick from your library, upload a file or paste a YouTube link — students see them right in the lesson.",
     m04LibraryLessonNotShared: "Not shared with the class",
     m04LibraryLessonDraftHint:
       "This lesson isn’t published yet: materials are shared with the class when you publish the schedule.",
@@ -816,9 +836,19 @@ export const m04Library = {
     m04LibraryPreviewNamed: "预览 {name}",
     m04LibraryLessonDocuments: "课次资料",
     m04LibraryLessonAdd: "添加资料",
+    m04LibraryLessonPick: "从资料库选择",
+    m04LibraryLessonNewLabel: "新建到资料库并添加到本课次",
+    m04LibraryLessonUpload: "从设备上传",
+    m04LibraryLessonAddLink: "添加链接（YouTube、Drive…）",
+    m04LibraryLessonLinkHint:
+      "链接将保存到资料库根目录并添加到课次 {code}。课次发布后，班级学员即可查看。YouTube 和 Google Drive 可直接在页面中播放。",
+    m04LibraryLessonLinkAdded: "已将链接添加到课次 {code}",
+    m04LibraryLessonUploadQueued:
+      "正在上传 {count} 个文件。文件将保存到资料库根目录，处理完成后自动添加到课次 {code}。",
+    m04LibraryLessonUploadAttached: "已将“{name}”添加到课次 {code}",
     m04LibraryLessonEmpty: "本课次暂无资料。",
     m04LibraryLessonEmptyHint:
-      "暂无资料。点击“添加资料”从资料库选择，学员可在本课次中直接查看。",
+      "暂无资料。点击“添加资料”从资料库选择、上传文件或粘贴 YouTube 链接，学员可在本课次中直接查看。",
     m04LibraryLessonNotShared: "尚未共享给班级",
     m04LibraryLessonDraftHint: "本课次尚未发布：发布课表时资料会共享给班级。",
     m04LibraryLessonAttached: "已添加 {count} 份资料到课次",

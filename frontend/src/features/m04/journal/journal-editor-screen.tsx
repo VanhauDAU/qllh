@@ -1509,7 +1509,11 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
         multiple={!audioKey}
         accept={audioKey ? ["AUDIO"] : undefined}
         onPick={(versions: PickedVersion[]) => {
-          const picked = audioKey ? versions.slice(0, 1) : versions;
+          // Nhật ký không bật `includeLinks`: bỏ qua phòng hờ nhóm LINK.
+          const picked = (audioKey ? versions.slice(0, 1) : versions).flatMap(
+            (item) =>
+              item.group === "LINK" ? [] : [{ ...item, group: item.group }],
+          );
           setAttachments([
             ...attachments.filter(
               (item) => !audioKey || item.vocabKey !== audioKey,
