@@ -1,5 +1,21 @@
 # M04 — Nhật ký phía Codex
 
+## 10/12/2026 — Nối nhật ký với tệp thật (`feat/m04-journal-media`)
+
+- Đã nối `JOURNAL_IMAGE` vào hook giữ chỗ để tạo `JournalImage`, khóa hàng nhật ký khi kiểm giới hạn 20 ảnh; editor tải ảnh qua transport, đưa `imageId` vào JSON sau khi tệp `READY`.
+- Đã thêm route tệp học viên theo nhật ký: kiểm projection `member_journals`, đối chiếu ảnh của bản đăng hoặc chia sẻ đính kèm, rồi dùng `serveMemberObject`. Bản xem giáo viên và học viên hiển thị ảnh, audio, tài liệu với quyền tải xuống.
+- Test tích hợp dùng PostgreSQL và RustFS thật cho ảnh, giới hạn 21 ảnh, ảnh chưa `READY`, quyền tải của học viên, lớp khác và workspace khóa.
+
+### Yêu cầu
+
+1. **Storage cần export hàm sao chép đối tượng ảnh nhật ký kèm dự trữ quota theo transaction.** Hiện `storage/index.ts` không export hàm này; `copyObject` ở `storage/s3.ts` chỉ sao chép byte, không dự trữ quota, tạo asset mới hay xử lý rollback. Phần `createJournal`/`copyJournal` còn chặn ảnh bằng `IMAGE_COPY_REQUIRES_STORAGE` cho tới khi nền cung cấp hợp đồng này. Không gọi S3 trực tiếp trong journal.
+2. **Editor dùng chung cần node ảnh tạm có tiến độ nội tuyến.** `M04RichTextEditor` hiện chỉ gọi `onImageUpload(file)` và chèn node sau khi promise trả `imageId`, nên phần Nhật ký không thể giữ một khung ảnh đúng kích thước trong nội dung trước khi `READY`. UI hiện có khung tiến độ phủ trên editor, không làm thay đổi kích thước editor, nhưng cần component dùng chung hỗ trợ placeholder ngay vị trí chèn để đáp ứng đầy đủ thiết kế 5.1.
+
+### Chưa làm, lý do
+
+- Sao chép nhật ký/buổi bù có ảnh chờ hàm storage ở yêu cầu 1.
+- Mở lịch hẹn và UI hẹn đăng chờ `feat/m04-worker` vào `dev` theo yêu cầu của chủ dự án.
+
 ## 10/12/2026
 
 Đã tạo nhánh `feat/m04-journal` từ `origin/dev` sau PR #64, gộp PR #65 vào nhánh và đối chiếu hợp đồng cập nhật.

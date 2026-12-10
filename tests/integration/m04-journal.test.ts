@@ -1,17 +1,28 @@
 import { randomUUID } from "node:crypto";
+import sharp from "../../backend/services/node_modules/sharp";
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   completeClass,
+  completeUpload,
+  createUpload,
   createJournal,
   createJournalTemplate,
   deleteJournal,
   getJournal,
+  getUploadStatus,
   getStudentJournals,
   publishJournal,
   publishDueJournals,
+  processUploadedObject,
   runLessonHooks,
   saveJournalDraft,
   saveJournalPrivateNote,
+  serveStudentJournalFile,
   scheduleJournal,
   startJournalEdit,
   teacherTransaction,
@@ -29,7 +40,11 @@ import {
   m03Membership,
   m03Student,
 } from "../support/m03-fixtures";
-import { m04Asset, m04Document } from "../support/m04-fixtures";
+import { m04Asset, m04Document, m04Share } from "../support/m04-fixtures";
+import {
+  m04Bucket,
+  m04Storage,
+} from "../../backend/services/src/m04/storage/s3";
 
 const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
@@ -70,6 +85,19 @@ beforeAll(async () => {
   );
 });
 afterAll(async () => {
+  if (teacher) {
+    const listed = await m04Storage.send(
+      new ListObjectsV2Command({
+        Bucket: m04Bucket(),
+        Prefix: `ws/${teacher.workspaceId}/`,
+      }),
+    );
+    for (const item of listed.Contents ?? [])
+      if (item.Key)
+        await m04Storage.send(
+          new DeleteObjectCommand({ Bucket: m04Bucket(), Key: item.Key }),
+        );
+  }
   await cleanupFixtures(suffix);
   await owner.$disconnect();
 });
@@ -91,6 +119,218 @@ async function lesson() {
 }
 
 describe("M04 nhật ký", () => {
+  it("ảnh thật qua RustFS, giới hạn 20 ảnh và quyền tệp học viên", async () => {
+    const { classroom, row } = await lesson();
+    const { user, student } = await m03Student(owner, {
+      workspaceId: teacher.workspaceId,
+      suffix,
+      name: `hv${tag()}`,
+      code: `HV${tag()}`,
+    });
+    const membership = await m03Membership(owner, {
+      workspaceId: teacher.workspaceId,
+      classId: classroom.id,
+      studentId: student.id,
+      joinedAt: new Date("2025-12-01T00:00:00Z"),
+    });
+    const created = await createJournal(actor(), row.id);
+    const png = await sharp({
+      create: { width: 2, height: 2, channels: 3, background: "#eeeeee" },
+    })
+      .png()
+      .toBuffer();
+    const ticket = await createUpload(actor(), {
+      purpose: "JOURNAL_IMAGE",
+      name: "bai-hoc.png",
+      bytes: png.length,
+      declaredMime: "image/png",
+      context: { journalId: created.id },
+    });
+    const imageId = (await getUploadStatus(actor(), ticket.uploadId)).imageId!;
+    expect(imageId).toBeTruthy();
+    const body = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "你好" }] },
+        { type: "image", attrs: { imageId } },
+      ],
+    };
+    const allowed = await m04Document(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+    });
+    const denied = await m04Document(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+    });
+    for (const document of [allowed, denied])
+      await m04Storage.send(
+        new PutObjectCommand({
+          Bucket: m04Bucket(),
+          Key: document.asset.derivedObjectKey!,
+          Body: Buffer.from("%PDF-1.4\n%%EOF"),
+          ContentType: "application/pdf",
+        }),
+      );
+    await m04Share(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      classId: classroom.id,
+      versionId: allowed.version.id,
+      allowDownload: true,
+    });
+    await m04Share(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      classId: classroom.id,
+      versionId: denied.version.id,
+      allowDownload: false,
+    });
+    await saveJournalDraft(actor(), created.id, {
+      expectedVersion: 0,
+      draft: { ...draft("Tệp thật"), body },
+      attachments: [
+        { kind: "DOCUMENT", versionId: allowed.version.id },
+        { kind: "DOCUMENT", versionId: denied.version.id },
+      ],
+    });
+    await expect(
+      publishJournal(actor(), created.id, { expectedVersion: 0 }),
+    ).rejects.toMatchObject({ code: "OBJECT_NOT_READY" });
+    expect(
+      (
+        await fetch(ticket.url!, {
+          method: "PUT",
+          headers: { "content-type": "image/png" },
+          body: new Uint8Array(png),
+        })
+      ).ok,
+    ).toBe(true);
+    await completeUpload(actor(), ticket.uploadId, {});
+    expect(
+      await processUploadedObject({
+        assetId: ticket.uploadId,
+        workspaceId: teacher.workspaceId,
+        requestId: ids.requestId,
+      }),
+    ).toMatchObject({ status: "READY" });
+    for (let index = 0; index < 19; index++) {
+      const asset = await m04Asset(owner, {
+        workspaceId: teacher.workspaceId,
+        teacherId: teacher.userId,
+        purpose: "JOURNAL_IMAGE",
+      });
+      await owner.journalImage.create({
+        data: {
+          workspaceId: teacher.workspaceId,
+          journalId: created.id,
+          assetId: asset.id,
+          createdById: teacher.userId,
+        },
+      });
+    }
+    await expect(
+      createUpload(actor(), {
+        purpose: "JOURNAL_IMAGE",
+        name: "thu-21.png",
+        bytes: png.length,
+        declaredMime: "image/png",
+        context: { journalId: created.id },
+      }),
+    ).rejects.toMatchObject({ code: "JOURNAL_CONTENT_INVALID" });
+    await publishJournal(actor(), created.id, { expectedVersion: 0 });
+    const studentActor = {
+      id: user.id,
+      role: "STUDENT" as const,
+      requestId: ids.requestId,
+    };
+    const options = { mode: "inline" as const, range: null };
+    expect(
+      (
+        await serveStudentJournalFile(
+          studentActor,
+          {
+            membershipId: membership.id,
+            journalId: created.id,
+            assetId: imageId,
+          },
+          options,
+        )
+      ).kind,
+    ).toBe("stream");
+    expect(
+      (
+        await serveStudentJournalFile(
+          studentActor,
+          {
+            membershipId: membership.id,
+            journalId: created.id,
+            assetId: allowed.asset.id,
+          },
+          { mode: "attachment", range: null },
+        )
+      ).kind,
+    ).toBe("stream");
+    await expect(
+      serveStudentJournalFile(
+        studentActor,
+        {
+          membershipId: membership.id,
+          journalId: created.id,
+          assetId: denied.asset.id,
+        },
+        { mode: "attachment", range: null },
+      ),
+    ).rejects.toMatchObject({ code: "SHARE_NOT_ALLOWED" });
+    const otherClass = await m03Class(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      tag: tag(),
+    });
+    const otherMembership = await m03Membership(owner, {
+      workspaceId: teacher.workspaceId,
+      classId: otherClass.id,
+      studentId: student.id,
+      joinedAt: new Date("2025-12-01T00:00:00Z"),
+    });
+    await expect(
+      serveStudentJournalFile(
+        studentActor,
+        {
+          membershipId: otherMembership.id,
+          journalId: created.id,
+          assetId: imageId,
+        },
+        options,
+      ),
+    ).rejects.toMatchObject({ code: "FILE_NOT_FOUND", status: 404 });
+    await owner.workspace.update({
+      where: { id: teacher.workspaceId },
+      data: { status: "LOCKED" },
+    });
+    try {
+      await expect(
+        serveStudentJournalFile(
+          studentActor,
+          {
+            membershipId: membership.id,
+            journalId: created.id,
+            assetId: imageId,
+          },
+          options,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        startJournalEdit(actor(), created.id, 1),
+      ).rejects.toMatchObject({ code: "WORKSPACE_LOCKED" });
+    } finally {
+      await owner.workspace.update({
+        where: { id: teacher.workspaceId },
+        data: { status: "ACTIVE" },
+      });
+    }
+  });
+
   it("tạo từ mẫu và sao chép bản nháp giữ tài liệu READY, bỏ ghi chú riêng", async () => {
     const { classroom, row } = await lesson();
     const template = await createJournalTemplate(actor(), {
