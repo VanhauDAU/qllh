@@ -243,6 +243,9 @@ describe("virus scan switch (ADMIN-017)", () => {
     const before = await owner.systemSettingOverride.findFirst({
       where: { key, scope: "SYSTEM", scopeId: null },
     });
+    // Công tắc chỉ có tác dụng khi có máy quét; env mẫu/CI đặt VIRUS_SCANNER=none.
+    const scanner = process.env.VIRUS_SCANNER;
+    process.env.VIRUS_SCANNER = "clamav";
     try {
       const off = await updateSystemSetting(actor(adminId, "ADMIN"), {
         key,
@@ -272,7 +275,12 @@ describe("virus scan switch (ADMIN-017)", () => {
           reason: "Giá trị lạ",
         }),
       ).rejects.toThrow();
+      // Không triển khai máy quét thì quét luôn tắt, bất kể công tắc đang bật.
+      process.env.VIRUS_SCANNER = "none";
+      expect(await isVirusScanEnabled()).toBe(false);
     } finally {
+      if (scanner === undefined) delete process.env.VIRUS_SCANNER;
+      else process.env.VIRUS_SCANNER = scanner;
       if (before)
         await owner.systemSettingOverride.update({
           where: { id: before.id },
