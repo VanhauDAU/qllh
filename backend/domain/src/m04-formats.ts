@@ -114,10 +114,18 @@ export const BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
   "gz",
 ]);
 
-/** Nhóm xem trước được trong trình duyệt; còn lại luôn tải xuống (M04-D03). */
+/**
+ * Nhóm xem trước được trong trình duyệt. Word/Excel/PowerPoint/CSV được giao
+ * diện tự đọc và vẽ lại thành phần tử React (không chạy macro/mã trong tệp,
+ * không nhúng nguyên bản) — chủ dự án duyệt 10/12/2026, ADR 0007 bổ sung.
+ */
 export const PREVIEWABLE_GROUPS: ReadonlySet<FormatGroup> = new Set([
   "PDF",
+  "WORD",
+  "EXCEL",
+  "POWERPOINT",
   "TEXT",
+  "CSV",
   "IMAGE",
   "GIF",
   "AUDIO",

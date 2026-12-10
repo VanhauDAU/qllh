@@ -93,7 +93,7 @@ Phần này ghi trạng thái repo, không bổ sung hoặc thay đổi giới h
   - allowlist theo mục đích, kiểm tra đuôi + chữ ký byte + cấu trúc tối thiểu;
   - DOCX/XLSX/PPTX không được chứa macro (`vbaProject.bin`), Office đời cũ bị chặn;
   - ảnh luôn xử lý lại và bỏ EXIF/GPS;
-  - tệp được phục vụ qua máy chủ với `X-Content-Type-Options: nosniff` và `Content-Security-Policy: sandbox`; Office/CSV luôn tải xuống;
+  - tệp được phục vụ qua máy chủ với `X-Content-Type-Options: nosniff` và `Content-Security-Policy: sandbox`; Office/CSV không bao giờ để trình duyệt tự mở: giao diện tải byte qua route kiểm quyền rồi tự đọc và vẽ lại thành phần tử React (không chạy macro, không nhúng nguyên bản — quyết định của chủ dự án 10/12/2026);
   - `scanResult = SKIPPED_SCAN_DISABLED` để quét bù nếu sau này có máy quét.
 
   Rủi ro chấp nhận: tệp đúng định dạng nhưng độc hại có thể tới máy người dùng. Bài tập/bài nộp (M05) áp dụng cùng cách này.

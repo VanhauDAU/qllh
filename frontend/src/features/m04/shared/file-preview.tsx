@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { Download, ExternalLink, RotateCcw, X } from "lucide-react";
 import { isPreviewable, type FormatGroup } from "@qllh/domain";
@@ -31,6 +32,33 @@ export function safeEmbedUrl(value: string | null | undefined) {
   } catch {
     return null;
   }
+}
+
+/** Bộ đọc Office/CSV chỉ tải khi mở loại tệp này (giữ gói JS trang nhỏ). */
+const OfficePreview = dynamic(
+  () =>
+    import("./office/office-preview").then((module) => module.OfficePreview),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid gap-3 p-6" aria-busy>
+        <Skeleton className="h-6 w-1/2" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    ),
+  },
+);
+
+function isOfficeGroup(
+  group: FormatGroup,
+): group is "WORD" | "EXCEL" | "POWERPOINT" | "CSV" {
+  return (
+    group === "WORD" ||
+    group === "EXCEL" ||
+    group === "POWERPOINT" ||
+    group === "CSV"
+  );
 }
 
 /** Giới hạn ký tự hiện cho TXT; phần còn lại tải xuống để xem. */
@@ -149,7 +177,7 @@ function DownloadCard({
 /**
  * Xem trước tệp trong hộp thoại (toàn màn hình trên điện thoại): ảnh, PDF
  * (trình xem của trình duyệt), TXT, âm thanh/video (tua được), YouTube/Drive
- * nhúng. Word/Excel/PowerPoint/CSV hiện thẻ "Tải xuống để mở".
+ * nhúng; Word/Excel/PowerPoint/CSV đọc và vẽ lại ngay trên trình duyệt.
  */
 export function FilePreview({
   open,
@@ -213,6 +241,10 @@ export function FilePreview({
     );
   } else if (!group || !src || !isPreviewable(group)) {
     body = <DownloadCard group={group} downloadHref={downloadHref} />;
+  } else if (isOfficeGroup(group)) {
+    body = (
+      <OfficePreview key={key} src={src} group={group} onError={markFailed} />
+    );
   } else if (group === "IMAGE" || group === "GIF") {
     body = (
       <div className="relative flex h-full items-center justify-center bg-muted/40 p-2 sm:p-4">
