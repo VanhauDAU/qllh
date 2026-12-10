@@ -309,6 +309,9 @@ async function classForSchedule(tx: Tx, workspaceId: string, classId: string) {
       location: true,
       meetingUrlCipher: true,
       meetingUrlKeyVer: true,
+      meetingProvider: true,
+      meetSpaceName: true,
+      meetOwnerEmail: true,
       plannedWeekdays: true,
       plannedStartTime: true,
       plannedEndTime: true,
@@ -366,7 +369,14 @@ export async function insertLessons(
     workspaceId: string;
     classroom: Pick<
       Awaited<ReturnType<typeof classForSchedule>>,
-      "id" | "mode" | "location" | "meetingUrlCipher" | "meetingUrlKeyVer"
+      | "id"
+      | "mode"
+      | "location"
+      | "meetingUrlCipher"
+      | "meetingUrlKeyVer"
+      | "meetingProvider"
+      | "meetSpaceName"
+      | "meetOwnerEmail"
     >;
     recurrenceId: string;
     timezone: string;
@@ -403,6 +413,14 @@ export async function insertLessons(
       location: classroom.location,
       meetingUrlCipher: classroom.meetingUrlCipher,
       meetingUrlKeyVer: classroom.meetingUrlKeyVer,
+      // Kế thừa nguồn link cùng cipher (ADR 0008 quyết định 7).
+      ...(classroom.meetingUrlCipher
+        ? {
+            meetingProvider: classroom.meetingProvider,
+            meetSpaceName: classroom.meetSpaceName,
+            meetOwnerEmail: classroom.meetOwnerEmail,
+          }
+        : {}),
       kind: "REGULAR" as const,
       status: publishable(flags) ? ("SCHEDULED" as const) : ("DRAFT" as const),
       publishedAt: publishable(flags) ? now : null,
@@ -466,6 +484,13 @@ async function insertSchedule(
   if (timed.length === 0)
     throw m03Error("LESSON_STATE_INVALID", { reason: "EMPTY_SCHEDULE" });
 
+  // Lịch liên tục: ghi mốc đã sinh để job hằng ngày nối tiếp đúng chỗ.
+  const generatedThrough = isOpenRule(input.rule)
+    ? preview.expanded.reduce<string | null>(
+        (last, row) => (!last || row.localDate > last ? row.localDate : last),
+        null,
+      )
+    : null;
   const recurrence = await tx.recurrence.create({
     data: {
       workspaceId,
@@ -474,6 +499,9 @@ async function insertSchedule(
       localStartDate: new Date(`${input.localStartDate}T00:00:00.000Z`),
       rule: input.rule as unknown as Prisma.InputJsonObject,
       createdById: actor.id,
+      generatedThrough: generatedThrough
+        ? new Date(`${generatedThrough}T00:00:00.000Z`)
+        : null,
     },
   });
   const lessons = await insertLessons(tx, {

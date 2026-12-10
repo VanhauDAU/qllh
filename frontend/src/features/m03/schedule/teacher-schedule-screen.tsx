@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { AlertTriangle, CalendarOff, Video, X } from "lucide-react";
-import { Button, buttonVariants } from "@qllh/ui/components/button";
+import { AlertTriangle, CalendarOff, X } from "lucide-react";
+import { Button } from "@qllh/ui/components/button";
 import {
   Dialog,
   DialogContent,
@@ -15,7 +15,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
@@ -29,10 +29,9 @@ import {
   type TeacherLesson,
 } from "./schedule-parts";
 import {
-  NextLessonCard,
-  WeekCalendar,
-  WeekToolbar,
-  useWeek,
+  CalendarToolbar,
+  ScheduleCalendar,
+  useCalendar,
   type CalendarItem,
 } from "./schedule-week";
 import { useLessonActions } from "./lesson-actions";
@@ -58,11 +57,10 @@ type TeacherCalendar = {
   holidays: Holiday[];
 };
 
-const DAY = 86_400_000;
 const STATUSES = ["SCHEDULED", "COMPLETED", "DRAFT", "CANCELLED"] as const;
 
 /**
- * Lịch dạy (SCHEDULE-053): lịch tuần mọi lớp của workspace, buổi tiếp theo,
+ * Lịch dạy (SCHEDULE-053): lịch Tuần/Tháng mọi lớp của workspace,
  * lọc Khóa học → Lớp → Trạng thái (lọc ngay trên trình duyệt, kèm số buổi),
  * nhắc buổi đã qua chưa hoàn thành; ngày nghỉ đánh dấu trên lịch và trên
  * buổi trùng ngày nghỉ (chỉ cảnh báo — Q08); quản lý ngày nghỉ của workspace.
@@ -72,17 +70,16 @@ export function TeacherScheduleScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const week = useWeek();
+  const week = useCalendar();
   const ids = { course: useId(), klass: useId(), status: useId() };
   const [courseId, setCourseId] = useState("");
   const [classId, setClassId] = useState("");
   const [status, setStatus] = useState("");
-  const [next, setNext] = useState<CalendarLesson | null>(null);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarLesson | null>(null);
 
-  // Cache theo tuần: quay lại tuần/trang đã xem hiện ngay; chuyển tuần giữ
-  // lịch cũ trong lúc tải tuần mới thay vì nháy về khung chờ.
+  // Cache theo khoảng đang xem: quay lại tuần/tháng đã xem hiện ngay; chuyển
+  // khoảng giữ lịch cũ trong lúc tải khoảng mới thay vì nháy về khung chờ.
   const calendar = useApiQuery<TeacherCalendar>(
     `/api/m03/lessons?${new URLSearchParams({
       from: week.range.from.toISOString(),
@@ -94,40 +91,12 @@ export function TeacherScheduleScreen() {
   const error = !data && calendar.error ? errorText(calendar.error.code) : null;
   const load = () => calendar.refetch();
 
-  // Buổi tiếp theo (có thể ngoài tuần đang xem): tìm trong 30 ngày tới.
-  const loadNext = useCallback(() => {
-    const from = new Date(Date.now() - 6 * 3_600_000);
-    void apiRequest<TeacherCalendar>(
-      `/api/m03/lessons?${new URLSearchParams({
-        from: from.toISOString(),
-        to: new Date(from.getTime() + 30 * DAY).toISOString(),
-        status: "SCHEDULED",
-      })}`,
-    ).then((result) => {
-      if (!result.ok) return;
-      const now = Date.now();
-      setNext(
-        result.data.lessons.find(
-          (row) => new Date(row.endsAt).getTime() > now,
-        ) ?? null,
-      );
-    });
-  }, []);
-  useEffect(() => loadNext(), [loadNext]);
-
   const actions = useLessonActions({
     now: Date.now(),
-    onChanged: () => {
-      void load();
-      loadNext();
-    },
+    onChanged: () => void load(),
   });
 
   const classes = useMemo(() => data?.classes ?? [], [data]);
-  const tone = useMemo(
-    () => new Map(classes.map((item, index) => [item.id, index])),
-    [classes],
-  );
   const courseOf = useMemo(
     () => new Map(classes.map((item) => [item.id, item.course.id])),
     [classes],
@@ -152,7 +121,15 @@ export function TeacherScheduleScreen() {
       (!status || row.status === status),
   );
   const filtered = Boolean(courseId || classId || status);
-  const minutes = visible
+  // Tổng kết chỉ tính ngày thuộc tuần/tháng đang xem (lưới tháng còn hiện
+  // vài ngày của tháng liền kề).
+  const periodKeys = new Set(
+    week.days.filter((day) => day.inPeriod).map((day) => day.key),
+  );
+  const inPeriod = visible.filter((row) =>
+    periodKeys.has(row.localOrigin.localDate),
+  );
+  const minutes = inPeriod
     .filter((row) => row.status !== "CANCELLED")
     .reduce(
       (sum, row) =>
@@ -184,8 +161,8 @@ export function TeacherScheduleScreen() {
             ? t("m03ScheduleOnline")
             : t("m03ScheduleNoLink")
           : row.location || t("m03ScheduleInPerson"),
-      tone: tone.get(row.classId) ?? 0,
       cancelled: row.status === "CANCELLED",
+      makeup: row.kind === "MAKEUP",
       draft: row.status === "DRAFT",
       onSelect: () => setSelected(row),
       badge:
@@ -203,7 +180,6 @@ export function TeacherScheduleScreen() {
     };
   };
 
-  const nextItem = next ? toItem(next) : null;
   // Lấy bản mới nhất của buổi đang mở sau mỗi lần tải lại.
   const current = selected
     ? (lessons.find((row) => row.id === selected.id) ?? selected)
@@ -211,9 +187,6 @@ export function TeacherScheduleScreen() {
   const currentClass = current
     ? classes.find((item) => item.id === current.classId)
     : undefined;
-  const roomOpen =
-    next?.meetingUrl &&
-    Date.now() >= new Date(next.startsAt).getTime() - 30 * 60_000;
 
   return (
     <>
@@ -227,28 +200,6 @@ export function TeacherScheduleScreen() {
           </Button>
         }
       />
-      <NextLessonCard
-        item={nextItem}
-        action={
-          next ? (
-            roomOpen ? (
-              <a
-                href={next.meetingUrl!}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={buttonVariants()}
-              >
-                <Video aria-hidden />
-                {t("m03ScheduleOpenRoom")}
-              </a>
-            ) : (
-              <Button variant="outline" onClick={() => setSelected(next)}>
-                {t("m03ScheduleLessonDetail")}
-              </Button>
-            )
-          ) : null
-        }
-      />
       {data && data.overdue > 0 ? (
         <p className="mb-4 flex items-start gap-2 rounded-xl bg-amber-100 px-4 py-3 text-sm text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
           <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -256,7 +207,7 @@ export function TeacherScheduleScreen() {
         </p>
       ) : null}
       <DataPanel>
-        <WeekToolbar week={week}>
+        <CalendarToolbar calendar={week}>
           <FilterSelect
             id={ids.course}
             label={t("m03ScheduleCourse")}
@@ -314,13 +265,18 @@ export function TeacherScheduleScreen() {
               {t("m03ScheduleClearFilters")}
             </Button>
           ) : null}
-        </WeekToolbar>
+        </CalendarToolbar>
         {data && !error ? (
           <p className="border-b px-4 py-2 text-sm text-muted-foreground">
-            {t("m03ScheduleWeekSummary", {
-              count: visible.length,
-              hours: Math.round((minutes / 60) * 10) / 10,
-            })}
+            {t(
+              week.view === "month"
+                ? "m03ScheduleMonthSummary"
+                : "m03ScheduleWeekSummary",
+              {
+                count: inPeriod.length,
+                hours: Math.round((minutes / 60) * 10) / 10,
+              },
+            )}
           </p>
         ) : null}
         {error ? (
@@ -335,8 +291,8 @@ export function TeacherScheduleScreen() {
         ) : !data ? (
           <MascotLoader active layout="block" />
         ) : (
-          <WeekCalendar
-            week={week}
+          <ScheduleCalendar
+            calendar={week}
             items={visible.map(toItem)}
             holidays={holidays}
             empty={
@@ -344,7 +300,11 @@ export function TeacherScheduleScreen() {
                 variant={filtered ? "thinking" : "empty"}
                 density="compact"
                 title={
-                  filtered ? t("m03ScheduleNoMatch") : t("m03ScheduleWeekEmpty")
+                  filtered
+                    ? t("m03ScheduleNoMatch")
+                    : week.view === "month"
+                      ? t("m03ScheduleMonthEmpty")
+                      : t("m03ScheduleWeekEmpty")
                 }
                 description={
                   filtered
@@ -366,7 +326,6 @@ export function TeacherScheduleScreen() {
           lesson={current}
           className={current.className ?? ""}
           classCode={current.classCode ?? ""}
-          tone={tone.get(current.classId) ?? 0}
           editable={
             currentClass?.status === "ACTIVE" ||
             currentClass?.status === "DRAFT"

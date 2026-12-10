@@ -18,6 +18,7 @@ import {
   createSystemHoliday,
   extendOpenRecurrences,
   deleteDraftLesson,
+  deleteDraftLessons,
   deleteSystemHoliday,
   getLesson,
   joinLesson,
@@ -316,6 +317,46 @@ describe("publish and overlap (M03-D04, SQ-M03-01)", () => {
       (await owner.lesson.findUniqueOrThrow({ where: { id: free.id } })).status,
     ).toBe("DRAFT");
   });
+
+  it("publishes a large batch with one grouped event and a short dedupe key", async () => {
+    // Hồi quy: khóa dedupe từng nối ID mọi buổi, vượt VarChar(191) từ 4 buổi.
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const { created } = await previewAndCreate(a, klass.id, {
+      localStartDate: localIn(400),
+      rule: weeklyRule(2, "19:00", 24, { skipHolidays: false }),
+    });
+    expect(created.created).toBe(24);
+    const drafts = (await listClassLessons(teacher(a), klass.id)).lessons;
+    expect(drafts).toHaveLength(24);
+
+    const published = await publishLessons(teacher(a), {
+      lessons: drafts.map((row) => ({
+        id: row.id,
+        expectedVersion: row.version,
+      })),
+    });
+    expect(published).toHaveLength(24);
+    expect(
+      await owner.lesson.count({
+        where: { classId: klass.id, status: "SCHEDULED" },
+      }),
+    ).toBe(24);
+    const events = await owner.outboxEvent.findMany({
+      where: {
+        type: "m03.lesson.published",
+        dedupeKey: { contains: klass.id },
+      },
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]!.dedupeKey.length).toBeLessThanOrEqual(191);
+    expect(
+      (events[0]!.payload as { lessonIds: string[] }).lessonIds,
+    ).toHaveLength(24);
+  });
 });
 
 describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
@@ -474,6 +515,50 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
     expect(ok.dryRun).toBe(false);
   });
 
+  it("changes the meeting link or mode of one lesson without touching the class", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+      meetingUrl: MEETING,
+    });
+    const lesson = await createLesson(teacher(a), klass.id, {
+      kind: "EXTRA",
+      localDate: localIn(40),
+      startLocal: "19:00",
+      durationMin: 60,
+      publish: true,
+    });
+    expect(lesson.meetingUrl).toBe(MEETING);
+    const other = `${MEETING}-moi`;
+    const relinked = await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: lesson.version,
+      meetingUrl: other,
+    });
+    expect(relinked.dryRun).toBe(false);
+    const after = (await getLesson(teacher(a), lesson.id)).lesson;
+    expect(after).toMatchObject({
+      mode: "ONLINE",
+      meetingUrl: other,
+      modeOverridden: true,
+    });
+    // Đổi sang trực tiếp: bỏ link, lưu địa điểm.
+    await updateLesson(teacher(a), lesson.id, {
+      expectedVersion: after.version,
+      mode: "IN_PERSON",
+      location: "Phòng 201",
+    });
+    expect((await getLesson(teacher(a), lesson.id)).lesson).toMatchObject({
+      mode: "IN_PERSON",
+      location: "Phòng 201",
+      meetingUrl: null,
+    });
+    const classroom = await owner.classroom.findUniqueOrThrow({
+      where: { id: klass.id },
+    });
+    expect(classroom.mode).toBe("ONLINE");
+  });
+
   it("edits all future lessons of a series, skips exceptions and splits the recurrence", async () => {
     const klass = await m03Class(owner, {
       workspaceId: a.workspaceId,
@@ -558,6 +643,64 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
       durationMin: 60,
     });
     expect(next.code).toBe("B002");
+  });
+
+  it("deletes many drafts at once, all-or-nothing on stale or published rows", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    // Giáo viên nhập lại lịch của những tuần đã dạy: hàng loạt nháp cần dọn.
+    const { created } = await previewAndCreate(a, klass.id, {
+      localStartDate: localIn(500),
+      rule: weeklyRule(3, "18:00", 6, { skipHolidays: false }),
+    });
+    expect(created.created).toBe(6);
+    const drafts = (await listClassLessons(teacher(a), klass.id)).lessons;
+    const [published, ...rest] = drafts;
+    await publishLesson(teacher(a), published!.id, {
+      expectedVersion: published!.version,
+    });
+    const items = rest.map((row) => ({
+      id: row.id,
+      expectedVersion: row.version,
+    }));
+
+    // Lẫn một buổi đã công bố → cả lô dừng, không xóa gì.
+    await expect(
+      deleteDraftLessons(teacher(a), {
+        lessons: [
+          ...items,
+          { id: published!.id, expectedVersion: published!.version + 1 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    // Version cũ → cả lô dừng.
+    await expect(
+      deleteDraftLessons(teacher(a), {
+        lessons: [{ ...items[0]!, expectedVersion: 99 }, ...items.slice(1)],
+      }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    // Workspace khác không thấy buổi.
+    await expect(
+      deleteDraftLessons(teacher(b), { lessons: items }),
+    ).rejects.toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await owner.lesson.count({ where: { classId: klass.id } })).toBe(6);
+
+    const result = await deleteDraftLessons(teacher(a), { lessons: items });
+    expect(result.deleted).toHaveLength(5);
+    expect(result.kept).toEqual([]);
+    const left = await owner.lesson.findMany({ where: { classId: klass.id } });
+    expect(left.map((row) => row.id)).toEqual([published!.id]);
+    expect(
+      await owner.auditEvent.count({
+        where: {
+          action: "m03.lesson.deleted",
+          targetId: { in: items.map((item) => item.id) },
+        },
+      }),
+    ).toBe(5);
   });
 });
 
@@ -838,6 +981,59 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
       expect(
         await owner.lesson.count({ where: { classId: klass.id } }),
       ).toBeGreaterThan(before[index]!);
+  });
+
+  it("does not regenerate or skip dates after the latest lesson is moved", async () => {
+    const extend = (days: number) =>
+      owner.$transaction(
+        (tx) =>
+          extendOpenRecurrences(tx, {
+            workspaceId: a.workspaceId,
+            now: new Date(Date.now() + days * DAY),
+          }),
+        { timeout: 60_000 },
+      );
+    const localDates = async (classId: string) =>
+      (
+        await owner.lesson.findMany({
+          where: { classId },
+          orderBy: { startsAt: "asc" },
+        })
+      ).map((row) => (row.localOrigin as { localDate: string }).localDate);
+
+    // Dời buổi cuối sớm hơn một ngày: ngày gốc không được sinh lại.
+    const earlier = await continuousClass(2, "05:10", "05:40");
+    const lastEarly = await owner.lesson.findFirstOrThrow({
+      where: { classId: earlier.id },
+      orderBy: { startsAt: "desc" },
+    });
+    const earlyOrigin = (lastEarly.localOrigin as { localDate: string })
+      .localDate;
+    const moved = await updateLesson(teacher(a), lastEarly.id, {
+      expectedVersion: lastEarly.version,
+      localDate: addLocalDays(earlyOrigin, -1),
+    });
+    if (moved.dryRun) throw new Error("unexpected dry run");
+    await extend(14);
+    const early = await localDates(earlier.id);
+    expect(early).not.toContain(earlyOrigin);
+    expect(new Set(early).size).toBe(early.length);
+
+    // Dời buổi cuối muộn hơn qua tuần sau: tuần giữa không bị bỏ.
+    const later = await continuousClass(3, "05:10", "05:40");
+    const lastLate = await owner.lesson.findFirstOrThrow({
+      where: { classId: later.id },
+      orderBy: { startsAt: "desc" },
+    });
+    const lateOrigin = (lastLate.localOrigin as { localDate: string })
+      .localDate;
+    const pushed = await updateLesson(teacher(a), lastLate.id, {
+      expectedVersion: lastLate.version,
+      localDate: addLocalDays(lateOrigin, 9),
+    });
+    if (pushed.dryRun) throw new Error("unexpected dry run");
+    await extend(14);
+    expect(await localDates(later.id)).toContain(addLocalDays(lateOrigin, 7));
   });
 
   it("keeps publishing a published series after its latest lesson is cancelled (SCH-004)", async () => {

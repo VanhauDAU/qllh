@@ -69,6 +69,9 @@ function openRecurrencePage(
           location: true,
           meetingUrlCipher: true,
           meetingUrlKeyVer: true,
+          meetingProvider: true,
+          meetSpaceName: true,
+          meetOwnerEmail: true,
         },
       },
     },
@@ -101,8 +104,12 @@ async function extendRecurrence(
     orderBy: { startsAt: "desc" },
     select: { status: true, localOrigin: true, publishedAt: true },
   });
+  // Mốc đã sinh lưu ở chuỗi. Chỉ chuỗi cũ chưa có mốc mới suy từ buổi muộn
+  // nhất — buổi đó có thể đã bị dời nên không dùng được làm mốc lâu dài.
   const after =
-    (latest?.localOrigin as { localDate?: string } | null)?.localDate ?? null;
+    recurrence.generatedThrough?.toISOString().slice(0, 10) ??
+    (latest?.localOrigin as { localDate?: string } | null)?.localDate ??
+    null;
   if (after && after >= lastDate) return 0;
 
   const holidays = await loadHolidays(
@@ -131,6 +138,15 @@ async function extendRecurrence(
     input.maxLessonsPerClass -
     (await liveLessonCount(tx, workspaceId, recurrence.classId));
   const batch = fresh.slice(0, Math.max(0, room));
+  // Hết chỗ theo trần buổi/lớp thì mốc dừng ở buổi cuối vừa sinh để lần sau
+  // sinh tiếp; còn lại đã xét hết tới `lastDate`.
+  const through =
+    batch.length < fresh.length ? (batch.at(-1)?.localDate ?? after) : lastDate;
+  if (through && through !== after)
+    await tx.recurrence.update({
+      where: { id: recurrence.id },
+      data: { generatedThrough: new Date(`${through}T00:00:00.000Z`) },
+    });
   if (batch.length === 0) return 0;
   // Chính sách công bố theo buổi gần nhất CHƯA HỦY; chuỗi chỉ còn buổi hủy
   // thì dựa vào việc buổi gần nhất từng được công bố hay chưa.

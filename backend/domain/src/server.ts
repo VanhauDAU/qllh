@@ -1,5 +1,5 @@
 /**
- * Hợp đồng chỉ dùng ở máy chủ vì phụ thuộc nặng (từ điển zxcvbn). Không import
+ * Hợp đồng chỉ dùng ở máy chủ vì dùng crypto của Node. Không import
  * file này vào component client.
  */
 export * from "./password";

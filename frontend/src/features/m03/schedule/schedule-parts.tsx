@@ -37,6 +37,9 @@ export type TeacherLesson = {
   mode: "ONLINE" | "IN_PERSON";
   location: string | null;
   meetingUrl: string | null;
+  /** Nguồn link: tạo bằng Google Meet hay nhập tay (ADR 0008). */
+  meetingProvider?: "MANUAL" | "GOOGLE_MEET";
+  meetOwnerEmail?: string | null;
   plan: string | null;
   version: number;
   recurrenceId: string | null;

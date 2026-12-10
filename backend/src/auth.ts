@@ -13,6 +13,7 @@ import { passwordWeakReason } from "@qllh/domain/server";
 import {
   consumeStudentCredentials,
   enqueueMail,
+  shouldSendSecurityAlert,
   summarizeUserAgent,
 } from "@qllh/services";
 
@@ -380,7 +381,8 @@ function configureAuth() {
           "/two-factor/enable",
           "/two-factor/disable",
         ]);
-        if (!interesting.has(path)) return;
+        // ADR 0010: cảnh báo ít quan trọng chỉ gửi khi EMAIL_POLICY=all.
+        if (!interesting.has(path) || !shouldSendSecurityAlert(path)) return;
         const current =
           context.context.newSession ??
           (await getAuthoritativeSessionFromCtx(context));

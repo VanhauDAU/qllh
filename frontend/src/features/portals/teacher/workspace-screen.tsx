@@ -1,7 +1,8 @@
 import { getTranslations } from "next-intl/server";
 import { M01_LIMITS } from "@qllh/domain/client";
 import { notFound } from "next/navigation";
-import { Gauge, Link2, Palette, Store } from "lucide-react";
+import { Blocks, Gauge, Link2, Palette, Store } from "lucide-react";
+import { GoogleMeetCard } from "@/features/integrations/google-meet-card";
 import { formatBytes, formatDate, formatPercent, toNumber } from "@/lib/format";
 import { DataPanel } from "../shared/data-panel";
 import { PageHeader } from "../shared/page-header";
@@ -29,6 +30,11 @@ export async function WorkspaceScreen({ tab }: { tab?: string }) {
     { id: "brand", label: t("workspaceTabBrand"), icon: Store },
     { id: "appearance", label: t("workspaceTabAppearance"), icon: Palette },
     { id: "link", label: t("workspaceTabLink"), icon: Link2 },
+    {
+      id: "integrations",
+      label: t("workspaceTabIntegrations"),
+      icon: Blocks,
+    },
   ] as const;
   const active = pickTab(tabs, tab);
   const used =
@@ -145,6 +151,7 @@ export async function WorkspaceScreen({ tab }: { tab?: string }) {
           />
         </DataPanel>
       ) : null}
+      {active === "integrations" ? <GoogleMeetCard /> : null}
       {active === "link" ? (
         <div className="grid max-w-3xl gap-4">
           <DataPanel

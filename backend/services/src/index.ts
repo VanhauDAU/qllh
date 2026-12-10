@@ -12,8 +12,10 @@ export * from "./m01/index";
 export * from "./m02/index";
 export * from "./m03/index";
 export * from "./m04/index";
+export * from "./integrations/index";
 export * from "./storage-presign";
 export * from "./email/layout";
+export * from "./email/policy";
 export const logger = pino({
   redact: [
     "password",

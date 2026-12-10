@@ -177,6 +177,10 @@ model User {
   consentRecords    ConsentRecord[]
   credentialIssues  StudentCredentialIssue[]
 
+  // Tích hợp (ADR 0008)
+  connectedIntegrations WorkspaceIntegration[]
+  oauthConnectStates    OAuthConnectState[]
+
   @@index([role, status])
   @@index([status, createdAt])
 }
@@ -401,6 +405,10 @@ model Workspace {
   // M04
   folders          Folder[]
   journalTemplates JournalTemplate[]
+
+  // Tích hợp (ADR 0008)
+  integrations       WorkspaceIntegration[]
+  oauthConnectStates OAuthConnectState[]
 
   @@index([status, createdAt])
 }
@@ -904,6 +912,10 @@ model Classroom {
   location             String?         @db.VarChar(300)
   meetingUrlCipher     Bytes?
   meetingUrlKeyVer     Int?
+  /// Nguồn link (ADR 0008): GOOGLE_MEET ⇒ có cipher + meetSpaceName (CHECK DB).
+  meetingProvider      MeetingProvider @default(MANUAL)
+  meetSpaceName        String?         @db.VarChar(200)
+  meetOwnerEmail       String?         @db.VarChar(320)
   expectedStart        DateTime?       @db.Date
   expectedEnd          DateTime?       @db.Date
   baseFee              BigInt          @default(0)
@@ -1558,19 +1570,22 @@ model StudentTagLink {
 }
 
 model Recurrence {
-  id             String           @id @default(cuid())
-  workspaceId    String
-  classId        String
-  timezone       String           @db.VarChar(64)
-  localStartDate DateTime         @db.Date
+  id               String           @id @default(cuid())
+  workspaceId      String
+  classId          String
+  timezone         String           @db.VarChar(64)
+  localStartDate   DateTime         @db.Date
   /// { schemaVersion, intervalWeeks, slots[], end, skipHolidays, exclusions[], dstChoices{} }
-  rule           Json
-  status         RecurrenceStatus @default(ACTIVE)
-  splitFromId    String?
-  createdById    String
-  version        Int              @default(0)
-  createdAt      DateTime         @default(now()) @db.Timestamptz
-  updatedAt      DateTime         @updatedAt @db.Timestamptz
+  rule             Json
+  status           RecurrenceStatus @default(ACTIVE)
+  /// Lịch liên tục: đã sinh buổi tới hết ngày này (giờ địa phương). Không suy
+  /// ra từ buổi muộn nhất vì buổi đó có thể đã bị dời sang ngày khác.
+  generatedThrough DateTime?        @db.Date
+  splitFromId      String?
+  createdById      String
+  version          Int              @default(0)
+  createdAt        DateTime         @default(now()) @db.Timestamptz
+  updatedAt        DateTime         @updatedAt @db.Timestamptz
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   classroom Classroom    @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
@@ -1583,38 +1598,42 @@ model Recurrence {
 }
 
 model Lesson {
-  id                 String       @id @default(cuid())
+  id                 String          @id @default(cuid())
   workspaceId        String
   classId            String
   recurrenceId       String?
   makeupForId        String?
-  code               String       @db.VarChar(20)
-  title              String?      @db.VarChar(150)
-  startsAt           DateTime     @db.Timestamptz
-  endsAt             DateTime     @db.Timestamptz
-  timezone           String       @db.VarChar(64)
+  code               String          @db.VarChar(20)
+  title              String?         @db.VarChar(150)
+  startsAt           DateTime        @db.Timestamptz
+  endsAt             DateTime        @db.Timestamptz
+  timezone           String          @db.VarChar(64)
   /// { localDate, startLocal, endLocal, dstChoice? } — giờ địa phương giáo viên đã chọn.
   localOrigin        Json
   mode               LessonMode
-  modeOverridden     Boolean      @default(false)
-  location           String?      @db.VarChar(300)
+  modeOverridden     Boolean         @default(false)
+  location           String?         @db.VarChar(300)
   meetingUrlCipher   Bytes?
   meetingUrlKeyVer   Int?
-  plan               String?      @db.VarChar(5000)
-  kind               LessonKind   @default(REGULAR)
-  status             LessonStatus @default(DRAFT)
-  isSeriesException  Boolean      @default(false)
-  publishedAt        DateTime?    @db.Timestamptz
-  cancelledAt        DateTime?    @db.Timestamptz
-  cancelReason       String?      @db.VarChar(1000)
-  completedAt        DateTime?    @db.Timestamptz
-  completionNote     String?      @db.VarChar(1000)
-  pastCreationReason String?      @db.VarChar(1000)
-  attendanceVersion  Int          @default(0)
+  /// Nguồn link (ADR 0008), kế thừa cùng cipher từ lớp; không trả cho học viên.
+  meetingProvider    MeetingProvider @default(MANUAL)
+  meetSpaceName      String?         @db.VarChar(200)
+  meetOwnerEmail     String?         @db.VarChar(320)
+  plan               String?         @db.VarChar(5000)
+  kind               LessonKind      @default(REGULAR)
+  status             LessonStatus    @default(DRAFT)
+  isSeriesException  Boolean         @default(false)
+  publishedAt        DateTime?       @db.Timestamptz
+  cancelledAt        DateTime?       @db.Timestamptz
+  cancelReason       String?         @db.VarChar(1000)
+  completedAt        DateTime?       @db.Timestamptz
+  completionNote     String?         @db.VarChar(1000)
+  pastCreationReason String?         @db.VarChar(1000)
+  attendanceVersion  Int             @default(0)
   createdById        String
-  version            Int          @default(0)
-  createdAt          DateTime     @default(now()) @db.Timestamptz
-  updatedAt          DateTime     @updatedAt @db.Timestamptz
+  version            Int             @default(0)
+  createdAt          DateTime        @default(now()) @db.Timestamptz
+  updatedAt          DateTime        @updatedAt @db.Timestamptz
 
   workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   classroom       Classroom          @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
@@ -2343,4 +2362,71 @@ model StudentCredentialIssue {
 
   @@index([workspaceId, classId, issuedAt])
   @@index([userId, issuedAt])
+}
+
+// ===========================================================================
+// Tích hợp Google Meet giai đoạn 1 (ADR 0008,
+// docs/02-tong-quan/google-meet-thiet-ke-chi-tiet.md mục 5). RLS/CHECK viết
+// tay trong migration 202612170001_meet_integration.
+// ===========================================================================
+
+enum IntegrationProvider {
+  GOOGLE
+}
+
+enum IntegrationStatus {
+  ACTIVE
+  NEEDS_RECONNECT
+}
+
+enum MeetingProvider {
+  MANUAL
+  GOOGLE_MEET
+}
+
+/// Kết nối tài khoản ngoài của workspace; tài khoản có thể khác email đăng nhập.
+/// Chỉ lưu refresh token đã mã hóa; ngắt kết nối thì xóa hàng.
+model WorkspaceIntegration {
+  id                 String              @id @default(cuid())
+  workspaceId        String
+  provider           IntegrationProvider
+  status             IntegrationStatus   @default(ACTIVE)
+  externalSubject    String              @db.VarChar(255)
+  externalEmail      String              @db.VarChar(320)
+  grantedScopes      String[]            @default([])
+  refreshTokenCipher Bytes?
+  refreshTokenKeyVer Int?
+  connectionVersion  Int                 @default(1)
+  connectedById      String
+  connectedAt        DateTime            @default(now()) @db.Timestamptz
+  lastUsedAt         DateTime?           @db.Timestamptz
+  lastErrorCode      String?             @db.VarChar(50)
+  createdAt          DateTime            @default(now()) @db.Timestamptz
+  updatedAt          DateTime            @updatedAt @db.Timestamptz
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connectedBy User      @relation(fields: [connectedById], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, provider])
+  @@index([connectedById])
+}
+
+/// Phiên kết nối OAuth (state + PKCE), hết hạn 10 phút, dùng một lần.
+model OAuthConnectState {
+  id                 String              @id @db.VarChar(64)
+  userId             String
+  workspaceId        String
+  provider           IntegrationProvider
+  codeVerifierCipher Bytes
+  codeVerifierKeyVer Int
+  returnTo           String              @db.VarChar(300)
+  expiresAt          DateTime            @db.Timestamptz
+  consumedAt         DateTime?           @db.Timestamptz
+  createdAt          DateTime            @default(now()) @db.Timestamptz
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([userId])
 }

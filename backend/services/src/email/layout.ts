@@ -12,7 +12,7 @@
  * - Câu song ngữ `Tiếng Việt / 中文` → dòng chính và dòng phụ mờ hơn.
  */
 
-export const EMAIL_BRAND = "eduVH";
+export const EMAIL_BRAND = "BichTaiEDU";
 
 const COLORS = {
   primary: "#0e7c5e",

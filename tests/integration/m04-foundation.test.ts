@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { studentTransaction, type Prisma } from "@qllh/database";
 import {
   deleteDraftLesson,
+  deleteDraftLessons,
   ensureClassShares,
   ensureLibraryRoot,
   mapM04TriggerViolation,
@@ -629,5 +630,45 @@ describe("F-06: xóa buổi nháp", () => {
         expectedVersion: empty.version,
       }),
     ).resolves.toMatchObject({ deleted: true });
+  });
+
+  it("xóa nhiều: giữ lại buổi có phụ thuộc, xóa các buổi còn lại", async () => {
+    const classroom = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const [withJournal, free1, free2] = await Promise.all(
+      ["2030-06-01", "2030-06-08", "2030-06-15"].map((day) =>
+        m03Lesson(owner, {
+          workspaceId: a.workspaceId,
+          classId: classroom.id,
+          teacherId: a.userId,
+          startsAt: new Date(`${day}T12:00:00Z`),
+          status: "DRAFT",
+        }),
+      ),
+    );
+    await m04Journal(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      classId: classroom.id,
+      lessonId: withJournal!.id,
+    });
+    const result = await deleteDraftLessons(teacherActor(a), {
+      lessons: [withJournal!, free1!, free2!].map((row) => ({
+        id: row.id,
+        expectedVersion: row.version,
+      })),
+    });
+    expect(result.deleted.sort()).toEqual([free1!.id, free2!.id].sort());
+    expect(result.kept).toEqual([
+      { id: withJournal!.id, code: withJournal!.code },
+    ]);
+    const left = await owner.lesson.findMany({
+      where: { classId: classroom.id },
+      select: { id: true },
+    });
+    expect(left.map((row) => row.id)).toEqual([withJournal!.id]);
   });
 });

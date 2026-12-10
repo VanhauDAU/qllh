@@ -24,6 +24,9 @@ export type ClassDetail = {
   mode: "ONLINE" | "IN_PERSON";
   location: string | null;
   meetingUrl: string | null;
+  /** Nguồn link: tạo bằng Google Meet hay nhập tay (ADR 0008). */
+  meetingProvider?: "MANUAL" | "GOOGLE_MEET";
+  meetOwnerEmail?: string | null;
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
@@ -52,7 +55,10 @@ export type ClassStats = {
 };
 
 export type ClassStudent = {
+  /** ID membership trong lớp. */
   id: string;
+  /** ID hồ sơ học viên của workspace (trang `/giaovien/hoc-vien/[id]`). */
+  studentId: string;
   userId: string | null;
   code: string;
   name: string;

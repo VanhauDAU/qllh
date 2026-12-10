@@ -17,11 +17,13 @@ describe("M01 identity rules", () => {
     expect(normalizePhone("090 123 4567")).toBe("+84901234567");
   });
 
-  it("enforces the 12–24 password policy and weak-password checks", () => {
-    expect(passwordWeakReason("12345678901")).toBe("PASSWORD_TOO_SHORT");
-    expect(passwordWeakReason("123456789012")).toBe("PASSWORD_TOO_COMMON");
+  it("enforces the 8–24 password policy and the common-password list", () => {
+    expect(passwordWeakReason("abc1234")).toBe("PASSWORD_TOO_SHORT");
+    expect(passwordWeakReason("12345678")).toBe("PASSWORD_TOO_COMMON");
+    expect(passwordWeakReason("Password123")).toBe("PASSWORD_TOO_COMMON");
     expect(passwordWeakReason("a".repeat(25))).toBe("PASSWORD_TOO_LONG");
-    expect(passwordWeakReason("correct horse 9")).toBeNull();
+    expect(passwordWeakReason("hau2024!")).toBeNull();
+    expect(passwordWeakReason("a".repeat(24))).toBeNull();
   });
 
   it("keeps account state transitions explicit", () => {

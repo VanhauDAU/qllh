@@ -33,6 +33,7 @@ const ids = fixtureIds(suffix);
 let teacher: { userId: string; workspaceId: string };
 let member: { id: string };
 let student: { id: string; email: string };
+let workspaceStudentId = "";
 let classId = "";
 let pastLesson = "";
 let futureLesson = "";
@@ -73,6 +74,7 @@ beforeAll(async () => {
     code: `HV${suffix}`,
   });
   student = person.user;
+  workspaceStudentId = person.student.id;
   member = await m03Membership(owner, {
     workspaceId: teacher.workspaceId,
     classId,
@@ -103,6 +105,8 @@ describe("M03 điểm danh, báo vắng và race", () => {
   it("mở màn và lưu nháp không tạo Attendance; hai save cùng version chỉ một thành công", async () => {
     const before = await getLessonAttendance(teacherActor(), pastLesson);
     expect(before.roster).toHaveLength(1);
+    // Màn điểm danh dẫn tên học viên tới /giaovien/hoc-vien/[studentId].
+    expect(before.roster[0]?.studentId).toBe(workspaceStudentId);
     expect(
       await owner.attendance.count({
         where: { workspaceId: teacher.workspaceId },

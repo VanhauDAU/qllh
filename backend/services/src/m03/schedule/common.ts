@@ -40,10 +40,12 @@ export function teacherLesson(row: LessonRow) {
     meetingUrlCipher,
     meetingUrlKeyVer: _keyVersion,
     workspaceId: _workspaceId,
+    meetSpaceName: _spaceName,
     ...safe
   } = row;
   void _keyVersion;
   void _workspaceId;
+  void _spaceName;
   return {
     ...safe,
     localOrigin: row.localOrigin as LessonLocalOrigin,
@@ -218,6 +220,7 @@ export function revisionSnapshot(row: LessonRow) {
     mode: row.mode,
     location: row.location,
     hasMeetingLink: row.meetingUrlCipher !== null,
+    provider: row.meetingProvider,
     title: row.title,
     planLength: row.plan?.length ?? 0,
   } as Prisma.InputJsonObject;
@@ -296,6 +299,17 @@ export async function emitScheduleEvent(
       ...input.extra,
     },
   });
+}
+
+/**
+ * Khóa ngắn, cố định 64 ký tự cho một tập buổi, dùng trong khóa dedupe outbox.
+ * Cột `OutboxEvent.dedupeKey` chỉ dài 191 ký tự: nối thẳng ID các buổi sẽ vượt
+ * giới hạn khi công bố từ 4 buổi trở lên.
+ */
+export function lessonSetKey(lessonIds: readonly string[]) {
+  return createHash("sha256")
+    .update([...lessonIds].sort().join(","))
+    .digest("hex");
 }
 
 /** Hash xem trước: đổi dữ liệu (lịch, buổi trùng, ngày nghỉ) thì hash đổi. */

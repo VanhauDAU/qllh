@@ -1,4 +1,5 @@
 import type { Locale } from "@qllh/domain";
+import { integrationMessages } from "./integrations";
 import { m02Accounts } from "./m02-accounts";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
@@ -19,7 +20,7 @@ import { teacherHome } from "./teacher-home";
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
   vi: {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "Không gian dạy và học Việt–Trung.",
     theme: "Giao diện",
     light: "Sáng",
@@ -161,7 +162,7 @@ export const coreMessages = {
     email: "Email",
     emailPlaceholder: "ban@example.com",
     password: "Mật khẩu",
-    passwordHint: "12–24 ký tự",
+    passwordHint: "8–24 ký tự",
     confirmPassword: "Xác nhận mật khẩu",
     rememberMe: "Ghi nhớ đăng nhập 30 ngày",
     orContinueWith: "hoặc",
@@ -225,6 +226,9 @@ export const coreMessages = {
     notFoundDesc: "Đường dẫn bạn truy cập không tồn tại hoặc đã thay đổi.",
     error: "Chưa thể thực hiện. Vui lòng kiểm tra thông tin và thử lại.",
     retry: "Thử lại",
+    portalErrorTitle: "Chưa tải được trang này",
+    portalErrorHint:
+      "Có thể kết nối đang chập chờn. Thử lại, hoặc về trang Tổng quan rồi mở lại.",
 
     // Portal shell
     shellSkipToContent: "Bỏ qua tới nội dung chính",
@@ -384,8 +388,9 @@ export const coreMessages = {
       "Hệ thống gửi link đặt lại mật khẩu tới email của người dùng. Admin không xem hay tự đặt mật khẩu.",
     passwordResetSend: "Gửi link đặt lại mật khẩu",
     passwordResetSent: "Đã gửi link đặt lại mật khẩu.",
-    passwordRule: "12–24 ký tự, không dùng mật khẩu phổ biến.",
-    passwordWeak: "Mật khẩu chưa đủ mạnh. Hãy dùng 12–24 ký tự khó đoán hơn.",
+    passwordRule: "8–24 ký tự, không dùng mật khẩu phổ biến.",
+    passwordWeak:
+      "Mật khẩu chưa hợp lệ. Hãy dùng 8–24 ký tự, không dùng mật khẩu phổ biến.",
     provisionCancel: "Hủy lời mời kích hoạt",
     provisionCancelDesc:
       "Link kích hoạt mất hiệu lực, tài khoản chờ kích hoạt bị hủy và workspace được lưu trữ.",
@@ -601,7 +606,7 @@ export const coreMessages = {
     err_NETWORK_ERROR: "Không kết nối được máy chủ. Kiểm tra mạng và thử lại.",
     err_PASSWORD_RESET_NOT_ALLOWED:
       "Không thể gửi đặt lại mật khẩu cho tài khoản này.",
-    err_PASSWORD_TOO_SHORT: "Mật khẩu cần ít nhất 12 ký tự.",
+    err_PASSWORD_TOO_SHORT: "Mật khẩu cần ít nhất 8 ký tự.",
     err_PASSWORD_TOO_LONG: "Mật khẩu tối đa 24 ký tự.",
     err_PROVISIONING_NOT_MANAGEABLE:
       "Lời mời này đã được kích hoạt hoặc đã hủy.",
@@ -830,11 +835,7 @@ export const coreMessages = {
       "Hệ thống kiểm tra tệp đang bận. Ảnh sẽ được xử lý khi sẵn sàng.",
     err_INVALID_IANA_TIMEZONE: "Múi giờ không hợp lệ.",
     err_NAME_CONTROL_CHARACTER: "Tên chứa ký tự không hợp lệ.",
-    err_PASSWORD_CONTAINS_EMAIL: "Mật khẩu không được chứa email.",
-    err_PASSWORD_CONTAINS_NAME: "Mật khẩu không được chứa tên của bạn.",
     err_PASSWORD_TOO_COMMON: "Mật khẩu quá phổ biến. Hãy chọn mật khẩu khác.",
-    err_PASSWORD_TOO_WEAK:
-      "Mật khẩu quá yếu. Hãy dùng cụm từ dài, khó đoán hơn.",
     err_PROVISIONING_REQUIRED:
       "Tài khoản giáo viên chỉ được tạo qua lời mời của quản trị viên.",
     err_ROLE_UNCHANGED: "Vai trò mới phải khác vai trò hiện tại.",
@@ -852,7 +853,7 @@ export const coreMessages = {
     otherSystem: "Hệ điều hành khác",
   },
   en: {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "Vietnamese–Chinese teaching and learning space.",
     theme: "Appearance",
     light: "Light",
@@ -993,7 +994,7 @@ export const coreMessages = {
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
-    passwordHint: "12–24 characters",
+    passwordHint: "8–24 characters",
     confirmPassword: "Confirm password",
     rememberMe: "Keep me signed in for 30 days",
     orContinueWith: "or",
@@ -1057,6 +1058,9 @@ export const coreMessages = {
     error:
       "The action could not be completed. Please check your details and try again.",
     retry: "Try again",
+    portalErrorTitle: "This page could not be loaded",
+    portalErrorHint:
+      "The connection may be unstable. Try again, or go back to the overview and reopen it.",
 
     // Portal shell
     shellSkipToContent: "Skip to main content",
@@ -1215,9 +1219,9 @@ export const coreMessages = {
       "A reset link is emailed to the user. Admins never see or set passwords.",
     passwordResetSend: "Send password reset link",
     passwordResetSent: "Password reset link sent.",
-    passwordRule: "12–24 characters, no common passwords.",
+    passwordRule: "8–24 characters, no common passwords.",
     passwordWeak:
-      "That password is too weak. Use 12–24 harder-to-guess characters.",
+      "That password is not allowed. Use 8–24 characters and avoid common passwords.",
     provisionCancel: "Cancel activation invite",
     provisionCancelDesc:
       "The activation link stops working, the pending account is cancelled and the workspace is archived.",
@@ -1434,7 +1438,7 @@ export const coreMessages = {
       "Couldn't reach the server. Check your connection and try again.",
     err_PASSWORD_RESET_NOT_ALLOWED:
       "Password reset isn't allowed for this account.",
-    err_PASSWORD_TOO_SHORT: "The password needs at least 12 characters.",
+    err_PASSWORD_TOO_SHORT: "The password needs at least 8 characters.",
     err_PASSWORD_TOO_LONG: "The password can be at most 24 characters.",
     err_PROVISIONING_NOT_MANAGEABLE:
       "This invite was already activated or cancelled.",
@@ -1665,12 +1669,8 @@ export const coreMessages = {
       "File checking is temporarily unavailable. The image will be processed when it is back.",
     err_INVALID_IANA_TIMEZONE: "The time zone is not valid.",
     err_NAME_CONTROL_CHARACTER: "The name contains invalid characters.",
-    err_PASSWORD_CONTAINS_EMAIL: "The password must not contain your email.",
-    err_PASSWORD_CONTAINS_NAME: "The password must not contain your name.",
     err_PASSWORD_TOO_COMMON:
       "This password is too common. Please choose another.",
-    err_PASSWORD_TOO_WEAK:
-      "The password is too weak. Use a longer, less predictable phrase.",
     err_PROVISIONING_REQUIRED:
       "Teacher accounts can only be created through an administrator invitation.",
     err_ROLE_UNCHANGED: "The new role must differ from the current one.",
@@ -1688,7 +1688,7 @@ export const coreMessages = {
     otherSystem: "Other system",
   },
   "zh-CN": {
-    brand: "eduVH",
+    brand: "BichTaiEDU",
     note: "越中教学与学习空间。",
     theme: "外观",
     light: "浅色",
@@ -1828,7 +1828,7 @@ export const coreMessages = {
     email: "邮箱",
     emailPlaceholder: "you@example.com",
     password: "密码",
-    passwordHint: "12–24 个字符",
+    passwordHint: "8–24 个字符",
     confirmPassword: "确认密码",
     rememberMe: "保持登录 30 天",
     orContinueWith: "或",
@@ -1887,6 +1887,8 @@ export const coreMessages = {
     notFoundDesc: "您访问的页面不存在或已被移动。",
     error: "操作未完成，请检查信息后重试。",
     retry: "重试",
+    portalErrorTitle: "暂时无法加载此页面",
+    portalErrorHint: "可能是网络不稳定。请重试，或返回总览后再打开。",
 
     // Portal shell
     shellSkipToContent: "跳到主要内容",
@@ -2032,8 +2034,8 @@ export const coreMessages = {
       "系统会向用户邮箱发送重置链接。管理员不会查看或设置密码。",
     passwordResetSend: "发送密码重置链接",
     passwordResetSent: "已发送密码重置链接。",
-    passwordRule: "12–24 个字符，不能使用常见密码。",
-    passwordWeak: "密码强度不足，请使用 12–24 个更难猜的字符。",
+    passwordRule: "8–24 个字符，不能使用常见密码。",
+    passwordWeak: "密码不符合要求，请使用 8–24 个字符，且不要使用常见密码。",
     provisionCancel: "取消激活邀请",
     provisionCancelDesc: "激活链接失效，待激活账号被取消，工作区被归档。",
     provisionResend: "重新发送激活邀请",
@@ -2227,7 +2229,7 @@ export const coreMessages = {
     err_MEDIA_ASSET_NOT_FOUND: "找不到文件。",
     err_NETWORK_ERROR: "无法连接服务器，请检查网络后重试。",
     err_PASSWORD_RESET_NOT_ALLOWED: "该账号不能重置密码。",
-    err_PASSWORD_TOO_SHORT: "密码至少需要 12 个字符。",
+    err_PASSWORD_TOO_SHORT: "密码至少需要 8 个字符。",
     err_PASSWORD_TOO_LONG: "密码最多 24 个字符。",
     err_PROVISIONING_NOT_MANAGEABLE: "该邀请已激活或已取消。",
     err_RATE_LIMITED: "操作过于频繁，请几分钟后再试。",
@@ -2430,10 +2432,7 @@ export const coreMessages = {
     err_SCAN_UNAVAILABLE: "文件检查暂不可用，恢复后将处理图片。",
     err_INVALID_IANA_TIMEZONE: "时区无效。",
     err_NAME_CONTROL_CHARACTER: "名称包含无效字符。",
-    err_PASSWORD_CONTAINS_EMAIL: "密码不能包含邮箱。",
-    err_PASSWORD_CONTAINS_NAME: "密码不能包含您的姓名。",
     err_PASSWORD_TOO_COMMON: "密码过于常见，请换一个。",
-    err_PASSWORD_TOO_WEAK: "密码太弱，请使用更长、更难猜的短语。",
     err_PROVISIONING_REQUIRED: "教师账号只能通过管理员邀请创建。",
     err_ROLE_UNCHANGED: "新角色必须与当前角色不同。",
     err_SLUG_RESERVED: "此链接已被保留，请选择其他链接。",
@@ -2467,6 +2466,7 @@ function compose<L extends Locale>(locale: L) {
     ...teacherHome[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
+    ...integrationMessages[locale],
   };
 }
 
@@ -2489,6 +2489,7 @@ export const messageParts = {
   teacherHome,
   studentPortal,
   mascot: mascotMessages,
+  integrations: integrationMessages,
 } as const;
 
 export const messages = {

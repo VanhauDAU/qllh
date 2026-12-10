@@ -376,6 +376,8 @@ export const lessonBulkPublishSchema = z.object({
     .min(1)
     .max(200),
 });
+/** Xóa nhiều buổi nháp một lần (chọn nhiều ở tab Lịch học). */
+export const lessonBulkDeleteSchema = lessonBulkPublishSchema;
 export const lessonNoteSchema = z.object({
   body: z.string().max(M03_LIMITS.lessonNoteMax),
   expectedVersion: versionSchema.nullable(),

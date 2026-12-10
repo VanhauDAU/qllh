@@ -36,6 +36,7 @@ import {
   type ClassDraft,
 } from "../form-logic";
 import { ScheduleFields } from "../schedule-fields";
+import { ClassMeetLink } from "./class-meet-link";
 import { policyDraftFrom } from "@/features/m02/tuition/draft";
 import { TuitionFields } from "@/features/m02/tuition/tuition-fields";
 import { ClassAdmissionSettings } from "@/features/m02/admissions/class-admission-tab";
@@ -387,6 +388,16 @@ export function SettingsTab({
                   errors={errors}
                   show={show}
                   onChange={(values, field) => patch(values, field)}
+                  meetSlot={
+                    editable && detail.mode === "ONLINE" ? (
+                      <ClassMeetLink
+                        detail={detail}
+                        draftUrl={draft.meetingUrl}
+                        dirty={dirty}
+                        onChanged={onSaved}
+                      />
+                    ) : null
+                  }
                 />
               </Section>
             )}

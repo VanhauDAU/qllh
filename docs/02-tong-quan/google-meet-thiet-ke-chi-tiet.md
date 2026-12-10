@@ -1,6 +1,6 @@
 # Tích hợp Google Meet — Thiết kế chi tiết giai đoạn 1 (kết nối Google, tạo link Meet cho lớp/buổi)
 
-Trạng thái: **Accepted**, 10/12/2026. Chủ dự án đã duyệt thiết kế và chấp nhận toàn bộ phương án Q01–Q06 ở mục 15. Kiến trúc ghi tại [ADR 0008](../adr/0008-google-meet-integration.md). Theo Q01, chỉ bắt đầu code **sau khi M04 hoàn thành** và trước M05. Đây **chưa** phải bằng chứng chức năng đã được code hoặc kiểm thử.
+Trạng thái: **Accepted**, 10/12/2026. Chủ dự án đã duyệt thiết kế và chấp nhận toàn bộ phương án Q01–Q06 ở mục 15. Kiến trúc ghi tại [ADR 0008](../adr/0008-google-meet-integration.md). Theo Q01, chỉ bắt đầu code **sau khi M04 hoàn thành** và trước M05. Ngày 10/12/2026 giai đoạn 1 đã được code theo quyết định "Làm ngay" của chủ dự án (trước khi M04 được nghiệm thu); tiến độ, các điểm khác thiết kế và việc còn lại xem [trạng thái triển khai](google-meet-trang-thai-trien-khai.md).
 
 Đây là **yêu cầu mới ngoài SRS V1**. Nó mở rộng phần link học trực tuyến của M02/M03, nên phải giữ đúng [thiết kế M03](m03-thiet-ke-chi-tiet.md) (Q01–Q13), nhất là M03-D08/D10: học viên không bao giờ thấy link thô, chỉ vào qua `GET /api/m03/lessons/{id}/join`.
 

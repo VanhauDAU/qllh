@@ -1,6 +1,6 @@
 /**
  * Mật khẩu tạm cho tài khoản Student do giáo viên cấp (ADR 0009). Chỉ dùng ở
- * máy chủ (crypto của Node + kiểm tra zxcvbn); import qua `@qllh/domain/server`.
+ * máy chủ (crypto của Node); import qua `@qllh/domain/server`.
  *
  * Dạng `Hmk-4827-tqp`: 12 ký tự (mức tối thiểu của chính sách M01), gọn để
  * đọc to hay chép tay; bỏ các ký tự dễ nhầm (0/O, 1/l/I). Luôn qua chính

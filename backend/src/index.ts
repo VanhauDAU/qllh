@@ -45,6 +45,10 @@ import {
   m04EmailsForOutbox,
   m04NotificationsForOutbox,
   runM04JournalPublish,
+  emailPolicy,
+  shouldEmailEvent,
+  cleanupExpiredOAuthStates,
+  integrationNotificationsForOutbox,
 } from "@qllh/services";
 const boss = newQueue();
 boss.on("error", (err) => logger.error({ err }, "worker queue error"));
@@ -285,6 +289,9 @@ if (!m04Ready)
     "M04 queues missing: run `pnpm --filter @qllh/backend infra:init`",
   );
 
+const policy = emailPolicy();
+logger.info({ emailPolicy: policy }, "email policy");
+
 await boss.work("outbox-dispatch", async () => {
   const events = await db.outboxEvent.findMany({
     where: { publishedAt: null },
@@ -299,23 +306,27 @@ await boss.work("outbox-dispatch", async () => {
     delete safePayload.token;
     try {
       // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
-      const context = event.type.startsWith("media.")
-        ? {}
-        : await emailContext(event);
-      const m01Email = emailForOutbox(event, context);
+      // ADR 0010: chỉ dựng email thiết yếu (EMAIL_POLICY=all gửi tất cả).
+      const wantsEmail =
+        !event.type.startsWith("media.") &&
+        shouldEmailEvent(event.type, event.payload, policy);
+      const context = wantsEmail ? await emailContext(event) : {};
+      const m01Email = wantsEmail ? emailForOutbox(event, context) : null;
       const recipientName =
         m01Email &&
         typeof (event.payload as Record<string, unknown>).name === "string"
           ? String((event.payload as Record<string, unknown>).name)
           : undefined;
       const emails = (
-        m01Email
-          ? [{ ...m01Email, recipientName }]
-          : event.type.startsWith("m03.")
-            ? await m03EmailsForOutbox(event)
-            : event.type.startsWith("m04.")
-              ? await m04EmailsForOutbox(event)
-              : await m02EmailsForOutbox(event)
+        !wantsEmail
+          ? []
+          : m01Email
+            ? [{ ...m01Email, recipientName }]
+            : event.type.startsWith("m03.")
+              ? await m03EmailsForOutbox(event)
+              : event.type.startsWith("m04.")
+                ? await m04EmailsForOutbox(event)
+                : await m02EmailsForOutbox(event)
       ).map((email) => ({ ...context, ...email }));
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
@@ -345,17 +356,19 @@ await boss.work("outbox-dispatch", async () => {
       if (event.type.startsWith("m03.")) await m03NotificationsForOutbox(event);
       // M04: chia sẻ, nhật ký, tệp bị từ chối, quota (thiết kế M04 mục 12.6).
       if (event.type.startsWith("m04.")) await m04NotificationsForOutbox(event);
-      if (!event.type.startsWith("media."))
-        for (const email of emails)
-          await boss.send(
-            "email",
-            { ...email, outboxEventId: event.id, templateKey: event.type },
-            // Admin gửi lại (ADMIN-023) đặt lại publishedAt: lượt phát mới có
-            // khóa mới. Một sự kiện có thể gửi nhiều người (kết thúc lớp).
-            {
-              singletonKey: `${event.id}:${event.attempts}:${sha256(email.to)}`,
-            },
-          );
+      // Tích hợp Google: token hết hiệu lực → báo giáo viên (ADR 0008, mục 6.5).
+      if (event.type.startsWith("integration."))
+        await integrationNotificationsForOutbox(event);
+      for (const email of emails)
+        await boss.send(
+          "email",
+          { ...email, outboxEventId: event.id, templateKey: event.type },
+          // Admin gửi lại (ADMIN-023) đặt lại publishedAt: lượt phát mới có
+          // khóa mới. Một sự kiện có thể gửi nhiều người (kết thúc lớp).
+          {
+            singletonKey: `${event.id}:${event.attempts}:${sha256(email.to)}`,
+          },
+        );
       await db.outboxEvent.updateMany({
         where: { id: event.id, publishedAt: null },
         data: {
@@ -394,11 +407,16 @@ await boss.work("media-process-support", async (jobs) => {
 });
 
 await boss.work("m01-lifecycle-sweep", async () => {
-  const [identity, media] = await Promise.all([
+  const [identity, media, oauthStates] = await Promise.all([
     runM01LifecycleSweep(),
     cleanupOrphanMedia(),
+    // Phiên kết nối Google quá hạn 10 phút (thiết kế Google Meet mục 11).
+    cleanupExpiredOAuthStates("job:oauth-state-cleanup"),
   ]);
-  logger.info({ identity, media }, "M01 lifecycle sweep completed");
+  logger.info(
+    { identity, media, oauthStates },
+    "M01 lifecycle sweep completed",
+  );
 });
 
 // --- M02: ảnh lớp (sau m02.class.image_uploaded) ---

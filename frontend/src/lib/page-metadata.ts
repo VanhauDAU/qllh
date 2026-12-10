@@ -3,13 +3,13 @@ import { getTranslations } from "next-intl/server";
 import type { MessageKey } from "@qllh/i18n";
 
 /**
- * Tiêu đề tab trình duyệt. Layout gốc đặt mẫu `%s · eduVH`, nên trang chỉ
+ * Tiêu đề tab trình duyệt. Layout gốc đặt mẫu `%s · BichTaiEDU`, nên trang chỉ
  * trả phần tên riêng. Mọi `page.tsx` phải export `metadata` hoặc
  * `generateMetadata` (kiểm bởi `tests/unit/page-metadata.test.ts`).
  * File này phải nhẹ (layout gốc import nó): phần cần backend nằm ở
  * `teacher-page-title.ts`.
  */
-export const APP_NAME = "eduVH";
+export const APP_NAME = "BichTaiEDU";
 export const TITLE_TEMPLATE = `%s · ${APP_NAME}`;
 
 /** Khóa dịch được phép làm tiêu đề; gồm cả khóa lồng như `mascot.preview.title`. */

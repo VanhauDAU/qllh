@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Copy,
@@ -55,6 +56,8 @@ const LOGIN_BADGE: Record<CredentialState, string> = {
 
 type RosterRow = {
   key: string;
+  /** Hồ sơ học viên; `null` khi chỉ có tài khoản chưa vào lớp. */
+  studentId: string | null;
   code: string | null;
   name: string;
   email: string;
@@ -75,6 +78,7 @@ function roster(
     if (account) byUser.delete(account.userId);
     return {
       key: student.id,
+      studentId: student.studentId,
       code: student.code,
       name: student.name,
       email: student.email,
@@ -86,6 +90,7 @@ function roster(
   for (const account of byUser.values())
     rows.push({
       key: account.userId,
+      studentId: null,
       code: account.studentCode,
       name: account.name,
       email: account.email,
@@ -313,7 +318,16 @@ export function StudentsTab({
                       {row.code ?? "—"}
                     </TableCell>
                     <TableCell>
-                      <p className="font-medium">{row.name}</p>
+                      {row.studentId ? (
+                        <Link
+                          href={`/giaovien/hoc-vien/${encodeURIComponent(row.studentId)}`}
+                          className="block w-fit font-medium hover:underline focus-visible:underline focus-visible:outline-none"
+                        >
+                          {row.name}
+                        </Link>
+                      ) : (
+                        <p className="font-medium">{row.name}</p>
+                      )}
                       {row.email ? (
                         <p className="text-xs text-muted-foreground">
                           {row.email}

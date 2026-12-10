@@ -42,6 +42,22 @@ export const m03Schedule = {
     m03ScheduleCancel: "Hủy buổi",
     m03ScheduleDeleteDraft: "Xóa nháp",
     m03ScheduleDraftDeleted: "Đã xóa buổi nháp.",
+    m03ScheduleSelect: "Chọn nhiều",
+    m03ScheduleSelectHint: "Chọn các buổi nháp để công bố hoặc xóa cùng lúc.",
+    m03ScheduleSelectLesson: "Chọn buổi {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {Chưa chọn buổi nào} other {Đã chọn # buổi nháp}}",
+    m03ScheduleSelectAll: "{count, plural, other {Chọn cả # buổi nháp}}",
+    m03ScheduleSelectNone: "Bỏ chọn",
+    m03ScheduleSelectDone: "Xong",
+    m03SchedulePublishSelected: "{count, plural, other {Công bố # buổi}}",
+    m03ScheduleDeleteSelected: "{count, plural, other {Xóa # buổi}}",
+    m03ScheduleDeleteDraftsTitle: "{count, plural, other {Xóa # buổi nháp?}}",
+    m03ScheduleDeleteDraftsHint:
+      "Buổi nháp chưa công bố nên học viên không thấy. Đã xóa thì không khôi phục được và mã buổi không được dùng lại. Buổi đã có nhật ký, tài liệu hoặc buổi bù sẽ được giữ lại.",
+    m03ScheduleDraftsDeleted: "{count, plural, other {Đã xóa # buổi nháp.}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, other {Giữ lại # buổi đã có dữ liệu liên quan: {codes}}}",
     m03ScheduleCancelLesson: "Hủy buổi {code}",
     m03ScheduleCancelHint:
       "Học viên sẽ được báo buổi bị hủy. Bạn có thể tạo buổi bù hoặc khôi phục sau.",
@@ -68,7 +84,7 @@ export const m03Schedule = {
     m03ScheduleLastWeek: "Tuần trước",
     m03ScheduleWeeksAhead: "{count} tuần sau",
     m03ScheduleWeeksAgo: "{count} tuần trước",
-    m03ScheduleJumpTo: "Chọn ngày để chuyển tuần",
+    m03ScheduleJumpTo: "Chọn ngày để chuyển tới",
     m03ScheduleToday: "Hôm nay",
     m03ScheduleNotify_lessons_published:
       "Lớp {className} vừa công bố {count} buổi học mới.",
@@ -112,7 +128,6 @@ export const m03Schedule = {
       "Lớp {className} vừa trống một chỗ và đang có người chờ.",
     m03ScheduleNotify_pause_long:
       "Một học viên lớp {className} đã tạm nghỉ {count} ngày.",
-    m03ScheduleLessonDetail: "Chi tiết buổi",
     m03ScheduleMinutes: "{count} phút",
     m03ScheduleCancelledBecause: "Đã hủy: {reason}",
     m03ScheduleCancelExplain:
@@ -124,7 +139,27 @@ export const m03Schedule = {
     m03SchedulePeriodEvening: "Tối",
     m03ScheduleView: "Kiểu xem",
     m03ScheduleViewWeek: "Tuần",
-    m03ScheduleViewList: "Danh sách",
+    m03ScheduleViewMonth: "Tháng",
+    m03SchedulePrevMonth: "Tháng trước",
+    m03ScheduleNextMonth: "Tháng sau",
+    m03ScheduleThisMonth: "Tháng này",
+    m03ScheduleLastMonthLabel: "Tháng trước",
+    m03ScheduleNextMonthLabel: "Tháng sau",
+    m03ScheduleMonthsAhead: "{count} tháng sau",
+    m03ScheduleMonthsAgo: "{count} tháng trước",
+    m03ScheduleMonthEmpty: "Tháng này không có buổi nào",
+    m03ScheduleMonthSummary:
+      "{count, plural, =0 {Không có buổi nào} other {# buổi}} · {hours} giờ học trong tháng",
+    m03ScheduleDayEmpty: "Không có buổi nào trong ngày này",
+    m03ScheduleDayLessons: "{count, plural, =0 {Không có buổi} other {# buổi}}",
+    m03ScheduleMore: "+{count} buổi",
+    m03ScheduleLegend: "Chú thích",
+    m03ScheduleLegendOnline: "Học trực tuyến",
+    m03ScheduleLegendInPerson: "Học trực tiếp",
+    m03ScheduleLegendMakeup: "Học bù",
+    m03ScheduleLegendCancelled: "Đã hủy lịch",
+    m03ScheduleLegendHoliday: "Ngày nghỉ",
+    m03ScheduleLegendDraft: "Nháp (chưa công bố)",
     m03ScheduleLive: "Đang học",
     m03ScheduleLiveNow: "Đang diễn ra",
     m03ScheduleNextLesson: "Buổi tiếp theo",
@@ -190,6 +225,8 @@ export const m03Schedule = {
       "Buổi bổ sung ngoài lịch lặp. Buổi mới ở dạng nháp cho tới khi công bố.",
     m03ScheduleAddMakeup: "Buổi bù cho {code}",
     m03ScheduleEditLesson: "Sửa buổi {code}",
+    m03ScheduleLessonLinkHint:
+      "Chỉ áp dụng cho các buổi trong phạm vi đã chọn, không đổi mặc định của lớp. Buổi đã công bố sẽ báo học viên khi link thay đổi.",
     m03ScheduleEditHint:
       "Bạn sẽ thấy các buổi bị ảnh hưởng trước khi lưu. Mã buổi được giữ nguyên.",
     m03ScheduleScope: "Áp dụng cho",
@@ -211,7 +248,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "Lớp đã được tạo. Lịch học cần bạn xem lại trước khi tạo buổi.",
     m03ScheduleTeacherHint:
-      "Mọi buổi dạy trong tuần của các lớp. Bấm vào một buổi để xem chi tiết, sửa, đánh dấu đã dạy hoặc hủy buổi.",
+      "Mọi buổi dạy của các lớp theo tuần hoặc tháng. Bấm vào một buổi để xem chi tiết, sửa, đánh dấu đã dạy hoặc hủy buổi.",
     m03ScheduleWeekOf: "Tuần {from} – {to}",
     m03SchedulePrevWeek: "Tuần trước",
     m03ScheduleNextWeek: "Tuần sau",
@@ -243,7 +280,7 @@ export const m03Schedule = {
       "Áp dụng cho mọi workspace: được bỏ qua khi tạo lịch lặp và được đánh dấu trên lịch của giáo viên. Không tự hủy buổi đã có.",
     m03ScheduleStudentTitle: "Lịch học của lớp",
     m03ScheduleStudentHint:
-      "Các buổi học của bạn trong tuần. Nút Vào lớp mở trước giờ học ít phút.",
+      "Các buổi học của bạn theo tuần hoặc tháng. Nút Vào lớp mở trước giờ học ít phút.",
     m03ScheduleStudentEmpty: "Chưa có buổi học",
     m03ScheduleStudentEmptyHint:
       "Khi giáo viên công bố lịch, các buổi học sẽ hiện ở đây.",
@@ -324,6 +361,28 @@ export const m03Schedule = {
     m03ScheduleCancel: "Cancel lesson",
     m03ScheduleDeleteDraft: "Delete draft",
     m03ScheduleDraftDeleted: "Draft lesson deleted.",
+    m03ScheduleSelect: "Select",
+    m03ScheduleSelectHint:
+      "Select draft lessons to publish or delete together.",
+    m03ScheduleSelectLesson: "Select lesson {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {No lessons selected} one {# draft selected} other {# drafts selected}}",
+    m03ScheduleSelectAll:
+      "{count, plural, one {Select # draft} other {Select all # drafts}}",
+    m03ScheduleSelectNone: "Clear",
+    m03ScheduleSelectDone: "Done",
+    m03SchedulePublishSelected:
+      "{count, plural, one {Publish # lesson} other {Publish # lessons}}",
+    m03ScheduleDeleteSelected:
+      "{count, plural, one {Delete # lesson} other {Delete # lessons}}",
+    m03ScheduleDeleteDraftsTitle:
+      "{count, plural, one {Delete # draft lesson?} other {Delete # draft lessons?}}",
+    m03ScheduleDeleteDraftsHint:
+      "Draft lessons are not visible to students. Deleted drafts cannot be restored and their codes are not reused. Lessons that already have a journal, documents or a make-up lesson are kept.",
+    m03ScheduleDraftsDeleted:
+      "{count, plural, one {Deleted # draft lesson.} other {Deleted # draft lessons.}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, one {Kept # lesson with related data: {codes}} other {Kept # lessons with related data: {codes}}}",
     m03ScheduleCancelLesson: "Cancel lesson {code}",
     m03ScheduleCancelHint:
       "Students will be told the lesson is cancelled. You can add a make-up lesson or restore it later.",
@@ -350,7 +409,7 @@ export const m03Schedule = {
     m03ScheduleLastWeek: "Last week",
     m03ScheduleWeeksAhead: "In {count} weeks",
     m03ScheduleWeeksAgo: "{count} weeks ago",
-    m03ScheduleJumpTo: "Pick a date to jump to its week",
+    m03ScheduleJumpTo: "Pick a date to jump to",
     m03ScheduleToday: "Today",
     m03ScheduleNotify_lessons_published:
       "{className} published {count, plural, one {# new lesson} other {# new lessons}}.",
@@ -394,7 +453,6 @@ export const m03Schedule = {
       "A seat opened in {className} and people are waiting.",
     m03ScheduleNotify_pause_long:
       "A student in {className} has been on a break for {count} days.",
-    m03ScheduleLessonDetail: "Lesson details",
     m03ScheduleMinutes: "{count} min",
     m03ScheduleCancelledBecause: "Cancelled: {reason}",
     m03ScheduleCancelExplain:
@@ -406,7 +464,28 @@ export const m03Schedule = {
     m03SchedulePeriodEvening: "Evening",
     m03ScheduleView: "View",
     m03ScheduleViewWeek: "Week",
-    m03ScheduleViewList: "List",
+    m03ScheduleViewMonth: "Month",
+    m03SchedulePrevMonth: "Previous month",
+    m03ScheduleNextMonth: "Next month",
+    m03ScheduleThisMonth: "This month",
+    m03ScheduleLastMonthLabel: "Last month",
+    m03ScheduleNextMonthLabel: "Next month",
+    m03ScheduleMonthsAhead: "In {count} months",
+    m03ScheduleMonthsAgo: "{count} months ago",
+    m03ScheduleMonthEmpty: "No lessons this month",
+    m03ScheduleMonthSummary:
+      "{count, plural, =0 {No lessons} one {# lesson} other {# lessons}} · {hours} hours this month",
+    m03ScheduleDayEmpty: "No lessons on this day",
+    m03ScheduleDayLessons:
+      "{count, plural, =0 {No lessons} one {# lesson} other {# lessons}}",
+    m03ScheduleMore: "+{count} more",
+    m03ScheduleLegend: "Legend",
+    m03ScheduleLegendOnline: "Online",
+    m03ScheduleLegendInPerson: "In person",
+    m03ScheduleLegendMakeup: "Make-up",
+    m03ScheduleLegendCancelled: "Cancelled",
+    m03ScheduleLegendHoliday: "Holiday",
+    m03ScheduleLegendDraft: "Draft (unpublished)",
     m03ScheduleLive: "Live",
     m03ScheduleLiveNow: "Happening now",
     m03ScheduleNextLesson: "Next lesson",
@@ -473,6 +552,8 @@ export const m03Schedule = {
       "An extra lesson outside the weekly schedule. It stays a draft until published.",
     m03ScheduleAddMakeup: "Make-up for {code}",
     m03ScheduleEditLesson: "Edit lesson {code}",
+    m03ScheduleLessonLinkHint:
+      "Applies only to lessons in the chosen scope; the class default stays the same. Students of published lessons are told when the link changes.",
     m03ScheduleEditHint:
       "You will see the affected lessons before saving. Lesson codes stay the same.",
     m03ScheduleScope: "Apply to",
@@ -494,7 +575,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "The class was created. Please review the schedule before lessons are created.",
     m03ScheduleTeacherHint:
-      "All lessons across your classes this week. Click a lesson to view, edit, mark as taught or cancel it.",
+      "All lessons across your classes by week or month. Click a lesson to view, edit, mark as taught or cancel it.",
     m03ScheduleWeekOf: "Week {from} – {to}",
     m03SchedulePrevWeek: "Previous week",
     m03ScheduleNextWeek: "Next week",
@@ -527,7 +608,7 @@ export const m03Schedule = {
       "Apply to every workspace: skipped when creating weekly schedules and marked on teachers' calendars. Existing lessons are not cancelled.",
     m03ScheduleStudentTitle: "Class schedule",
     m03ScheduleStudentHint:
-      "Your lessons this week. The Join button opens a few minutes before class.",
+      "Your lessons by week or month. The Join button opens a few minutes before class.",
     m03ScheduleStudentEmpty: "No lessons yet",
     m03ScheduleStudentEmptyHint:
       "Lessons will appear here once your teacher publishes the schedule.",
@@ -606,6 +687,22 @@ export const m03Schedule = {
     m03ScheduleCancel: "取消课次",
     m03ScheduleDeleteDraft: "删除草稿",
     m03ScheduleDraftDeleted: "已删除草稿课次。",
+    m03ScheduleSelect: "批量选择",
+    m03ScheduleSelectHint: "选择草稿课次，一次发布或删除。",
+    m03ScheduleSelectLesson: "选择课次 {code}",
+    m03ScheduleSelectedCount:
+      "{count, plural, =0 {尚未选择课次} other {已选择 # 节草稿}}",
+    m03ScheduleSelectAll: "{count, plural, other {全选 # 节草稿}}",
+    m03ScheduleSelectNone: "清除选择",
+    m03ScheduleSelectDone: "完成",
+    m03SchedulePublishSelected: "{count, plural, other {发布 # 节}}",
+    m03ScheduleDeleteSelected: "{count, plural, other {删除 # 节}}",
+    m03ScheduleDeleteDraftsTitle: "{count, plural, other {删除 # 节草稿？}}",
+    m03ScheduleDeleteDraftsHint:
+      "草稿课次尚未发布，学员看不到。删除后无法恢复，课次编号也不会再使用。已有日志、资料或补课的课次会被保留。",
+    m03ScheduleDraftsDeleted: "{count, plural, other {已删除 # 节草稿。}}",
+    m03ScheduleDraftsKept:
+      "{count, plural, other {保留了 # 节有关联数据的课次：{codes}}}",
     m03ScheduleCancelLesson: "取消课次 {code}",
     m03ScheduleCancelHint: "学员会收到取消通知。之后可以安排补课或恢复。",
     m03ScheduleCompleteLesson: "完成课次 {code}",
@@ -629,7 +726,7 @@ export const m03Schedule = {
     m03ScheduleLastWeek: "上周",
     m03ScheduleWeeksAhead: "{count} 周后",
     m03ScheduleWeeksAgo: "{count} 周前",
-    m03ScheduleJumpTo: "选择日期跳转到该周",
+    m03ScheduleJumpTo: "选择日期跳转",
     m03ScheduleToday: "今天",
     m03ScheduleNotify_lessons_published: "{className} 发布了 {count} 节新课。",
     m03ScheduleNotify_lesson_rescheduled:
@@ -666,7 +763,6 @@ export const m03Schedule = {
       "您在 {className} 的退课申请未通过。",
     m03ScheduleNotify_seat_released: "{className} 有空位，且有学员在候补。",
     m03ScheduleNotify_pause_long: "{className} 有学员已暂停 {count} 天。",
-    m03ScheduleLessonDetail: "课次详情",
     m03ScheduleMinutes: "{count} 分钟",
     m03ScheduleCancelledBecause: "已取消：{reason}",
     m03ScheduleCancelExplain:
@@ -677,7 +773,27 @@ export const m03Schedule = {
     m03SchedulePeriodEvening: "晚上",
     m03ScheduleView: "视图",
     m03ScheduleViewWeek: "周",
-    m03ScheduleViewList: "列表",
+    m03ScheduleViewMonth: "月",
+    m03SchedulePrevMonth: "上个月",
+    m03ScheduleNextMonth: "下个月",
+    m03ScheduleThisMonth: "本月",
+    m03ScheduleLastMonthLabel: "上个月",
+    m03ScheduleNextMonthLabel: "下个月",
+    m03ScheduleMonthsAhead: "{count} 个月后",
+    m03ScheduleMonthsAgo: "{count} 个月前",
+    m03ScheduleMonthEmpty: "本月没有课次",
+    m03ScheduleMonthSummary:
+      "{count, plural, =0 {没有课次} other {# 节课}} · 本月 {hours} 小时",
+    m03ScheduleDayEmpty: "当天没有课次",
+    m03ScheduleDayLessons: "{count, plural, =0 {没有课次} other {# 节课}}",
+    m03ScheduleMore: "另 {count} 节",
+    m03ScheduleLegend: "图例",
+    m03ScheduleLegendOnline: "线上课",
+    m03ScheduleLegendInPerson: "线下课",
+    m03ScheduleLegendMakeup: "补课",
+    m03ScheduleLegendCancelled: "已取消",
+    m03ScheduleLegendHoliday: "休息日",
+    m03ScheduleLegendDraft: "草稿（未发布）",
     m03ScheduleLive: "进行中",
     m03ScheduleLiveNow: "正在上课",
     m03ScheduleNextLesson: "下一节课",
@@ -734,6 +850,8 @@ export const m03Schedule = {
     m03ScheduleAddLessonHint: "每周课表以外的加课。发布前为草稿。",
     m03ScheduleAddMakeup: "{code} 的补课",
     m03ScheduleEditLesson: "编辑课次 {code}",
+    m03ScheduleLessonLinkHint:
+      "仅适用于所选范围内的课次，不更改班级默认设置。已发布的课次在链接变更时会通知学员。",
     m03ScheduleEditHint: "保存前会显示受影响的课次。课次编号保持不变。",
     m03ScheduleScope: "应用范围",
     m03ScheduleScopeThis: "仅本节",
@@ -753,7 +871,7 @@ export const m03Schedule = {
       "{count, plural, other {已按计划课表创建 # 节草稿课。}}",
     m03SchedulePlanNeedsReview: "班级已创建。请先检查课表再创建课次。",
     m03ScheduleTeacherHint:
-      "本周所有班级的课次。点击课次可查看详情、修改、标记已上或取消。",
+      "按周或按月查看所有班级的课次。点击课次可查看详情、修改、标记已上或取消。",
     m03ScheduleWeekOf: "{from} – {to} 周",
     m03SchedulePrevWeek: "上一周",
     m03ScheduleNextWeek: "下一周",
@@ -785,7 +903,7 @@ export const m03Schedule = {
       "适用于所有工作区：创建每周课表时跳过，并在教师课表上标注。不会自动取消已有课程。",
     m03ScheduleStudentTitle: "班级课表",
     m03ScheduleStudentHint:
-      "您本周的课次。“进入课堂”按钮会在上课前几分钟开放。",
+      "按周或按月查看您的课次。“进入课堂”按钮会在上课前几分钟开放。",
     m03ScheduleStudentEmpty: "暂无课次",
     m03ScheduleStudentEmptyHint: "老师发布课表后，课次会显示在这里。",
     m03ScheduleStudentConflict: "与其他班级时间冲突",

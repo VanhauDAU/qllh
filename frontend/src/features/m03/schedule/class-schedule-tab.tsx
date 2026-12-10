@@ -6,9 +6,21 @@ import {
   CalendarOff,
   CalendarPlus,
   CalendarRange,
+  ListChecks,
+  Loader2,
   MoreHorizontal,
   Send,
+  Trash2,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@qllh/ui/components/alert-dialog";
 import { Button } from "@qllh/ui/components/button";
 import {
   DropdownMenu,
@@ -88,6 +100,17 @@ export function ClassScheduleTab({
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Chọn nhiều buổi nháp để công bố/xóa cùng lúc (giáo viên nhập lại lịch cũ
+  // thường sinh hàng loạt nháp cần dọn).
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  // Giữ số buổi lúc mở hộp xác nhận: lựa chọn bị xóa ngay khi xong, hộp thoại
+  // còn đang chạy hiệu ứng đóng không được nhảy thành "0 buổi".
+  const [confirmDelete, setConfirmDelete] = useState({
+    open: false,
+    count: 0,
+  });
+  const [busy, setBusy] = useState<"publish" | "delete" | null>(null);
 
   // Cache: quay lại tab Lịch học hiện danh sách buổi ngay rồi làm mới ngầm.
   const lessons = useApiQuery<ClassLessons>(
@@ -153,24 +176,94 @@ export function ClassScheduleTab({
     ? (data.lessons.find((row) => row.id === selectedId) ?? null)
     : null;
   const drafts = data.lessons.filter((row) => row.status === "DRAFT");
+  // Chỉ tính buổi còn là nháp ở dữ liệu mới nhất (buổi đã công bố/xóa tự rơi ra).
+  const pickedDrafts = drafts.filter((row) => picked.has(row.id));
+  const visibleDrafts = visible.filter((row) => row.status === "DRAFT");
+  const allVisiblePicked =
+    visibleDrafts.length > 0 &&
+    visibleDrafts.every((row) => picked.has(row.id));
 
-  async function publishAll() {
-    const result = await apiRequest<{ published: number }>(
-      "/api/m03/lessons/publish",
-      {
+  function togglePick(id: string) {
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function startSelecting() {
+    // Nháp không bao giờ nằm ở "Đã qua".
+    if (filter === "past") setFilter("upcoming");
+    setPicked(new Set());
+    setSelecting(true);
+  }
+  function stopSelecting() {
+    setSelecting(false);
+    setPicked(new Set());
+  }
+
+  /** Gửi theo lô 200 buổi (giới hạn API). Dừng ở lô lỗi đầu tiên. */
+  async function inBatches<T>(
+    url: string,
+    rows: TeacherLesson[],
+    onBatch: (data: T) => void,
+  ) {
+    for (let index = 0; index < rows.length; index += 200) {
+      const result = await apiRequest<T>(url, {
         body: {
-          lessons: drafts.slice(0, 200).map((row) => ({
+          lessons: rows.slice(index, index + 200).map((row) => ({
             id: row.id,
             expectedVersion: row.version,
           })),
         },
-      },
-    );
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
+      });
+      if (!result.ok) {
+        toast.error(errorText(result.code));
+        return false;
+      }
+      onBatch(result.data);
     }
-    toast.success(t("m03SchedulePublishedAll"));
+    return true;
+  }
+
+  async function publishRows(rows: TeacherLesson[]) {
+    setBusy("publish");
+    const ok = await inBatches("/api/m03/lessons/publish", rows, () => {});
+    setBusy(null);
+    if (ok) {
+      toast.success(t("m03SchedulePublishedAll"));
+      stopSelecting();
+    }
+    void load();
+  }
+
+  async function deletePicked() {
+    setBusy("delete");
+    let deleted = 0;
+    const kept: string[] = [];
+    const ok = await inBatches<{
+      deleted: string[];
+      kept: Array<{ id: string; code: string }>;
+    }>("/api/m03/lessons/delete-drafts", pickedDrafts, (result) => {
+      deleted += result.deleted.length;
+      kept.push(...result.kept.map((row) => row.code));
+    });
+    setBusy(null);
+    setConfirmDelete((current) => ({ ...current, open: false }));
+    if (deleted > 0)
+      toast.success(t("m03ScheduleDraftsDeleted", { count: deleted }));
+    if (kept.length > 0)
+      toast.warning(
+        t("m03ScheduleDraftsKept", {
+          count: kept.length,
+          codes: kept.join(", "),
+        }),
+      );
+    // Có buổi bị giữ lại: vẫn ở chế độ chọn để giáo viên thấy chúng còn đó.
+    if (ok) {
+      if (kept.length > 0) setPicked(new Set());
+      else stopSelecting();
+    }
     void load();
   }
 
@@ -267,16 +360,25 @@ export function ClassScheduleTab({
       ) : null}
 
       <DataPanel
+        // `overflow-clip` thay `overflow-hidden` để thanh chọn nhiều bám đáy được.
+        className="overflow-clip"
         title={t("m03ScheduleLessons")}
         description={t("m03ScheduleTimezoneNote", { timezone: data.timezone })}
         actions={
           editable ? (
             <div className="flex flex-wrap gap-2">
-              {drafts.length > 0 && canPublish ? (
+              {drafts.length > 0 && !selecting ? (
+                <Button variant="outline" size="sm" onClick={startSelecting}>
+                  <ListChecks aria-hidden />
+                  {t("m03ScheduleSelect")}
+                </Button>
+              ) : null}
+              {drafts.length > 0 && canPublish && !selecting ? (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void publishAll()}
+                  disabled={busy !== null}
+                  onClick={() => void publishRows(drafts)}
                 >
                   <Send aria-hidden />
                   {t("m03SchedulePublishDrafts", { count: drafts.length })}
@@ -305,6 +407,33 @@ export function ClassScheduleTab({
             counts={counts}
           />
         </div>
+        {selecting ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-primary/5 px-4 py-2 text-sm">
+            <span className="text-muted-foreground">
+              {t("m03ScheduleSelectHint")}
+            </span>
+            {visibleDrafts.length > 0 ? (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto px-0"
+                onClick={() =>
+                  setPicked(
+                    allVisiblePicked
+                      ? new Set()
+                      : new Set(visibleDrafts.map((row) => row.id)),
+                  )
+                }
+              >
+                {allVisiblePicked
+                  ? t("m03ScheduleSelectNone")
+                  : t("m03ScheduleSelectAll", {
+                      count: visibleDrafts.length,
+                    })}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         <LessonTimeline
           key={filter}
           now={now}
@@ -332,14 +461,23 @@ export function ClassScheduleTab({
               note: lesson.cancelReason,
               badges: holiday ? <HolidayBadge name={holiday} /> : undefined,
               onOpen: () => setSelectedId(lesson.id),
-              action: editable ? (
-                <LessonMenu
-                  lesson={lesson}
-                  now={data.now}
-                  canPublish={canPublish}
-                  onAction={(action) => actions.run(action, lesson)}
-                />
-              ) : undefined,
+              select: selecting
+                ? lesson.status === "DRAFT"
+                  ? {
+                      checked: picked.has(lesson.id),
+                      onToggle: () => togglePick(lesson.id),
+                    }
+                  : null
+                : undefined,
+              action:
+                editable && !selecting ? (
+                  <LessonMenu
+                    lesson={lesson}
+                    now={data.now}
+                    canPublish={canPublish}
+                    onAction={(action) => actions.run(action, lesson)}
+                  />
+                ) : undefined,
             };
           })}
           empty={
@@ -361,7 +499,91 @@ export function ClassScheduleTab({
             />
           }
         />
+        {selecting ? (
+          // Bám đáy màn hình khi danh sách dài để luôn thấy nút thao tác.
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center gap-2 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_12px_-6px_rgb(0_0_0/0.15)] backdrop-blur supports-backdrop-filter:bg-card/80">
+            <span
+              aria-live="polite"
+              className="mr-auto text-sm font-medium tabular-nums"
+            >
+              {t("m03ScheduleSelectedCount", { count: pickedDrafts.length })}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy !== null}
+              onClick={stopSelecting}
+            >
+              {t("m03ScheduleSelectDone")}
+            </Button>
+            {canPublish ? (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pickedDrafts.length === 0 || busy !== null}
+                onClick={() => void publishRows(pickedDrafts)}
+              >
+                {busy === "publish" ? (
+                  <Loader2 aria-hidden className="animate-spin" />
+                ) : (
+                  <Send aria-hidden />
+                )}
+                {t("m03SchedulePublishSelected", {
+                  count: pickedDrafts.length,
+                })}
+              </Button>
+            ) : null}
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={pickedDrafts.length === 0 || busy !== null}
+              onClick={() =>
+                setConfirmDelete({ open: true, count: pickedDrafts.length })
+              }
+            >
+              <Trash2 aria-hidden />
+              {t("m03ScheduleDeleteSelected", { count: pickedDrafts.length })}
+            </Button>
+          </div>
+        ) : null}
       </DataPanel>
+
+      <AlertDialog
+        open={confirmDelete.open}
+        onOpenChange={(open) =>
+          busy === null && setConfirmDelete((current) => ({ ...current, open }))
+        }
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("m03ScheduleDeleteDraftsTitle", {
+                count: confirmDelete.count,
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("m03ScheduleDeleteDraftsHint")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy !== null}>
+              {t("actionCancel")}
+            </AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={busy !== null || pickedDrafts.length === 0}
+              onClick={() => void deletePicked()}
+            >
+              {busy === "delete" ? (
+                <Loader2 aria-hidden className="animate-spin" />
+              ) : (
+                <Trash2 aria-hidden />
+              )}
+              {t("m03ScheduleDeleteSelected", { count: confirmDelete.count })}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <RecurrenceDialog
         classId={classId}
@@ -383,7 +605,6 @@ export function ClassScheduleTab({
           lesson={selected}
           className={className}
           classCode={classCode}
-          tone={0}
           showClassLink={false}
           editable={editable}
           canPublish={canPublish}

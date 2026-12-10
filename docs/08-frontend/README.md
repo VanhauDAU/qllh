@@ -10,7 +10,7 @@ Ba cổng `/hocvien`, `/giaovien`, `/admin` nằm dưới `frontend/src/app/(por
 
 ## Tiêu đề tab trình duyệt
 
-Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), nên mỗi trang chỉ trả phần tên riêng, dịch theo cookie `locale` qua `getTranslations`. Helper ở `frontend/src/lib/page-metadata.ts`:
+Layout gốc đặt `title.template` là `%s · BichTaiEDU` (mặc định `BichTaiEDU`), nên mỗi trang chỉ trả phần tên riêng, dịch theo cookie `locale` qua `getTranslations`. Helper ở `frontend/src/lib/page-metadata.ts`:
 
 - Trang tĩnh: `export const generateMetadata = titleFrom("navCourses");` — ưu tiên dùng lại nhãn menu hoặc tiêu đề trang có sẵn trong `frontend/i18n/src/*.ts`; khóa mới phải đủ vi/en/zh-CN.
 - Mục `[section]` của ba cổng: lấy khóa qua `portalSectionTitleKey` (cùng bảng với menu); mục lạ để tiêu đề mặc định vì trang sẽ 404.
@@ -23,7 +23,7 @@ Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), 
 
 - Khung cổng nằm ở `layout.tsx` của nhóm `(shell)`: chuyển trang chỉ tải lại vùng nội dung (Pinky chờ trong vùng nội dung), sidebar/header đứng yên.
 - Mỗi request chỉ đọc phiên đăng nhập một lần (`getRequestActor`/`getViewerPortalAccess` trong `features/portals/shared/viewer.ts`); Better Auth không bật cookie cache nên mỗi lần đọc phiên là một truy vấn DB.
-- Component client không import barrel `@qllh/domain` chỉ để lấy hằng số: dùng `@qllh/domain/client`. Từ điển zxcvbn (vài trăm KB) chỉ nằm ở `@qllh/domain/server`.
+- Component client không import barrel `@qllh/domain` chỉ để lấy hằng số: dùng `@qllh/domain/client`. Chính sách mật khẩu và mật khẩu tạm chỉ nằm ở `@qllh/domain/server`.
 
 [Layout ba cổng M01](m01-layout-ba-cong.md) chốt header, điều hướng, vùng nội dung và menu theo vai trò (đã triển khai trong M01).
 

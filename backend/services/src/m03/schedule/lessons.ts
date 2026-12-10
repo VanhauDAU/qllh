@@ -6,6 +6,7 @@
 import { z } from "zod";
 import {
   dstKey,
+  lessonBulkDeleteSchema,
   lessonBulkPublishSchema,
   lessonCancelSchema,
   lessonCompleteSchema,
@@ -27,6 +28,7 @@ import {
   type IdempotencyOptions,
 } from "../../m01/shared";
 import {
+  decryptField,
   encryptField,
   m02Error,
   teacherTransaction,
@@ -45,6 +47,7 @@ import {
   assertNoOverlap,
   emitScheduleEvent,
   findLesson,
+  lessonSetKey,
   listHolidaysBetween,
   liveLessonCount,
   lockClass,
@@ -84,6 +87,9 @@ async function classOf(tx: Tx, workspaceId: string, classId: string) {
       location: true,
       meetingUrlCipher: true,
       meetingUrlKeyVer: true,
+      meetingProvider: true,
+      meetSpaceName: true,
+      meetOwnerEmail: true,
     },
   });
   if (!row) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
@@ -97,18 +103,34 @@ function assertClassWritable(status: string, publish: boolean) {
     throw m03Error("LESSON_STATE_INVALID", { reason: "CLASS_NOT_ACTIVE" });
 }
 
+/** Nguồn link (ADR 0008): sửa tay → MANUAL; Meet → kèm tên phòng/chủ phòng. */
+export type LinkSource = {
+  meetingProvider: "MANUAL" | "GOOGLE_MEET";
+  meetSpaceName: string | null;
+  meetOwnerEmail: string | null;
+};
+export const MANUAL_LINK: LinkSource = {
+  meetingProvider: "MANUAL",
+  meetSpaceName: null,
+  meetOwnerEmail: null,
+};
+
 /** Link sau khi áp hình thức: buổi trực tiếp không giữ link (CHECK DB). */
 function linkFields(
   mode: "ONLINE" | "IN_PERSON",
   cipher: Uint8Array | null,
   keyVersion: number | null,
+  source: LinkSource = MANUAL_LINK,
 ) {
   return mode === "ONLINE" && cipher
     ? {
         meetingUrlCipher: cipher as Uint8Array<ArrayBuffer>,
         meetingUrlKeyVer: keyVersion,
+        meetingProvider: source.meetingProvider,
+        meetSpaceName: source.meetSpaceName,
+        meetOwnerEmail: source.meetOwnerEmail,
       }
-    : { meetingUrlCipher: null, meetingUrlKeyVer: null };
+    : { meetingUrlCipher: null, meetingUrlKeyVer: null, ...MANUAL_LINK };
 }
 
 function sameBytes(a: Uint8Array | null, b: Uint8Array | null) {
@@ -352,10 +374,15 @@ function createLessonOnce(
               ? {
                   cipher: classroom.meetingUrlCipher,
                   keyVersion: classroom.meetingUrlKeyVer,
+                  source: {
+                    meetingProvider: classroom.meetingProvider,
+                    meetSpaceName: classroom.meetSpaceName,
+                    meetOwnerEmail: classroom.meetOwnerEmail,
+                  } as LinkSource,
                 }
               : input.meetingUrl
-                ? encryptField(input.meetingUrl)
-                : { cipher: null, keyVersion: null };
+                ? { ...encryptField(input.meetingUrl), source: MANUAL_LINK }
+                : { cipher: null, keyVersion: null, source: MANUAL_LINK };
           const code = await nextLessonCode(tx, classId);
           const created = await tx.lesson.create({
             data: {
@@ -380,7 +407,12 @@ function createLessonOnce(
                 input.location !== undefined
                   ? input.location
                   : classroom.location,
-              ...linkFields(mode, encrypted.cipher, encrypted.keyVersion),
+              ...linkFields(
+                mode,
+                encrypted.cipher,
+                encrypted.keyVersion,
+                encrypted.source,
+              ),
               kind: input.kind,
               status: input.publish ? "SCHEDULED" : "DRAFT",
               publishedAt: input.publish ? lock.now : null,
@@ -462,7 +494,26 @@ function applyFields(
     input.meetingUrl === undefined
       ? row.meetingUrlKeyVer
       : (encrypted?.keyVersion ?? null);
-  const link = linkFields(mode, nextCipher, nextKey);
+  // Link giữ nguyên (so bản rõ, IV mỗi lần mã hóa khác nhau) thì giữ nguồn.
+  const sameLink =
+    input.meetingUrl === undefined ||
+    (!!input.meetingUrl &&
+      !!row.meetingUrlCipher &&
+      decryptField(row.meetingUrlCipher) === input.meetingUrl);
+  const link = linkFields(
+    mode,
+    sameLink && input.meetingUrl !== undefined
+      ? row.meetingUrlCipher
+      : nextCipher,
+    sameLink && input.meetingUrl !== undefined ? row.meetingUrlKeyVer : nextKey,
+    sameLink
+      ? {
+          meetingProvider: row.meetingProvider,
+          meetSpaceName: row.meetSpaceName,
+          meetOwnerEmail: row.meetOwnerEmail,
+        }
+      : MANUAL_LINK,
+  );
   const location = input.location !== undefined ? input.location : row.location;
   const title = input.title !== undefined ? input.title : row.title;
   const plan = input.plan !== undefined ? input.plan : row.plan;
@@ -796,6 +847,9 @@ export async function updateLesson(
                 } as unknown as Prisma.InputJsonObject,
                 splitFromId: old.id,
                 createdById: actor.id,
+                // Buổi khung khác vẫn ở chuỗi gốc tới mốc này; chuỗi tách
+                // nối tiếp từ đó để không sinh lại các ngày đã có.
+                generatedThrough: old.generatedThrough,
               },
             });
             await tx.recurrence.update({
@@ -1002,7 +1056,7 @@ async function publishIn(
         event: M03_EVENTS.lessonsPublished,
         classId,
         lessonIds: ids,
-        dedupe: `${classId}:${ids.join(",")}:${lock.now.getTime()}`,
+        dedupe: `${classId}:${lessonSetKey(ids)}:${lock.now.getTime()}`,
       });
     }
     await runLessonHooks(hookContext(tx, actor, workspaceId, lock.now), {
@@ -1285,6 +1339,82 @@ export async function reopenLesson(
   );
 }
 
+/**
+ * Đếm phụ thuộc chặn xóa nháp: buổi bù trỏ tới, nhật ký (M04) và tài liệu gắn
+ * buổi chưa gỡ (thiết kế M04 mục 8.12, F-06). Trả các buổi có phụ thuộc.
+ */
+async function draftDependents(
+  tx: Tx,
+  workspaceId: string,
+  ids: readonly string[],
+) {
+  const [makeups, journals, lessonDocuments] = await Promise.all([
+    tx.lesson.groupBy({
+      by: ["makeupForId"],
+      where: { workspaceId, makeupForId: { in: [...ids] } },
+      _count: { _all: true },
+    }),
+    tx.journal.groupBy({
+      by: ["lessonId"],
+      where: { workspaceId, lessonId: { in: [...ids] } },
+      _count: { _all: true },
+    }),
+    tx.lessonDocument.groupBy({
+      by: ["lessonId"],
+      where: { workspaceId, lessonId: { in: [...ids] }, removedAt: null },
+      _count: { _all: true },
+    }),
+  ]);
+  const result = new Map<
+    string,
+    { makeups: number; journals: number; lessonDocuments: number }
+  >();
+  const entry = (id: string) => {
+    let value = result.get(id);
+    if (!value) {
+      value = { makeups: 0, journals: 0, lessonDocuments: 0 };
+      result.set(id, value);
+    }
+    return value;
+  };
+  for (const row of makeups)
+    if (row.makeupForId) entry(row.makeupForId).makeups = row._count._all;
+  for (const row of journals)
+    if (row.lessonId) entry(row.lessonId).journals = row._count._all;
+  for (const row of lessonDocuments)
+    entry(row.lessonId).lessonDocuments = row._count._all;
+  return result;
+}
+
+/** Xóa các buổi nháp đã khóa, đã kiểm tra trạng thái và không phụ thuộc. */
+async function removeDrafts(
+  tx: Tx,
+  actor: M02Actor,
+  workspaceId: string,
+  rows: readonly LessonRow[],
+) {
+  if (rows.length === 0) return;
+  for (const row of rows)
+    await emitScheduleEvent(tx, {
+      actor,
+      workspaceId,
+      event: M03_EVENTS.lessonDeleted,
+      classId: row.classId,
+      lessonIds: [row.id],
+      dedupe: row.id,
+      extra: { code: row.code },
+      outbox: false,
+    });
+  const ids = rows.map((row) => row.id);
+  // Liên kết tài liệu đã gỡ (removedAt) chỉ còn là lịch sử của buổi nháp
+  // sắp xóa; FK Restrict nên dọn trước.
+  await tx.lessonDocument.deleteMany({
+    where: { workspaceId, lessonId: { in: ids }, removedAt: { not: null } },
+  });
+  // LessonRevision xóa theo FK ON DELETE CASCADE (runtime không có quyền DELETE).
+  await tx.lesson.deleteMany({ where: { workspaceId, id: { in: ids } } });
+}
+
 /** Xóa buổi nháp không phụ thuộc (mã không tái dùng — M03-D13). */
 export async function deleteDraftLesson(
   actor: M02Actor,
@@ -1299,40 +1429,62 @@ export async function deleteDraftLesson(
     async ({ tx, workspaceId, row }) => {
       if (row.status !== "DRAFT")
         throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
-      // Phụ thuộc: buổi bù trỏ tới, nhật ký (M04) và tài liệu gắn buổi chưa gỡ
-      // (thiết kế M04 mục 8.12, F-06).
-      const [makeups, journals, lessonDocuments] = await Promise.all([
-        tx.lesson.count({ where: { workspaceId, makeupForId: row.id } }),
-        tx.journal.count({ where: { workspaceId, lessonId: row.id } }),
-        tx.lessonDocument.count({
-          where: { workspaceId, lessonId: row.id, removedAt: null },
-        }),
-      ]);
-      if (makeups + journals + lessonDocuments > 0)
-        throw m03Error("LESSON_HAS_DEPENDENTS", {
-          makeups,
-          journals,
-          lessonDocuments,
-        });
-      await emitScheduleEvent(tx, {
-        actor,
-        workspaceId,
-        event: M03_EVENTS.lessonDeleted,
-        classId: row.classId,
-        lessonIds: [row.id],
-        dedupe: row.id,
-        extra: { code: row.code },
-        outbox: false,
-      });
-      // Liên kết tài liệu đã gỡ (removedAt) chỉ còn là lịch sử của buổi nháp
-      // sắp xóa; FK Restrict nên dọn trước.
-      await tx.lessonDocument.deleteMany({
-        where: { workspaceId, lessonId: row.id, removedAt: { not: null } },
-      });
-      // LessonRevision xóa theo FK ON DELETE CASCADE (runtime không có quyền DELETE).
-      await tx.lesson.delete({ where: { id: row.id } });
+      const blocked = (await draftDependents(tx, workspaceId, [row.id])).get(
+        row.id,
+      );
+      if (blocked) throw m03Error("LESSON_HAS_DEPENDENTS", blocked);
+      await removeDrafts(tx, actor, workspaceId, [row]);
       return { id: row.id, deleted: true };
     },
+  );
+}
+
+/**
+ * Xóa nhiều buổi nháp một lần (chọn nhiều ở tab Lịch học). Một buổi lệch
+ * version hoặc không còn là nháp thì cả lô dừng, không xóa gì; buổi có phụ
+ * thuộc (buổi bù, nhật ký, tài liệu) được giữ lại và trả về trong `kept` để
+ * giáo viên biết, các buổi còn lại vẫn xóa.
+ */
+export async function deleteDraftLessons(actor: M02Actor, rawInput: unknown) {
+  const input = lessonBulkDeleteSchema.parse(rawInput);
+  const ids = [...new Set(input.lessons.map((item) => item.id))];
+  return mapScheduleErrors(() =>
+    teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
+      const probes = await tx.lesson.findMany({
+        where: { workspaceId, id: { in: ids } },
+        select: { id: true, classId: true },
+      });
+      if (probes.length !== ids.length) throw m03Error("LESSON_NOT_FOUND");
+      const classIds = [...new Set(probes.map((probe) => probe.classId))];
+      return lockClass(tx, workspaceId, classIds, async () => {
+        const rows = await lockLessons(tx, workspaceId, ids);
+        for (const item of input.lessons) {
+          const row = rows.get(item.id)!;
+          assertLessonVersion(row, item.expectedVersion);
+          if (row.status !== "DRAFT")
+            throw m03Error("LESSON_STATE_INVALID", {
+              reason: "NOT_DRAFT",
+              code: row.code,
+            });
+        }
+        const blocked = await draftDependents(tx, workspaceId, ids);
+        const list = ids.map((id) => rows.get(id)!);
+        await removeDrafts(
+          tx,
+          actor,
+          workspaceId,
+          list.filter((row) => !blocked.has(row.id)),
+        );
+        return {
+          deleted: list
+            .filter((row) => !blocked.has(row.id))
+            .map((row) => row.id),
+          kept: list
+            .filter((row) => blocked.has(row.id))
+            .map((row) => ({ id: row.id, code: row.code })),
+        };
+      });
+    }),
   );
 }
 

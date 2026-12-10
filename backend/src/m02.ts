@@ -111,10 +111,7 @@ export async function completeFirstLogin(rawInput: unknown, headers: Headers) {
   const input = firstLoginSchema.parse(rawInput);
   const session = await getAuth().api.getSession({ headers });
   if (!session) throw new DomainError("UNAUTHENTICATED", undefined, 401);
-  const weak = passwordWeakReason(input.newPassword, {
-    email: session.user.email,
-    name: session.user.name,
-  });
+  const weak = passwordWeakReason(input.newPassword);
   if (weak)
     throw new DomainError(weak, undefined, 400, { fields: ["newPassword"] });
   const account = await db.account.findFirst({

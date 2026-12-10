@@ -11,7 +11,7 @@ M01 hoàn thành trên hạ tầng local/CI, kèm các ngoại lệ được ch�
 - RLS default-deny cho hồ sơ, workspace, quota/usage, media, referral, deletion và support; transaction context có actor/role/workspace/request.
 - Admin bootstrap một lần và break-glass TOTP reset, không seed tài khoản.
 - Teacher provisioning, activation, resend/cancel, referral approve/reject và lifecycle expiry.
-- Better Auth: email/password, Google có điều kiện, email verification/change, password policy zxcvbn, Admin TOTP, security alerts và tối đa năm phiên.
+- Better Auth: email/password, Google có điều kiện, email verification/change, password policy 8–24 ký tự + danh sách mật khẩu phổ biến, Admin TOTP, security alerts và tối đa năm phiên.
 - Session-cap challenge cho phép xác minh lại rồi chọn phiên cần thu hồi trước khi đăng nhập.
 - Hồ sơ ba locale, timezone/theme, thiết bị, linked accounts, đổi email/password, yêu cầu/hủy xóa và export dữ liệu.
 - Workspace profile, slug cooldown/redirect, quota optimistic concurrency và closure 90 ngày.
