@@ -7,11 +7,13 @@ import { useTranslations } from "next-intl";
 import {
   ChevronRight,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Library,
   ListTree,
-  MoreHorizontal,
+  MoreVertical,
+  Pencil,
   Share2,
   Star,
   Trash2,
@@ -41,6 +43,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { apiRequest } from "@/lib/api-client";
+import { QuotaMeter, type QuotaMeterProps } from "../shared/quota-meter";
 import { LIBRARY_BASE } from "./library-parts";
 import { ShareDialog } from "./share-dialog";
 import type { FolderView } from "./types";
@@ -97,11 +100,17 @@ export type FolderTreeProps = {
   activeFolderId: string | null;
   view: "folder" | "favorite" | "trash";
   trashCount: number;
+  /** Dung lượng workspace, hiện ở cuối cột trái như Google Drive. */
+  usage?: Pick<
+    QuotaMeterProps,
+    "usedBytes" | "reservedBytes" | "limitBytes"
+  > | null;
 };
 
 /**
- * Cây thư mục (thiết kế 12.2): nền riêng, thu gọn được từng nhánh; Yêu thích
- * và Thùng rác ở dưới. Điện thoại mở trong sheet.
+ * Cột trái kiểu Google Drive (thiết kế 12.2): nút gốc "Kho của tôi" mở ra cây
+ * thư mục lồng nhau, Yêu thích và Thùng rác ở dưới, dung lượng ở cuối. Điện
+ * thoại mở trong sheet.
  */
 export function FolderTree(props: FolderTreeProps) {
   const t = useTranslations();
@@ -130,7 +139,7 @@ export function FolderTree(props: FolderTreeProps) {
       </div>
       <aside
         aria-label={t("m04LibraryFolders")}
-        className="hidden min-w-0 self-start rounded-xl border bg-muted/40 p-2 lg:sticky lg:top-4 lg:block"
+        className="hidden min-w-0 self-start rounded-xl border bg-card p-2 lg:sticky lg:top-4 lg:block"
       >
         {panel}
       </aside>
@@ -138,31 +147,45 @@ export function FolderTree(props: FolderTreeProps) {
   );
 }
 
+const ROW =
+  "group/folder flex min-h-9 min-w-0 items-center gap-0.5 rounded-full pr-1 text-sm transition-colors";
+const ROW_ACTIVE = "bg-primary/10 font-medium text-primary dark:bg-primary/20";
+const ROW_IDLE = "text-foreground hover:bg-muted";
+/** Mỗi cấp lùi vào 1rem, đủ thấy rõ quan hệ cha – con. */
+const INDENT_REM = 1;
+
 function TreePanel({
   folders,
   rootId,
   activeFolderId,
   view,
   trashCount,
+  usage,
   onNavigate,
 }: FolderTreeProps & { onNavigate: () => void }) {
   const t = useTranslations();
-  const router = useRouter();
   const tree = useMemo(() => buildTree(folders), [folders]);
   const ancestors = useMemo(() => {
     const byId = new Map(folders.map((folder) => [folder.id, folder]));
-    const open = new Set<string>();
+    const open = new Set<string>([rootId]);
     let current = activeFolderId ? byId.get(activeFolderId) : undefined;
     while (current?.parentId) {
       open.add(current.parentId);
       current = byId.get(current.parentId);
     }
     return open;
-  }, [folders, activeFolderId]);
+  }, [folders, activeFolderId, rootId]);
   const [expanded, setExpanded] = useState<Set<string>>(ancestors);
-  const [dialog, setDialog] = useState<FolderDialogState>(null);
-  const root = folders.find((folder) => folder.isRoot);
+  // Mở thư mục ở danh sách bên phải thì cây tự bung tới thư mục đó.
+  const [seen, setSeen] = useState(ancestors);
+  if (seen !== ancestors) {
+    setSeen(ancestors);
+    setExpanded((prev) => new Set([...prev, ...ancestors]));
+  }
+  const [creating, setCreating] = useState<string | null>(null);
   const rootActive = view === "folder" && (activeFolderId ?? rootId) === rootId;
+  const rootOpen = expanded.has(rootId);
+  const rootHasChildren = Boolean(tree.get(rootId)?.length);
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -172,18 +195,37 @@ function TreePanel({
       return next;
     });
 
+  const chevron = (id: string, hasChildren: boolean, open: boolean) => (
+    <button
+      type="button"
+      className={cn(
+        "flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground",
+        !hasChildren && "invisible",
+      )}
+      aria-label={open ? t("m04LibraryCollapse") : t("m04LibraryExpand")}
+      tabIndex={hasChildren ? 0 : -1}
+      onClick={() => toggle(id)}
+    >
+      <ChevronRight
+        aria-hidden
+        className={cn(
+          "size-4 transition-transform motion-reduce:transition-none",
+          open && "rotate-90",
+        )}
+      />
+    </button>
+  );
+
   const renderLevel = (parentId: string, depth: number): React.ReactNode => {
     const children = tree.get(parentId) ?? [];
     if (!children.length) return null;
     return (
-      <ul
-        role={depth === 1 ? "tree" : "group"}
-        className="grid min-w-0 gap-0.5"
-      >
+      <ul role="group" className="grid min-w-0 gap-0.5">
         {children.map((folder) => {
           const hasChildren = Boolean(tree.get(folder.id)?.length);
           const open = expanded.has(folder.id);
           const active = view === "folder" && activeFolderId === folder.id;
+          const color = FOLDER_DOT[folder.color ?? ""];
           return (
             <li
               key={folder.id}
@@ -193,53 +235,28 @@ function TreePanel({
               className="min-w-0"
             >
               <div
-                className={cn(
-                  "group/folder flex min-h-10 min-w-0 items-center gap-0.5 rounded-lg pr-1 text-sm",
-                  active
-                    ? "bg-accent text-accent-foreground font-medium"
-                    : "hover:bg-muted",
-                )}
-                style={{ paddingLeft: `${(depth - 1) * 0.75}rem` }}
+                className={cn(ROW, active ? ROW_ACTIVE : ROW_IDLE)}
+                style={{ paddingLeft: `${depth * INDENT_REM}rem` }}
               >
-                <button
-                  type="button"
-                  className={cn(
-                    "flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-background",
-                    !hasChildren && "invisible",
-                  )}
-                  aria-label={
-                    open ? t("m04LibraryCollapse") : t("m04LibraryExpand")
-                  }
-                  onClick={() => toggle(folder.id)}
-                >
-                  <ChevronRight
-                    aria-hidden
-                    className={cn(
-                      "size-4 transition-transform",
-                      open && "rotate-90",
-                    )}
-                  />
-                </button>
+                {chevron(folder.id, hasChildren, open)}
                 <Link
                   href={`${LIBRARY_BASE}?folder=${encodeURIComponent(folder.id)}`}
                   onClick={onNavigate}
-                  className="flex min-w-0 flex-1 items-center gap-2 py-2 outline-none focus-visible:underline"
+                  aria-current={active ? "page" : undefined}
+                  title={folder.name}
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1.5 outline-none focus-visible:underline"
                 >
                   {active ? (
                     <FolderOpen
                       aria-hidden
-                      className={cn(
-                        "size-4 shrink-0",
-                        FOLDER_DOT[folder.color ?? ""] ?? "text-primary",
-                      )}
+                      className={cn("size-4 shrink-0", color ?? "text-primary")}
                     />
                   ) : (
                     <Folder
                       aria-hidden
                       className={cn(
                         "size-4 shrink-0",
-                        FOLDER_DOT[folder.color ?? ""] ??
-                          "text-muted-foreground",
+                        color ?? "text-muted-foreground",
                       )}
                     />
                   )}
@@ -250,76 +267,20 @@ function TreePanel({
                       className="size-3 shrink-0 fill-amber-400 text-amber-400"
                     />
                   ) : null}
-                  <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                    {folder.documentCount || ""}
-                  </span>
                 </Link>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    aria-label={t("m04LibraryFolderActions", {
-                      name: folder.name,
-                    })}
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="opacity-100 lg:opacity-0 lg:group-hover/folder:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
-                      />
-                    }
-                  >
-                    <MoreHorizontal />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-52">
-                    <DropdownMenuItem
-                      onClick={() =>
-                        setDialog({ kind: "create", parentId: folder.id })
-                      }
-                    >
-                      <FolderPlus />
-                      {t("m04LibraryNewSubfolder")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => setDialog({ kind: "edit", folder })}
-                    >
-                      {t("m04LibraryFolderEdit")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() => setDialog({ kind: "move", folder })}
-                    >
-                      {t("m04LibraryMove")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onClick={() =>
-                        void apiRequest(`/api/m04/folders/${folder.id}`, {
-                          method: "PATCH",
-                          body: {
-                            expectedVersion: folder.version,
-                            favorite: !folder.favorite,
-                          },
-                        }).then(() => router.refresh())
-                      }
-                    >
-                      {folder.favorite
-                        ? t("m04LibraryUnfavorite")
-                        : t("m04LibraryFavorite")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => setDialog({ kind: "share", folder })}
-                    >
-                      <Share2 />
-                      {t("m04LibraryShareFolder")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onClick={() => setDialog({ kind: "delete", folder })}
-                    >
-                      <Trash2 />
-                      {t("m04LibraryFolderDelete")}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <FolderActionsMenu
+                  folders={folders}
+                  folder={folder}
+                  trigger={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="rounded-full opacity-100 lg:opacity-0 lg:group-hover/folder:opacity-100 lg:focus-visible:opacity-100 lg:data-popup-open:opacity-100"
+                    />
+                  }
+                >
+                  <MoreVertical />
+                </FolderActionsMenu>
               </div>
               {hasChildren && open ? renderLevel(folder.id, depth + 1) : null}
             </li>
@@ -329,87 +290,214 @@ function TreePanel({
     );
   };
 
+  const navLink = (
+    href: string,
+    active: boolean,
+    icon: React.ReactNode,
+    label: string,
+    count?: number,
+  ) => (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex min-h-9 items-center gap-3 rounded-full px-3 text-sm transition-colors",
+        active ? ROW_ACTIVE : ROW_IDLE,
+      )}
+    >
+      {icon}
+      {label}
+      {count ? (
+        <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+          {count}
+        </span>
+      ) : null}
+    </Link>
+  );
+
   return (
-    <nav className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 items-center gap-1">
-        <Link
-          href={LIBRARY_BASE}
-          onClick={onNavigate}
-          aria-current={rootActive ? "page" : undefined}
-          className={cn(
-            "flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-sm",
-            rootActive
-              ? "bg-accent font-medium text-accent-foreground"
-              : "hover:bg-muted",
-          )}
+    <nav className="grid min-w-0 gap-1">
+      <ul role="tree" className="grid min-w-0 gap-0.5">
+        <li
+          role="treeitem"
+          aria-expanded={rootHasChildren ? rootOpen : undefined}
+          aria-selected={rootActive}
+          className="min-w-0"
         >
-          <Library aria-hidden className="size-4 text-primary" />
-          {t("m04LibraryAll")}
-          {root?.documentCount ? (
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {root.documentCount}
-            </span>
-          ) : null}
-        </Link>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("m04LibraryNewFolder")}
-          onClick={() =>
-            setDialog({ kind: "create", parentId: activeFolderId ?? rootId })
-          }
-        >
-          <FolderPlus />
-        </Button>
-      </div>
-      {tree.get(rootId)?.length ? (
-        renderLevel(rootId, 1)
-      ) : (
-        <p className="px-2 py-1 text-xs text-muted-foreground">
+          <div className={cn(ROW, rootActive ? ROW_ACTIVE : ROW_IDLE)}>
+            {chevron(rootId, rootHasChildren, rootOpen)}
+            <Link
+              href={LIBRARY_BASE}
+              onClick={onNavigate}
+              aria-current={rootActive ? "page" : undefined}
+              className="flex min-w-0 flex-1 items-center gap-2 py-1.5 outline-none focus-visible:underline"
+            >
+              <Library aria-hidden className="size-4 shrink-0 text-primary" />
+              <span className="truncate">{t("m04LibraryAll")}</span>
+            </Link>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label={t("m04LibraryNewFolder")}
+              onClick={() =>
+                setCreating(
+                  view === "folder" ? (activeFolderId ?? rootId) : rootId,
+                )
+              }
+            >
+              <FolderPlus />
+            </Button>
+          </div>
+          {rootOpen ? renderLevel(rootId, 1) : null}
+        </li>
+      </ul>
+      {rootHasChildren ? null : (
+        <p className="px-3 py-1 pl-10 text-xs text-muted-foreground">
           {t("m04LibraryNoFolders")}
         </p>
       )}
-      <div className="mt-2 grid gap-0.5 border-t pt-2">
-        <Link
-          href={`${LIBRARY_BASE}?view=favorite`}
-          onClick={onNavigate}
-          aria-current={view === "favorite" ? "page" : undefined}
-          className={cn(
-            "flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm",
-            view === "favorite"
-              ? "bg-accent font-medium text-accent-foreground"
-              : "hover:bg-muted",
-          )}
-        >
-          <Star aria-hidden className="size-4 text-amber-500" />
-          {t("m04LibraryFavorites")}
-        </Link>
-        <Link
-          href={`${LIBRARY_BASE}?view=trash`}
-          onClick={onNavigate}
-          aria-current={view === "trash" ? "page" : undefined}
-          className={cn(
-            "flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm",
-            view === "trash"
-              ? "bg-accent font-medium text-accent-foreground"
-              : "hover:bg-muted",
-          )}
-        >
-          <Trash2 aria-hidden className="size-4 text-muted-foreground" />
-          {t("m04LibraryTrash")}
-          {trashCount ? (
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {trashCount}
-            </span>
-          ) : null}
-        </Link>
+      <div className="mt-1 grid gap-0.5 border-t pt-2">
+        {navLink(
+          `${LIBRARY_BASE}?view=favorite`,
+          view === "favorite",
+          <Star aria-hidden className="size-4 shrink-0 text-amber-500" />,
+          t("m04LibraryFavorites"),
+        )}
+        {navLink(
+          `${LIBRARY_BASE}?view=trash`,
+          view === "trash",
+          <Trash2
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground"
+          />,
+          t("m04LibraryTrash"),
+          trashCount,
+        )}
       </div>
+      {usage ? (
+        <div className="mt-1 border-t px-3 pt-3 pb-1">
+          <QuotaMeter
+            variant="compact"
+            usedBytes={usage.usedBytes}
+            reservedBytes={usage.reservedBytes}
+            limitBytes={usage.limitBytes}
+            className="min-w-0"
+          />
+        </div>
+      ) : null}
+      <FolderDialogs
+        dialog={creating ? { kind: "create", parentId: creating } : null}
+        onClose={() => setCreating(null)}
+        folders={folders}
+      />
+    </nav>
+  );
+}
+
+/**
+ * Menu "⋮" của một thư mục, dùng chung cho cây, dòng thư mục trong danh sách
+ * và đường dẫn phía trên: mở, thư mục con mới, sửa, di chuyển, yêu thích, chia
+ * sẻ, xóa. Tự giữ hộp thoại của mình.
+ */
+export function FolderActionsMenu({
+  folders,
+  folder: target,
+  trigger,
+  children,
+  align = "end",
+  showOpen = false,
+}: {
+  /** Toàn bộ cây (để chọn thư mục đích khi di chuyển). */
+  folders: FolderView[];
+  folder: FolderView;
+  trigger: React.ReactElement;
+  children: React.ReactNode;
+  align?: "start" | "end";
+  /** Thêm mục "Mở" (dùng ở dòng thư mục của danh sách). */
+  showOpen?: boolean;
+}) {
+  const t = useTranslations();
+  const router = useRouter();
+  const [dialog, setDialog] = useState<FolderDialogState>(null);
+  const href = `${LIBRARY_BASE}?folder=${encodeURIComponent(target.id)}`;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={t("m04LibraryFolderActions", { name: target.name })}
+          render={trigger}
+        >
+          {children}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={align} className="w-52">
+          {showOpen ? (
+            <>
+              <DropdownMenuItem onClick={() => router.push(href)}>
+                <FolderOpen />
+                {t("m04LibraryOpenFolder", { name: target.name })}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+          <DropdownMenuItem
+            onClick={() => setDialog({ kind: "create", parentId: target.id })}
+          >
+            <FolderPlus />
+            {t("m04LibraryNewSubfolder")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => setDialog({ kind: "edit", folder: target })}
+          >
+            <Pencil />
+            {t("m04LibraryFolderEdit")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => setDialog({ kind: "move", folder: target })}
+          >
+            <FolderInput />
+            {t("m04LibraryMove")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() =>
+              void apiRequest(`/api/m04/folders/${target.id}`, {
+                method: "PATCH",
+                body: {
+                  expectedVersion: target.version,
+                  favorite: !target.favorite,
+                },
+              }).then(() => router.refresh())
+            }
+          >
+            <Star />
+            {target.favorite
+              ? t("m04LibraryUnfavorite")
+              : t("m04LibraryFavorite")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onClick={() => setDialog({ kind: "share", folder: target })}
+          >
+            <Share2 />
+            {t("m04LibraryShareFolder")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => setDialog({ kind: "delete", folder: target })}
+          >
+            <Trash2 />
+            {t("m04LibraryFolderDelete")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <FolderDialogs
         dialog={dialog}
         onClose={() => setDialog(null)}
         folders={folders}
       />
-    </nav>
+    </>
   );
 }
 

@@ -48,6 +48,8 @@ export type FolderView = {
   depth: number;
   documentCount: number;
   version: number;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ShareTarget = {

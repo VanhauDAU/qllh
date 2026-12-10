@@ -1,6 +1,4 @@
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { ChevronRight, Folder } from "lucide-react";
 import { formatGroups } from "@qllh/domain";
 import {
   libraryStats,
@@ -10,14 +8,13 @@ import {
 } from "@qllh/services";
 import type { SearchParams } from "@/features/portals/admin/types";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
-import { FilterBar } from "@/features/portals/shared/filter-bar";
 import { ListPagination } from "@/features/portals/shared/list-pagination";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { getViewer } from "@/features/portals/shared/viewer";
-import { QuotaMeter } from "../shared/quota-meter";
-import { DocumentList } from "./document-list";
-import { FOLDER_DOT, FolderTree } from "./folder-tree";
+import { DocumentList, type SortDir, type SortKey } from "./document-list";
+import { FolderTree } from "./folder-tree";
 import { LibraryActions, LibraryDropZone } from "./library-actions";
+import { FolderBreadcrumb, LibraryToolbar } from "./library-toolbar";
 import { LIBRARY_BASE } from "./paths";
 import { TrashList } from "./trash-list";
 import { serializable, type FolderView } from "./types";
@@ -60,23 +57,16 @@ export async function LibraryScreen({ query }: { query: SearchParams }) {
           )
         }
       />
-      {stats.usage ? (
-        <QuotaMeter
-          variant="compact"
-          usedBytes={stats.usage.usedBytes}
-          reservedBytes={stats.usage.reservedBytes}
-          limitBytes={stats.usage.limitBytes}
-        />
-      ) : null}
-      <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
         <FolderTree
           folders={folders}
           rootId={tree.rootId}
           activeFolderId={view === "folder" ? folderId : null}
           view={view}
           trashCount={stats.trashed}
+          usage={stats.usage}
         />
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="grid min-w-0 content-start gap-3">
           {view === "trash" ? (
             <TrashView
               folders={folders}
@@ -112,6 +102,37 @@ function folderTrail(folders: FolderView[], folderId: string) {
   return trail;
 }
 
+const DEFAULT_DIR: Record<SortKey, SortDir> = {
+  updated: "desc",
+  name: "asc",
+  created: "desc",
+  bytes: "desc",
+};
+
+/** Bỏ dấu, chữ thường: so khớp tên thư mục khi tìm kiếm. */
+function fold(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase();
+}
+
+function subtreeIds(folders: FolderView[], rootId: string) {
+  const ids = new Set([rootId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const folder of folders)
+      if (folder.parentId && ids.has(folder.parentId) && !ids.has(folder.id)) {
+        ids.add(folder.id);
+        grew = true;
+      }
+  }
+  return ids;
+}
+
 async function DocumentsView({
   query,
   view,
@@ -139,165 +160,191 @@ async function DocumentsView({
     (formatGroups as readonly string[]).includes(query.format ?? "")
       ? query.format
       : undefined;
-  const sort = (SORTS as readonly string[]).includes(query.sort ?? "")
-    ? (query.sort as (typeof SORTS)[number])
+  const sort: SortKey = (SORTS as readonly string[]).includes(query.sort ?? "")
+    ? (query.sort as SortKey)
     : "updated";
+  const dir: SortDir =
+    query.dir === "asc" || query.dir === "desc" ? query.dir : DEFAULT_DIR[sort];
   const shared =
     query.shared === "shared" || query.shared === "unshared"
       ? query.shared
       : undefined;
   const q = query.q?.trim().slice(0, 100) || undefined;
+  const tag = query.tag || undefined;
   const list = await listDocuments(actor, {
     ...(view === "favorite" ? { favorite: "true" } : { folderId }),
     q,
     format,
     shared,
-    tag: query.tag || undefined,
+    tag,
     sort,
-    dir: sort === "name" ? "asc" : "desc",
+    dir,
     cursor: page > 1 ? String((page - 1) * PAGE_SIZE) : undefined,
     limit: PAGE_SIZE,
   });
   const rows = serializable(list.items);
-  const filtered = Boolean(q || format || shared || query.tag);
+  const filtered = Boolean(q || format || shared || tag);
   const trail = view === "folder" ? folderTrail(folders, folderId) : [];
-  const children =
-    view === "folder" && !q
-      ? folders.filter((folder) => folder.parentId === folderId)
-      : [];
+
+  // Thư mục cùng cấp với tài liệu, luôn ở trên (như Google Drive). Bộ lọc
+  // định dạng/chia sẻ/nhãn chỉ áp cho tài liệu nên khi đó ẩn thư mục.
+  let folderRows: FolderView[] = [];
+  if (page === 1 && !format && !shared && !tag) {
+    if (view === "favorite")
+      folderRows = folders.filter(
+        (folder) => folder.favorite && !folder.isRoot,
+      );
+    else if (q) {
+      const scope = subtreeIds(folders, folderId);
+      const needle = fold(q);
+      folderRows = folders.filter(
+        (folder) =>
+          !folder.isRoot &&
+          folder.id !== folderId &&
+          scope.has(folder.id) &&
+          fold(folder.name).includes(needle),
+      );
+    } else
+      folderRows = folders.filter((folder) => folder.parentId === folderId);
+    if (view === "favorite" && q) {
+      const needle = fold(q);
+      folderRows = folderRows.filter((folder) =>
+        fold(folder.name).includes(needle),
+      );
+    }
+    const sign = dir === "asc" ? 1 : -1;
+    folderRows = [...folderRows].sort((a, b) => {
+      if (sort === "updated" || sort === "created") {
+        const diff = Date.parse(a[`${sort}At`]) - Date.parse(b[`${sort}At`]);
+        if (diff) return diff * sign;
+      }
+      const byName = a.name.localeCompare(b.name, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+      return sort === "name" ? byName * sign : byName;
+    });
+  }
+
   const params = {
     view: view === "favorite" ? "favorite" : undefined,
     folder: view === "folder" && folderId !== rootId ? folderId : undefined,
     q,
     format,
     shared,
-    tag: query.tag,
+    tag,
     sort: sort === "updated" ? undefined : sort,
+    dir: dir === DEFAULT_DIR[sort] ? undefined : dir,
   };
+  const href = (overrides: Partial<Record<keyof typeof params, string>>) => {
+    const merged: Record<string, string | undefined> = {
+      ...params,
+      ...overrides,
+    };
+    const entries = Object.entries(merged).filter(
+      (entry): entry is [string, string] => Boolean(entry[1]),
+    );
+    return entries.length
+      ? `${LIBRARY_BASE}?${new URLSearchParams(entries)}`
+      : LIBRARY_BASE;
+  };
+  const sortHref = (key: SortKey, nextDir: SortDir) =>
+    href({
+      sort: key === "updated" ? "" : key,
+      dir: nextDir === DEFAULT_DIR[key] ? "" : nextDir,
+    });
+  const columnHref = (key: SortKey) =>
+    sortHref(
+      key,
+      sort === key ? (dir === "asc" ? "desc" : "asc") : DEFAULT_DIR[key],
+    );
   const pageCount = Math.max(1, Math.ceil(list.total / PAGE_SIZE));
+  const formatLabel = (value: string) =>
+    value === "LINK" ? t("m04LibraryLink") : t(`m04FormatGroup_${value}`);
+  const shareLabel = (value: string) =>
+    value === "shared"
+      ? t("m04LibraryOnlyShared")
+      : t("m04LibraryOnlyUnshared");
+  const sortField = (key: SortKey) => t(`m04LibrarySortField_${key}`);
 
   return (
     <>
-      <nav
-        aria-label={t("m04LibraryBreadcrumb")}
-        className="flex min-h-8 flex-wrap items-center gap-1 text-sm"
-      >
-        {view === "favorite" ? (
-          <span className="font-medium">{t("m04LibraryFavorites")}</span>
-        ) : (
-          <>
-            <Link
-              href={LIBRARY_BASE}
-              className={
-                trail.length
-                  ? "text-muted-foreground hover:text-foreground hover:underline"
-                  : "font-medium"
-              }
-              aria-current={trail.length ? undefined : "page"}
-            >
-              {t("m04LibraryAll")}
-            </Link>
-            {trail.map((folder, index) => (
-              <span key={folder.id} className="flex items-center gap-1">
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 text-muted-foreground"
-                />
-                {index === trail.length - 1 ? (
-                  <span aria-current="page" className="font-medium">
-                    {folder.name}
-                  </span>
-                ) : (
-                  <Link
-                    href={`${LIBRARY_BASE}?folder=${encodeURIComponent(folder.id)}`}
-                    className="text-muted-foreground hover:text-foreground hover:underline"
-                  >
-                    {folder.name}
-                  </Link>
-                )}
-              </span>
-            ))}
-          </>
-        )}
-      </nav>
-      {children.length ? (
-        <ul
-          aria-label={t("m04LibrarySubfolders")}
-          className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2"
-        >
-          {children.map((folder) => (
-            <li key={folder.id}>
-              <Link
-                href={`${LIBRARY_BASE}?folder=${encodeURIComponent(folder.id)}`}
-                className="flex min-h-12 items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm transition-colors hover:bg-muted"
-              >
-                <Folder
-                  aria-hidden
-                  className={`size-5 shrink-0 ${FOLDER_DOT[folder.color ?? ""] ?? "text-muted-foreground"}`}
-                />
-                <span className="min-w-0 flex-1 truncate font-medium">
-                  {folder.name}
-                </span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {folder.documentCount}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {view === "favorite" ? (
+        <h2 className="flex min-h-10 items-center px-2 text-lg font-semibold">
+          {t("m04LibraryFavorites")}
+        </h2>
+      ) : (
+        <FolderBreadcrumb
+          label={t("m04LibraryBreadcrumb")}
+          rootLabel={t("m04LibraryAll")}
+          trail={trail}
+          folders={folders}
+          readOnly={readOnly}
+        />
+      )}
       <LibraryDropZone
         folderId={folderId}
         disabled={readOnly || view !== "folder"}
       >
         <DataPanel>
-          <FilterBar
-            basePath={LIBRARY_BASE}
-            hidden={{
-              view: params.view,
-              folder: params.folder,
+          <LibraryToolbar
+            search={{
+              label: t("m04LibrarySearch"),
+              value: q,
+              hidden: { ...params, q: undefined },
             }}
-            fields={[
+            clearHref={
+              filtered
+                ? href({ q: "", format: "", shared: "", tag: "" })
+                : undefined
+            }
+            chips={[
               {
-                type: "search",
-                name: "q",
-                label: t("m04LibrarySearch"),
-                value: q,
-              },
-              {
-                type: "select",
-                name: "format",
                 label: t("m04LibraryFormat"),
-                value: format,
-                options: [
-                  { value: "", label: t("m04LibraryAllFormats") },
-                  ...formatGroups.map((group) => ({
-                    value: group,
-                    label: t(`m04FormatGroup_${group}`),
-                  })),
-                  { value: "LINK", label: t("m04LibraryLink") },
-                ],
-              },
-              {
-                type: "select",
-                name: "shared",
-                label: t("m04LibrarySharedFilter"),
-                value: shared,
-                options: [
-                  { value: "", label: t("m04LibraryAllShare") },
-                  { value: "shared", label: t("m04LibraryOnlyShared") },
-                  { value: "unshared", label: t("m04LibraryOnlyUnshared") },
-                ],
-              },
-              {
-                type: "select",
-                name: "sort",
-                label: t("m04LibrarySort"),
-                value: sort === "updated" ? undefined : sort,
-                options: SORTS.map((value) => ({
-                  value: value === "updated" ? "" : value,
-                  label: t(`m04LibrarySort_${value}`),
+                value: format ? formatLabel(format) : undefined,
+                clearHref: href({ format: "" }),
+                options: [...formatGroups, "LINK"].map((value) => ({
+                  label: formatLabel(value),
+                  href: href({ format: value }),
+                  active: format === value,
                 })),
+              },
+              {
+                label: t("m04LibrarySharedFilter"),
+                value: shared ? shareLabel(shared) : undefined,
+                clearHref: href({ shared: "" }),
+                options: (["shared", "unshared"] as const).map((value) => ({
+                  label: shareLabel(value),
+                  href: href({ shared: value }),
+                  active: shared === value,
+                })),
+              },
+              ...(tag
+                ? [
+                    {
+                      label: t("m04LibraryTag"),
+                      value: `#${tag}`,
+                      clearHref: href({ tag: "" }),
+                      options: [],
+                    },
+                  ]
+                : []),
+              {
+                label: t("m04LibrarySort"),
+                display: `${t("m04LibrarySort")}: ${sortField(sort)}`,
+                options: SORTS.map((key) => ({
+                  label: sortField(key),
+                  href: sortHref(key, sort === key ? dir : DEFAULT_DIR[key]),
+                  active: sort === key,
+                })),
+                extra: {
+                  label: t("m04LibrarySortOrder"),
+                  options: (["asc", "desc"] as const).map((value) => ({
+                    label: t(`m04LibrarySortDir_${value}`),
+                    href: sortHref(sort, value),
+                    active: dir === value,
+                  })),
+                },
               },
             ]}
           />
@@ -306,12 +353,23 @@ async function DocumentsView({
               {t("m04LibrarySearchScope")}
             </p>
           ) : null}
-          {rows.length ? (
+          {rows.length || folderRows.length ? (
             <DocumentList
               rows={rows}
+              folderRows={folderRows}
               folders={folders}
               timeZone={timeZone}
               readOnly={readOnly}
+              showLocation={Boolean(q) || view === "favorite"}
+              sort={{
+                key: sort,
+                dir,
+                hrefs: {
+                  name: columnHref("name"),
+                  updated: columnHref("updated"),
+                  bytes: columnHref("bytes"),
+                },
+              }}
             />
           ) : (
             <EmptyState
