@@ -10,6 +10,7 @@ import {
   Lock,
   NotebookPen,
   Upload,
+  UserPlus,
   Wallet,
 } from "lucide-react";
 import { M02_LIMITS } from "@qllh/domain/client";
@@ -37,6 +38,7 @@ import {
 import { ScheduleFields } from "../schedule-fields";
 import { policyDraftFrom } from "@/features/m02/tuition/draft";
 import { TuitionFields } from "@/features/m02/tuition/tuition-fields";
+import { ClassAdmissionSettings } from "@/features/m02/admissions/class-admission-tab";
 import { TabScroller } from "@/features/portals/shared/tab-scroller";
 import {
   QueryLink,
@@ -56,6 +58,7 @@ const SECTIONS = [
   },
   { id: "hoc-phi", label: "m02ClassroomsSettingsTuition", icon: Wallet },
   { id: "anh-lop", label: "m02ClassroomsImage", icon: ImageIcon },
+  { id: "tuyen-sinh", label: "m02ClassroomsSettingsAdmission", icon: UserPlus },
   { id: "ghi-chu", label: "m02ClassroomsNote", icon: NotebookPen },
 ] as const satisfies readonly {
   id: SettingsSectionId;
@@ -235,12 +238,7 @@ export function SettingsTab({
   }
 
   return (
-    <form
-      id="class-settings"
-      noValidate
-      onSubmit={save}
-      className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6"
-    >
+    <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
       <div className="min-w-0 self-start rounded-2xl border bg-card p-1.5 shadow-xs lg:sticky lg:top-24">
         <TabScroller
           label={t("m02ClassroomsSettingsSections")}
@@ -272,210 +270,233 @@ export function SettingsTab({
         </TabScroller>
       </div>
 
-      <div className="grid min-w-0 gap-4">
-        {!editable && (
-          <p className="flex items-center gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-            <Lock aria-hidden className="size-4 shrink-0" />
-            {t("m02ClassroomsReadOnlyClass")}
-          </p>
-        )}
+      {active === "tuyen-sinh" ? (
+        <div className="grid min-w-0 gap-4">
+          <ClassAdmissionSettings
+            classId={detail.id}
+            readOnly={detail.status !== "ACTIVE"}
+          />
+        </div>
+      ) : (
+        <form
+          id="class-settings"
+          noValidate
+          onSubmit={save}
+          className="grid min-w-0 gap-4"
+        >
+          {!editable && (
+            <p className="flex items-center gap-2 rounded-xl border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+              <Lock aria-hidden className="size-4 shrink-0" />
+              {t("m02ClassroomsReadOnlyClass")}
+            </p>
+          )}
 
-        <fieldset disabled={!editable || saving} className="contents">
-          {active === "thong-tin" && (
-            <Section id="thong-tin" title={t("m02ClassroomsSettingsGeneral")}>
-              <FormField
-                label={t("m02ClassroomsCourse")}
-                hint={
-                  detail.status === "DRAFT"
-                    ? undefined
-                    : t("m02ClassroomsCourseLocked")
-                }
-              >
-                {(props) =>
-                  detail.status === "DRAFT" ? (
-                    <NativeSelect
+          <fieldset disabled={!editable || saving} className="contents">
+            {active === "thong-tin" && (
+              <Section id="thong-tin" title={t("m02ClassroomsSettingsGeneral")}>
+                <FormField
+                  label={t("m02ClassroomsCourse")}
+                  hint={
+                    detail.status === "DRAFT"
+                      ? undefined
+                      : t("m02ClassroomsCourseLocked")
+                  }
+                >
+                  {(props) =>
+                    detail.status === "DRAFT" ? (
+                      <NativeSelect
+                        {...props}
+                        className="w-full"
+                        value={draft.courseId}
+                        onChange={(event) =>
+                          patch({ courseId: event.target.value }, "courseId")
+                        }
+                      >
+                        {!courses.some(
+                          (course) => course.id === detail.course.id,
+                        ) && (
+                          <NativeSelectOption value={detail.course.id}>
+                            {detail.course.name}
+                          </NativeSelectOption>
+                        )}
+                        {courses.map((course) => (
+                          <NativeSelectOption key={course.id} value={course.id}>
+                            {course.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    ) : (
+                      <Input {...props} readOnly value={detail.course.name} />
+                    )
+                  }
+                </FormField>
+                <FormField
+                  label={t("m02ClassroomsClassName")}
+                  error={errors.name}
+                  show={show("name")}
+                  counter={{
+                    value: draft.name.trim().length,
+                    max: M02_LIMITS.nameMax,
+                  }}
+                >
+                  {(props) => (
+                    <Input
                       {...props}
-                      className="w-full"
-                      value={draft.courseId}
+                      value={draft.name}
                       onChange={(event) =>
-                        patch({ courseId: event.target.value }, "courseId")
+                        patch({ name: event.target.value }, "name")
                       }
-                    >
-                      {!courses.some(
-                        (course) => course.id === detail.course.id,
-                      ) && (
-                        <NativeSelectOption value={detail.course.id}>
-                          {detail.course.name}
-                        </NativeSelectOption>
-                      )}
-                      {courses.map((course) => (
-                        <NativeSelectOption key={course.id} value={course.id}>
-                          {course.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  ) : (
-                    <Input {...props} readOnly value={detail.course.name} />
-                  )
-                }
-              </FormField>
-              <FormField
-                label={t("m02ClassroomsClassName")}
-                error={errors.name}
-                show={show("name")}
-                counter={{
-                  value: draft.name.trim().length,
-                  max: M02_LIMITS.nameMax,
-                }}
+                    />
+                  )}
+                </FormField>
+                <FormField
+                  className="sm:col-span-2"
+                  label={t("m02ClassroomsDescription")}
+                  error={errors.description}
+                  show={show("description")}
+                  counter={{
+                    value: draft.description.trim().length,
+                    max: M02_LIMITS.descriptionMax,
+                  }}
+                >
+                  {(props) => (
+                    <Textarea
+                      {...props}
+                      rows={4}
+                      value={draft.description}
+                      onChange={(event) =>
+                        patch(
+                          { description: event.target.value },
+                          "description",
+                        )
+                      }
+                    />
+                  )}
+                </FormField>
+              </Section>
+            )}
+            {active === "lich-hoc" && (
+              <Section
+                id="lich-hoc"
+                title={t("m02ClassroomsPlannedSchedule")}
+                description={t("m02ClassroomsScheduleSettingsHint")}
+                single
               >
-                {(props) => (
-                  <Input
-                    {...props}
-                    value={draft.name}
-                    onChange={(event) =>
-                      patch({ name: event.target.value }, "name")
-                    }
-                  />
-                )}
-              </FormField>
+                <ScheduleFields
+                  value={draft}
+                  errors={errors}
+                  show={show}
+                  onChange={(values, field) => patch(values, field)}
+                />
+              </Section>
+            )}
+            {active === "hoc-phi" && (
+              <Section
+                id="hoc-phi"
+                title={t("m02ClassroomsSettingsTuition")}
+                single
+              >
+                <TuitionFields
+                  value={draft}
+                  errors={errors}
+                  show={show}
+                  startDate={draft.expectedStart}
+                  plannedSessions={Number(draft.sessions) || null}
+                  onChange={(values, field) => patch(values, field)}
+                />
+                <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                  <Info aria-hidden className="mt-px size-3.5 shrink-0" />
+                  {t("m02ClassroomsFeeSnapshotNote")}
+                </p>
+                <FormField
+                  className="max-w-56 border-t pt-4"
+                  label={t("m02ClassroomsCapacity")}
+                  hint={t("m02ClassroomsCapacityHint")}
+                  error={errors.capacity}
+                  show={show("capacity")}
+                >
+                  {(props) => (
+                    <NumberInput
+                      {...props}
+                      suffix={t("m02ClassroomsCapacitySuffix")}
+                      value={draft.capacity}
+                      onChange={(value) =>
+                        patch({ capacity: value }, "capacity")
+                      }
+                    />
+                  )}
+                </FormField>
+              </Section>
+            )}
+          </fieldset>
+
+          {active === "anh-lop" && (
+            <ImageSection
+              detail={detail}
+              editable={editable}
+              onReady={onSaved}
+            />
+          )}
+
+          {active === "ghi-chu" && (
+            <Section
+              id="ghi-chu"
+              title={t("m02ClassroomsNote")}
+              description={t("m02ClassroomsNoteHint")}
+              single
+            >
               <FormField
-                className="sm:col-span-2"
-                label={t("m02ClassroomsDescription")}
-                error={errors.description}
-                show={show("description")}
-                counter={{
-                  value: draft.description.trim().length,
-                  max: M02_LIMITS.descriptionMax,
-                }}
+                label={t("m02ClassroomsNote")}
+                counter={{ value: draft.note.length, max: 5000 }}
               >
                 {(props) => (
                   <Textarea
                     {...props}
                     rows={4}
-                    value={draft.description}
+                    maxLength={5000}
+                    disabled={saving}
+                    value={draft.note}
                     onChange={(event) =>
-                      patch({ description: event.target.value }, "description")
+                      patch({ note: event.target.value }, "note")
                     }
                   />
                 )}
               </FormField>
             </Section>
           )}
-          {active === "lich-hoc" && (
-            <Section
-              id="lich-hoc"
-              title={t("m02ClassroomsPlannedSchedule")}
-              description={t("m02ClassroomsScheduleSettingsHint")}
-              single
-            >
-              <ScheduleFields
-                value={draft}
-                errors={errors}
-                show={show}
-                onChange={(values, field) => patch(values, field)}
-              />
-            </Section>
-          )}
-          {active === "hoc-phi" && (
-            <Section
-              id="hoc-phi"
-              title={t("m02ClassroomsSettingsTuition")}
-              single
-            >
-              <TuitionFields
-                value={draft}
-                errors={errors}
-                show={show}
-                startDate={draft.expectedStart}
-                plannedSessions={Number(draft.sessions) || null}
-                onChange={(values, field) => patch(values, field)}
-              />
-              <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-                <Info aria-hidden className="mt-px size-3.5 shrink-0" />
-                {t("m02ClassroomsFeeSnapshotNote")}
-              </p>
-              <FormField
-                className="max-w-56 border-t pt-4"
-                label={t("m02ClassroomsCapacity")}
-                hint={t("m02ClassroomsCapacityHint")}
-                error={errors.capacity}
-                show={show("capacity")}
-              >
-                {(props) => (
-                  <NumberInput
-                    {...props}
-                    suffix={t("m02ClassroomsCapacitySuffix")}
-                    value={draft.capacity}
-                    onChange={(value) => patch({ capacity: value }, "capacity")}
-                  />
-                )}
-              </FormField>
-            </Section>
-          )}
-        </fieldset>
 
-        {active === "anh-lop" && (
-          <ImageSection detail={detail} editable={editable} onReady={onSaved} />
-        )}
-
-        {active === "ghi-chu" && (
-          <Section
-            id="ghi-chu"
-            title={t("m02ClassroomsNote")}
-            description={t("m02ClassroomsNoteHint")}
-            single
-          >
-            <FormField
-              label={t("m02ClassroomsNote")}
-              counter={{ value: draft.note.length, max: 5000 }}
+          {dirty && (
+            <div
+              role="region"
+              aria-label={t("m02ClassroomsUnsavedChanges")}
+              className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4"
             >
-              {(props) => (
-                <Textarea
-                  {...props}
-                  rows={4}
-                  maxLength={5000}
+              <span className="text-sm font-medium">
+                {t("m02ClassroomsUnsavedChanges")}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
                   disabled={saving}
-                  value={draft.note}
-                  onChange={(event) =>
-                    patch({ note: event.target.value }, "note")
-                  }
-                />
-              )}
-            </FormField>
-          </Section>
-        )}
-
-        {dirty && (
-          <div
-            role="region"
-            aria-label={t("m02ClassroomsUnsavedChanges")}
-            className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4"
-          >
-            <span className="text-sm font-medium">
-              {t("m02ClassroomsUnsavedChanges")}
-            </span>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={saving}
-                onClick={() => {
-                  setDraft(initial);
-                  setTouched(new Set());
-                  setSubmitted(false);
-                }}
-              >
-                {t("m02ClassroomsDiscard")}
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving && <Loader2 aria-hidden className="animate-spin" />}
-                {t("m02ClassroomsSaveChanges")}
-              </Button>
+                  onClick={() => {
+                    setDraft(initial);
+                    setTouched(new Set());
+                    setSubmitted(false);
+                  }}
+                >
+                  {t("m02ClassroomsDiscard")}
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  {saving && <Loader2 aria-hidden className="animate-spin" />}
+                  {t("m02ClassroomsSaveChanges")}
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </form>
+          )}
+        </form>
+      )}
+    </div>
   );
 }
 

@@ -39,8 +39,24 @@ export type ApplicationRow = {
 
 type BulkResult = { results: { applicationId: string; outcome: string }[] };
 
-/** Bảng đơn có chọn nhiều để duyệt / đưa vào chờ / từ chối hàng loạt (≤50). */
-export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
+/**
+ * Bảng đơn có chọn nhiều để duyệt / đưa vào chờ / từ chối hàng loạt (≤50).
+ * Dùng ở trang Tuyển sinh (server, làm mới bằng router.refresh) và tab Tuyển
+ * sinh của lớp (client, làm mới qua `onChanged`, ẩn cột Lớp, có nút Duyệt
+ * nhanh từng dòng).
+ */
+export function ApplicationsTable({
+  rows,
+  hideClass = false,
+  onApprove,
+  onChanged,
+}: {
+  rows: ApplicationRow[];
+  hideClass?: boolean;
+  /** Mở hộp duyệt cho một đơn (hiện nút "Duyệt" ở cuối dòng). */
+  onApprove?: (row: ApplicationRow) => void;
+  onChanged?: () => void;
+}) {
   const t = useTranslations();
   const router = useRouter();
   const errorText = useErrorText();
@@ -64,7 +80,11 @@ export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
     });
     if (result.ok) {
       summary(result.data.results);
+      // Duyệt hàng loạt không hiện mật khẩu tạm ngay; chỉ chỗ xem lại.
+      if (result.data.results.some((row) => row.outcome.startsWith("CREATED")))
+        toast.info(t("m02AccountsBulkApprovedHint"), { duration: 8000 });
       setSelected([]);
+      onChanged?.();
     }
     return result;
   }
@@ -74,7 +94,8 @@ export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
     const result = await bulk(action);
     setPending(false);
     if (!result.ok) toast.error(errorText(result.code));
-    router.refresh();
+    if (onChanged) onChanged();
+    else router.refresh();
   }
 
   return (
@@ -127,13 +148,22 @@ export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
               />
             </TableHead>
             <TableHead>{t("m02AdmissionsApplicant")}</TableHead>
-            <TableHead className="hidden md:table-cell">
-              {t("m02AdmissionsClass")}
-            </TableHead>
+            {hideClass ? null : (
+              <TableHead className="hidden md:table-cell">
+                {t("m02AdmissionsClass")}
+              </TableHead>
+            )}
             <TableHead>{t("m02AdmissionsStatus")}</TableHead>
-            <TableHead className="hidden pr-4 lg:table-cell">
+            <TableHead
+              className={cn("hidden lg:table-cell", !onApprove && "pr-4")}
+            >
               {t("m02AdmissionsSubmittedAt")}
             </TableHead>
+            {onApprove ? (
+              <TableHead className="pr-4">
+                <span className="sr-only">{t("m02AccountsActions")}</span>
+              </TableHead>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -173,9 +203,11 @@ export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
                     {row.code} · {row.email}
                   </div>
                 </TableCell>
-                <TableCell className="hidden text-muted-foreground md:table-cell">
-                  {row.classLabel}
-                </TableCell>
+                {hideClass ? null : (
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    {row.classLabel}
+                  </TableCell>
+                )}
                 <TableCell>
                   <AdmissionBadge kind="Application" status={row.status} />
                   {row.waitlistPosition ? (
@@ -186,9 +218,28 @@ export function ApplicationsTable({ rows }: { rows: ApplicationRow[] }) {
                     </div>
                   ) : null}
                 </TableCell>
-                <TableCell className="hidden pr-4 text-muted-foreground lg:table-cell">
+                <TableCell
+                  className={cn(
+                    "hidden text-muted-foreground lg:table-cell",
+                    !onApprove && "pr-4",
+                  )}
+                >
                   {row.submittedAt}
                 </TableCell>
+                {onApprove ? (
+                  <TableCell className="pr-4 text-right">
+                    {canSelect ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onApprove(row)}
+                      >
+                        {t("m02AdmissionsApproveShort")}
+                      </Button>
+                    ) : null}
+                  </TableCell>
+                ) : null}
               </TableRow>
             );
           })}

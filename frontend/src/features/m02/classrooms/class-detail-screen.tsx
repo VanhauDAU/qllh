@@ -19,8 +19,7 @@ import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
-import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
-import { ClassAccountsCard } from "@/features/m02/accounts/class-accounts-card";
+import { AddStudentsDialog } from "@/features/m02/admissions/teacher/add-students-dialog";
 import {
   accountsBase,
   type ClassCredentialRow,
@@ -31,11 +30,8 @@ import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
-import {
-  ComingTab,
-  ScheduleTab,
-  StudentsTab,
-} from "./class-detail/simple-tabs";
+import { ComingTab, ScheduleTab } from "./class-detail/simple-tabs";
+import { StudentsTab } from "./class-detail/students-tab";
 import {
   CLASS_TABS,
   type ClassDetail,
@@ -82,6 +78,7 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
   const [completionMode, setCompletionMode] = useState("RESULTS_ONLY");
   const [reopenReason, setReopenReason] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
 
   const tabs = CLASS_TABS.map((item) => ({
     id: item.id,
@@ -201,40 +198,41 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
         <ClassAdmissionTab
           classId={classId}
           readOnly={detail.status !== "ACTIVE"}
+          classFee={{
+            baseFee: detail.baseFee,
+            feePolicy: detail.feePolicy,
+          }}
+          onChanged={() => void load()}
         />
       )}
       {active === "hoc-vien" && (
         <StudentsTab
           classId={classId}
           students={students}
-          addAction={
-            detail.status === "ACTIVE" ? (
-              <InviteDialog
-                classes={[
-                  {
-                    id: classId,
-                    label: `${detail.code} · ${detail.name}`,
-                    fee: feeText(detail.baseFee, detail.feeUnit),
-                    baseFee: detail.baseFee,
-                    feePolicy: detail.feePolicy,
-                  },
-                ]}
-                defaultClassId={classId}
-                variant="outline"
-                onDone={loadStudents}
-              />
-            ) : null
-          }
-        />
-      )}
-      {active === "hoc-vien" && (
-        <ClassAccountsCard
-          classId={classId}
-          rows={accountsQuery.data?.rows ?? null}
+          accounts={accountsQuery.data?.rows ?? null}
           readOnly={detail.status !== "ACTIVE"}
-          onChanged={() => void accountsQuery.refetch()}
+          onAdd={detail.status === "ACTIVE" ? () => setAdding(true) : undefined}
+          onChanged={loadStudents}
         />
       )}
+      {detail.status === "ACTIVE" ? (
+        <AddStudentsDialog
+          classes={[
+            {
+              id: classId,
+              label: `${detail.code} · ${detail.name}`,
+              fee: feeText(detail.baseFee, detail.feeUnit),
+              baseFee: detail.baseFee,
+              feePolicy: detail.feePolicy,
+            },
+          ]}
+          defaultClassId={classId}
+          open={adding}
+          onOpenChange={setAdding}
+          trigger={false}
+          onDone={loadStudents}
+        />
+      ) : null}
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
       {active === "diem-danh" && (
         <ClassAttendanceTab

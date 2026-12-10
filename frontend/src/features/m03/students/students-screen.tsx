@@ -23,7 +23,8 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { getViewer } from "@/features/portals/shared/viewer";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { ImportCsvDialog } from "./import-csv-dialog";
+import { feeText } from "@/features/m02/admissions/admission-badge";
+import { AddStudentsDialog } from "@/features/m02/admissions/teacher/add-students-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
 import { StudentsTable, type StudentRow } from "./students-table";
 
@@ -36,7 +37,7 @@ const STATUSES = ["ACTIVE", "PAUSED", "WITHDRAWN", "COMPLETED"] as const;
  */
 export async function StudentsScreen({ query }: { query: SearchParams }) {
   const t = await getTranslations();
-  const { actor } = await getViewer();
+  const { actor, locale } = await getViewer();
   const [classes, requests] = await Promise.all([
     listAdmissionClasses(actor),
     listMembershipRequests(actor),
@@ -70,12 +71,15 @@ export async function StudentsScreen({ query }: { query: SearchParams }) {
               <Download aria-hidden />
               {t("m03StudentsExport")}
             </a>
-            <ImportCsvDialog
+            <AddStudentsDialog
               classes={classes
                 .filter((row) => row.status === "ACTIVE")
                 .map((row) => ({
                   id: row.id,
                   label: `${row.code} · ${row.name}`,
+                  fee: feeText(t, locale, row.baseFee, row.feeUnit),
+                  baseFee: row.baseFee.toString(),
+                  feePolicy: row.feePolicy,
                 }))}
             />
           </div>
