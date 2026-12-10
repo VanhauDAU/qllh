@@ -16,7 +16,8 @@ import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
-import type { FeeUnit } from "@qllh/domain/client";
+import type { FeeChoice, FeePolicy, FeeUnit } from "@qllh/domain/client";
+import { feeChoiceText } from "@/features/m02/tuition/summary";
 import { useFeeText } from "../admission-badge";
 
 type Invitation = {
@@ -26,7 +27,8 @@ type Invitation = {
   message: string | null;
   fee: string;
   feeUnit: FeeUnit;
-  feePackageSessions: number | null;
+  feePolicy: FeePolicy;
+  feeChoice: FeeChoice | null;
   expiresAt: string;
   status: string;
   className: string;
@@ -93,11 +95,12 @@ export function InvitationLink({ token }: { token: string }) {
         </p>
         <p className="text-sm">
           {t("m02AdmissionsFee")}:{" "}
-          {feeText(
-            invitation.fee,
-            invitation.feeUnit,
-            invitation.feePackageSessions,
-          )}{" "}
+          {[
+            feeText(invitation.fee, invitation.feeUnit),
+            feeChoiceText(t, invitation.feePolicy, invitation.feeChoice),
+          ]
+            .filter(Boolean)
+            .join(" · ")}{" "}
           · {t("m02AdmissionsExpiresAt")} {expires}
         </p>
         {invitation.message ? (

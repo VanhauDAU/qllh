@@ -184,53 +184,76 @@ describe("M02 classrooms classes", () => {
     expect(reopened.status).toBe("ACTIVE");
   });
 
-  it("stores the fee type and copies it when cloning", async () => {
+  it("stores the fee policy and copies it when cloning (Q15)", async () => {
+    const policy = {
+      unit: "SESSION",
+      timing: "PREPAID",
+      cycle: "EVERY_N_SESSIONS",
+      cycleSessions: 8,
+      packages: [{ sessions: 10, discountPercent: 5, name: " Gói 10 " }],
+      absence: "UNEXCUSED_CHARGED",
+    };
     const created = await createClass(actor(), {
       ...classInput(`Học phí gói ${suffix}`),
-      baseFee: "1600000",
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+      baseFee: "200000",
+      feePolicy: policy,
     });
     expect(created).toMatchObject({
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+      feeUnit: "SESSION",
+      feePolicy: {
+        unit: "SESSION",
+        timing: "PREPAID",
+        cycleSessions: 8,
+        packages: [{ sessions: 10, discountPercent: 5, name: "Gói 10" }],
+        renewAtRemaining: 2,
+        absence: "UNEXCUSED_CHARGED",
+        dueDays: null,
+      },
     });
-    // Lớp cũ/không gửi hình thức là trọn khóa.
+    // Lớp không gửi chính sách là trọn khóa, trả góp mỗi tháng.
     const legacy = await createClass(actor(), classInput(`Trọn ${suffix}`));
     expect(legacy).toMatchObject({
       feeUnit: "COURSE",
-      feePackageSessions: null,
+      feePolicy: { unit: "COURSE", installment: { mode: "MONTHLY" } },
     });
+    // Đóng trước mà không có gói → lỗi kiểm tra.
     await expect(
       createClass(actor(), {
         ...classInput(`Gói thiếu ${suffix}`),
-        feeUnit: "PACKAGE",
+        feePolicy: { unit: "SESSION", timing: "PREPAID", packages: [] },
       }),
     ).rejects.toThrow();
 
-    // Đổi sang theo tháng thì bỏ số buổi mỗi gói.
     const monthly = await updateClass(actor(), created.id, {
       ...classInput(`Học phí gói ${suffix}`),
       baseFee: "900000",
-      feeUnit: "MONTH",
-      feePackageSessions: 8,
+      feePolicy: { unit: "MONTH", timing: "POSTPAID", period: "CALENDAR" },
+      plannedWeekdays: [1, 3],
+      plannedStartTime: "18:30",
+      plannedEndTime: "20:00",
+      plannedDayTimes: { "3": "19:00" },
       expectedVersion: created.version,
     });
     expect(monthly).toMatchObject({
       baseFee: 900000n,
       feeUnit: "MONTH",
-      feePackageSessions: null,
+      feePolicy: { unit: "MONTH", period: "CALENDAR", dueDays: null },
+      plannedDayTimes: { "3": "19:00" },
     });
     const clone = await cloneClass(actor(), created.id, {
       expectedVersion: monthly.version,
     });
-    expect(clone).toMatchObject({ feeUnit: "MONTH", feePackageSessions: null });
+    expect(clone).toMatchObject({
+      feeUnit: "MONTH",
+      feePolicy: { unit: "MONTH", period: "CALENDAR" },
+      plannedDayTimes: { "3": "19:00" },
+    });
 
-    // CHECK của database chặn gói thiếu số buổi kể cả khi bỏ qua service.
+    // CHECK của database: hình thức trong chính sách phải khớp cột feeUnit.
     await expect(
       owner.classroom.update({
         where: { id: created.id },
-        data: { feeUnit: "PACKAGE" },
+        data: { feeUnit: "WEEK" },
       }),
     ).rejects.toThrow();
   });

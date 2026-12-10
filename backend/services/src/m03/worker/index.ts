@@ -16,4 +16,5 @@ export {
   type ReminderSweepResult,
 } from "./reminders";
 export { pauseBucket, runM03DailyJobs } from "./daily";
+export { extendOpenRecurrences } from "../schedule/rolling";
 export { lessonWhen, lessonPlace, type M03Email } from "./common";

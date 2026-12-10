@@ -982,34 +982,76 @@ describe("M02 admissions acceptance", () => {
     ).rejects.toMatchObject({ code: "CLASS_FULL" });
   });
 
-  it("snapshots the fee type on invitations and receivables (Q14)", async () => {
+  it("snapshots the fee policy and choice on invitations and receivables (Q14/Q15)", async () => {
     const classroom = await openClass(a, 5);
+    const packages = [
+      { sessions: 10, discountPercent: 5, name: "" },
+      { sessions: 20, discountPercent: 10, name: "Gói lớn" },
+    ];
+    const sessionPolicy = {
+      unit: "SESSION",
+      timing: "PREPAID",
+      cycle: "END_OF_MONTH",
+      cycleSessions: null,
+      packages,
+      renewAtRemaining: 2,
+      absence: "NOT_CHARGED",
+      dueDays: null,
+    };
     await owner.classroom.update({
       where: { id: classroom.id },
-      data: { baseFee: 1_600_000n, feeUnit: "PACKAGE", feePackageSessions: 8 },
+      data: {
+        baseFee: 200_000n,
+        feeUnit: "SESSION",
+        feePolicy: sessionPolicy,
+      },
     });
+    // Không chọn: mặc định gói đầu tiên. Chọn sai gói → FEE_CHOICE_INVALID.
     const invitation = await inviteOne(a, classroom.id, "fee-unit");
-    const toAccept = await inviteOne(a, classroom.id, "fee-unit-accept");
     expect(invitation).toMatchObject({
-      feeSnapshot: 1_600_000n,
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+      feeSnapshot: 200_000n,
+      feeUnit: "SESSION",
+      feePolicy: sessionPolicy,
+      feeChoice: { plan: "PACKAGE", packageIndex: 0 },
       feeReason: null,
     });
+    await expect(
+      issueClassInvitations(actor(), classroom.id, {
+        recipients: [{ email: email("fee-bad") }],
+        feeChoice: { plan: "PACKAGE", packageIndex: 5 },
+      }),
+    ).rejects.toMatchObject({ code: "FEE_CHOICE_INVALID" });
+    const { results } = await issueClassInvitations(actor(), classroom.id, {
+      recipients: [{ email: email("fee-unit-accept") }],
+      feeChoice: { plan: "PACKAGE", packageIndex: 1 },
+    });
+    const toAccept = await owner.invitation.findFirstOrThrow({
+      where: { workspaceId: a.workspaceId, code: results[0].code! },
+    });
+    expect(toAccept.feeChoice).toEqual({ plan: "PACKAGE", packageIndex: 1 });
 
-    // Lớp đổi sang theo tháng: lời mời đã phát hành giữ nguyên hình thức.
+    // Lớp đổi sang theo tháng: lời mời đã phát hành giữ nguyên chính sách.
     await owner.classroom.update({
       where: { id: classroom.id },
-      data: { baseFee: 900_000n, feeUnit: "MONTH", feePackageSessions: null },
+      data: {
+        baseFee: 900_000n,
+        feeUnit: "MONTH",
+        feePolicy: {
+          unit: "MONTH",
+          timing: "POSTPAID",
+          period: "CALENDAR",
+          dueDays: null,
+        },
+      },
     });
     await expect(
       owner.invitation.update({
         where: { id: invitation.id },
-        data: { feeUnit: "MONTH", feePackageSessions: null },
+        data: { feeChoice: { plan: "POSTPAID" } },
       }),
     ).rejects.toThrow(/M02_IMMUTABLE_COLUMN/);
 
-    // Phát hành lại giữ hình thức của lời mời cũ.
+    // Phát hành lại giữ chính sách và lựa chọn của lời mời cũ.
     const reissued = await reissueInvitation(actor(), invitation.id, {
       email: invitation.emailNormalized,
       reason: "Gửi lại địa chỉ",
@@ -1018,17 +1060,18 @@ describe("M02 admissions acceptance", () => {
       where: { id: reissued.invitationId },
     });
     expect(replacement).toMatchObject({
-      feeSnapshot: 1_600_000n,
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+      feeSnapshot: 200_000n,
+      feeUnit: "SESSION",
+      feePolicy: sessionPolicy,
+      feeChoice: { plan: "PACKAGE", packageIndex: 0 },
     });
 
-    // Lời mời mới (không học phí riêng) theo hình thức hiện tại của lớp.
+    // Lời mời mới theo chính sách hiện tại của lớp; theo tháng không có lựa chọn.
     const fresh = await inviteOne(a, classroom.id, "fee-unit-new");
     expect(fresh).toMatchObject({
       feeSnapshot: 900_000n,
       feeUnit: "MONTH",
-      feePackageSessions: null,
+      feeChoice: null,
     });
 
     // Nhận lời sau khi lớp đã đổi: khoản phải thu theo bản chụp của lời mời.
@@ -1045,13 +1088,17 @@ describe("M02 admissions acceptance", () => {
       where: { membershipId },
     });
     expect(receivable).toMatchObject({
-      originalFee: 1_600_000n,
-      feeUnit: "PACKAGE",
-      feePackageSessions: 8,
+      originalFee: 200_000n,
+      feeUnit: "SESSION",
+      feePolicy: sessionPolicy,
+      feeChoice: { plan: "PACKAGE", packageIndex: 1 },
     });
     const mine = await listMyClasses(student);
     expect(mine.find((row) => row.membershipId === membershipId)).toMatchObject(
-      { feeUnit: "PACKAGE", feePackageSessions: 8 },
+      {
+        feeUnit: "SESSION",
+        feeChoice: { plan: "PACKAGE", packageIndex: 1 },
+      },
     );
   });
 

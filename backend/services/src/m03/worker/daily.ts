@@ -7,6 +7,7 @@
  *   ngưỡng — có cảnh báo khi tính mọi kết quả, nhưng không có khi bỏ các kết
  *   quả lưu/sửa trong 24 giờ qua. Dedupe `membershipId + ngày`.
  * - Dọn `AttendanceDraft` của buổi đã hủy quá 30 ngày.
+ * - Sinh thêm buổi cho lịch chạy liên tục (M02 Q16, `extendOpenRecurrences`).
  *
  * Nhắc giáo viên điểm danh 30 phút/24 giờ nằm ở sweeper `reminders.ts`.
  */
@@ -19,6 +20,7 @@ import {
   type AttendanceMark,
   type AttendanceWarnSettings,
 } from "../attendance/reports";
+import { extendOpenRecurrences } from "../schedule/rolling";
 import { scan, system } from "./common";
 
 const DAY = 86_400_000;
@@ -49,6 +51,7 @@ export async function runM03DailyJobs(at?: Date) {
     joinEventsDeleted: 0,
     attendanceWarnings: 0,
     draftsDeleted: 0,
+    lessonsExtended: 0,
     failed: 0,
   };
   const day = now.toISOString().slice(0, 10);
@@ -135,6 +138,13 @@ export async function runM03DailyJobs(at?: Date) {
       );
     } catch {
       // Một workspace lỗi không chặn các workspace khác; lượt sau chạy lại.
+      result.failed += 1;
+    }
+    try {
+      result.lessonsExtended += await system(workspaceId, requestId, (tx) =>
+        extendOpenRecurrences(tx, { workspaceId, now }),
+      );
+    } catch {
       result.failed += 1;
     }
   }

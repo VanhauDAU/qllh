@@ -3,3 +3,4 @@
  * không zxcvbn. Cần schema zod thì mới import barrel `@qllh/domain`.
  */
 export * from "./constants";
+export * from "./m02-tuition";

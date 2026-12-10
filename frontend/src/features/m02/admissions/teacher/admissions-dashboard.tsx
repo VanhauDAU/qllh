@@ -76,7 +76,9 @@ export async function AdmissionsDashboard({ query }: { query: SearchParams }) {
       id: row.id,
       label: `${row.code} · ${row.name}`,
       active: true,
-      fee: feeText(t, locale, row.baseFee, row.feeUnit, row.feePackageSessions),
+      fee: feeText(t, locale, row.baseFee, row.feeUnit),
+      baseFee: row.baseFee.toString(),
+      feePolicy: row.feePolicy,
     }));
   return (
     <>

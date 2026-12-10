@@ -44,6 +44,16 @@ export function recordNavigation(stack: Entry[], path: string, url: string) {
   return next.slice(-LIMIT);
 }
 
+/**
+ * Bỏ trang hiện tại khỏi lịch sử trong phiên, dùng trước `router.replace` khi
+ * rời một trang không nên quay lại (ví dụ trang tạo lớp sau khi đã tạo xong):
+ * nút quay lại ở trang kế tiếp trỏ về trang trước đó.
+ */
+export function forgetCurrentPage() {
+  const stack = read();
+  if (stack.at(-1)?.path === window.location.pathname) write(stack.slice(0, -1));
+}
+
 export function NavigationTracker() {
   const pathname = usePathname();
   const search = useSearchParams().toString();

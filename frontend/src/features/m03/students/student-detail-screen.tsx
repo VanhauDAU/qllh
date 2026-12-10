@@ -40,7 +40,8 @@ import { useApiQuery } from "@/lib/api-query";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
-import type { FeeUnit } from "@qllh/domain/client";
+import type { FeeChoice, FeePolicy, FeeUnit } from "@qllh/domain/client";
+import { feeChoiceText } from "@/features/m02/tuition/summary";
 import {
   AdmissionBadge,
   useFeeText,
@@ -63,7 +64,8 @@ export type Member = {
   fee: {
     originalFee: string;
     unit: FeeUnit;
-    packageSessions: number | null;
+    policy: FeePolicy;
+    choice: FeeChoice | null;
     currency: string;
   } | null;
   changes: {
@@ -345,11 +347,12 @@ function MemberCard({
     {
       label: t("m03StudentsFeeSnapshot"),
       value: member.fee
-        ? feeText(
-            member.fee.originalFee,
-            member.fee.unit,
-            member.fee.packageSessions,
-          )
+        ? [
+            feeText(member.fee.originalFee, member.fee.unit),
+            feeChoiceText(t, member.fee.policy, member.fee.choice),
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : "—",
     },
   ];

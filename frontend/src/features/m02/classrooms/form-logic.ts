@@ -1,4 +1,10 @@
 import { M02_LIMITS, type FeeUnit } from "@qllh/domain/client";
+import {
+  feePolicyFromDraft,
+  tuitionErrors,
+  type FeePolicyDraft,
+  type TuitionFieldError,
+} from "../tuition/draft";
 
 /** Thứ trong tuần theo `Date#getUTCDay`: 0 = Chủ nhật … 6 = Thứ bảy. Hiển thị bắt đầu từ Thứ hai. */
 export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
@@ -117,23 +123,27 @@ export type ClassDraft = {
   name: string;
   description: string;
   capacity: string;
+  /** Số tiền cho một đơn vị của hình thức `feeUnit`. */
   baseFee: string;
-  /** Hình thức tính học phí; `baseFee` là số tiền cho một đơn vị này. */
   feeUnit: FeeUnit;
-  /** Số buổi mỗi gói (chuỗi chữ số), chỉ dùng khi `feeUnit = PACKAGE`. */
-  feePackageSessions: string;
+  /** Chính sách thu (Q15), giữ chung giá trị nhập khi đổi qua lại hình thức. */
+  feePolicy: FeePolicyDraft;
   mode: "ONLINE" | "IN_PERSON";
   location: string;
   meetingUrl: string;
+  /** Ngày bắt đầu; ngày kết thúc luôn tự tính từ số buổi (Q16). */
   expectedStart: string;
-  expectedEnd: string;
+  /** Tổng số buổi; để trống = lớp chạy liên tục. */
   sessions: string;
   weekdays: number[];
   startTime: string;
-  endTime: string;
+  /** Thời lượng mỗi buổi, nhập "90" hoặc "1h30". */
+  duration: string;
+  /** Giờ khác nhau cho mỗi ngày (Q16). */
+  perDayTimes: boolean;
+  /** Giờ bắt đầu từng thứ khi `perDayTimes`; thứ chưa nhập dùng `startTime`. */
+  dayTimes: Partial<Record<number, string>>;
   timezone: string;
-  /** Ngày kết thúc đang tự tính theo số buổi; sửa tay sẽ tắt nhưng vẫn giữ số buổi. */
-  autoEnd: boolean;
 };
 
 export type FieldError =
@@ -141,16 +151,15 @@ export type FieldError =
   | { key: "m02ClassroomsErrTooLong"; values: { max: number } }
   | { key: "m02ClassroomsErrCapacity"; values: { min: number; max: number } }
   | { key: "m02ClassroomsErrFee"; values: { max: number } }
-  | {
-      key: "m02ClassroomsErrPackageSessions";
-      values: { min: number; max: number };
-    }
   | { key: "m02ClassroomsErrUrl" | "m02ClassroomsErrHttps"; values?: never }
-  | { key: "m02ClassroomsErrEndBeforeStart"; values?: never }
   | { key: "m02ClassroomsErrDate"; values?: never }
+  | { key: "m02ClassroomsErrStartRequired"; values?: never }
   | { key: "m02ClassroomsErrSessions"; values: { max: number } }
-  | { key: "m02ClassroomsErrTimePair"; values?: never }
-  | { key: "m02ClassroomsErrTimeOrder"; values?: never };
+  | { key: "m02ClassroomsErrTimeRequired"; values?: never }
+  | { key: "m02ClassroomsErrDuration"; values: { min: number; max: number } }
+  | { key: "m02ClassroomsErrPastMidnight"; values?: never }
+  | { key: "m02ClassroomsErrFeePolicy"; values?: never }
+  | TuitionFieldError;
 
 export function nameError(name: string): FieldError | null {
   const length = name.trim().length;
@@ -189,31 +198,153 @@ export function capacityError(value: string, max = 100): FieldError | null {
     : null;
 }
 
-export function packageSessionsError(value: string): FieldError | null {
-  const number = Number(value);
-  const max = M02_LIMITS.feePackageSessionsMax;
-  return value === "" || !Number.isInteger(number) || number < 1 || number > max
-    ? { key: "m02ClassroomsErrPackageSessions", values: { min: 1, max } }
-    : null;
+/** Giống `M03_LIMITS.lessonMinMinutes/lessonMaxMinutes` (schema M03 cần zod, không import ở client). */
+export const DURATION_MIN = 15;
+export const DURATION_MAX = 720;
+
+/**
+ * Thời lượng nhập tự do → phút: "90", "90p", "1h30", "1h", "1:30", "1.5h".
+ * Trả null nếu không đọc được.
+ */
+export function parseDuration(raw: string): number | null {
+  const value = raw.trim().toLowerCase().replace(/\s+/g, "");
+  if (!value) return null;
+  let match = /^(\d{1,4})(p|ph|phut|phút|m|min|分钟|分)?$/.exec(value);
+  if (match) return Number(match[1]);
+  match = /^(\d{1,2})(?:h|g|giờ|gio|小时|:)(\d{1,2})?(?:p|ph|m|分)?$/.exec(value);
+  if (match) return Number(match[1]) * 60 + Number(match[2] ?? 0);
+  match = /^(\d{1,2})[.,](\d)(?:h|g|giờ|小时)$/.exec(value);
+  if (match) return Number(match[1]) * 60 + Number(match[2]) * 6;
+  return null;
 }
 
-/** Trường học phí gửi lên server: số buổi mỗi gói chỉ gửi khi chọn gói. */
-export function feePayload(draft: {
-  baseFee: string;
-  feeUnit: FeeUnit;
-  feePackageSessions: string;
+const toMinutes = (time: string) => {
+  const match = /^(\d{2}):(\d{2})$/.exec(time);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+const toTime = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** Giờ kết thúc = bắt đầu + thời lượng; null nếu thiếu dữ liệu hoặc qua nửa đêm. */
+export function endTimeOf(start: string, durationMinutes: number | null) {
+  const from = toMinutes(start);
+  if (from === null || durationMinutes === null) return null;
+  const end = from + durationMinutes;
+  return end > 24 * 60 - 1 ? null : toTime(end);
+}
+
+/** Thời lượng (phút) từ giờ bắt đầu/kết thúc đã lưu, dạng chuỗi cho ô nhập. */
+export function durationFrom(start?: string | null, end?: string | null) {
+  const minutes = start && end ? sessionMinutes(start, end) : null;
+  return minutes ? String(minutes) : "";
+}
+
+/** Giờ bắt đầu thực của một thứ (giờ riêng nếu bật, không thì giờ chung). */
+export function startOfDay(
+  draft: Pick<ClassDraft, "perDayTimes" | "dayTimes" | "startTime">,
+  day: number,
+) {
+  return (draft.perDayTimes && draft.dayTimes[day]) || draft.startTime;
+}
+
+/** Ngày kết thúc tự tính: cần ngày bắt đầu, thứ học và số buổi; không thì null. */
+export function computedEnd(draft: {
+  expectedStart: string;
+  weekdays: readonly number[];
+  sessions: string;
 }) {
+  if (!draft.sessions) return null;
+  return (
+    plannedSchedule(draft.expectedStart, draft.weekdays, Number(draft.sessions))
+      ?.end ?? null
+  );
+}
+
+/** Lịch dự kiến gửi lên server (thời lượng → giờ kết thúc, ngày kết thúc tự tính). */
+export function schedulePayload(draft: ClassDraft) {
+  const minutes = parseDuration(draft.duration);
+  const start = draft.startTime || null;
+  const end = start ? endTimeOf(start, minutes) : null;
+  const dayTimes: Record<string, string> = {};
+  if (draft.perDayTimes && start && end)
+    for (const day of draft.weekdays) {
+      const time = draft.dayTimes[day];
+      if (time && time !== start) dayTimes[String(day)] = time;
+    }
   return {
-    baseFee: draft.baseFee || "0",
-    feeUnit: draft.feeUnit,
-    feePackageSessions:
-      draft.feeUnit === "PACKAGE" ? Number(draft.feePackageSessions) : null,
+    timezone: draft.timezone,
+    plannedWeekdays: draft.weekdays,
+    plannedStartTime: start && end ? start : null,
+    plannedEndTime: start && end ? end : null,
+    plannedDayTimes: Object.keys(dayTimes).length ? dayTimes : null,
+    plannedSessions: draft.sessions ? Number(draft.sessions) : null,
+    expectedStart: draft.expectedStart || null,
+    expectedEnd: computedEnd(draft),
   };
 }
 
+/** Phần lịch của nháp từ dữ liệu lớp đã lưu (cài đặt lớp, nhân bản). */
+export function scheduleDraftFrom(row: {
+  plannedWeekdays?: number[] | null;
+  plannedStartTime?: string | null;
+  plannedEndTime?: string | null;
+  plannedDayTimes?: Record<string, string> | null;
+  plannedSessions?: number | null;
+  expectedStart?: string | null;
+  timezone: string;
+}): Pick<
+  ClassDraft,
+  | "weekdays"
+  | "startTime"
+  | "duration"
+  | "perDayTimes"
+  | "dayTimes"
+  | "sessions"
+  | "expectedStart"
+  | "timezone"
+> {
+  const dayTimes: Partial<Record<number, string>> = {};
+  for (const [day, time] of Object.entries(row.plannedDayTimes ?? {}))
+    dayTimes[Number(day)] = time;
+  return {
+    weekdays: row.plannedWeekdays ?? [],
+    startTime: row.plannedStartTime ?? "",
+    duration: durationFrom(row.plannedStartTime, row.plannedEndTime),
+    perDayTimes: Object.keys(dayTimes).length > 0,
+    dayTimes,
+    sessions: row.plannedSessions ? String(row.plannedSessions) : "",
+    expectedStart: row.expectedStart?.slice(0, 10) ?? "",
+    timezone: row.timezone,
+  };
+}
+
+/** Trường học phí gửi lên server. */
+export function feePayload(draft: Pick<ClassDraft, "baseFee" | "feeUnit" | "feePolicy">) {
+  return {
+    baseFee: draft.baseFee || "0",
+    feePolicy: feePolicyFromDraft(draft.feeUnit, draft.feePolicy),
+  };
+}
+
+/** Lịch đủ để "Tạo và mở lớp" sinh buổi học (giống điều kiện mở lớp của mẫu). */
+export function scheduleMissing(draft: ClassDraft) {
+  const missing: Array<"weekdays" | "startTime" | "duration" | "expectedStart"> =
+    [];
+  if (!draft.weekdays.length) missing.push("weekdays");
+  if (!draft.startTime) missing.push("startTime");
+  if (parseDuration(draft.duration) === null) missing.push("duration");
+  if (!draft.expectedStart) missing.push("expectedStart");
+  return missing;
+}
+
+type DraftErrors = Partial<Record<keyof ClassDraft, FieldError>> & {
+  /** Lỗi giờ riêng theo thứ. */
+  dayTimeErrors?: Partial<Record<number, FieldError>>;
+};
+
 /** Kiểm tra giống `classInputSchema` của server để báo lỗi ngay khi nhập. */
-export function validateClassDraft(draft: ClassDraft) {
-  const errors: Partial<Record<keyof ClassDraft, FieldError>> = {};
+export function validateClassDraft(draft: ClassDraft): DraftErrors {
+  const errors: DraftErrors = {};
   const set = (field: keyof ClassDraft, error: FieldError | null) => {
     if (error) errors[field] = error;
   };
@@ -228,26 +359,35 @@ export function validateClassDraft(draft: ClassDraft) {
       key: "m02ClassroomsErrFee",
       values: { max: M02_LIMITS.feeMaxDigits },
     });
-  if (draft.feeUnit === "PACKAGE")
-    set("feePackageSessions", packageSessionsError(draft.feePackageSessions));
+  if (Object.keys(tuitionErrors(draft.feeUnit, draft.feePolicy)).length)
+    set("feePolicy", { key: "m02ClassroomsErrFeePolicy" });
   if (draft.mode === "ONLINE") set("meetingUrl", urlError(draft.meetingUrl));
   else set("location", maxLengthError(draft.location, M02_LIMITS.locationMax));
-  if (draft.expectedStart && !parseDate(draft.expectedStart))
+
+  if (!draft.expectedStart)
+    set("expectedStart", { key: "m02ClassroomsErrStartRequired" });
+  else if (!parseDate(draft.expectedStart))
     set("expectedStart", { key: "m02ClassroomsErrDate" });
-  if (draft.expectedEnd && !parseDate(draft.expectedEnd))
-    set("expectedEnd", { key: "m02ClassroomsErrDate" });
-  else if (
-    draft.expectedStart &&
-    draft.expectedEnd &&
-    draft.expectedEnd < draft.expectedStart
-  )
-    set("expectedEnd", { key: "m02ClassroomsErrEndBeforeStart" });
-  if (Boolean(draft.startTime) !== Boolean(draft.endTime))
-    set(draft.startTime ? "endTime" : "startTime", {
-      key: "m02ClassroomsErrTimePair",
-    });
-  else if (draft.startTime && draft.endTime <= draft.startTime)
-    set("endTime", { key: "m02ClassroomsErrTimeOrder" });
+  const minutes = parseDuration(draft.duration);
+  const durationError: FieldError = {
+    key: "m02ClassroomsErrDuration",
+    values: { min: DURATION_MIN, max: DURATION_MAX },
+  };
+  if (draft.duration.trim() && (minutes === null || minutes < DURATION_MIN || minutes > DURATION_MAX))
+    set("duration", durationError);
+  if (draft.startTime && !draft.duration.trim()) set("duration", durationError);
+  if (draft.duration.trim() && !draft.startTime)
+    set("startTime", { key: "m02ClassroomsErrTimeRequired" });
+  if (draft.startTime && minutes !== null && !errors.duration) {
+    if (!draft.perDayTimes && !endTimeOf(draft.startTime, minutes))
+      set("startTime", { key: "m02ClassroomsErrPastMidnight" });
+    if (draft.perDayTimes)
+      for (const day of draft.weekdays)
+        if (!endTimeOf(startOfDay(draft, day), minutes))
+          (errors.dayTimeErrors ??= {})[day] = {
+            key: "m02ClassroomsErrPastMidnight",
+          };
+  }
   if (draft.sessions) {
     const sessions = Number(draft.sessions);
     if (!Number.isInteger(sessions) || sessions < 1 || sessions > SESSIONS_MAX)

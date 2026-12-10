@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,14 +11,18 @@ import {
   Copy,
   FilePlus2,
   Info,
-  MapPin,
   Pencil,
   Plus,
   Rocket,
   TriangleAlert,
-  Video,
 } from "lucide-react";
-import { M02_LIMITS } from "@qllh/domain/client";
+import {
+  checkFeePolicy,
+  defaultFeePolicy,
+  M02_LIMITS,
+  resolveFeeChoice,
+  type FeePolicy,
+} from "@qllh/domain/client";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -34,25 +38,32 @@ import { useApiQuery } from "@/lib/api-query";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
+import type { ExistingStudent } from "@/features/m02/admissions/teacher/existing-students";
 import {
-  ExistingStudentPicker,
-  type ExistingStudent,
-} from "@/features/m02/admissions/teacher/existing-students";
+  EMPTY_POLICY_DRAFT,
+  feePolicyFromDraft,
+  policyDraftFrom,
+} from "@/features/m02/tuition/draft";
+import { feeChoiceText, policyRows } from "@/features/m02/tuition/summary";
+import { TuitionFields } from "@/features/m02/tuition/tuition-fields";
 import type { ClassDetail } from "../class-detail/types";
-import { FeeFields } from "../fee-fields";
-import { FormField, UrlInput } from "../form-fields";
+import { FormField, NumberInput } from "../form-fields";
 import {
+  computedEnd,
+  endTimeOf,
   feePayload,
   normalizeUrl,
+  parseDuration,
+  scheduleDraftFrom,
+  scheduleMissing,
+  schedulePayload,
   urlHost,
   validateClassDraft,
   type ClassDraft,
 } from "../form-logic";
-import {
-  ScheduleFields,
-  ScheduleSummary,
-  withPlannedEnd,
-} from "../schedule-fields";
+import { ScheduleFields, weekdayNames } from "../schedule-fields";
+import { forgetCurrentPage } from "@/features/portals/shared/back-navigation";
+import { StudentsStep, type PickedStudent } from "./students-step";
 
 type CourseOption = { id: string; name: string; status: string };
 type ClassOption = { id: string; code: string; name: string };
@@ -60,45 +71,52 @@ type Field = keyof ClassDraft;
 type Source = "NEW" | "CLONE";
 
 const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
-const STUDENTS_MAX = M02_LIMITS.bulkInviteMax;
 
-const EMPTY: ClassDraft = {
-  name: "",
-  description: "",
-  capacity: "20",
-  baseFee: "0",
-  feeUnit: "COURSE",
-  feePackageSessions: "",
-  mode: "ONLINE",
-  location: "",
-  meetingUrl: "",
-  expectedStart: "",
-  expectedEnd: "",
-  sessions: "",
-  weekdays: [],
-  startTime: "",
-  endTime: "",
-  timezone: DEFAULT_TIMEZONE,
-  autoEnd: true,
-};
+/** Hôm nay theo giờ máy người dùng, dạng "YYYY-MM-DD". */
+function today() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function emptyDraft(): ClassDraft {
+  return {
+    name: "",
+    description: "",
+    capacity: "20",
+    baseFee: "0",
+    feeUnit: "COURSE",
+    feePolicy: EMPTY_POLICY_DRAFT,
+    mode: "ONLINE",
+    location: "",
+    meetingUrl: "",
+    expectedStart: today(),
+    sessions: "",
+    weekdays: [],
+    startTime: "",
+    duration: "",
+    perDayTimes: false,
+    dayTimes: {},
+    timezone: DEFAULT_TIMEZONE,
+  };
+}
 
 const STEPS = [
   { id: "source", fields: [] },
   { id: "basics", fields: ["name", "description"] },
-  { id: "delivery", fields: ["meetingUrl", "location", "capacity"] },
   {
     id: "schedule",
     fields: [
       "weekdays",
       "startTime",
-      "endTime",
-      "timezone",
+      "duration",
       "expectedStart",
-      "expectedEnd",
       "sessions",
+      "timezone",
+      "meetingUrl",
+      "location",
     ],
   },
-  { id: "fee", fields: ["baseFee", "feePackageSessions"] },
+  { id: "fee", fields: ["baseFee", "feePolicy", "capacity"] },
   { id: "students", fields: [] },
   { id: "review", fields: [] },
 ] as const satisfies readonly { id: string; fields: readonly Field[] }[];
@@ -107,10 +125,10 @@ const LAST = STEPS.length - 1;
 const indexOf = (id: StepId) => STEPS.findIndex((item) => item.id === id);
 
 /**
- * Trang tạo lớp (theo mẫu wizard nhiều bước, cột bước bên trái): Nguồn →
- * Thông tin chung → Hình thức → Lịch học → Học phí → Học viên → Xem lại.
- * "Lưu nháp" tạo lớp Nháp; "Tạo và mở lớp" tạo, kích hoạt, sinh buổi học từ
- * lịch dự kiến (nếu đủ) và ghi danh học viên đã chọn.
+ * Trang tạo lớp (wizard theo mẫu, cột bước bên trái): Nguồn → Thông tin chung
+ * → Lịch học → Học phí → Học viên → Xem lại. "Tạo và mở lớp" tạo lớp, kích
+ * hoạt, sinh buổi học từ lịch (lớp liên tục: 8 tuần tới, job M03 tự thêm) và
+ * ghi danh học viên đã chọn kèm cách đóng phí của từng người.
  */
 export function ClassCreatePage({
   initialCourseId,
@@ -118,13 +136,15 @@ export function ClassCreatePage({
   initialCourseId: string;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const errorText = useErrorText();
   const feeText = useFeeText();
   const router = useRouter();
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  const [initial] = useState(emptyDraft);
   const [chosenCourseId, setCourseId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<ClassDraft>(EMPTY);
+  const [draft, setDraft] = useState<ClassDraft>(initial);
   const [touched, setTouched] = useState<Set<Field>>(new Set());
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(0);
@@ -137,7 +157,7 @@ export function ClassCreatePage({
   const [cloneId, setCloneId] = useState("");
   const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
 
-  const [studentIds, setStudentIds] = useState<string[]>([]);
+  const [picked, setPicked] = useState<PickedStudent[]>([]);
 
   // Khóa học đang hoạt động (cache chung với trang Lớp học nên thường hiện
   // ngay); chọn sẵn khóa trong URL nếu hợp lệ. Lỗi coi như chưa có khóa.
@@ -171,12 +191,19 @@ export function ClassCreatePage({
   );
   const students = studentsQuery.data ?? (studentsQuery.isError ? [] : null);
 
-  const effective = withPlannedEnd(draft);
-  const errors = validateClassDraft(effective);
+  const errors = validateClassDraft(draft);
   const capacity = Number(draft.capacity) || 0;
-  const overCapacity = studentIds.length > capacity;
+  const overCapacity = picked.length > capacity;
+  const missing = scheduleMissing(draft);
+  // Chính sách đã chuẩn hóa (cho lựa chọn của học viên và thẻ Xem lại).
+  const policy: FeePolicy = useMemo(
+    () =>
+      checkFeePolicy(feePolicyFromDraft(draft.feeUnit, draft.feePolicy))
+        .value ?? defaultFeePolicy(draft.feeUnit),
+    [draft.feeUnit, draft.feePolicy],
+  );
   const dirty =
-    JSON.stringify(draft) !== JSON.stringify(EMPTY) || studentIds.length > 0;
+    JSON.stringify(draft) !== JSON.stringify(initial) || picked.length > 0;
 
   // Cảnh báo khi rời trang mà chưa lưu.
   useEffect(() => {
@@ -192,7 +219,7 @@ export function ClassCreatePage({
       window.scrollTo({ top: 0 });
       bodyRef.current
         ?.querySelector<HTMLElement>(
-          '[aria-invalid="true"], input:not([type=hidden]):not([type=checkbox]), textarea, select, button[role=radio]',
+          '[aria-invalid="true"], input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea, select, button[role=radio]',
         )
         ?.focus({ preventScroll: true });
     });
@@ -202,6 +229,7 @@ export function ClassCreatePage({
   const stepHasErrors = (index: number) => {
     const item = STEPS[index]!;
     if (item.id === "basics" && !courseId) return true;
+    if (item.id === "schedule" && errors.dayTimeErrors) return true;
     if (item.id === "students" && overCapacity) return true;
     return (item.fields as readonly Field[]).some((field) => errors[field]);
   };
@@ -265,9 +293,19 @@ export function ClassCreatePage({
       return;
     }
     const from = result.data;
-    // Link học, ngày học và học viên không chép (giống nhân bản lớp, CLASS-021).
+    // Link học, ngày bắt đầu và học viên không chép (giống nhân bản lớp, CLASS-021).
+    const schedule = scheduleDraftFrom({
+      plannedWeekdays: from.plannedWeekdays,
+      plannedStartTime: from.plannedStartTime,
+      plannedEndTime: from.plannedEndTime,
+      plannedDayTimes: from.plannedDayTimes,
+      plannedSessions: from.plannedSessions,
+      timezone: from.timezone,
+    });
     setDraft({
-      ...EMPTY,
+      ...emptyDraft(),
+      ...schedule,
+      expectedStart: today(),
       name: t("m02ClassroomsCopyName", { name: from.name }).slice(
         0,
         M02_LIMITS.nameMax,
@@ -276,16 +314,9 @@ export function ClassCreatePage({
       capacity: String(from.capacity),
       baseFee: from.baseFee,
       feeUnit: from.feeUnit,
-      feePackageSessions: from.feePackageSessions
-        ? String(from.feePackageSessions)
-        : "",
+      feePolicy: policyDraftFrom(from.feePolicy),
       mode: from.mode,
       location: from.location ?? "",
-      sessions: from.plannedSessions ? String(from.plannedSessions) : "",
-      weekdays: from.plannedWeekdays ?? [],
-      startTime: from.plannedStartTime ?? "",
-      endTime: from.plannedEndTime ?? "",
-      timezone: from.timezone,
     });
     if (from.description) setShowDescription(true);
     if (courses?.some((item) => item.id === from.course.id))
@@ -293,51 +324,35 @@ export function ClassCreatePage({
     setCopiedFrom(`${from.code} · ${from.name}`);
   }
 
-  async function createDraftClass() {
-    const hasTime = Boolean(effective.startTime && effective.endTime);
-    return apiRequest<{ id: string; version: number }>("/api/m02/classes", {
-      method: "POST",
-      body: {
-        courseId,
-        name: effective.name.trim(),
-        description: effective.description,
-        capacity: Number(effective.capacity),
-        mode: effective.mode,
-        location: effective.mode === "IN_PERSON" ? effective.location : "",
-        meetingUrl:
-          effective.mode === "ONLINE" && effective.meetingUrl
-            ? normalizeUrl(effective.meetingUrl)
-            : null,
-        expectedStart: effective.expectedStart || null,
-        expectedEnd: effective.expectedEnd || null,
-        ...feePayload(effective),
-        timezone: effective.timezone,
-        plannedWeekdays: effective.weekdays,
-        plannedStartTime: hasTime ? effective.startTime : null,
-        plannedEndTime: hasTime ? effective.endTime : null,
-        plannedSessions: effective.sessions ? Number(effective.sessions) : null,
-      },
-    });
-  }
-
-  async function saveDraft() {
-    if (saving || !validateAll()) return;
-    setSaving(true);
-    const created = await createDraftClass();
-    if (!created.ok) {
-      setSaving(false);
-      toast.error(errorText(created.code));
-      return;
-    }
-    setDone(true);
-    toast.success(t("m02ClassroomsDraftSaved"));
-    router.push(`/giaovien/lop-hoc/${created.data.id}`);
+  /** Rời trang tạo lớp: trang này không còn là "trang trước" của trang lớp. */
+  function leave(href: string) {
+    forgetCurrentPage();
+    router.replace(href);
   }
 
   async function createAndOpen() {
-    if (saving || !validateAll()) return;
+    if (saving || missing.length || !validateAll()) return;
     setSaving(true);
-    const created = await createDraftClass();
+    const created = await apiRequest<{ id: string; version: number }>(
+      "/api/m02/classes",
+      {
+        method: "POST",
+        body: {
+          courseId,
+          name: draft.name.trim(),
+          description: draft.description,
+          capacity: Number(draft.capacity),
+          mode: draft.mode,
+          location: draft.mode === "IN_PERSON" ? draft.location : "",
+          meetingUrl:
+            draft.mode === "ONLINE" && draft.meetingUrl
+              ? normalizeUrl(draft.meetingUrl)
+              : null,
+          ...feePayload(draft),
+          ...schedulePayload(draft),
+        },
+      },
+    );
     if (!created.ok) {
       setSaving(false);
       toast.error(errorText(created.code));
@@ -355,49 +370,56 @@ export function ClassCreatePage({
       toast.error(
         t("m02ClassroomsOpenFailed", { reason: errorText(opened.code) }),
       );
-      router.push(detailHref);
+      leave(detailHref);
       return;
     }
     toast.success(t("m02ClassroomsOpened"));
 
     let target = detailHref;
-    if (planComplete) {
-      const plan = await apiRequest<
-        | { status: "CREATED"; created: number }
-        | { status: "NEEDS_REVIEW"; reason: string }
-      >(`/api/m03/classes/${encodeURIComponent(classId)}/schedule/from-plan`, {
-        body: {},
-      });
-      if (plan.ok && plan.data.status === "CREATED")
-        toast.success(
-          t("m03SchedulePlanCreated", { count: plan.data.created }),
-        );
-      else {
-        toast.warning(t("m03SchedulePlanNeedsReview"));
-        target = `${detailHref}?tab=lich-hoc`;
-      }
+    const plan = await apiRequest<
+      | { status: "CREATED"; created: number }
+      | { status: "NEEDS_REVIEW"; reason: string }
+    >(`/api/m03/classes/${encodeURIComponent(classId)}/schedule/from-plan`, {
+      body: {},
+    });
+    if (plan.ok && plan.data.status === "CREATED")
+      toast.success(t("m03SchedulePlanCreated", { count: plan.data.created }));
+    else {
+      toast.warning(t("m03SchedulePlanNeedsReview"));
+      target = `${detailHref}?tab=lich-hoc`;
     }
 
-    if (studentIds.length) {
-      const added = await apiRequest<{
-        results: { studentId: string; outcome: string }[];
-      }>(`/api/m02/classes/${encodeURIComponent(classId)}/members`, {
-        body: { studentIds },
-      });
-      const ok = added.ok
-        ? added.data.results.filter((row) => row.outcome === "ADDED").length
-        : 0;
+    if (picked.length) {
+      // Ghi danh theo nhóm cùng cách đóng phí (API nhận một lựa chọn mỗi lần).
+      const groups = new Map<string, { choice: unknown; ids: string[] }>();
+      for (const row of picked) {
+        const choice = resolveFeeChoice(policy, row.choice) ?? null;
+        const key = JSON.stringify(choice);
+        const group = groups.get(key) ?? { choice, ids: [] };
+        group.ids.push(row.student.id);
+        groups.set(key, group);
+      }
+      let ok = 0;
+      for (const group of groups.values()) {
+        const added = await apiRequest<{
+          results: { studentId: string; outcome: string }[];
+        }>(`/api/m02/classes/${encodeURIComponent(classId)}/members`, {
+          body: { studentIds: group.ids, feeChoice: group.choice },
+        });
+        if (added.ok)
+          ok += added.data.results.filter(
+            (row) => row.outcome === "ADDED",
+          ).length;
+      }
       if (ok) toast.success(t("m02ClassroomsStudentsAdded", { count: ok }));
-      if (ok < studentIds.length) {
+      if (ok < picked.length) {
         toast.warning(
-          t("m02ClassroomsStudentsAddFailed", {
-            count: studentIds.length - ok,
-          }),
+          t("m02ClassroomsStudentsAddFailed", { count: picked.length - ok }),
         );
         target = `${detailHref}?tab=hoc-vien`;
       }
     }
-    router.push(target);
+    leave(target);
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -406,13 +428,6 @@ export function ClassCreatePage({
     else void createAndOpen();
   }
 
-  const planComplete = Boolean(
-    effective.weekdays.length &&
-    effective.startTime &&
-    effective.endTime &&
-    effective.expectedStart &&
-    (effective.sessions || effective.expectedEnd),
-  );
   const course = courses?.find((item) => item.id === courseId);
   const current = STEPS[step]!.id;
   const title = draft.name.trim() || t("m02ClassroomsUntitled");
@@ -442,6 +457,19 @@ export function ClassCreatePage({
         </div>
       </div>
     );
+
+  const notSet = t("m02ClassroomsNotSet");
+  const longDate = (date: string) =>
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${date}T00:00:00Z`));
+  const end = computedEnd(draft);
+  const minutes = parseDuration(draft.duration);
+  const endTime =
+    draft.startTime && minutes ? endTimeOf(draft.startTime, minutes) : null;
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4">
@@ -580,7 +608,7 @@ export function ClassCreatePage({
                         onClick={() => {
                           setSource(value);
                           if (value === "NEW" && copiedFrom) {
-                            setDraft(EMPTY);
+                            setDraft(emptyDraft());
                             setCloneId("");
                             setCopiedFrom(null);
                           }
@@ -650,22 +678,6 @@ export function ClassCreatePage({
 
             {current === "basics" && (
               <div className="grid gap-4">
-                <FormField label={t("m02ClassroomsCourse")}>
-                  {(props) => (
-                    <NativeSelect
-                      {...props}
-                      className="w-full"
-                      value={courseId}
-                      onChange={(event) => setCourseId(event.target.value)}
-                    >
-                      {courses.map((item) => (
-                        <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </FormField>
                 <FormField
                   label={
                     <>
@@ -730,109 +742,20 @@ export function ClassCreatePage({
                     {t("m02ClassroomsAddDescription")}
                   </Button>
                 )}
-              </div>
-            )}
-
-            {current === "delivery" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  className="sm:col-span-2"
-                  label={t("m02ClassroomsMode")}
-                >
-                  {(props, labelId) => (
-                    <div
-                      id={props.id}
-                      role="radiogroup"
-                      aria-labelledby={labelId}
-                      className="grid grid-cols-2 gap-2"
-                    >
-                      {(
-                        [
-                          ["ONLINE", Video, t("m02ClassroomsOnline")],
-                          ["IN_PERSON", MapPin, t("m02ClassroomsInPerson")],
-                        ] as const
-                      ).map(([value, Icon, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          aria-checked={draft.mode === value}
-                          onClick={() => patch({ mode: value }, "mode")}
-                          className={cn(
-                            "flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                            draft.mode === value
-                              ? "border-primary bg-primary/10 text-primary"
-                              : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                          )}
-                        >
-                          <Icon aria-hidden className="size-4" />
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </FormField>
-                {draft.mode === "ONLINE" ? (
-                  <FormField
-                    className="sm:col-span-2"
-                    label={t("m02ClassroomsMeetingUrl")}
-                    error={errors.meetingUrl}
-                    show={show("meetingUrl")}
-                  >
-                    {(props) => (
-                      <UrlInput
-                        {...props}
-                        value={draft.meetingUrl}
-                        valid={!errors.meetingUrl}
-                        onChange={(value) =>
-                          patch({ meetingUrl: value }, "meetingUrl")
-                        }
-                      />
-                    )}
-                  </FormField>
-                ) : (
-                  <FormField
-                    className="sm:col-span-2"
-                    label={t("m02ClassroomsLocation")}
-                    error={errors.location}
-                    show={show("location")}
-                    counter={{
-                      value: draft.location.trim().length,
-                      max: M02_LIMITS.locationMax,
-                    }}
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        autoComplete="street-address"
-                        value={draft.location}
-                        onChange={(event) =>
-                          patch({ location: event.target.value }, "location")
-                        }
-                      />
-                    )}
-                  </FormField>
-                )}
-                <FormField
-                  label={t("m02ClassroomsCapacity")}
-                  error={errors.capacity}
-                  show={show("capacity")}
-                >
+                <FormField label={t("m02ClassroomsCourse")}>
                   {(props) => (
-                    <Input
+                    <NativeSelect
                       {...props}
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={100}
-                      value={draft.capacity}
-                      onChange={(event) =>
-                        patch(
-                          { capacity: event.target.value.replace(/\D/g, "") },
-                          "capacity",
-                        )
-                      }
-                    />
+                      className="w-full"
+                      value={courseId}
+                      onChange={(event) => setCourseId(event.target.value)}
+                    >
+                      {courses.map((item) => (
+                        <NativeSelectOption key={item.id} value={item.id}>
+                          {item.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
                   )}
                 </FormField>
               </div>
@@ -848,126 +771,208 @@ export function ClassCreatePage({
             )}
 
             {current === "fee" && (
-              <FeeFields
-                value={draft}
-                errors={errors}
-                show={show}
-                plannedSessions={Number(effective.sessions) || null}
-                onChange={(values, field) => patch(values, field)}
-              />
-            )}
-
-            {current === "students" && (
-              <div className="grid gap-3">
-                <ExistingStudentPicker
-                  students={students}
-                  selected={studentIds}
-                  onChange={setStudentIds}
+              <div className="grid gap-6">
+                <TuitionFields
+                  value={draft}
+                  errors={errors}
+                  show={show}
+                  startDate={draft.expectedStart}
+                  plannedSessions={Number(draft.sessions) || null}
+                  onChange={(values, field) => patch(values, field)}
                 />
-                <p
-                  aria-live="polite"
-                  className={cn(
-                    "text-xs",
-                    overCapacity ? "text-destructive" : "text-muted-foreground",
-                  )}
+                <FormField
+                  className="max-w-56 border-t pt-5"
+                  label={
+                    <>
+                      {t("m02ClassroomsCapacity")}{" "}
+                      <span aria-hidden className="text-destructive">
+                        *
+                      </span>
+                    </>
+                  }
+                  hint={t("m02ClassroomsCapacityHint")}
+                  error={errors.capacity}
+                  show={show("capacity")}
                 >
-                  {overCapacity
-                    ? t("m02ClassroomsStudentsOverCapacity", { capacity })
-                    : t("m02ClassroomsStudentsSelected", {
-                        count: studentIds.length,
-                        max: Math.min(STUDENTS_MAX, capacity || STUDENTS_MAX),
-                      })}
-                </p>
+                  {(props) => (
+                    <NumberInput
+                      {...props}
+                      required
+                      suffix={t("m02ClassroomsCapacitySuffix")}
+                      value={draft.capacity}
+                      onChange={(value) =>
+                        patch({ capacity: value }, "capacity")
+                      }
+                    />
+                  )}
+                </FormField>
               </div>
             )}
 
+            {current === "students" && (
+              <StudentsStep
+                students={students}
+                picked={picked}
+                onChange={setPicked}
+                capacity={capacity}
+                policy={policy}
+                baseFee={draft.baseFee}
+                onEditCapacity={() => setStep(indexOf("fee"))}
+              />
+            )}
+
             {current === "review" && (
-              <div className="grid gap-3">
-                <Note tone={planComplete ? "info" : "warning"}>
-                  {planComplete
-                    ? t("m02ClassroomsReviewPlanReady")
-                    : t("m02ClassroomsReviewNoPlan")}
-                </Note>
-                <ReviewCard
-                  title={t("m02ClassroomsWizard_basics")}
-                  onEdit={() => setStep(indexOf("basics"))}
-                >
-                  <ReviewRow label={t("m02ClassroomsClassName")}>
-                    {draft.name.trim()}
-                  </ReviewRow>
-                  <ReviewRow label={t("m02ClassroomsCourse")}>
-                    {course?.name}
-                  </ReviewRow>
-                  {draft.description.trim() && (
-                    <ReviewRow label={t("m02ClassroomsDescription")} wide>
-                      <span className="line-clamp-3 whitespace-pre-line">
-                        {draft.description.trim()}
-                      </span>
-                    </ReviewRow>
-                  )}
-                </ReviewCard>
-                <ReviewCard
-                  title={t("m02ClassroomsWizard_delivery")}
-                  onEdit={() => setStep(indexOf("delivery"))}
-                >
-                  <ReviewRow label={t("m02ClassroomsMode")}>
-                    {draft.mode === "ONLINE"
-                      ? t("m02ClassroomsOnline")
-                      : t("m02ClassroomsInPerson")}
-                  </ReviewRow>
-                  <ReviewRow label={t("m02ClassroomsCapacity")}>
-                    {t("m02ClassroomsSeats", { count: capacity })}
-                  </ReviewRow>
-                  <ReviewRow
-                    label={
-                      draft.mode === "ONLINE"
-                        ? t("m02ClassroomsMeetingUrl")
-                        : t("m02ClassroomsLocation")
-                    }
-                    wide
+              <div className="grid gap-4">
+                {missing.length > 0 && (
+                  <section
+                    role="alert"
+                    className="grid gap-2 rounded-xl border border-amber-300/60 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
                   >
-                    {draft.mode === "ONLINE"
-                      ? draft.meetingUrl
-                        ? urlHost(normalizeUrl(draft.meetingUrl))
-                        : t("m02ClassroomsNotSet")
-                      : draft.location.trim() || t("m02ClassroomsNotSet")}
-                  </ReviewRow>
-                </ReviewCard>
-                <ReviewCard
-                  title={t("m02ClassroomsWizard_schedule")}
-                  onEdit={() => setStep(indexOf("schedule"))}
-                  plain
-                >
-                  <ScheduleSummary value={draft} bare />
-                </ReviewCard>
-                <ReviewCard
-                  title={t("m02ClassroomsWizard_fee")}
-                  onEdit={() => setStep(indexOf("fee"))}
-                >
-                  <ReviewRow label={t("m02ClassroomsFeeUnit")}>
-                    {t(`m02ClassroomsFeeUnit_${draft.feeUnit}`)}
-                  </ReviewRow>
-                  <ReviewRow label={t("m02ClassroomsWizard_fee")}>
-                    {feeText(
-                      draft.baseFee || "0",
-                      draft.feeUnit,
-                      Number(draft.feePackageSessions) || null,
-                    )}
-                  </ReviewRow>
-                </ReviewCard>
-                <ReviewCard
-                  title={t("m02ClassroomsWizard_students")}
-                  onEdit={() => setStep(indexOf("students"))}
-                >
-                  <ReviewRow label={t("m02ClassroomsWizard_students")} wide>
-                    {studentIds.length
-                      ? (students ?? [])
-                          .filter((row) => studentIds.includes(row.id))
-                          .map((row) => row.name || row.email)
-                          .join(", ")
-                      : t("m02ClassroomsReviewNoStudents")}
-                  </ReviewRow>
-                </ReviewCard>
+                    <p className="flex items-center gap-2 font-semibold">
+                      <TriangleAlert aria-hidden className="size-4" />
+                      {t("m02ClassroomsReviewMissingTitle")}
+                    </p>
+                    <ul className="grid gap-1 pl-6">
+                      {missing.map((key) => (
+                        <li key={key} className="list-disc">
+                          {t(`m02ClassroomsMissing_${key}`)}
+                        </li>
+                      ))}
+                    </ul>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="justify-self-start"
+                      onClick={() => setStep(indexOf("schedule"))}
+                    >
+                      {t("m02ClassroomsWizard_schedule")}
+                    </Button>
+                  </section>
+                )}
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <ReviewCard
+                    title={t("m02ClassroomsWizard_basics")}
+                    onEdit={() => setStep(indexOf("basics"))}
+                  >
+                    <ReviewRow label={t("m02ClassroomsClassName")}>
+                      {draft.name.trim()}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsCourse")}>
+                      {course?.name}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsDescription")}>
+                      {draft.description.trim() ? (
+                        <span className="line-clamp-3 whitespace-pre-line">
+                          {draft.description.trim()}
+                        </span>
+                      ) : (
+                        notSet
+                      )}
+                    </ReviewRow>
+                  </ReviewCard>
+                  <ReviewCard
+                    title={t("m02ClassroomsWizard_schedule")}
+                    onEdit={() => setStep(indexOf("schedule"))}
+                  >
+                    <ReviewRow label={t("m02ClassroomsWeekdays")}>
+                      {draft.weekdays.length
+                        ? weekdayNames(locale, draft.weekdays)
+                        : notSet}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsTimeLabel")}>
+                      {endTime
+                        ? draft.perDayTimes
+                          ? t("m02ClassroomsPerDayTimesValue", { minutes: minutes! })
+                          : `${draft.startTime} – ${endTime}`
+                        : notSet}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsStart")}>
+                      {draft.expectedStart
+                        ? longDate(draft.expectedStart)
+                        : notSet}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsPlannedSessions")}>
+                      {draft.sessions
+                        ? t("m02ClassroomsSessionsCount", {
+                            count: Number(draft.sessions),
+                          })
+                        : t("m02ClassroomsContinuous")}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsEnd")}>
+                      {end
+                        ? longDate(end)
+                        : draft.sessions
+                          ? notSet
+                          : t("m02ClassroomsNoEnd")}
+                    </ReviewRow>
+                    <ReviewRow label={t("m02ClassroomsMode")}>
+                      {draft.mode === "ONLINE"
+                        ? t("m02ClassroomsOnline")
+                        : t("m02ClassroomsInPerson")}
+                    </ReviewRow>
+                    <ReviewRow
+                      label={
+                        draft.mode === "ONLINE"
+                          ? t("m02ClassroomsMeetingUrl")
+                          : t("m02ClassroomsLocation")
+                      }
+                    >
+                      {draft.mode === "ONLINE"
+                        ? draft.meetingUrl
+                          ? urlHost(normalizeUrl(draft.meetingUrl))
+                          : notSet
+                        : draft.location.trim() || notSet}
+                    </ReviewRow>
+                  </ReviewCard>
+                  <ReviewCard
+                    title={t("m02ClassroomsWizard_fee")}
+                    onEdit={() => setStep(indexOf("fee"))}
+                  >
+                    {policyRows(t, policy).map((row, index) => (
+                      <ReviewRow key={row.label} label={row.label}>
+                        {row.value}
+                        {index === 0 && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {feeText(draft.baseFee || "0", draft.feeUnit)}
+                          </span>
+                        )}
+                      </ReviewRow>
+                    ))}
+                    <ReviewRow label={t("m02ClassroomsCapacity")}>
+                      {t("m02ClassroomsSeats", { count: capacity })}
+                    </ReviewRow>
+                  </ReviewCard>
+                  <ReviewCard
+                    title={t("m02ClassroomsWizard_students")}
+                    onEdit={() => setStep(indexOf("students"))}
+                  >
+                    <ReviewRow label={t("m02ClassroomsReviewEnrollOnOpen")}>
+                      {picked.length
+                        ? t("m02ClassroomsStudentsCount", {
+                            count: picked.length,
+                          })
+                        : notSet}
+                    </ReviewRow>
+                    {picked.map((row) => (
+                      <ReviewRow
+                        key={row.student.id}
+                        label={row.student.name || row.student.email}
+                      >
+                        {feeChoiceText(
+                          t,
+                          policy,
+                          resolveFeeChoice(policy, row.choice) ?? null,
+                        ) ?? "—"}
+                      </ReviewRow>
+                    ))}
+                  </ReviewCard>
+                </div>
+                <Note tone={missing.length ? "warning" : "info"}>
+                  {missing.length
+                    ? t(`m02ClassroomsMissing_${missing[0]!}`)
+                    : t("m02ClassroomsReviewReady")}
+                </Note>
               </div>
             )}
           </div>
@@ -991,36 +996,25 @@ export function ClassCreatePage({
                 {t("m02ClassroomsStepBack")}
               </Button>
             )}
-            <div className="flex flex-wrap justify-end gap-2">
-              {step > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11"
-                  disabled={saving}
-                  onClick={() => void saveDraft()}
-                >
-                  {t("m02ClassroomsSaveDraft")}
-                </Button>
+            <Button
+              type="submit"
+              className="min-h-11 hover:bg-[var(--primary-hover)]"
+              disabled={
+                saving || !courseId || (step === LAST && missing.length > 0)
+              }
+            >
+              {step < LAST ? (
+                <>
+                  {t("m02ClassroomsStepNext")}
+                  <ArrowRight aria-hidden />
+                </>
+              ) : (
+                <>
+                  <Rocket aria-hidden />
+                  {t("m02ClassroomsCreateAndOpen")}
+                </>
               )}
-              <Button
-                type="submit"
-                className="min-h-11 hover:bg-[var(--primary-hover)]"
-                disabled={saving || !courseId}
-              >
-                {step < LAST ? (
-                  <>
-                    {t("m02ClassroomsStepNext")}
-                    <ArrowRight aria-hidden />
-                  </>
-                ) : (
-                  <>
-                    <Rocket aria-hidden />
-                    {t("m02ClassroomsCreateAndOpen")}
-                  </>
-                )}
-              </Button>
-            </div>
+            </Button>
           </footer>
         </div>
       </form>
@@ -1054,13 +1048,10 @@ function Note({
 function ReviewCard({
   title,
   onEdit,
-  plain = false,
   children,
 }: {
   title: string;
   onEdit: () => void;
-  /** Nội dung tự có cấu trúc (không phải cặp nhãn–giá trị): không bọc `<dl>`. */
-  plain?: boolean;
   children: React.ReactNode;
 }) {
   const t = useTranslations();
@@ -1080,33 +1071,20 @@ function ReviewCard({
           {t("m02ClassroomsReviewEdit")}
         </Button>
       </div>
-      {plain ? (
-        children
-      ) : (
-        <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-          {children}
-        </dl>
-      )}
+      <dl className="grid gap-y-1.5 text-sm">{children}</dl>
     </section>
   );
 }
 
 function ReviewRow({
   label,
-  wide = false,
   children,
 }: {
   label: string;
-  wide?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "flex items-baseline justify-between gap-3 border-b border-dashed py-1 last:border-b-0",
-        wide && "sm:col-span-2",
-      )}
-    >
+    <div className="flex items-baseline justify-between gap-3 border-b border-dashed py-1 last:border-b-0">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-right font-medium break-words">{children}</dd>
     </div>

@@ -2,6 +2,7 @@ import type { Locale } from "@qllh/domain";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
 import { m02Shared } from "./m02-shared";
+import { m02Tuition } from "./m02-tuition";
 import { m03Attendance } from "./m03-attendance";
 import { m03Schedule } from "./m03-schedule";
 import { m03Shared } from "./m03-shared";
@@ -2431,6 +2432,7 @@ function compose<L extends Locale>(locale: L) {
     ...m02Shared[locale],
     ...m02Classrooms[locale],
     ...m02Admissions[locale],
+    ...m02Tuition[locale],
     ...m03Shared[locale],
     ...m03Students[locale],
     ...m03Schedule[locale],
@@ -2446,6 +2448,7 @@ export const messageParts = {
   m02Shared,
   m02Classrooms,
   m02Admissions,
+  m02Tuition,
   m03Shared,
   m03Students,
   m03Schedule,

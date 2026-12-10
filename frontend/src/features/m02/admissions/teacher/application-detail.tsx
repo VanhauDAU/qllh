@@ -8,7 +8,12 @@ import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
+import type { FeeChoice, FeePolicy } from "@qllh/domain/client";
 import { apiRequest } from "@/lib/api-client";
+import {
+  FeeChoicePicker,
+  hasFeeChoice,
+} from "@/features/m02/tuition/fee-choice";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { useFormSubmit } from "@/features/portals/account/form-status";
@@ -35,6 +40,7 @@ export type ApplicationDetailData = {
   internalReason: string | null;
   publicReason: string | null;
   classLabel: string;
+  classFee: { baseFee: string; feePolicy: FeePolicy };
   submittedAt: string;
   waitlistPosition: number | null;
   marketingConsent: boolean;
@@ -67,6 +73,7 @@ export function ApplicationDetail({
   const t = useTranslations();
   const { pending, run } = useFormSubmit();
   const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
+  const [choice, setChoice] = useState<FeeChoice | null>(null);
   const open = app.status === "PENDING" || app.status === "WAITLISTED";
   const action = (name: string, body: unknown = {}) =>
     apiRequest(`/api/m02/applications/${app.id}/${name}`, { body });
@@ -259,9 +266,26 @@ export function ApplicationDetail({
             feeOverride: text("feeOverride") ?? null,
             feeReason: text("feeReason"),
             waitlistBypassReason: text("waitlistBypassReason"),
+            ...(choice ? { feeChoice: choice } : {}),
           });
         }}
       >
+        {hasFeeChoice(app.classFee.feePolicy) ? (
+          <Field>
+            <FieldLabel htmlFor="approve-fee-choice">
+              {t("m02TuitionChoiceLabel")}
+            </FieldLabel>
+            <FeeChoicePicker
+              id="approve-fee-choice"
+              className="w-full"
+              policy={app.classFee.feePolicy}
+              baseFee={app.classFee.baseFee}
+              value={choice}
+              onChange={setChoice}
+            />
+            <FieldDescription>{t("m02TuitionChoiceHint")}</FieldDescription>
+          </Field>
+        ) : null}
         <InvitationExtraFields />
       </ActionDialog>
       <ActionDialog

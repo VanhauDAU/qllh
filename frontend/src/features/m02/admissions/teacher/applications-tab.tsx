@@ -215,6 +215,10 @@ export async function ApplicationsTab({
               internalReason: detail.internalReason,
               publicReason: detail.publicReason,
               classLabel: `${detail.classroom.code} · ${detail.classroom.name}`,
+              classFee: {
+                baseFee: detail.classroom.baseFee,
+                feePolicy: detail.classroom.feePolicy,
+              },
               submittedAt: formatDateTime(detail.submittedAt, locale, timeZone),
               waitlistPosition: detail.waitlistPosition,
               marketingConsent: detail.marketingConsent,

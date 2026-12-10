@@ -5,8 +5,8 @@
 import {
   db,
   m02ContextTransaction,
+  Prisma,
   studentTransaction,
-  type Prisma,
 } from "@qllh/database";
 import {
   admissionFormConfigSchema,
@@ -25,6 +25,7 @@ import {
 } from "@qllh/domain";
 import { z } from "zod";
 import { createId, jsonObject } from "../../m01/shared";
+import { feeTermsView } from "../shared/fees";
 import { nextCode } from "../shared/codes";
 import {
   dbNow,
@@ -71,7 +72,8 @@ function invitationPublicView(
     message: string | null;
     feeSnapshot: bigint;
     feeUnit: FeeUnit;
-    feePackageSessions: number | null;
+    feePolicy: Prisma.JsonValue;
+    feeChoice: Prisma.JsonValue;
     expiresAt: Date;
     status: string;
     classroom: {
@@ -92,8 +94,7 @@ function invitationPublicView(
     recipientName: invitation.recipientName,
     message: invitation.message,
     fee: invitation.feeSnapshot,
-    feeUnit: invitation.feeUnit,
-    feePackageSessions: invitation.feePackageSessions,
+    ...feeTermsView(invitation),
     expiresAt: invitation.expiresAt,
     status: isInvitationLive(
       invitation.status as "PENDING",
@@ -501,7 +502,8 @@ export async function enrollInLock(
       code: await nextCode(tx, workspaceId, "HP"),
       originalFee: invitation.feeSnapshot,
       feeUnit: invitation.feeUnit,
-      feePackageSessions: invitation.feePackageSessions,
+      feePolicy: invitation.feePolicy ?? undefined,
+      feeChoice: invitation.feeChoice ?? Prisma.DbNull,
       feeReason: invitation.feeReason,
     },
   });
@@ -760,7 +762,8 @@ export async function listMyClasses(actor: StudentActor) {
           select: {
             originalFee: true,
             feeUnit: true,
-            feePackageSessions: true,
+            feePolicy: true,
+            feeChoice: true,
             code: true,
           },
         },
@@ -786,8 +789,9 @@ export async function listMyClasses(actor: StudentActor) {
       joinedAt: row.joinedAt,
       studentCode: row.student.code,
       fee: row.receivable?.originalFee ?? null,
-      feeUnit: row.receivable?.feeUnit ?? null,
-      feePackageSessions: row.receivable?.feePackageSessions ?? null,
+      ...(row.receivable
+        ? feeTermsView(row.receivable)
+        : { feeUnit: null, feePolicy: null, feeChoice: null }),
       receivableCode: row.receivable?.code ?? null,
       classCode: row.classroom.code,
       className: row.classroom.name,

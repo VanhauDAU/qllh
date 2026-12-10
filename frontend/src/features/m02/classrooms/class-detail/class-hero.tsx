@@ -123,7 +123,7 @@ export function ClassHero({
     {
       icon: Wallet,
       label: t("m02ClassroomsFee"),
-      value: feeText(detail.baseFee, detail.feeUnit, detail.feePackageSessions),
+      value: feeText(detail.baseFee, detail.feeUnit),
     },
   ];
 

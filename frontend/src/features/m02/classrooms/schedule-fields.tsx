@@ -1,50 +1,65 @@
 "use client";
 
+import { useId, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CalendarRange, Clock, Globe2, Repeat } from "lucide-react";
+import {
+  CalendarRange,
+  Clock,
+  Globe2,
+  Infinity as InfinityIcon,
+  MapPin,
+  Repeat,
+  Video,
+} from "lucide-react";
+import { M02_LIMITS } from "@qllh/domain/client";
 import { Input } from "@qllh/ui/components/input";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { cn } from "@qllh/ui/lib/utils";
-import { FormField, WeekdayPicker } from "./form-fields";
+import type { ClassDetail } from "./class-detail/types";
+import {
+  FormField,
+  NumberInput,
+  SwitchField,
+  UrlInput,
+  WeekdayPicker,
+} from "./form-fields";
 import {
   COMMON_TIMEZONES,
   WEEKDAY_ORDER,
+  computedEnd,
+  endTimeOf,
+  parseDuration,
   plannedSchedule,
   sessionMinutes,
+  startOfDay,
   type ClassDraft,
   type FieldError,
 } from "./form-logic";
 
+/** Thứ tự chip thứ trong bước Lịch học: Chủ nhật → Thứ bảy (theo mẫu). */
+const SUNDAY_FIRST = [0, 1, 2, 3, 4, 5, 6] as const;
+
 export type ScheduleDraft = Pick<
   ClassDraft,
   | "expectedStart"
-  | "expectedEnd"
   | "sessions"
   | "weekdays"
   | "startTime"
-  | "endTime"
+  | "duration"
+  | "perDayTimes"
+  | "dayTimes"
   | "timezone"
-  | "autoEnd"
+  | "mode"
+  | "location"
+  | "meetingUrl"
 >;
 type Field = keyof ScheduleDraft;
-
-/** Ngày kết thúc tự tính từ số buổi + thứ học + ngày bắt đầu (null nếu chưa đủ dữ liệu). */
-export function computedEnd(draft: ScheduleDraft) {
-  if (!draft.sessions) return null;
-  return (
-    plannedSchedule(draft.expectedStart, draft.weekdays, Number(draft.sessions))
-      ?.end ?? null
-  );
-}
-
-/** Đang ở chế độ tự tính và đủ dữ liệu thì ngày kết thúc lấy theo lịch; số buổi luôn được giữ. */
-export function withPlannedEnd<T extends ScheduleDraft>(draft: T): T {
-  const end = draft.autoEnd ? computedEnd(draft) : null;
-  return end ? { ...draft, expectedEnd: end } : draft;
-}
+type Errors = Partial<Record<Field, FieldError>> & {
+  dayTimeErrors?: Partial<Record<number, FieldError>>;
+};
 
 function timezoneLabel(zone: string, locale: string) {
   try {
@@ -60,6 +75,11 @@ function timezoneLabel(zone: string, locale: string) {
   }
 }
 
+/**
+ * Bước Lịch học (Q16): thứ học, giờ bắt đầu (chung hoặc riêng từng thứ),
+ * thời lượng, ngày bắt đầu, tổng số buổi (trống = chạy liên tục), hình thức
+ * học và link/địa điểm. Ngày kết thúc luôn tự tính, không nhập tay.
+ */
 export function ScheduleFields({
   value,
   onChange,
@@ -68,105 +88,208 @@ export function ScheduleFields({
 }: {
   value: ScheduleDraft;
   onChange: (patch: Partial<ScheduleDraft>, field: Field) => void;
-  errors: Partial<Record<Field, FieldError>>;
+  errors: Errors;
   show: (field: Field) => boolean;
 }) {
   const t = useTranslations();
   const locale = useLocale();
-  const calculated = computedEnd(value);
-  const auto = value.autoEnd && Boolean(calculated);
-  const effectiveEnd = withPlannedEnd(value).expectedEnd;
-  const canRecalc =
-    !value.autoEnd && Boolean(calculated) && calculated !== value.expectedEnd;
+  const [zoneOpen, setZoneOpen] = useState(false);
+  const minutes = parseDuration(value.duration);
   const zones = COMMON_TIMEZONES.includes(
     value.timezone as (typeof COMMON_TIMEZONES)[number],
   )
     ? COMMON_TIMEZONES
     : [value.timezone, ...COMMON_TIMEZONES];
+  const dayName = new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    timeZone: "UTC",
+  });
+  const perDayDays = WEEKDAY_ORDER.filter((day) =>
+    value.weekdays.includes(day),
+  );
+  const showTimes = show("startTime") || show("duration");
+
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-5">
       <FormField
         label={t("m02ClassroomsWeekdays")}
+        hint={t("m02ClassroomsWeekdaysHint")}
         error={errors.weekdays}
-        show={show("weekdays") || show("sessions")}
+        show={show("weekdays")}
       >
         {(props, labelId) => (
           <WeekdayPicker
             {...props}
             labelledBy={labelId}
+            order={SUNDAY_FIRST}
             value={value.weekdays}
             onChange={(weekdays) => onChange({ weekdays }, "weekdays")}
           />
         )}
       </FormField>
-      <div className="grid gap-4 sm:grid-cols-3">
+
+      <SwitchField
+        checked={value.perDayTimes}
+        onChange={(perDayTimes) =>
+          onChange(
+            {
+              perDayTimes,
+              // Bật lần đầu: điền sẵn giờ chung cho mọi thứ đã chọn.
+              dayTimes: perDayTimes
+                ? Object.fromEntries(
+                    value.weekdays.map((day) => [
+                      day,
+                      value.dayTimes[day] || value.startTime,
+                    ]),
+                  )
+                : value.dayTimes,
+            },
+            "perDayTimes",
+          )
+        }
+        label={t("m02ClassroomsPerDayTimes")}
+        hint={t("m02ClassroomsPerDayTimesHint")}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {value.perDayTimes ? (
+          <div className="grid gap-2 sm:col-span-2">
+            {perDayDays.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {t("m02ClassroomsPerDayPickDays")}
+              </p>
+            ) : (
+              perDayDays.map((day) => {
+                const start = startOfDay(value, day);
+                const end = start ? endTimeOf(start, minutes) : null;
+                const error = errors.dayTimeErrors?.[day];
+                return (
+                  <div key={day} className="grid gap-1">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label
+                        htmlFor={`day-time-${day}`}
+                        className="w-24 text-sm font-medium"
+                      >
+                        {dayName.format(new Date(Date.UTC(2026, 11, 13 + day)))}
+                      </label>
+                      <Input
+                        id={`day-time-${day}`}
+                        type="time"
+                        step={300}
+                        className="w-36"
+                        aria-invalid={showTimes && error ? true : undefined}
+                        value={value.dayTimes[day] ?? value.startTime}
+                        onChange={(event) =>
+                          onChange(
+                            {
+                              dayTimes: {
+                                ...value.dayTimes,
+                                [day]: event.target.value,
+                              },
+                              // Giờ chung = giờ của thứ đầu tiên (để lưu và tóm tắt).
+                              ...(day === perDayDays[0]
+                                ? { startTime: event.target.value }
+                                : {}),
+                            },
+                            "startTime",
+                          )
+                        }
+                      />
+                      {end && (
+                        <span className="text-sm text-muted-foreground tabular-nums">
+                          → {end}
+                        </span>
+                      )}
+                    </div>
+                    {showTimes && error && (
+                      <p className="pl-[6.75rem] text-xs text-destructive">
+                        {t(error.key, error.values)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        ) : (
+          <FormField
+            label={t("m02ClassroomsStartTime")}
+            error={errors.startTime}
+            show={showTimes}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="time"
+                step={300}
+                value={value.startTime}
+                onChange={(event) =>
+                  onChange({ startTime: event.target.value }, "startTime")
+                }
+              />
+            )}
+          </FormField>
+        )}
         <FormField
-          label={t("m02ClassroomsStartTime")}
-          error={errors.startTime}
-          show={show("startTime") || show("endTime")}
+          label={t("m02ClassroomsDuration")}
+          hint={
+            minutes && !value.perDayTimes && endTimeOf(value.startTime, minutes)
+              ? t("m02ClassroomsDurationEnds", {
+                  end: endTimeOf(value.startTime, minutes)!,
+                  minutes,
+                })
+              : t("m02ClassroomsDurationHint")
+          }
+          error={errors.duration}
+          show={showTimes}
         >
           {(props) => (
-            <Input
-              {...props}
-              type="time"
-              step={300}
-              value={value.startTime}
-              onChange={(event) =>
-                onChange({ startTime: event.target.value }, "startTime")
-              }
-            />
-          )}
-        </FormField>
-        <FormField
-          label={t("m02ClassroomsEndTime")}
-          error={errors.endTime}
-          show={show("endTime")}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="time"
-              step={300}
-              min={value.startTime || undefined}
-              value={value.endTime}
-              onChange={(event) =>
-                onChange({ endTime: event.target.value }, "endTime")
-              }
-            />
-          )}
-        </FormField>
-        <FormField
-          label={t("m02ClassroomsTimezoneLabel")}
-          hint={t("m02ClassroomsTimezoneHint")}
-        >
-          {(props) => (
-            <NativeSelect
-              {...props}
-              className="w-full"
-              value={value.timezone}
-              onChange={(event) =>
-                onChange({ timezone: event.target.value }, "timezone")
-              }
-            >
-              {zones.map((zone) => (
-                <NativeSelectOption key={zone} value={zone}>
-                  {timezoneLabel(zone, locale)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <div className="relative">
+              <Input
+                {...props}
+                inputMode="text"
+                autoComplete="off"
+                placeholder={t("m02ClassroomsDurationPlaceholder")}
+                value={value.duration}
+                onChange={(event) =>
+                  onChange({ duration: event.target.value }, "duration")
+                }
+                onBlur={() => {
+                  const parsed = parseDuration(value.duration);
+                  if (parsed !== null && String(parsed) !== value.duration)
+                    onChange({ duration: String(parsed) }, "duration");
+                }}
+                className="pr-14"
+              />
+              <span
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground"
+              >
+                {t("m02ClassroomsMinutesSuffix")}
+              </span>
+            </div>
           )}
         </FormField>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+
+      <div className="grid gap-4 sm:grid-cols-2">
         <FormField
-          label={t("m02ClassroomsStart")}
+          label={
+            <>
+              {t("m02ClassroomsStart")}{" "}
+              <span aria-hidden className="text-destructive">
+                *
+              </span>
+            </>
+          }
           error={errors.expectedStart}
-          show={show("expectedStart") || show("sessions")}
+          show={show("expectedStart")}
         >
           {(props) => (
             <Input
               {...props}
               type="date"
+              required
               value={value.expectedStart}
               onChange={(event) =>
                 onChange({ expectedStart: event.target.value }, "expectedStart")
@@ -176,77 +299,276 @@ export function ScheduleFields({
         </FormField>
         <FormField
           label={t("m02ClassroomsPlannedSessions")}
-          hint={
-            value.sessions && !calculated
-              ? t("m02ClassroomsAutoEndNeeds")
-              : t("m02ClassroomsSessionsHint")
-          }
+          hint={t("m02ClassroomsSessionsOpenHint")}
           error={errors.sessions}
           show={show("sessions")}
         >
           {(props) => (
-            <Input
+            <NumberInput
               {...props}
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={500}
-              placeholder="24"
+              placeholder={t("m02ClassroomsSessionsPlaceholder")}
+              suffix={value.sessions ? t("m02ClassroomsSessionsSuffix") : ""}
               value={value.sessions}
-              onChange={(event) =>
-                onChange(
-                  { sessions: event.target.value.replace(/\D/g, "") },
-                  "sessions",
-                )
-              }
-            />
-          )}
-        </FormField>
-        <FormField
-          label={
-            <span className="flex items-center gap-2">
-              {t("m02ClassroomsEnd")}
-              {canRecalc && (
-                <button
-                  type="button"
-                  onClick={() => onChange({ autoEnd: true }, "expectedEnd")}
-                  className="text-xs font-normal text-primary underline-offset-2 hover:underline"
-                >
-                  {t("m02ClassroomsRecalcEnd")}
-                </button>
-              )}
-            </span>
-          }
-          hint={
-            auto
-              ? t("m02ClassroomsEndAuto")
-              : canRecalc
-                ? t("m02ClassroomsEndManual")
-                : undefined
-          }
-          error={errors.expectedEnd}
-          show={show("expectedEnd") || show("expectedStart")}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              min={value.expectedStart || undefined}
-              value={effectiveEnd}
-              onChange={(event) =>
-                onChange(
-                  { expectedEnd: event.target.value, autoEnd: false },
-                  "expectedEnd",
-                )
-              }
-              className={cn(auto && "border-primary/50 bg-primary/5")}
+              onChange={(sessions) => onChange({ sessions }, "sessions")}
             />
           )}
         </FormField>
       </div>
-      <ScheduleSummary value={value} />
+
+      <div className="text-xs text-muted-foreground">
+        {zoneOpen ? (
+          <FormField
+            className="max-w-sm"
+            label={t("m02ClassroomsTimezoneLabel")}
+            hint={t("m02ClassroomsTimezoneHint")}
+          >
+            {(props) => (
+              <NativeSelect
+                {...props}
+                className="w-full"
+                value={value.timezone}
+                onChange={(event) =>
+                  onChange({ timezone: event.target.value }, "timezone")
+                }
+              >
+                {zones.map((zone) => (
+                  <NativeSelectOption key={zone} value={zone}>
+                    {timezoneLabel(zone, locale)}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            )}
+          </FormField>
+        ) : (
+          <p className="flex flex-wrap items-center gap-1.5">
+            <Globe2 aria-hidden className="size-3.5" />
+            {t("m02ClassroomsTimezoneCurrent", {
+              zone: timezoneLabel(value.timezone, locale),
+            })}
+            <button
+              type="button"
+              className="font-medium text-primary underline-offset-2 hover:underline"
+              aria-expanded={false}
+              onClick={() => setZoneOpen(true)}
+            >
+              {t("m02ClassroomsTimezoneChange")}
+            </button>
+          </p>
+        )}
+      </div>
+
+      <DeliveryFields
+        value={value}
+        onChange={onChange}
+        errors={errors}
+        show={show}
+      />
+
+      <ScheduleBanner value={value} />
     </div>
   );
+}
+
+/** Hình thức học + link học trực tuyến / địa điểm. */
+function DeliveryFields({
+  value,
+  onChange,
+  errors,
+  show,
+}: {
+  value: ScheduleDraft;
+  onChange: (patch: Partial<ScheduleDraft>, field: Field) => void;
+  errors: Errors;
+  show: (field: Field) => boolean;
+}) {
+  const t = useTranslations();
+  const labelId = useId();
+  return (
+    <div className="grid gap-3 rounded-xl border p-4">
+      <div
+        role="radiogroup"
+        aria-labelledby={labelId}
+        className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-center"
+      >
+        <span id={labelId} className="text-sm font-medium">
+          {t("m02ClassroomsMode")}
+        </span>
+        <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
+          {(
+            [
+              ["ONLINE", Video, t("m02ClassroomsOnline")],
+              ["IN_PERSON", MapPin, t("m02ClassroomsInPerson")],
+            ] as const
+          ).map(([mode, Icon, label]) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={value.mode === mode}
+              onClick={() => onChange({ mode }, "mode")}
+              className={cn(
+                "flex min-h-11 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                value.mode === mode
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon aria-hidden className="size-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {value.mode === "ONLINE" ? (
+        <FormField
+          label={t("m02ClassroomsMeetingUrlOnline")}
+          hint={t("m02ClassroomsMeetingUrlHint")}
+          error={errors.meetingUrl}
+          show={show("meetingUrl")}
+        >
+          {(props) => (
+            <UrlInput
+              {...props}
+              value={value.meetingUrl}
+              valid={!errors.meetingUrl}
+              onChange={(meetingUrl) => onChange({ meetingUrl }, "meetingUrl")}
+            />
+          )}
+        </FormField>
+      ) : (
+        <FormField
+          label={t("m02ClassroomsLocation")}
+          hint={t("m02ClassroomsLocationHint")}
+          error={errors.location}
+          show={show("location")}
+          counter={{
+            value: value.location.trim().length,
+            max: M02_LIMITS.locationMax,
+          }}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              autoComplete="street-address"
+              value={value.location}
+              onChange={(event) =>
+                onChange({ location: event.target.value }, "location")
+              }
+            />
+          )}
+        </FormField>
+      )}
+    </div>
+  );
+}
+
+/** Dải tóm tắt cuối bước: ngày kết thúc dự kiến hoặc điều còn thiếu. */
+function ScheduleBanner({ value }: { value: ScheduleDraft }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const day = (date: string) =>
+    new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${date}T00:00:00Z`));
+  let title: string;
+  let detail: string | null = null;
+  if (!value.weekdays.length) {
+    title = t("m02ClassroomsBannerNoDays");
+    detail = t("m02ClassroomsBannerNoDaysHint");
+  } else if (!value.sessions) {
+    title = t("m02ClassroomsBannerOpen");
+    detail = t("m02ClassroomsBannerOpenHint", { weeks: 8 });
+  } else {
+    const plan = plannedSchedule(
+      value.expectedStart,
+      value.weekdays,
+      Number(value.sessions),
+    );
+    title = plan
+      ? t("m02ClassroomsBannerEnds", { date: day(plan.end) })
+      : t("m02ClassroomsBannerNeedStart");
+    detail = plan
+      ? t("m02ClassroomsBannerFirst", {
+          date: day(plan.first),
+          count: Number(value.sessions),
+        })
+      : null;
+  }
+  const lines = scheduleLines(t, locale, scheduleViewFromDraft(value));
+  return (
+    <section
+      aria-live="polite"
+      className="grid gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm"
+    >
+      <p className="font-semibold text-primary">{title}</p>
+      {detail && <p className="text-muted-foreground">{detail}</p>}
+      {lines.length > 0 && (
+        <ul className="grid gap-1">
+          {lines.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex items-start gap-2">
+              <Icon
+                aria-hidden
+                className="mt-0.5 size-4 shrink-0 text-primary"
+              />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Lịch dự kiến đã chuẩn hóa để hiển thị (nháp hoặc lớp đã lưu). */
+export type ScheduleView = {
+  weekdays: number[];
+  startTime: string;
+  endTime: string;
+  /** Giờ bắt đầu riêng theo thứ (nếu có). */
+  dayTimes: Partial<Record<number, string>>;
+  timezone: string;
+  expectedStart: string;
+  expectedEnd: string;
+  sessions: number | null;
+};
+
+export function scheduleViewFromDraft(draft: ScheduleDraft): ScheduleView {
+  const minutes = parseDuration(draft.duration);
+  const end = draft.startTime ? endTimeOf(draft.startTime, minutes) : null;
+  return {
+    weekdays: draft.weekdays,
+    startTime: end ? draft.startTime : "",
+    endTime: end ?? "",
+    dayTimes: draft.perDayTimes
+      ? Object.fromEntries(
+          draft.weekdays.map((day) => [day, startOfDay(draft, day)]),
+        )
+      : {},
+    timezone: draft.timezone,
+    expectedStart: draft.expectedStart,
+    expectedEnd: computedEnd(draft) ?? "",
+    sessions: draft.sessions ? Number(draft.sessions) : null,
+  };
+}
+
+export function scheduleViewFromDetail(detail: ClassDetail): ScheduleView {
+  const dayTimes: Partial<Record<number, string>> = {};
+  for (const [day, time] of Object.entries(detail.plannedDayTimes ?? {}))
+    dayTimes[Number(day)] = time;
+  return {
+    weekdays: detail.plannedWeekdays ?? [],
+    startTime: detail.plannedStartTime ?? "",
+    endTime: detail.plannedEndTime ?? "",
+    dayTimes,
+    timezone: detail.timezone,
+    expectedStart: detail.expectedStart?.slice(0, 10) ?? "",
+    expectedEnd: detail.expectedEnd?.slice(0, 10) ?? "",
+    sessions: detail.plannedSessions ?? null,
+  };
 }
 
 /** Tóm tắt lịch dự kiến bằng lời: thứ học, giờ học, số buổi, khoảng ngày. */
@@ -254,7 +576,7 @@ export function ScheduleSummary({
   value,
   bare = false,
 }: {
-  value: ScheduleDraft;
+  value: ScheduleView;
   /** Không khung, không tiêu đề — dùng bên trong thẻ đã có tiêu đề riêng. */
   bare?: boolean;
 }) {
@@ -317,14 +639,31 @@ export function weekdayNames(
 export function scheduleLines(
   t: Translate,
   locale: string,
-  value: ScheduleDraft,
+  value: ScheduleView,
 ) {
   const lines: { icon: typeof Clock; text: string }[] = [];
-  const effective = withPlannedEnd(value);
   if (value.weekdays.length)
     lines.push({ icon: Repeat, text: weekdayNames(locale, value.weekdays) });
   const minutes = sessionMinutes(value.startTime, value.endTime);
-  if (minutes)
+  const perDay = WEEKDAY_ORDER.filter(
+    (day) => value.weekdays.includes(day) && value.dayTimes[day],
+  );
+  const distinct = new Set(perDay.map((day) => value.dayTimes[day]));
+  if (minutes && distinct.size > 1) {
+    const short = new Intl.DateTimeFormat(locale, {
+      weekday: "short",
+      timeZone: "UTC",
+    });
+    lines.push({
+      icon: Clock,
+      text: `${perDay
+        .map(
+          (day) =>
+            `${short.format(new Date(Date.UTC(2026, 11, 13 + day)))} ${value.dayTimes[day]}`,
+        )
+        .join(", ")} (${t("m02ClassroomsMinutes", { count: minutes })})`,
+    });
+  } else if (minutes)
     lines.push({
       icon: Clock,
       text: `${value.startTime} – ${value.endTime} (${t("m02ClassroomsMinutes", { count: minutes })})`,
@@ -339,17 +678,21 @@ export function scheduleLines(
       year: "numeric",
       timeZone: "UTC",
     }).format(new Date(`${date}T00:00:00Z`));
-  const range = [effective.expectedStart, effective.expectedEnd]
-    .filter(Boolean)
-    .map((date) => day(date))
-    .join(" → ");
-  const sessions = value.sessions
-    ? t("m02ClassroomsSessionsCount", { count: Number(value.sessions) })
-    : "";
-  if (range || sessions)
+  if (value.sessions) {
+    const range = [value.expectedStart, value.expectedEnd]
+      .filter(Boolean)
+      .map((date) => day(date))
+      .join(" → ");
     lines.push({
       icon: CalendarRange,
-      text: [sessions, range].filter(Boolean).join(" · "),
+      text: [t("m02ClassroomsSessionsCount", { count: value.sessions }), range]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  } else if (value.expectedStart)
+    lines.push({
+      icon: InfinityIcon,
+      text: t("m02ClassroomsOpenFrom", { date: day(value.expectedStart) }),
     });
   return lines;
 }

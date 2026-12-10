@@ -2,6 +2,8 @@
 
 Trạng thái: **Đề xuất**, 10/12/2026. Tài liệu phân tích, **không code trong M04**. Chủ dự án quyết định giữ thứ tự milestone của SRS (M04 = lưu trữ, tài liệu, nhật ký; học phí ở M06). Vì Q14 đã đổi hẳn cách tính học phí, tài liệu này ghi trước quy trình vận hành đề xuất cho từng hình thức thu, các quy tắc SRS bị ảnh hưởng và các câu hỏi cần chốt, để thiết kế M06 không phải làm lại.
 
+> **Cập nhật 10/12/2026 — Q15/Q16 của M02:** mục 1 “Hiện trạng” dưới đây mô tả mô hình Q14 cũ. Chủ dự án đã duyệt Q15: còn 5 hình thức `COURSE`/`SESSION`/`HOUR`/`WEEK`/`MONTH`; `PACKAGE` trở thành các gói đóng trước của `SESSION` (bỏ `feePackageSessions`); lớp, lời mời và khoản phải thu có thêm `feePolicy` (trả góp, đóng trước/sau, kỳ hóa đơn, gói giảm giá, gia hạn, buổi vắng, kỳ tháng, hạn đóng) và `feeChoice` (cách đóng của từng học viên). Một số câu hỏi HP-Q ở mục 6 vì thế đã có cấu hình tương ứng — xem [thiết kế M02](m02-thiet-ke-chi-tiet.md) mục 8.10 và Q15. Khi thiết kế M06, đọc mục 8.10 trước, rồi dùng tài liệu này cho phần quy trình vận hành.
+
 Nguồn: `QLLH-SRS-V1.docx` chương 18–19 (`TUITION-001`–`025`, `TRANSFER-009/010/017`), Phụ lục R (R-11, R-12); [thiết kế M02](m02-thiet-ke-chi-tiet.md) Q03, Q14; [thiết kế M03](m03-thiet-ke-chi-tiet.md) 8.6, 8.10, 8.11; mã `dev` tại commit `80692d1`.
 
 ## 1. Hiện trạng

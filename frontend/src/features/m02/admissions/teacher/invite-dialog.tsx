@@ -11,7 +11,12 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
+import type { FeeChoice, FeePolicy } from "@qllh/domain/client";
 import { apiRequest } from "@/lib/api-client";
+import {
+  FeeChoicePicker,
+  hasFeeChoice,
+} from "@/features/m02/tuition/fee-choice";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { InvitationExtraFields } from "./application-detail";
 import { useBulkSummary } from "./bulk-summary";
@@ -170,7 +175,13 @@ export function InviteDialog({
   variant = "default",
   onDone,
 }: {
-  classes: { id: string; label: string; fee: string }[];
+  classes: {
+    id: string;
+    label: string;
+    fee: string;
+    baseFee: string;
+    feePolicy: FeePolicy;
+  }[];
   defaultClassId?: string;
   variant?: "default" | "outline";
   onDone?: () => void;
@@ -187,11 +198,14 @@ export function InviteDialog({
   const existing = useExistingStudents(classId, open);
   // Chưa có học viên nào trong workspace thì chỉ còn cách mời qua email.
   const mode: Mode = existing?.length === 0 ? "email" : chosenMode;
-  const fee = classes.find((row) => row.id === classId)?.fee;
+  const current = classes.find((row) => row.id === classId);
+  const fee = current?.fee;
+  const [choice, setChoice] = useState<FeeChoice | null>(null);
   const filled = rows.filter((row) => row.email.trim()).length;
   const reset = () => {
     setRows([{ key: 0, email: "", name: "" }]);
     setPicked([]);
+    setChoice(null);
   };
   return (
     <>
@@ -239,6 +253,7 @@ export function InviteDialog({
             feeOverride: text("feeOverride") ?? null,
             feeReason: text("feeReason"),
             waitlistBypassReason: text("waitlistBypassReason"),
+            ...(choice ? { feeChoice: choice } : {}),
           };
           const result =
             mode === "existing"
@@ -289,6 +304,7 @@ export function InviteDialog({
               onChange={(event) => {
                 setClassId(event.target.value);
                 setPicked([]);
+                setChoice(null);
               }}
             >
               {classes.map((row) => (
@@ -356,6 +372,22 @@ export function InviteDialog({
             </FieldDescription>
           </fieldset>
         )}
+        {current && hasFeeChoice(current.feePolicy) ? (
+          <Field>
+            <FieldLabel htmlFor="invite-fee-choice">
+              {t("m02TuitionChoiceLabel")}
+            </FieldLabel>
+            <FeeChoicePicker
+              id="invite-fee-choice"
+              className="w-full"
+              policy={current.feePolicy}
+              baseFee={current.baseFee}
+              value={choice}
+              onChange={setChoice}
+            />
+            <FieldDescription>{t("m02TuitionChoiceHint")}</FieldDescription>
+          </Field>
+        ) : null}
         <InvitationExtraFields key={mode} withMessage={mode === "email"} />
       </ActionDialog>
     </>

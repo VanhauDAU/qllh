@@ -720,12 +720,13 @@ enum SeatDisplay {
 }
 
 /// Cách tính học phí của lớp (quyết định chủ dự án 10/12/2026): số tiền là
-/// trọn khóa, mỗi tháng, mỗi buổi hoặc mỗi gói `feePackageSessions` buổi.
+/// trọn khóa, mỗi buổi, mỗi giờ, mỗi tuần hoặc mỗi tháng (Q14/Q15).
 enum FeeUnit {
   COURSE
-  MONTH
   SESSION
-  PACKAGE
+  HOUR
+  WEEK
+  MONTH
 }
 
 enum CompletionMode {
@@ -868,13 +869,15 @@ model Classroom {
   expectedEnd          DateTime?       @db.Date
   baseFee              BigInt          @default(0)
   feeUnit              FeeUnit         @default(COURSE)
-  /// Số buổi mỗi gói; chỉ có khi feeUnit = PACKAGE.
-  feePackageSessions   Int?
+  /// Chính sách thu (Q15), kiểm tra bởi @qllh/domain `checkFeePolicy`; `unit` = feeUnit.
+  feePolicy            Json            @default("{\"unit\":\"COURSE\",\"installment\":{\"mode\":\"MONTHLY\"}}")
   timezone             String          @db.VarChar(64)
   /// Lịch dự kiến (gợi ý cho tuyển sinh; lịch buổi học thật thuộc M03): 0 = Chủ nhật … 6 = Thứ bảy.
   plannedWeekdays      Int[]           @default([])
   plannedStartTime     String?         @db.VarChar(5)
   plannedEndTime       String?         @db.VarChar(5)
+  /// Giờ bắt đầu riêng từng thứ { "1": "18:00" } (Q16); thứ không có dùng plannedStartTime.
+  plannedDayTimes      Json?
   plannedSessions      Int?
   status               ClassStatus     @default(DRAFT)
   admissionStatus      AdmissionStatus @default(NOT_OPEN)
@@ -1070,7 +1073,9 @@ model Invitation {
   message              String?                  @db.VarChar(1000)
   feeSnapshot          BigInt
   feeUnit              FeeUnit                  @default(COURSE)
-  feePackageSessions   Int?
+  /// Bản chụp chính sách thu của lớp và lựa chọn của học viên (bất biến).
+  feePolicy            Json                     @default("{\"unit\":\"COURSE\",\"installment\":{\"mode\":\"MONTHLY\"}}")
+  feeChoice            Json?
   feeReason            String?                  @db.VarChar(1000)
   waitlistBypassReason String?                  @db.VarChar(1000)
   status               InvitationStatus         @default(PENDING)
@@ -1241,7 +1246,8 @@ model Receivable {
   code         String   @db.VarChar(20)
   originalFee  BigInt
   feeUnit      FeeUnit  @default(COURSE)
-  feePackageSessions Int?
+  feePolicy    Json     @default("{\"unit\":\"COURSE\",\"installment\":{\"mode\":\"MONTHLY\"}}")
+  feeChoice    Json?
   currency     String   @default("VND") @db.VarChar(3)
   feeReason    String?  @db.VarChar(1000)
   createdAt    DateTime @default(now()) @db.Timestamptz

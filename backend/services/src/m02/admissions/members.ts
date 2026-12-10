@@ -109,6 +109,7 @@ export async function addStudentsToClass(
                       name: student.user.name,
                       feeOverride: input.feeOverride,
                       feeReason: input.feeReason,
+                      feeChoice: input.feeChoice,
                       waitlistBypassReason: input.waitlistBypassReason,
                     },
                     { actorId: actor.id, requestId: actor.requestId },
