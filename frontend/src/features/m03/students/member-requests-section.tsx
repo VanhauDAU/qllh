@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import type { MemberSectionProps } from "../shared/coming";
 import { studentStatusLabel } from "./status-label";
 
@@ -22,35 +23,27 @@ export function MemberRequestsSection({
   void classId;
   const t = useTranslations();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Request[]>([]);
-  const [memberStatus, setMemberStatus] = useState<string | null>(null);
-  const [kind, setKind] = useState<"PAUSE" | "RETURN" | "WITHDRAW">("PAUSE");
+  // Cache: quay lại tab Yêu cầu hiện ngay rồi làm mới ngầm.
+  const requests = useApiQuery<Request[]>(
+    `/api/m03/me/memberships/${membershipId}/requests`,
+  );
+  const rows = requests.data ?? [];
+  const memberStatus =
+    useApiQuery<{ status: string } | null>(
+      `/api/m03/me/memberships/${membershipId}`,
+    ).data?.status ?? null;
+  // Mặc định theo trạng thái: đang tạm dừng thì xin quay lại, còn lại xin tạm dừng.
+  const [chosenKind, setKind] = useState<Request["kind"] | null>(null);
+  const kind = chosenKind ?? (memberStatus === "PAUSED" ? "RETURN" : "PAUSE");
   const [date, setDate] = useState("");
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   async function load() {
-    const r = await apiRequest<Request[]>(
-      `/api/m03/me/memberships/${membershipId}/requests`,
-    );
-    if (r.ok) setRows(r.data);
-    else setMessage(errorText(r.code));
+    const result = await requests.refetch();
+    if (result.error) setMessage(errorText(result.error.code));
   }
-  useEffect(() => {
-    void apiRequest<Request[]>(
-      `/api/m03/me/memberships/${membershipId}/requests`,
-    ).then((r) => {
-      if (r.ok) setRows(r.data);
-      else setMessage(t("error"));
-    });
-    void apiRequest<{ status: string } | null>(
-      `/api/m03/me/memberships/${membershipId}`,
-    ).then((r) => {
-      if (r.ok) {
-        setMemberStatus(r.data?.status ?? null);
-        setKind(r.data?.status === "PAUSED" ? "RETURN" : "PAUSE");
-      }
-    });
-  }, [membershipId, t]);
+  const status =
+    message || (requests.error && !requests.data ? t("error") : "");
   async function submit() {
     const r = await apiRequest(
       `/api/m03/me/memberships/${membershipId}/requests`,
@@ -73,7 +66,7 @@ export function MemberRequestsSection({
   return (
     <section className="space-y-4">
       <h2 className="text-lg font-semibold">{t("m03StudentsRequests")}</h2>
-      {message && <p role="status">{message}</p>}
+      {status && <p role="status">{status}</p>}
       {memberStatus === "PAUSED" && (
         <p className="rounded-xl border bg-muted p-3 text-sm">
           {t("m03StudentsPausedBanner")}

@@ -30,6 +30,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
@@ -122,8 +123,7 @@ export function ClassCreatePage({
   const router = useRouter();
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const [courses, setCourses] = useState<CourseOption[] | null>(null);
-  const [courseId, setCourseId] = useState("");
+  const [chosenCourseId, setCourseId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ClassDraft>(EMPTY);
   const [touched, setTouched] = useState<Set<Field>>(new Set());
   const [step, setStep] = useState(0);
@@ -134,63 +134,42 @@ export function ClassCreatePage({
   const [done, setDone] = useState(false);
 
   const [source, setSource] = useState<Source>("NEW");
-  const [classes, setClasses] = useState<ClassOption[] | null>(null);
   const [cloneId, setCloneId] = useState("");
   const [copiedFrom, setCopiedFrom] = useState<string | null>(null);
 
-  const [students, setStudents] = useState<ExistingStudent[] | null>(null);
   const [studentIds, setStudentIds] = useState<string[]>([]);
 
-  // Khóa học đang hoạt động; chọn sẵn khóa trong URL nếu hợp lệ.
-  useEffect(() => {
-    let alive = true;
-    void apiRequest<{ items: CourseOption[] }>(
-      "/api/m02/courses?limit=100",
-    ).then((result) => {
-      if (!alive) return;
-      const active = result.ok
-        ? result.data.items.filter((item) => item.status === "ACTIVE")
-        : [];
-      setCourses(active);
-      setCourseId(
-        active.some((item) => item.id === initialCourseId)
-          ? initialCourseId
-          : (active[0]?.id ?? ""),
-      );
-    });
-    return () => {
-      alive = false;
-    };
-  }, [initialCourseId]);
+  // Khóa học đang hoạt động (cache chung với trang Lớp học nên thường hiện
+  // ngay); chọn sẵn khóa trong URL nếu hợp lệ. Lỗi coi như chưa có khóa.
+  const coursesQuery = useApiQuery<{ items: CourseOption[] }>(
+    "/api/m02/courses?limit=100",
+  );
+  const courses = coursesQuery.data
+    ? coursesQuery.data.items.filter((item) => item.status === "ACTIVE")
+    : coursesQuery.isError
+      ? []
+      : null;
+  const courseId =
+    chosenCourseId ??
+    (courses?.some((item) => item.id === initialCourseId)
+      ? initialCourseId
+      : (courses?.[0]?.id ?? ""));
 
   // Danh sách lớp để nhân bản: chỉ tải khi chọn "Nhân bản lớp".
-  useEffect(() => {
-    if (source !== "CLONE" || classes) return;
-    let alive = true;
-    void apiRequest<{ items: ClassOption[] }>(
-      "/api/m02/classes?limit=100&sort=updatedAt",
-    ).then((result) => {
-      if (alive) setClasses(result.ok ? result.data.items : []);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [source, classes]);
+  const classesQuery = useApiQuery<{ items: ClassOption[] }>(
+    "/api/m02/classes?limit=100&sort=updatedAt",
+    { enabled: source === "CLONE" },
+  );
+  const classes =
+    classesQuery.data?.items ?? (classesQuery.isError ? [] : null);
 
   // Học viên có sẵn: tải khi tới bước Học viên.
   const studentsStep = indexOf("students");
-  useEffect(() => {
-    if (reached < studentsStep || students) return;
-    let alive = true;
-    void apiRequest<ExistingStudent[]>("/api/m02/students/addable").then(
-      (result) => {
-        if (alive) setStudents(result.ok ? result.data : []);
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, [reached, studentsStep, students]);
+  const studentsQuery = useApiQuery<ExistingStudent[]>(
+    "/api/m02/students/addable",
+    { enabled: reached >= studentsStep },
+  );
+  const students = studentsQuery.data ?? (studentsQuery.isError ? [] : null);
 
   const effective = withPlannedEnd(draft);
   const errors = validateClassDraft(effective);
