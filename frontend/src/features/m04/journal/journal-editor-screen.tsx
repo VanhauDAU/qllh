@@ -1,0 +1,1225 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  BookOpen,
+  FileText,
+  GraduationCap,
+  LockKeyhole,
+  Paperclip,
+  PenLine,
+} from "lucide-react";
+import { EMPTY_JOURNAL_DOC, type JournalDoc } from "@qllh/domain";
+import { Button } from "@qllh/ui/components/button";
+import { Input } from "@qllh/ui/components/input";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { toast } from "@qllh/ui/components/sonner";
+import { RichTextView } from "@qllh/ui/components/rich-text/rich-text-view";
+import { M04RichTextEditor } from "@/features/m04/shared/rich-text";
+import {
+  DocumentPicker,
+  type PickedVersion,
+} from "@/features/m04/library/document-picker";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
+import { MascotLoader } from "@/features/mascot";
+import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
+import { SectionTabs } from "@/features/portals/shared/section-tabs";
+import { StatusBadge } from "@/features/portals/shared/status-badge";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { useJournalDate, useJournalText } from "./text";
+import "./journal-print.css";
+
+type Word = {
+  key: string;
+  hanzi: string;
+  pinyin: string | null;
+  meaning: string | null;
+  partOfSpeech: string | null;
+  example: string | null;
+  exampleMeaning: string | null;
+};
+type Grammar = {
+  key: string;
+  title: string;
+  structure: string | null;
+  explanation: string | null;
+  examples: Array<{ text: string; meaning: string | null }>;
+};
+type Draft = {
+  title: string;
+  summary: string | null;
+  objectives: string | null;
+  body: JournalDoc;
+  keyPoints: string | null;
+  review: string | null;
+  vocabulary: Word[];
+  grammar: Grammar[];
+};
+type Attachment = {
+  kind: "DOCUMENT" | "VOCAB_AUDIO";
+  versionId: string;
+  caption: string | null;
+  position: number;
+  vocabKey: string | null;
+  id?: string;
+};
+type Revision = Draft & {
+  id: string;
+  version: number;
+  attachments: Attachment[];
+};
+type PrivateNote = {
+  version: number;
+  evaluation: string | null;
+  uncovered: string | null;
+  difficulty: string | null;
+  improvement: string | null;
+  nextPlan: string | null;
+  other: string | null;
+  objectiveStatus: "NOT_ASSESSED" | "DONE" | "PARTIAL" | "NOT_DONE";
+};
+type Journal = {
+  id: string;
+  code: string;
+  status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED";
+  version: number;
+  scheduledPublishAt: string | null;
+  everPublished: boolean;
+  lesson: { code: string; startsAt: string; status: string; timezone: string };
+  classroom: { name: string; status: string };
+  draftRevision: Revision | null;
+  publishedRevision: Revision | null;
+  privateNote: PrivateNote | null;
+};
+const EMPTY: Draft = {
+  title: "",
+  summary: null,
+  objectives: null,
+  body: EMPTY_JOURNAL_DOC,
+  keyPoints: null,
+  review: null,
+  vocabulary: [],
+  grammar: [],
+};
+const PRIVATE: PrivateNote = {
+  version: 0,
+  evaluation: null,
+  uncovered: null,
+  difficulty: null,
+  improvement: null,
+  nextPlan: null,
+  other: null,
+  objectiveStatus: "NOT_ASSESSED",
+};
+const newKey = () => crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+
+export function JournalEditorScreen({ journalId }: { journalId: string }) {
+  const t = useJournalText();
+  const date = useJournalDate();
+  const errorText = useErrorText();
+  const idem = useIdempotencyKey();
+  const router = useRouter();
+  const tab = useSearchParams().get("tab") ?? "noi-dung";
+  const query = useApiQuery<Journal>(
+    `/api/m04/journals/${encodeURIComponent(journalId)}`,
+  );
+  const row = query.data;
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [note, setNote] = useState<PrivateNote>(PRIVATE);
+  const [draftVersion, setDraftVersion] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [saveState, setSaveState] = useState<
+    "saved" | "saving" | "error" | "stale"
+  >("saved");
+  const [preview, setPreview] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [previewMobile, setPreviewMobile] = useState(false);
+  const lessonChoices = useApiQuery<
+    Array<{
+      id: string;
+      code: string;
+      classroom: { name: string };
+      journal: { id: string } | null;
+    }>
+  >(copyOpen ? "/api/m04/journals" : null);
+  const [notify, setNotify] = useState(true);
+  const [shareIds, setShareIds] = useState<string[]>([]);
+  const [changeNote, setChangeNote] = useState("");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [newWord, setNewWord] = useState("");
+  const [newGrammar, setNewGrammar] = useState("");
+  const generation = useRef(0);
+  const saving = useRef(false);
+
+  useEffect(() => {
+    if (!row) return;
+    const revision = row.draftRevision ?? row.publishedRevision;
+    if (revision) {
+      setDraft({
+        title: revision.title,
+        summary: revision.summary,
+        objectives: revision.objectives,
+        body: revision.body,
+        keyPoints: revision.keyPoints,
+        review: revision.review,
+        vocabulary: revision.vocabulary,
+        grammar: revision.grammar,
+      });
+      setAttachments(revision.attachments);
+      setDraftVersion(row.draftRevision?.version ?? 0);
+    }
+    setNote(row.privateNote ?? PRIVATE);
+    generation.current = 0;
+    setDirty(false);
+    setSaveState("saved");
+  }, [row]);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = t("leave");
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty, t]);
+
+  const change = useCallback((patch: Partial<Draft>) => {
+    setDraft((current) => ({ ...current, ...patch }));
+    generation.current++;
+    setDirty(true);
+    setSaveState("saving");
+  }, []);
+
+  function addWord() {
+    if (!newWord.trim()) return;
+    change({
+      vocabulary: [
+        ...draft.vocabulary,
+        {
+          key: newKey(),
+          hanzi: newWord.trim(),
+          pinyin: null,
+          meaning: null,
+          partOfSpeech: null,
+          example: null,
+          exampleMeaning: null,
+        },
+      ],
+    });
+    setNewWord("");
+  }
+  function addGrammar() {
+    if (!newGrammar.trim()) return;
+    change({
+      grammar: [
+        ...draft.grammar,
+        {
+          key: newKey(),
+          title: newGrammar.trim(),
+          structure: null,
+          explanation: null,
+          examples: [],
+        },
+      ],
+    });
+    setNewGrammar("");
+  }
+
+  const save = useCallback(async () => {
+    if (!row?.draftRevision || saving.current) return false;
+    saving.current = true;
+    const before = generation.current;
+    setSaveState("saving");
+    const result = await apiRequest<{ version: number }>(
+      `/api/m04/journals/${journalId}/draft`,
+      {
+        method: "PUT",
+        body: {
+          expectedVersion: draftVersion,
+          draft,
+          attachments,
+          ...(row.classroom.status === "COMPLETED" ? { correctionReason } : {}),
+        },
+      },
+    );
+    saving.current = false;
+    if (!result.ok) {
+      setSaveState(result.code === "JOURNAL_DRAFT_STALE" ? "stale" : "error");
+      if (result.code !== "JOURNAL_DRAFT_STALE")
+        toast.error(errorText(result.code));
+      return false;
+    }
+    setDraftVersion(result.data.version);
+    if (generation.current === before) {
+      setDirty(false);
+      setSaveState("saved");
+    }
+    return true;
+  }, [
+    row,
+    journalId,
+    draftVersion,
+    draft,
+    attachments,
+    correctionReason,
+    errorText,
+  ]);
+
+  useEffect(() => {
+    if (!dirty || !row?.draftRevision || saveState === "stale") return;
+    const timer = window.setTimeout(() => void save(), 3000);
+    return () => window.clearTimeout(timer);
+  }, [dirty, draft, attachments, row, saveState, save]);
+
+  async function publish() {
+    if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
+    if (dirty && !(await save()))
+      return { ok: false as const, code: "JOURNAL_DRAFT_STALE" };
+    const body = {
+      expectedVersion: row.version,
+      confirmShareVersionIds: shareIds,
+      notify,
+      changeNote,
+      ...(row.classroom.status === "COMPLETED" ? { correctionReason } : {}),
+    };
+    const result = await apiRequest<{ id: string }>(
+      `/api/m04/journals/${journalId}/publish`,
+      {
+        method: "POST",
+        body,
+        idempotencyKey: idem.keyFor({ journalId, body }),
+      },
+    );
+    if (!result.ok) {
+      if (result.code === "SHARES_CONFIRMATION_REQUIRED") {
+        setShareIds((result.details?.versionIds as string[]) ?? []);
+      }
+      return result;
+    }
+    setPublishOpen(false);
+    setShareIds([]);
+    await query.refetch();
+    return result;
+  }
+
+  async function startEdit() {
+    if (!row) return;
+    const result = await apiRequest(`/api/m04/journals/${journalId}/edit`, {
+      method: "POST",
+      body: { expectedVersion: row.version },
+    });
+    if (!result.ok) {
+      toast.error(errorText(result.code));
+      return;
+    }
+    await query.refetch();
+  }
+
+  async function saveNote() {
+    const result = await apiRequest(
+      `/api/m04/journals/${journalId}/private-note`,
+      { method: "PUT", body: { ...note, expectedVersion: note.version } },
+    );
+    if (!result.ok) {
+      toast.error(errorText(result.code));
+      return;
+    }
+    toast.success(t("saved"));
+    await query.refetch();
+  }
+
+  if (query.isPending) return <MascotLoader active />;
+  if (query.isError || !row)
+    return (
+      <EmptyState
+        title={t("error")}
+        description={
+          <Button onClick={() => void query.refetch()}>{t("retry")}</Button>
+        }
+      />
+    );
+  const isEditable = Boolean(row.draftRevision);
+  const sections = [
+    { id: "noi-dung", label: t("content"), icon: BookOpen },
+    { id: "tu-vung", label: t("vocabulary"), icon: GraduationCap },
+    { id: "ngu-phap", label: t("grammar"), icon: PenLine },
+    { id: "tai-lieu", label: t("documents"), icon: Paperclip },
+    {
+      id: "bai-tap",
+      label: t("assignments"),
+      icon: FileText,
+      badge: t("coming"),
+    },
+    { id: "ghi-chu", label: t("privateNote"), icon: LockKeyhole },
+  ];
+  const statusLabel = row.scheduledPublishAt
+    ? t("scheduled")
+    : row.status === "PUBLISHED"
+      ? t("published")
+      : row.status === "UNPUBLISHED"
+        ? t("unpublished")
+        : t("draft");
+  return (
+    <div className="min-w-0 pb-36 sm:pb-0">
+      <div className="sticky top-0 z-20 -mx-4 mb-5 border-b bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+            <p className="text-xs text-muted-foreground">
+              {row.classroom.name} · {row.lesson.code} ·{" "}
+              {date(row.lesson.startsAt, true, row.lesson.timezone)}
+            </p>
+            <div className="flex items-center gap-2">
+              <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">
+                {draft.title || row.code}
+              </h1>
+              <StatusBadge status={row.status} label={statusLabel} />
+            </div>
+          </div>
+          <span aria-live="polite" className="text-xs text-muted-foreground">
+            {saveState === "saving"
+              ? t("saving")
+              : saveState === "saved"
+                ? t("saved")
+                : saveState === "stale"
+                  ? t("stale")
+                  : t("saveFailed")}
+          </span>
+          {saveState === "stale" ? (
+            <Button variant="outline" onClick={() => void query.refetch()}>
+              {t("reload")}
+            </Button>
+          ) : saveState === "error" ? (
+            <Button variant="outline" onClick={() => void save()}>
+              {t("retry")}
+            </Button>
+          ) : null}
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? t("closePreview") : t("preview")}
+          </Button>
+          {isEditable && (
+            <Button
+              className="hidden min-h-11 sm:inline-flex"
+              onClick={() => setPublishOpen(true)}
+            >
+              {t("publish")}
+            </Button>
+          )}
+          <details className="relative">
+            <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm">
+              {t("more")}
+            </summary>
+            <div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-lg border bg-popover p-1 shadow-lg">
+              {!isEditable && (
+                <Button variant="ghost" onClick={() => void startEdit()}>
+                  {t("edit")}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={() => setHistoryOpen(true)}>
+                {t("history")}
+              </Button>
+              <Button variant="ghost" onClick={() => setTemplateOpen(true)}>
+                {t("saveTemplate")}
+              </Button>
+              <Button variant="ghost" onClick={() => setCopyOpen(true)}>
+                {t("copyTo")}
+              </Button>
+              <Button variant="ghost" onClick={() => window.print()}>
+                {t("print")}
+              </Button>
+              {!row.everPublished && (
+                <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
+                  {t("delete")}
+                </Button>
+              )}
+              {row.status === "PUBLISHED" && (
+                <Button variant="ghost" onClick={() => setUnpublishOpen(true)}>
+                  {t("unpublish")}
+                </Button>
+              )}
+            </div>
+          </details>
+        </div>
+      </div>
+      {preview ? (
+        <DataPanel
+          title={t("studentPreview")}
+          className={`mx-auto ${previewMobile ? "max-w-[390px]" : "max-w-3xl"}`}
+        >
+          <div className="space-y-5 p-5">
+            <Button
+              variant="outline"
+              className="print:hidden"
+              onClick={() => setPreviewMobile(!previewMobile)}
+            >
+              {previewMobile ? t("desktop") : t("mobile")}
+            </Button>
+            <h2 className="text-2xl font-semibold">{draft.title}</h2>
+            {draft.summary && <p>{draft.summary}</p>}
+            {draft.objectives && (
+              <p className="whitespace-pre-wrap">{draft.objectives}</p>
+            )}
+            <RichTextView content={draft.body} resolveImageSrc={() => null} />
+            {draft.vocabulary.length > 0 && (
+              <section>
+                <h3 className="font-semibold">{t("vocabulary")}</h3>
+                <ul>
+                  {draft.vocabulary.map((item) => (
+                    <li key={item.key}>
+                      {item.hanzi} · {item.pinyin} · {item.meaning}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {draft.grammar.length > 0 && (
+              <section>
+                <h3 className="font-semibold">{t("grammar")}</h3>
+                <ul>
+                  {draft.grammar.map((item) => (
+                    <li key={item.key}>{item.title}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </DataPanel>
+      ) : (
+        <>
+          <SectionTabs
+            tabs={sections}
+            active={sections.some((item) => item.id === tab) ? tab : "noi-dung"}
+            label={t("title")}
+            variant="pills"
+            shallow
+          />
+          <DataPanel
+            title={
+              sections.find((item) => item.id === tab)?.label ?? t("content")
+            }
+          >
+            <div className="grid gap-5 p-4 sm:p-6">
+              {tab === "noi-dung" && (
+                <>
+                  <Field
+                    label={t("titleField")}
+                    value={draft.title}
+                    onChange={(v) => change({ title: v })}
+                    disabled={!isEditable}
+                  />
+                  <Area
+                    label={t("summary")}
+                    value={draft.summary}
+                    onChange={(v) => change({ summary: v })}
+                    disabled={!isEditable}
+                  />
+                  <Area
+                    label={t("objectivesField")}
+                    value={draft.objectives}
+                    onChange={(v) => change({ objectives: v })}
+                    disabled={!isEditable}
+                  />
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-medium">{t("body")}</h3>
+                    {isEditable ? (
+                      <M04RichTextEditor
+                        value={draft.body}
+                        onChange={(body) => change({ body })}
+                        resolveImageSrc={() => null}
+                      />
+                    ) : (
+                      <RichTextView
+                        content={draft.body}
+                        resolveImageSrc={() => null}
+                      />
+                    )}
+                  </div>
+                  <Area
+                    label={t("keyPoints")}
+                    value={draft.keyPoints}
+                    onChange={(v) => change({ keyPoints: v })}
+                    disabled={!isEditable}
+                  />
+                  <Area
+                    label={t("review")}
+                    value={draft.review}
+                    onChange={(v) => change({ review: v })}
+                    disabled={!isEditable}
+                  />
+                </>
+              )}
+              {tab === "tu-vung" && (
+                <>
+                  <div className="grid gap-3">
+                    {draft.vocabulary.map((word, index) => (
+                      <div
+                        key={word.key}
+                        className="grid grid-cols-1 gap-2 rounded-xl border p-3 sm:grid-cols-3"
+                      >
+                        <Field
+                          label={t("hanzi")}
+                          value={word.hanzi}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index ? { ...item, hanzi: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("pinyin")}
+                          value={word.pinyin ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index ? { ...item, pinyin: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("meaning")}
+                          value={word.meaning ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index ? { ...item, meaning: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("partOfSpeech")}
+                          value={word.partOfSpeech ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index
+                                  ? { ...item, partOfSpeech: v }
+                                  : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("example")}
+                          value={word.example ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index ? { ...item, example: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("exampleMeaning")}
+                          value={word.exampleMeaning ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              vocabulary: draft.vocabulary.map((item, i) =>
+                                i === index
+                                  ? { ...item, exampleMeaning: v }
+                                  : item,
+                              ),
+                            })
+                          }
+                        />
+                        {isEditable && (
+                          <Button
+                            variant="ghost"
+                            className="justify-self-start"
+                            onClick={() =>
+                              change({
+                                vocabulary: draft.vocabulary.filter(
+                                  (item) => item.key !== word.key,
+                                ),
+                              })
+                            }
+                          >
+                            {t("removeRow")}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {isEditable && (
+                    <div className="flex flex-wrap gap-2">
+                      <label className="min-w-0 flex-1">
+                        <span className="sr-only">{t("hanzi")}</span>
+                        <Input
+                          value={newWord}
+                          onChange={(e) => setNewWord(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addWord();
+                            }
+                          }}
+                          placeholder={t("hanzi")}
+                          className="min-h-11"
+                        />
+                      </label>
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={addWord}
+                      >
+                        {t("addWord")}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+              {tab === "ngu-phap" && (
+                <>
+                  <div className="grid gap-3">
+                    {draft.grammar.map((grammar, index) => (
+                      <div
+                        key={grammar.key}
+                        className="grid gap-2 rounded-xl border p-3"
+                      >
+                        <Field
+                          label={t("grammarTitle")}
+                          value={grammar.title}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              grammar: draft.grammar.map((item, i) =>
+                                i === index ? { ...item, title: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Field
+                          label={t("structure")}
+                          value={grammar.structure ?? ""}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              grammar: draft.grammar.map((item, i) =>
+                                i === index ? { ...item, structure: v } : item,
+                              ),
+                            })
+                          }
+                        />
+                        <Area
+                          label={t("explanation")}
+                          value={grammar.explanation}
+                          disabled={!isEditable}
+                          onChange={(v) =>
+                            change({
+                              grammar: draft.grammar.map((item, i) =>
+                                i === index
+                                  ? { ...item, explanation: v }
+                                  : item,
+                              ),
+                            })
+                          }
+                        />
+                        {isEditable && (
+                          <Button
+                            variant="ghost"
+                            className="justify-self-start"
+                            onClick={() =>
+                              change({
+                                grammar: draft.grammar.filter(
+                                  (item) => item.key !== grammar.key,
+                                ),
+                              })
+                            }
+                          >
+                            {t("removeRow")}
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  {isEditable && (
+                    <div className="flex flex-wrap gap-2">
+                      <label className="min-w-0 flex-1">
+                        <span className="sr-only">{t("grammarTitle")}</span>
+                        <Input
+                          value={newGrammar}
+                          onChange={(e) => setNewGrammar(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addGrammar();
+                            }
+                          }}
+                          placeholder={t("grammarTitle")}
+                          className="min-h-11"
+                        />
+                      </label>
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={addGrammar}
+                      >
+                        {t("addGrammar")}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+              {tab === "tai-lieu" && (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {attachments.length
+                      ? t("publishConfirm")
+                      : t("noDocuments")}
+                  </p>
+                  {attachments.map((item) => (
+                    <div
+                      key={item.versionId}
+                      className="rounded-lg border p-3 text-sm"
+                    >
+                      {item.caption || item.versionId}
+                    </div>
+                  ))}
+                  {isEditable && (
+                    <Button variant="outline" onClick={() => setPicker(true)}>
+                      {t("chooseDocument")}
+                    </Button>
+                  )}
+                </>
+              )}
+              {tab === "bai-tap" && (
+                <EmptyState title={t("coming")} mascot="empty" />
+              )}
+              {tab === "ghi-chu" && (
+                <div className="rounded-xl border bg-muted/40 p-4">
+                  <div className="mb-4 flex items-start gap-2">
+                    <LockKeyhole className="size-5 text-primary" />
+                    <div>
+                      <h3 className="font-semibold">{t("privateNote")}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        {t("privateHint")}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid gap-4">
+                    <label className="grid gap-1 text-sm font-medium">
+                      {t("objectives")}
+                      <select
+                        value={note.objectiveStatus}
+                        onChange={(e) =>
+                          setNote({
+                            ...note,
+                            objectiveStatus: e.target
+                              .value as PrivateNote["objectiveStatus"],
+                          })
+                        }
+                        className="min-h-11 rounded-md border bg-background px-3"
+                      >
+                        <option value="NOT_ASSESSED">{t("notAssessed")}</option>
+                        <option value="DONE">{t("done")}</option>
+                        <option value="PARTIAL">{t("partial")}</option>
+                        <option value="NOT_DONE">{t("notDone")}</option>
+                      </select>
+                    </label>
+                    {(
+                      [
+                        "evaluation",
+                        "uncovered",
+                        "difficulty",
+                        "improvement",
+                        "nextPlan",
+                        "other",
+                      ] as const
+                    ).map((key) => (
+                      <Area
+                        key={key}
+                        label={t(key)}
+                        value={note[key]}
+                        onChange={(v) => setNote({ ...note, [key]: v })}
+                      />
+                    ))}
+                    <Button
+                      className="justify-self-start min-h-11"
+                      onClick={() => void saveNote()}
+                    >
+                      {t("savePrivate")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </DataPanel>
+        </>
+      )}
+      {isEditable && (
+        <div className="fixed inset-x-0 bottom-20 z-20 border-t bg-background p-3 sm:hidden">
+          <Button
+            className="min-h-11 w-full"
+            onClick={() => setPublishOpen(true)}
+          >
+            {t("publish")}
+          </Button>
+        </div>
+      )}
+      <article data-journal-print className="hidden print:block">
+        <p className="text-sm">
+          {row.classroom.name} · {row.lesson.code} ·{" "}
+          {date(row.lesson.startsAt, true, row.lesson.timezone)}
+        </p>
+        <h1 className="my-4 text-2xl font-semibold">{draft.title}</h1>
+        {draft.summary && <p className="mb-4">{draft.summary}</p>}
+        {draft.objectives && (
+          <section className="mb-5">
+            <h2 className="font-semibold">{t("objectives")}</h2>
+            <p className="whitespace-pre-wrap">{draft.objectives}</p>
+          </section>
+        )}
+        <RichTextView content={draft.body} resolveImageSrc={() => null} />
+        {draft.keyPoints && (
+          <section className="mt-5">
+            <h2 className="font-semibold">{t("keyPoints")}</h2>
+            <p className="whitespace-pre-wrap">{draft.keyPoints}</p>
+          </section>
+        )}
+        {draft.review && (
+          <section className="mt-5">
+            <h2 className="font-semibold">{t("review")}</h2>
+            <p className="whitespace-pre-wrap">{draft.review}</p>
+          </section>
+        )}
+        {draft.vocabulary.length > 0 && (
+          <section className="mt-5">
+            <h2 className="font-semibold">{t("vocabulary")}</h2>
+            <ul>
+              {draft.vocabulary.map((item) => (
+                <li key={item.key}>
+                  {item.hanzi} · {item.pinyin} · {item.meaning}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {draft.grammar.length > 0 && (
+          <section className="mt-5">
+            <h2 className="font-semibold">{t("grammar")}</h2>
+            <ul>
+              {draft.grammar.map((item) => (
+                <li key={item.key}>
+                  {item.title} · {item.structure}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {attachments.length > 0 && (
+          <section className="mt-5">
+            <h2 className="font-semibold">{t("attachments")}</h2>
+            <ul>
+              {attachments.map((item) => (
+                <li key={item.versionId}>{item.caption || item.versionId}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </article>
+      <DocumentPicker
+        open={picker}
+        onOpenChange={setPicker}
+        multiple
+        onPick={(versions: PickedVersion[]) => {
+          setAttachments([
+            ...attachments,
+            ...versions.map((item, index) => ({
+              kind: "DOCUMENT" as const,
+              versionId: item.versionId,
+              caption: item.name,
+              position: attachments.length + index,
+              vocabKey: null,
+            })),
+          ]);
+          generation.current++;
+          setDirty(true);
+        }}
+      />
+      <ActionDialog
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        title={t("publish")}
+        description={t("publishConfirm")}
+        submitLabel={t("publish")}
+        reason={false}
+        onSubmit={publish}
+      >
+        <ul className="space-y-1 text-sm">
+          {attachments.map((item) => (
+            <li key={item.versionId}>• {item.caption || item.versionId}</li>
+          ))}
+        </ul>
+        {shareIds.length > 0 && (
+          <p className="text-sm text-primary">
+            {t("publishConfirm")} ({shareIds.length})
+          </p>
+        )}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(e) => setNotify(e.target.checked)}
+          />
+          {t("notify")}
+        </label>
+        {row.everPublished && (
+          <Area
+            label={t("changeNote")}
+            value={changeNote}
+            onChange={setChangeNote}
+          />
+        )}
+        {row.classroom.status === "COMPLETED" && (
+          <Area
+            label={t("correctionReason")}
+            value={correctionReason}
+            onChange={setCorrectionReason}
+          />
+        )}
+      </ActionDialog>
+      <ActionDialog
+        open={unpublishOpen}
+        onOpenChange={setUnpublishOpen}
+        title={t("unpublish")}
+        description={t("unpublishHint")}
+        submitLabel={t("unpublish")}
+        destructive
+        onSubmit={async (form) => {
+          const result = await apiRequest(
+            `/api/m04/journals/${journalId}/unpublish`,
+            {
+              method: "POST",
+              body: {
+                expectedVersion: row.version,
+                reason: form.get("reason"),
+              },
+            },
+          );
+          if (result.ok) await query.refetch();
+          return result;
+        }}
+      />
+      <ActionDialog
+        open={templateOpen}
+        onOpenChange={setTemplateOpen}
+        title={t("saveTemplate")}
+        submitLabel={t("saveTemplate")}
+        reason={false}
+        onSubmit={(form) =>
+          apiRequest("/api/m04/journal-templates", {
+            method: "POST",
+            body: { name: String(form.get("name")), draft },
+          })
+        }
+      >
+        <label className="grid gap-1 text-sm font-medium">
+          {t("templateName")}
+          <Input
+            name="name"
+            minLength={1}
+            maxLength={100}
+            required
+            className="min-h-11"
+          />
+        </label>
+      </ActionDialog>
+      <ActionDialog
+        open={copyOpen}
+        onOpenChange={setCopyOpen}
+        title={t("copyTo")}
+        submitLabel={t("copyTo")}
+        reason={false}
+        onSubmit={async (form) => {
+          const body = { targetLessonId: String(form.get("targetLessonId")) };
+          const result = await apiRequest<{ id: string }>(
+            `/api/m04/journals/${journalId}/copy`,
+            {
+              method: "POST",
+              body,
+              idempotencyKey: idem.keyFor({ journalId, body }),
+            },
+          );
+          if (result.ok) router.push(`/giaovien/nhat-ky/${result.data.id}`);
+          return result;
+        }}
+      >
+        <label className="grid gap-1 text-sm font-medium">
+          {t("selectTarget")}
+          <select
+            name="targetLessonId"
+            required
+            className="min-h-11 rounded-md border bg-background px-3"
+          >
+            {(lessonChoices.data ?? [])
+              .filter((item) => !item.journal)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.code} · {item.classroom.name}
+                </option>
+              ))}
+          </select>
+        </label>
+      </ActionDialog>
+      <ActionDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={t("delete")}
+        description={t("deleteHint")}
+        submitLabel={t("delete")}
+        destructive
+        reason={false}
+        onSubmit={async () => {
+          const result = await apiRequest(`/api/m04/journals/${journalId}`, {
+            method: "DELETE",
+            body: { expectedVersion: row.version },
+          });
+          if (result.ok) router.push("/giaovien/nhat-ky");
+          return result;
+        }}
+      />
+      {historyOpen && (
+        <History
+          journalId={journalId}
+          canRestore={!row.draftRevision}
+          onClose={() => setHistoryOpen(false)}
+          onRestore={async (revisionId) => {
+            const result = await apiRequest(
+              `/api/m04/journals/${journalId}/revisions/${revisionId}/restore`,
+              { method: "POST", body: { expectedVersion: row.version } },
+            );
+            if (!result.ok) {
+              toast.error(errorText(result.code));
+              return;
+            }
+            setHistoryOpen(false);
+            await query.refetch();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="grid gap-1 text-sm font-medium">
+      {label}
+      <Input
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="min-h-11"
+      />
+    </label>
+  );
+}
+function Area({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: string | null;
+  onChange(value: string): void;
+  disabled?: boolean;
+}) {
+  return (
+    <label className="grid gap-1 text-sm font-medium">
+      {label}
+      <Textarea
+        value={value ?? ""}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        rows={3}
+      />
+    </label>
+  );
+}
+function History({
+  journalId,
+  canRestore,
+  onRestore,
+  onClose,
+}: {
+  journalId: string;
+  canRestore: boolean;
+  onRestore(revisionId: string): Promise<void>;
+  onClose(): void;
+}) {
+  const t = useJournalText();
+  const date = useJournalDate();
+  const query = useApiQuery<
+    Array<{ id: string; number: number; title: string; publishedAt: string }>
+  >(`/api/m04/journals/${journalId}/revisions`);
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("history")}
+    >
+      <DataPanel title={t("history")} className="w-full max-w-lg bg-background">
+        <div className="max-h-[60vh] overflow-y-auto p-4">
+          {query.data?.map((item) => (
+            <div
+              key={item.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-b py-3 text-sm"
+            >
+              <p>
+                {item.title} · {date(item.publishedAt, true)}
+              </p>
+              {canRestore && (
+                <Button
+                  variant="outline"
+                  className="min-h-11"
+                  onClick={() => void onRestore(item.id)}
+                >
+                  {t("restoreDraft")}
+                </Button>
+              )}
+            </div>
+          ))}
+          {query.isPending && <MascotLoader active />}
+        </div>
+        <div className="border-t p-3 text-right">
+          <Button onClick={onClose}>{t("cancel")}</Button>
+        </div>
+      </DataPanel>
+    </div>
+  );
+}

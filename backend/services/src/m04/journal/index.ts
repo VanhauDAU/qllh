@@ -1,0 +1,1232 @@
+/** Nhật ký buổi học M04. Mọi lệnh ghi chạy trong transaction tenant. */
+import type { Prisma } from "@qllh/database";
+import {
+  EMPTY_JOURNAL_DOC,
+  type JournalDraft,
+  type M04Event,
+  journalCreateSchema,
+  journalDraftCommandSchema,
+  journalIdSchema,
+  journalNoteSchema,
+  journalPublishSchema,
+  journalScheduleSchema,
+  journalUnpublishSchema,
+} from "@qllh/domain";
+import { z } from "zod";
+import {
+  withIdempotency,
+  writeAudit,
+  writeOutbox,
+  type IdempotencyOptions,
+  type M01Actor,
+} from "../../m01/shared";
+import { registerLessonHook } from "../../m03/shared/lesson-hooks";
+import { registerCompletionEffect } from "../../m02/shared/completion";
+import {
+  assertPublishableContent,
+  assertVersionsReady,
+  collectImageIds,
+  dbNow,
+  ensureClassShares,
+  extractSearchText,
+  listUnsharedVersions,
+  m04Error,
+  M04_EVENTS,
+  mapM04TriggerViolation,
+  mapM04UniqueViolation,
+  measureLimits,
+  memberJournalById,
+  memberJournals,
+  nextJournalCode,
+  normalizeJournalContent,
+  parseJournalDraft,
+  recordCompletionMaterial,
+  registerPurposeGuard,
+  revisionToDraft,
+  studentReadTransaction,
+  syncRevisionImages,
+  teacherTransaction,
+} from "../shared";
+
+type Tx = Prisma.TransactionClient;
+const json = (value: unknown) => value as Prisma.InputJsonValue;
+const emptyDraft: JournalDraft = {
+  title: "",
+  summary: null,
+  objectives: null,
+  body: EMPTY_JOURNAL_DOC,
+  keyPoints: null,
+  review: null,
+  vocabulary: [],
+  grammar: [],
+};
+
+function parseDraft(raw: unknown) {
+  const parsed = parseJournalDraft(raw);
+  if (!parsed.ok)
+    throw m04Error("JOURNAL_CONTENT_INVALID", { issues: parsed.error.issues });
+  if (parsed.issues.length)
+    throw m04Error("JOURNAL_LIMIT", { issues: parsed.issues });
+  return parsed;
+}
+
+async function event(
+  tx: Tx,
+  actor: M01Actor,
+  workspaceId: string,
+  journalId: string,
+  type: M04Event,
+  version: number,
+  payload: Record<string, unknown> = {},
+  dedupeEntityId = journalId,
+) {
+  await writeAudit(tx, {
+    actorId: actor.id,
+    action: type,
+    targetType: "Journal",
+    targetId: journalId,
+    workspaceId,
+    after: { version },
+    requestId: actor.requestId,
+  });
+  await writeOutbox(tx, {
+    type,
+    dedupeKey: `${type}:${dedupeEntityId}:${version}`,
+    payload: { workspaceId, journalId, ...payload },
+  });
+}
+
+async function lockedJournal(tx: Tx, workspaceId: string, journalId: string) {
+  await tx.$queryRaw`SELECT id FROM "Journal" WHERE id = ${journalId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+  const row = await tx.journal.findFirst({
+    where: { id: journalId, workspaceId },
+    include: {
+      lesson: {
+        select: { status: true, startsAt: true, code: true, classId: true },
+      },
+      classroom: { select: { status: true, name: true } },
+      draftRevision: { include: { attachments: true } },
+      publishedRevision: { include: { attachments: true } },
+      privateNote: true,
+    },
+  });
+  if (!row) throw m04Error("JOURNAL_NOT_FOUND");
+  return row;
+}
+
+export async function createJournal(
+  actor: M01Actor,
+  lessonId: string,
+  raw: unknown = {},
+  options?: IdempotencyOptions,
+) {
+  journalIdSchema.parse(lessonId);
+  const input = journalCreateSchema.parse(raw);
+  try {
+    return await withIdempotency(
+      {
+        actorId: actor.id,
+        operation: "m04.journal.create",
+        key: options?.idempotencyKey,
+        payload: { lessonId, input },
+      },
+      (guard) =>
+        teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+          guard(tx, async () => {
+            const lesson = await tx.lesson.findFirst({
+              where: { workspaceId, id: lessonId },
+              include: { classroom: { select: { status: true } } },
+            });
+            if (!lesson) throw m04Error("JOURNAL_NOT_FOUND");
+            if (
+              lesson.status === "CANCELLED" ||
+              lesson.classroom.status === "COMPLETED"
+            )
+              throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+                reasons: ["LESSON_OR_CLASS_CLOSED"],
+              });
+            if (
+              await tx.journal.findFirst({ where: { workspaceId, lessonId } })
+            )
+              throw m04Error("JOURNAL_EXISTS");
+            let content = emptyDraft;
+            let copiedAttachments: Array<{
+              kind: "DOCUMENT" | "VOCAB_AUDIO";
+              versionId: string;
+              caption: string | null;
+              position: number;
+              vocabKey: string | null;
+            }> = [];
+            if (input.templateId) {
+              const template = await tx.journalTemplate.findFirst({
+                where: { id: input.templateId, workspaceId },
+              });
+              if (!template) throw m04Error("TEMPLATE_NOT_FOUND");
+              content = parseDraft(template.content).draft;
+            }
+            if (input.sourceJournalId) {
+              const source = await tx.journal.findFirst({
+                where: { id: input.sourceJournalId, workspaceId },
+                include: {
+                  publishedRevision: { include: { attachments: true } },
+                  draftRevision: { include: { attachments: true } },
+                },
+              });
+              const revision =
+                source?.publishedRevision ?? source?.draftRevision;
+              if (!revision) throw m04Error("JOURNAL_NOT_FOUND");
+              content = revisionToDraft(revision);
+              if (collectImageIds(content.body).length)
+                throw m04Error("JOURNAL_CONTENT_INVALID", {
+                  reason: "IMAGE_COPY_REQUIRES_STORAGE",
+                });
+              copiedAttachments = revision.attachments.map((item) => ({
+                kind: item.kind,
+                versionId: item.versionId,
+                caption: item.caption,
+                position: item.position,
+                vocabKey: item.vocabKey,
+              }));
+              await assertVersionsReady(
+                { tx, workspaceId },
+                copiedAttachments.map((item) => item.versionId),
+              );
+            }
+            const code = await nextJournalCode(tx, workspaceId, lesson.classId);
+            const row = await tx.journal.create({
+              data: {
+                workspaceId,
+                lessonId,
+                classId: lesson.classId,
+                code,
+                createdById: actor.id,
+              },
+            });
+            const revision = await tx.journalRevision.create({
+              data: {
+                workspaceId,
+                journalId: row.id,
+                number: 1,
+                createdById: actor.id,
+                title: content.title,
+                summary: content.summary,
+                objectives: content.objectives,
+                body: json(content.body),
+                keyPoints: content.keyPoints,
+                review: content.review,
+                vocabulary: json(content.vocabulary),
+                grammar: json(content.grammar),
+                searchText: extractSearchText(content),
+              },
+            });
+            await tx.journal.update({
+              where: { id: row.id },
+              data: { draftRevisionId: revision.id },
+            });
+            if (copiedAttachments.length)
+              await tx.journalAttachment.createMany({
+                data: copiedAttachments.map((item) => ({
+                  workspaceId,
+                  revisionId: revision.id,
+                  ...item,
+                })),
+              });
+            await event(
+              tx,
+              actor,
+              workspaceId,
+              row.id,
+              M04_EVENTS.journalCreated,
+              0,
+              { classId: lesson.classId, lessonId },
+            );
+            if (input.sourceJournalId)
+              await event(
+                tx,
+                actor,
+                workspaceId,
+                row.id,
+                M04_EVENTS.journalCopied,
+                0,
+                {
+                  sourceJournalId: input.sourceJournalId,
+                  classId: lesson.classId,
+                  lessonId,
+                },
+              );
+            return { id: row.id, code, version: row.version };
+          }),
+        ),
+    );
+  } catch (error) {
+    throw mapM04UniqueViolation(error) ?? error;
+  }
+}
+
+export async function listJournals(actor: M01Actor, raw: unknown = {}) {
+  const filter = z
+    .object({
+      classId: z.string().optional(),
+      lessonId: z.string().optional(),
+      q: z.string().optional(),
+      status: z.enum(["DRAFT", "PUBLISHED", "UNPUBLISHED"]).optional(),
+    })
+    .parse(raw);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const rows = await tx.lesson.findMany({
+        where: {
+          workspaceId,
+          ...(filter.classId ? { classId: filter.classId } : {}),
+          ...(filter.lessonId ? { id: filter.lessonId } : {}),
+        },
+        orderBy: { startsAt: "desc" },
+        take: 200,
+        select: {
+          id: true,
+          code: true,
+          startsAt: true,
+          timezone: true,
+          status: true,
+          classroom: { select: { id: true, name: true, code: true } },
+          journal: {
+            select: {
+              id: true,
+              code: true,
+              status: true,
+              version: true,
+              scheduledPublishAt: true,
+              draftRevision: { select: { title: true } },
+              publishedRevision: { select: { title: true } },
+              privateNote: { select: { objectiveStatus: true } },
+            },
+          },
+        },
+      });
+      return rows.filter(
+        (row) =>
+          (!filter.status || row.journal?.status === filter.status) &&
+          (!filter.q ||
+            `${row.code} ${row.classroom.name} ${row.journal?.draftRevision?.title ?? ""} ${row.journal?.publishedRevision?.title ?? ""}`
+              .toLocaleLowerCase()
+              .includes(filter.q.toLocaleLowerCase())),
+      );
+    },
+  );
+}
+
+export async function getJournal(actor: M01Actor, journalId: string) {
+  journalIdSchema.parse(journalId);
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.journal.findFirst({
+        where: { id: journalId, workspaceId },
+        include: {
+          lesson: {
+            select: {
+              code: true,
+              startsAt: true,
+              status: true,
+              timezone: true,
+            },
+          },
+          classroom: { select: { name: true, status: true } },
+          draftRevision: { include: { attachments: true } },
+          publishedRevision: { include: { attachments: true } },
+          privateNote: true,
+        },
+      });
+      if (!row) throw m04Error("JOURNAL_NOT_FOUND");
+      return row;
+    },
+  );
+}
+
+export async function saveJournalDraft(
+  actor: M01Actor,
+  journalId: string,
+  raw: unknown,
+) {
+  journalIdSchema.parse(journalId);
+  const input = journalDraftCommandSchema.parse(raw);
+  const parsed = parseDraft(input.draft);
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(tx, workspaceId, journalId);
+      if (!row.draftRevision) throw m04Error("JOURNAL_ALREADY_PUBLISHED");
+      if (row.draftRevision.version !== input.expectedVersion)
+        throw m04Error("JOURNAL_DRAFT_STALE", {
+          updatedAt: row.draftRevision.updatedAt,
+        });
+      if (row.classroom.status === "COMPLETED") {
+        const previous = new Set(
+          row.publishedRevision?.attachments.map((item) => item.versionId),
+        );
+        if (
+          !input.correctionReason ||
+          input.attachments.some((item) => !previous.has(item.versionId))
+        )
+          throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+            reasons: ["CORRECTION_REASON_OR_ATTACHMENTS"],
+          });
+      }
+      const measured = measureLimits(parsed.draft);
+      const imageIds = measured.images;
+      const assets = await tx.journalImage.findMany({
+        where: { workspaceId, journalId, id: { in: imageIds } },
+        select: { id: true },
+      });
+      if (assets.length !== imageIds.length)
+        throw m04Error("JOURNAL_CONTENT_INVALID", {
+          reason: "IMAGE_NOT_IN_JOURNAL",
+        });
+      const r = row.draftRevision;
+      const updated = await tx.journalRevision.update({
+        where: { id: r.id },
+        data: {
+          title: parsed.draft.title,
+          summary: parsed.draft.summary,
+          objectives: parsed.draft.objectives,
+          body: json(parsed.draft.body),
+          keyPoints: parsed.draft.keyPoints,
+          review: parsed.draft.review,
+          vocabulary: json(parsed.draft.vocabulary),
+          grammar: json(parsed.draft.grammar),
+          searchText: extractSearchText(parsed.draft),
+          correctionReason: input.correctionReason,
+          version: { increment: 1 },
+        },
+      });
+      await tx.journalAttachment.deleteMany({
+        where: { workspaceId, revisionId: r.id },
+      });
+      if (input.attachments.length)
+        await tx.journalAttachment.createMany({
+          data: input.attachments.map((item) => ({
+            workspaceId,
+            revisionId: r.id,
+            kind: item.kind,
+            versionId: item.versionId,
+            caption: item.caption,
+            position: item.position,
+            vocabKey: item.vocabKey,
+          })),
+        });
+      await syncRevisionImages(tx, {
+        workspaceId,
+        journalId,
+        revisionId: r.id,
+        body: parsed.draft.body,
+      });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalDraftSaved,
+        updated.version,
+        {},
+        r.id,
+      );
+      return {
+        version: updated.version,
+        updatedAt: updated.updatedAt,
+        removed: parsed.removed,
+      };
+    },
+  );
+}
+
+/** Mở bản sửa riêng, giữ bản đã đăng để học viên đọc cho tới lần đăng kế tiếp. */
+export async function startJournalEdit(
+  actor: M01Actor,
+  journalId: string,
+  expectedVersion: number,
+  sourceRevisionId?: string,
+) {
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(
+        tx,
+        workspaceId,
+        journalIdSchema.parse(journalId),
+      );
+      if (row.version !== expectedVersion) throw m04Error("STALE_VERSION");
+      if (row.draftRevision) {
+        if (sourceRevisionId)
+          throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+            reasons: ["DRAFT_EXISTS"],
+          });
+        return { id: row.draftRevision.id, version: row.version };
+      }
+      const source = sourceRevisionId
+        ? await tx.journalRevision.findFirst({
+            where: { id: sourceRevisionId, workspaceId, journalId },
+            include: { attachments: true },
+          })
+        : row.publishedRevision;
+      if (!source) throw m04Error("JOURNAL_NOT_FOUND");
+      const number =
+        (
+          await tx.journalRevision.aggregate({
+            where: { workspaceId, journalId },
+            _max: { number: true },
+          })
+        )._max.number! + 1;
+      const revision = await tx.journalRevision.create({
+        data: {
+          workspaceId,
+          journalId,
+          number,
+          createdById: actor.id,
+          title: source.title,
+          summary: source.summary,
+          objectives: source.objectives,
+          body: json(source.body),
+          keyPoints: source.keyPoints,
+          review: source.review,
+          vocabulary: json(source.vocabulary),
+          grammar: json(source.grammar),
+          searchText: source.searchText,
+        },
+      });
+      if (source.attachments.length)
+        await tx.journalAttachment.createMany({
+          data: source.attachments.map((item) => ({
+            workspaceId,
+            revisionId: revision.id,
+            kind: item.kind,
+            versionId: item.versionId,
+            caption: item.caption,
+            position: item.position,
+            vocabKey: item.vocabKey,
+          })),
+        });
+      await syncRevisionImages(tx, {
+        workspaceId,
+        journalId,
+        revisionId: revision.id,
+        body: revisionToDraft(source).body,
+      });
+      const updated = await tx.journal.update({
+        where: { id: journalId },
+        data: {
+          draftRevisionId: revision.id,
+          version: { increment: 1 },
+        },
+      });
+      if (sourceRevisionId)
+        await event(
+          tx,
+          actor,
+          workspaceId,
+          journalId,
+          M04_EVENTS.journalRevisionRestored,
+          updated.version,
+          { revisionId: sourceRevisionId },
+        );
+      return { id: revision.id, version: updated.version };
+    },
+  );
+}
+
+export async function getJournalRevisions(actor: M01Actor, journalId: string) {
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const exists = await tx.journal.findFirst({
+        where: { id: journalIdSchema.parse(journalId), workspaceId },
+      });
+      if (!exists) throw m04Error("JOURNAL_NOT_FOUND");
+      return tx.journalRevision.findMany({
+        where: { workspaceId, journalId, publishedAt: { not: null } },
+        orderBy: { number: "desc" },
+        select: {
+          id: true,
+          number: true,
+          title: true,
+          changeNote: true,
+          publishedAt: true,
+          publishedById: true,
+        },
+      });
+    },
+  );
+}
+
+export async function saveJournalPrivateNote(
+  actor: M01Actor,
+  journalId: string,
+  raw: unknown,
+) {
+  const input = journalNoteSchema.parse(raw);
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(
+        tx,
+        workspaceId,
+        journalIdSchema.parse(journalId),
+      );
+      const currentVersion = row.privateNote?.version ?? 0;
+      if (currentVersion !== input.expectedVersion)
+        throw m04Error("STALE_VERSION");
+      const data = {
+        evaluation: input.evaluation,
+        uncovered: input.uncovered,
+        difficulty: input.difficulty,
+        improvement: input.improvement,
+        nextPlan: input.nextPlan,
+        other: input.other,
+        objectiveStatus: input.objectiveStatus,
+        updatedById: actor.id,
+      };
+      const updated = await tx.journalPrivateNote.upsert({
+        where: { journalId },
+        create: { workspaceId, journalId, ...data },
+        update: { ...data, version: { increment: 1 } },
+      });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalPrivateNoteUpdated,
+        updated.version,
+      );
+      return { version: updated.version, updatedAt: updated.updatedAt };
+    },
+  );
+}
+
+export async function unscheduleJournal(
+  actor: M01Actor,
+  journalId: string,
+  expectedVersion: number,
+) {
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(
+        tx,
+        workspaceId,
+        journalIdSchema.parse(journalId),
+      );
+      if (row.version !== expectedVersion) throw m04Error("STALE_VERSION");
+      if (!row.scheduledPublishAt) return { version: row.version };
+      const updated = await tx.journal.update({
+        where: { id: journalId },
+        data: {
+          scheduledPublishAt: null,
+          scheduledById: null,
+          scheduledShareVersionIds: [],
+          version: { increment: 1 },
+        },
+      });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalUnscheduled,
+        updated.version,
+      );
+      return { version: updated.version };
+    },
+  );
+}
+
+export async function deleteJournal(
+  actor: M01Actor,
+  journalId: string,
+  expectedVersion: number,
+) {
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(
+        tx,
+        workspaceId,
+        journalIdSchema.parse(journalId),
+      );
+      if (row.version !== expectedVersion) throw m04Error("STALE_VERSION");
+      if (row.everPublished) throw m04Error("JOURNAL_ALREADY_PUBLISHED");
+      await tx.journal.update({
+        where: { id: journalId },
+        data: { draftRevisionId: null },
+      });
+      await tx.journalRevision.deleteMany({
+        where: { workspaceId, journalId },
+      });
+      await tx.journal.delete({ where: { id: journalId } });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalDeleted,
+        row.version + 1,
+      );
+      return { id: journalId };
+    },
+  );
+}
+
+const templateCommand = z.object({
+  name: z.string().trim().min(1).max(100),
+  draft: z.unknown(),
+});
+
+export async function listJournalTemplates(actor: M01Actor) {
+  return teacherTransaction(actor, { write: false }, ({ tx, workspaceId }) =>
+    tx.journalTemplate.findMany({
+      where: { workspaceId },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        content: true,
+        version: true,
+        updatedAt: true,
+      },
+    }),
+  );
+}
+
+export async function createJournalTemplate(actor: M01Actor, raw: unknown) {
+  const input = templateCommand.parse(raw);
+  const draft = parseDraft(input.draft).draft;
+  if (collectImageIds(draft.body).length)
+    throw m04Error("JOURNAL_CONTENT_INVALID", {
+      reason: "TEMPLATE_HAS_IMAGES",
+    });
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      if ((await tx.journalTemplate.count({ where: { workspaceId } })) >= 50)
+        throw m04Error("TEMPLATE_LIMIT_REACHED");
+      const row = await tx.journalTemplate.create({
+        data: {
+          workspaceId,
+          name: input.name,
+          normalizedName: input.name.toLocaleLowerCase(),
+          content: json(draft),
+          createdById: actor.id,
+        },
+      });
+      await writeOutbox(tx, {
+        type: M04_EVENTS.journalTemplateChanged,
+        dedupeKey: `${M04_EVENTS.journalTemplateChanged}:${row.id}:${row.version}`,
+        payload: { workspaceId, templateId: row.id },
+      });
+      return { id: row.id, version: row.version };
+    },
+  );
+}
+
+export async function updateJournalTemplate(
+  actor: M01Actor,
+  templateId: string,
+  raw: unknown,
+) {
+  const input = templateCommand
+    .extend({ expectedVersion: z.number().int().min(0) })
+    .parse(raw);
+  const draft = parseDraft(input.draft).draft;
+  if (collectImageIds(draft.body).length)
+    throw m04Error("JOURNAL_CONTENT_INVALID");
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.journalTemplate.findFirst({
+        where: { id: templateId, workspaceId },
+      });
+      if (!row) throw m04Error("TEMPLATE_NOT_FOUND");
+      if (row.version !== input.expectedVersion)
+        throw m04Error("STALE_VERSION");
+      const updated = await tx.journalTemplate.update({
+        where: { id: templateId },
+        data: {
+          name: input.name,
+          normalizedName: input.name.toLocaleLowerCase(),
+          content: json(draft),
+          version: { increment: 1 },
+        },
+      });
+      await writeOutbox(tx, {
+        type: M04_EVENTS.journalTemplateChanged,
+        dedupeKey: `${M04_EVENTS.journalTemplateChanged}:${row.id}:${updated.version}`,
+        payload: { workspaceId, templateId },
+      });
+      return { id: updated.id, version: updated.version };
+    },
+  );
+}
+
+export async function deleteJournalTemplate(
+  actor: M01Actor,
+  templateId: string,
+  expectedVersion: number,
+) {
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.journalTemplate.findFirst({
+        where: { id: templateId, workspaceId },
+      });
+      if (!row) throw m04Error("TEMPLATE_NOT_FOUND");
+      if (row.version !== expectedVersion) throw m04Error("STALE_VERSION");
+      await tx.journalTemplate.delete({ where: { id: templateId } });
+      await writeOutbox(tx, {
+        type: M04_EVENTS.journalTemplateChanged,
+        dedupeKey: `${M04_EVENTS.journalTemplateChanged}:${templateId}:deleted`,
+        payload: { workspaceId, templateId },
+      });
+      return { id: templateId };
+    },
+  );
+}
+
+async function publishInTx(
+  tx: Tx,
+  workspaceId: string,
+  journalId: string,
+  actor: M01Actor,
+  input: z.infer<typeof journalPublishSchema>,
+) {
+  // Cùng thứ tự khóa với lệnh hủy buổi: Lesson trước, Journal sau.
+  const key = await tx.journal.findFirst({
+    where: { id: journalId, workspaceId },
+    select: { lessonId: true },
+  });
+  if (!key) throw m04Error("JOURNAL_NOT_FOUND");
+  await tx.$queryRaw`SELECT id FROM "Lesson" WHERE id = ${key.lessonId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+  const row = await lockedJournal(tx, workspaceId, journalId);
+  const revision = row.draftRevision;
+  if (!revision) throw m04Error("JOURNAL_ALREADY_PUBLISHED");
+  if (row.version !== input.expectedVersion) throw m04Error("STALE_VERSION");
+  const now = await dbNow(tx);
+  const correction =
+    row.classroom.status === "COMPLETED" &&
+    row.everPublished &&
+    Boolean(input.correctionReason?.trim());
+  if (
+    (row.classroom.status !== "ACTIVE" && !correction) ||
+    !["SCHEDULED", "COMPLETED"].includes(row.lesson.status)
+  )
+    throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+      reasons: ["LESSON_OR_CLASS_CLOSED"],
+    });
+  if (now < row.lesson.startsAt)
+    throw m04Error("JOURNAL_TOO_EARLY", { startsAt: row.lesson.startsAt });
+  const draft = revisionToDraft(revision);
+  // PostgreSQL jsonb đổi thứ tự khóa; chuẩn hóa lại bằng parser chung trước khi kiểm.
+  const normalized = normalizeJournalContent(draft.body);
+  if (normalized.removed.length)
+    throw m04Error("JOURNAL_NOT_PUBLISHABLE", { reasons: ["CONTENT_UNCLEAN"] });
+  draft.body = normalized.content;
+  assertPublishableContent(draft, {
+    hasAttachments: revision.attachments.length > 0,
+  });
+  const versionIds = revision.attachments.map((item) => item.versionId);
+  await assertVersionsReady({ tx, workspaceId }, versionIds);
+  const missing = await listUnsharedVersions(
+    { tx, workspaceId },
+    row.classId,
+    versionIds,
+  );
+  if (correction && missing.length)
+    throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+      reasons: ["NEW_SHARES_AFTER_COMPLETION"],
+    });
+  if (
+    missing.length !== input.confirmShareVersionIds.length ||
+    missing.some((id) => !input.confirmShareVersionIds.includes(id))
+  )
+    throw m04Error("SHARES_CONFIRMATION_REQUIRED", { versionIds: missing });
+  const imageIds = collectImageIds(draft.body);
+  if (imageIds.length) {
+    const ready = await tx.journalImage.count({
+      where: {
+        workspaceId,
+        journalId,
+        id: { in: imageIds },
+        asset: { status: "READY" },
+      },
+    });
+    if (ready !== imageIds.length)
+      throw m04Error("OBJECT_NOT_READY", { imageIds });
+  }
+  const shares = await ensureClassShares(
+    { tx, workspaceId },
+    {
+      classId: row.classId,
+      versionIds,
+      actorId: actor.id,
+      requestId: actor.requestId,
+      actionId: `${journalId}:${row.version + 1}`,
+    },
+  );
+  for (const attachment of revision.attachments) {
+    await tx.journalAttachment.update({
+      where: { id: attachment.id },
+      data: { shareId: shares.get(attachment.versionId) },
+    });
+  }
+  // Trigger bất biến của DB chặn đổi đính kèm sau khi publishedAt được ghi.
+  await tx.journalRevision.update({
+    where: { id: revision.id },
+    data: {
+      publishedAt: now,
+      publishedById: actor.id,
+      changeNote: input.changeNote,
+      correctionReason: input.correctionReason ?? revision.correctionReason,
+    },
+  });
+  const updated = await tx.journal.update({
+    where: { id: journalId },
+    data: {
+      publishedRevisionId: revision.id,
+      draftRevisionId: null,
+      status: "PUBLISHED",
+      everPublished: true,
+      lastPublishedAt: now,
+      scheduledPublishAt: null,
+      scheduledById: null,
+      scheduledShareVersionIds: [],
+      notifyOnPublish: input.notify,
+      unpublishedAt: null,
+      unpublishReason: null,
+      unpublishNote: null,
+      version: { increment: 1 },
+    },
+  });
+  await event(
+    tx,
+    actor,
+    workspaceId,
+    journalId,
+    M04_EVENTS.journalPublished,
+    updated.version,
+    {
+      classId: row.classId,
+      lessonId: row.lessonId,
+      revisionId: revision.id,
+      notify: input.notify,
+    },
+  );
+  return { id: journalId, status: updated.status, version: updated.version };
+}
+
+export async function publishJournal(
+  actor: M01Actor,
+  journalId: string,
+  raw: unknown,
+  options?: IdempotencyOptions,
+) {
+  const input = journalPublishSchema.parse(raw);
+  try {
+    return await withIdempotency(
+      {
+        actorId: actor.id,
+        operation: "m04.journal.publish",
+        key: options?.idempotencyKey,
+        payload: { journalId, input },
+      },
+      (guard) =>
+        teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+          guard(tx, () =>
+            publishInTx(
+              tx,
+              workspaceId,
+              journalIdSchema.parse(journalId),
+              actor,
+              input,
+            ),
+          ),
+        ),
+    );
+  } catch (error) {
+    throw mapM04TriggerViolation(error) ?? error;
+  }
+}
+
+export async function scheduleJournal(
+  actor: M01Actor,
+  journalId: string,
+  raw: unknown,
+) {
+  const input = journalScheduleSchema.parse(raw);
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(tx, workspaceId, journalId);
+      if (!row.draftRevision || row.version !== input.expectedVersion)
+        throw m04Error("STALE_VERSION");
+      if (
+        row.classroom.status !== "ACTIVE" ||
+        row.lesson.status === "CANCELLED"
+      )
+        throw m04Error("JOURNAL_NOT_PUBLISHABLE");
+      const now = await dbNow(tx);
+      const at = new Date(input.scheduledPublishAt);
+      if (at < now || at < row.lesson.startsAt)
+        throw m04Error("JOURNAL_TOO_EARLY");
+      const draft = revisionToDraft(row.draftRevision);
+      const normalized = normalizeJournalContent(draft.body);
+      if (normalized.removed.length)
+        throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
+          reasons: ["CONTENT_UNCLEAN"],
+        });
+      draft.body = normalized.content;
+      assertPublishableContent(draft, {
+        hasAttachments: row.draftRevision.attachments.length > 0,
+      });
+      const ids = row.draftRevision.attachments.map((item) => item.versionId);
+      await assertVersionsReady({ tx, workspaceId }, ids);
+      const missing = await listUnsharedVersions(
+        { tx, workspaceId },
+        row.classId,
+        ids,
+      );
+      if (
+        missing.length !== input.confirmShareVersionIds.length ||
+        missing.some((id) => !input.confirmShareVersionIds.includes(id))
+      )
+        throw m04Error("SHARES_CONFIRMATION_REQUIRED", { versionIds: missing });
+      const updated = await tx.journal.update({
+        where: { id: journalId },
+        data: {
+          scheduledPublishAt: at,
+          scheduledById: actor.id,
+          scheduledShareVersionIds: missing,
+          notifyOnPublish: input.notify,
+          version: { increment: 1 },
+        },
+      });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalScheduled,
+        updated.version,
+      );
+      return { version: updated.version, scheduledPublishAt: at };
+    },
+  );
+}
+
+export async function unpublishJournal(
+  actor: M01Actor,
+  journalId: string,
+  raw: unknown,
+) {
+  const input = journalUnpublishSchema.parse(raw);
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await lockedJournal(tx, workspaceId, journalId);
+      if (row.version !== input.expectedVersion)
+        throw m04Error("STALE_VERSION");
+      if (row.status !== "PUBLISHED") throw m04Error("JOURNAL_NOT_PUBLISHABLE");
+      const updated = await tx.journal.update({
+        where: { id: journalId },
+        data: {
+          status: "UNPUBLISHED",
+          unpublishedAt: await dbNow(tx),
+          unpublishReason: "MANUAL",
+          unpublishNote: input.reason,
+          version: { increment: 1 },
+        },
+      });
+      await event(
+        tx,
+        actor,
+        workspaceId,
+        journalId,
+        M04_EVENTS.journalUnpublished,
+        updated.version,
+        { classId: row.classId, reason: "MANUAL" },
+      );
+      return { status: updated.status, version: updated.version };
+    },
+  );
+}
+
+export async function getStudentJournals(
+  actor: M01Actor,
+  membershipId: string,
+  q?: string,
+) {
+  return studentReadTransaction(actor, async (tx) => {
+    const rows = await memberJournals(tx, journalIdSchema.parse(membershipId));
+    const term = q
+      ?.trim()
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLocaleLowerCase();
+    return term
+      ? rows.filter((row) => row.searchText.toLocaleLowerCase().includes(term))
+      : rows;
+  });
+}
+
+export async function getStudentJournal(
+  actor: M01Actor,
+  membershipId: string,
+  journalId: string,
+) {
+  return studentReadTransaction(actor, async (tx) => {
+    const row = await memberJournalById(
+      tx,
+      journalIdSchema.parse(membershipId),
+      journalIdSchema.parse(journalId),
+    );
+    if (!row) throw m04Error("JOURNAL_NOT_FOUND");
+    return row;
+  });
+}
+
+registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
+  const journalId = ctx.context.journalId;
+  if (!journalId) throw m04Error("JOURNAL_NOT_FOUND");
+  const row = await tx.journal.findFirst({
+    where: { id: journalId, workspaceId: ctx.workspaceId },
+    select: {
+      status: true,
+      draftRevisionId: true,
+      images: { select: { id: true } },
+    },
+  });
+  if (!row || !row.draftRevisionId || row.images.length >= 20)
+    throw m04Error("JOURNAL_CONTENT_INVALID", {
+      reason: "IMAGE_LIMIT_OR_LOCKED",
+    });
+});
+
+registerLessonHook({
+  key: "m04.journal",
+  async onChange(ctx, change) {
+    if (change.kind === "restored") return;
+    const rows = await ctx.tx.journal.findMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        lessonId: { in: [...change.lessonIds] },
+      },
+      include: { lesson: true },
+    });
+    for (const row of rows) {
+      const cancel = change.kind === "cancelled";
+      const clearSchedule =
+        cancel ||
+        (row.scheduledPublishAt &&
+          row.scheduledPublishAt < row.lesson.startsAt);
+      if (!clearSchedule && !cancel) continue;
+      const published = cancel && row.status === "PUBLISHED";
+      const updated = await ctx.tx.journal.update({
+        where: { id: row.id },
+        data: {
+          ...(clearSchedule
+            ? {
+                scheduledPublishAt: null,
+                scheduledById: null,
+                scheduledShareVersionIds: [],
+              }
+            : {}),
+          ...(published
+            ? {
+                status: "UNPUBLISHED",
+                unpublishedAt: ctx.now,
+                unpublishReason: "LESSON_CANCELLED",
+              }
+            : {}),
+          version: { increment: 1 },
+        },
+      });
+      if (published)
+        await writeOutbox(ctx.tx, {
+          type: M04_EVENTS.journalUnpublished,
+          dedupeKey: `${M04_EVENTS.journalUnpublished}:${row.id}:${updated.version}`,
+          payload: {
+            workspaceId: ctx.workspaceId,
+            journalId: row.id,
+            classId: row.classId,
+            reason: "LESSON_CANCELLED",
+          },
+        });
+    }
+  },
+});
+
+registerCompletionEffect({
+  key: "m04.materials.journals",
+  async onComplete(ctx) {
+    await ctx.tx.journal.updateMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        classId: ctx.classId,
+        scheduledPublishAt: { not: null },
+      },
+      data: {
+        scheduledPublishAt: null,
+        scheduledById: null,
+        scheduledShareVersionIds: [],
+      },
+    });
+    if (ctx.mode !== "MATERIALS_AND_RESULTS") return;
+    const rows = await ctx.tx.journal.findMany({
+      where: {
+        workspaceId: ctx.workspaceId,
+        classId: ctx.classId,
+        status: "PUBLISHED",
+        publishedRevisionId: { not: null },
+      },
+      select: { id: true, publishedRevisionId: true },
+    });
+    await recordCompletionMaterial(ctx.tx, {
+      workspaceId: ctx.workspaceId,
+      classId: ctx.classId,
+      completedAt: ctx.now,
+      items: rows.map((row) => ({
+        kind: "JOURNAL" as const,
+        journalId: row.id,
+        revisionId: row.publishedRevisionId!,
+      })),
+    });
+  },
+  async preview(ctx) {
+    return {
+      journals: await ctx.tx.journal.count({
+        where: {
+          workspaceId: ctx.workspaceId,
+          classId: ctx.classId,
+          status: "PUBLISHED",
+        },
+      }),
+    };
+  },
+});
+
+/** Worker gọi mỗi phút; không chạy worker trong worktree này. */
+export async function publishDueJournals(ctx: { now: Date; limit: number }) {
+  // Không được trả thành công giả khi scheduler chưa được phép triển khai.
+  throw new Error(`M04_JOURNAL_SCHEDULER_NOT_AVAILABLE:${ctx.limit}`);
+}
