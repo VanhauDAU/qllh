@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { db, Prisma } from "@qllh/database";
+import { db, m02ContextTransaction, Prisma } from "@qllh/database";
 import {
   logger,
   newQueue,
@@ -34,6 +34,9 @@ import {
   m04ObjectJob,
   processUploadedObject,
   readM04ObjectJob,
+  brandSubject,
+  EMAIL_BRAND,
+  renderEmailHtml,
   runStorageDaily,
   runStorageSweep,
 } from "@qllh/services";
@@ -86,7 +89,42 @@ function tokenLink(type: EmailTokenType, subjectId: string, version: number) {
   return `${appUrl}${tokenLinkPath[type]}?token=${encodeURIComponent(token)}`;
 }
 
-function emailForOutbox(event: { id: string; type: string; payload: unknown }) {
+/** Chỗ đặt link một lần trong nội dung email M01; job email thay bằng link thật. */
+const M01_LINK = "{{m01-link}}";
+
+/** Giờ Việt Nam, dạng 10/12/2026 14:30 (GMT+7). */
+function vnTime(value: unknown) {
+  if (typeof value !== "string") return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const text = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+  return `${text} (GMT+7)`;
+}
+
+const lines = (...parts: (string | null | false | undefined)[]) =>
+  parts.filter(Boolean).join("\n\n");
+
+type OutboxEmail = {
+  to: string;
+  subject: string;
+  text: string;
+  tokenRef?: { subjectId: string; version: number };
+  actionLabel?: string;
+  securityNote?: boolean;
+};
+
+function emailForOutbox(
+  event: { id: string; type: string; payload: unknown },
+  context: { workspaceName?: string },
+): OutboxEmail | null {
   const payload = event.payload as Record<string, unknown>;
   if (event.type in tokenLinkPath) {
     const ref = emailTokenRef(event.type, payload);
@@ -98,52 +136,132 @@ function emailForOutbox(event: { id: string; type: string; payload: unknown }) {
       );
       return null;
     }
-    const subjects: Record<EmailTokenType, string> = {
-      "identity.teacher.activation.requested":
-        "QLLH · Kích hoạt tài khoản giáo viên / 激活教师账号",
-      "identity.admin.activation.requested":
-        "QLLH · Kích hoạt tài khoản quản trị / 激活管理员账号",
-      "identity.role-change.consent.requested":
-        "QLLH · Xác nhận đổi vai trò / 确认角色变更",
+    const expires = vnTime(payload.expiresAt);
+    const content: Record<
+      EmailTokenType,
+      { subject: string; text: string; actionLabel: string }
+    > = {
+      "identity.teacher.activation.requested": {
+        subject: "QLLH · Kích hoạt tài khoản giáo viên / 激活教师账号",
+        text: lines(
+          "Tài khoản giáo viên của bạn đã được tạo. Kích hoạt để bắt đầu quản lý khóa học, lớp học và học viên. / 您的教师账号已创建，激活后即可开始管理课程、班级和学员。",
+          context.workspaceName &&
+            `Workspace / 工作区: ${context.workspaceName}`,
+          `Email đăng nhập / 登录邮箱: ${String(payload.email)}`,
+          expires && `Hạn kích hoạt / 激活截止: ${expires}`,
+          M01_LINK,
+          "Liên kết chỉ dùng được một lần. Khi kích hoạt, bạn sẽ đặt số điện thoại và mật khẩu đăng nhập. / 链接仅可使用一次，激活时需设置手机号和登录密码。",
+        ),
+        actionLabel: "Kích hoạt tài khoản / 激活账号",
+      },
+      "identity.admin.activation.requested": {
+        subject: "QLLH · Kích hoạt tài khoản quản trị / 激活管理员账号",
+        text: lines(
+          "Tài khoản quản trị hệ thống của bạn đã được tạo. Kích hoạt và đặt mật khẩu để bắt đầu. / 您的系统管理员账号已创建，请激活并设置密码。",
+          `Email đăng nhập / 登录邮箱: ${String(payload.email)}`,
+          M01_LINK,
+          "Sau lần đăng nhập đầu tiên, bạn cần bật xác thực hai lớp (TOTP). / 首次登录后需开启双重验证（TOTP）。",
+        ),
+        actionLabel: "Kích hoạt quản trị viên / 激活管理员",
+      },
+      "identity.role-change.consent.requested": {
+        subject: "QLLH · Xác nhận đổi vai trò / 确认角色变更",
+        text: lines(
+          "Có yêu cầu thay đổi vai trò tài khoản của bạn. Mở liên kết để xem chi tiết và xác nhận. / 您的账号有一项角色变更申请，请打开链接查看并确认。",
+          M01_LINK,
+          "Nếu bạn không đồng ý, chỉ cần không xác nhận; vai trò hiện tại được giữ nguyên. / 如不同意，请勿确认，当前角色保持不变。",
+        ),
+        actionLabel: "Xem và xác nhận / 查看并确认",
+      },
     };
     return {
       to: String(payload.email),
-      subject: subjects[ref.type],
-      text: "",
+      ...content[ref.type],
+      securityNote: true,
       tokenRef: { subjectId: ref.subjectId, version: ref.version },
     };
   }
-  if (event.type === "identity.account.locked" && payload.email)
+  if (!payload.email) return null;
+  const to = String(payload.email);
+  if (event.type === "identity.account.locked")
     return {
-      to: String(payload.email),
+      to,
       subject: "QLLH · Tài khoản đã bị khóa / 账号已锁定",
-      text: "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên. / 您的账号已被锁定，请联系管理员。",
+      text: lines(
+        "Tài khoản của bạn đã bị quản trị viên khóa tạm thời. Bạn sẽ không đăng nhập được cho đến khi tài khoản được mở khóa. / 您的账号已被管理员暂时锁定，解锁前无法登录。",
+        "Vui lòng liên hệ quản trị viên nếu cần hỗ trợ. / 如需帮助，请联系管理员。",
+      ),
+      securityNote: true,
     };
-  if (event.type === "identity.account.unlocked" && payload.email)
+  if (event.type === "identity.account.unlocked")
     return {
-      to: String(payload.email),
+      to,
       subject: "QLLH · Tài khoản đã được mở khóa / 账号已解锁",
-      text: "Tài khoản đã được mở khóa. Vui lòng đăng nhập lại. / 账号已解锁，请重新登录。",
+      text: lines(
+        "Tài khoản của bạn đã được mở khóa. Bạn có thể đăng nhập lại bình thường. / 您的账号已解锁，可以正常登录。",
+        `Đăng nhập / 登录: ${appUrl}`,
+      ),
+      securityNote: true,
     };
-  if (event.type === "identity.teacher.activated" && payload.email)
+  if (event.type === "identity.teacher.activated")
     return {
-      to: String(payload.email),
+      to,
       subject: "QLLH · Tài khoản đã kích hoạt / 账号已激活",
-      text: "Tài khoản của bạn đã được kích hoạt. / 您的账号已激活。",
+      text: lines(
+        "Chúc mừng! Tài khoản giáo viên của bạn đã được kích hoạt thành công. / 恭喜！您的教师账号已成功激活。",
+        context.workspaceName && `Workspace / 工作区: ${context.workspaceName}`,
+        `Đăng nhập cổng giáo viên / 登录教师端: ${appUrl}/giaovien`,
+      ),
+      securityNote: true,
     };
-  if (event.type === "identity.account.deletion.requested" && payload.email)
+  if (event.type === "identity.account.deletion.requested")
     return {
-      to: String(payload.email),
+      to,
       subject: "QLLH · Đã nhận yêu cầu xóa tài khoản / 已收到账号删除申请",
-      text: "Yêu cầu xóa tài khoản đã được ghi nhận. / 账号删除申请已记录。",
+      text: lines(
+        "Yêu cầu xóa tài khoản của bạn đã được ghi nhận. / 您的账号删除申请已记录。",
+        "Bạn vẫn có thể hủy yêu cầu trong thời gian chờ bằng cách đăng nhập và vào mục Tài khoản. / 等待期间，您可以登录并在“账号”页面撤销申请。",
+      ),
+      securityNote: true,
     };
-  if (event.type === "identity.account.deletion.cancelled" && payload.email)
+  if (event.type === "identity.account.deletion.cancelled")
     return {
-      to: String(payload.email),
+      to,
       subject: "QLLH · Đã hủy yêu cầu xóa / 删除申请已取消",
-      text: "Yêu cầu xóa tài khoản đã được hủy. / 账号删除申请已取消。",
+      text: lines(
+        "Yêu cầu xóa tài khoản đã được hủy. Tài khoản của bạn tiếp tục hoạt động bình thường. / 账号删除申请已取消，账号继续正常使用。",
+      ),
+      securityNote: true,
     };
   return null;
+}
+
+/**
+ * Thông tin trình bày chung của mọi email trong một sự kiện: tên workspace
+ * (đọc dưới ngữ cảnh SYSTEM của workspace đó). Lỗi tra cứu không chặn email.
+ */
+async function emailContext(event: { id: string; payload: unknown }) {
+  const payload = (event.payload ?? {}) as Record<string, unknown>;
+  const workspaceId =
+    typeof payload.workspaceId === "string" ? payload.workspaceId : "";
+  if (!workspaceId) return {};
+  try {
+    const workspace = await m02ContextTransaction(
+      { role: "SYSTEM", workspaceId, requestId: `outbox:${event.id}` },
+      (tx) =>
+        tx.workspace.findUnique({
+          where: { id: workspaceId },
+          select: { name: true },
+        }),
+    );
+    return { workspaceName: workspace?.name ?? undefined };
+  } catch (error) {
+    logger.warn(
+      { outboxEventId: event.id, error: (error as Error).message },
+      "email workspace lookup failed",
+    );
+    return {};
+  }
 }
 
 // M04: hàng đợi do `pnpm infra:init` tạo; thiếu thì báo rõ, không làm sập worker.
@@ -173,12 +291,22 @@ await boss.work("outbox-dispatch", async () => {
     delete safePayload.token;
     try {
       // M02: chỉ gắn hash (khớp tokenVersion); mã thô dựng trong job email.
-      const m01Email = emailForOutbox(event);
-      const emails = m01Email
-        ? [m01Email]
-        : event.type.startsWith("m03.")
-          ? await m03EmailsForOutbox(event)
-          : await m02EmailsForOutbox(event);
+      const context = event.type.startsWith("media.")
+        ? {}
+        : await emailContext(event);
+      const m01Email = emailForOutbox(event, context);
+      const recipientName =
+        m01Email &&
+        typeof (event.payload as Record<string, unknown>).name === "string"
+          ? String((event.payload as Record<string, unknown>).name)
+          : undefined;
+      const emails = (
+        m01Email
+          ? [{ ...m01Email, recipientName }]
+          : event.type.startsWith("m03.")
+            ? await m03EmailsForOutbox(event)
+            : await m02EmailsForOutbox(event)
+      ).map((email) => ({ ...context, ...email }));
       if (event.type === "media.avatar.uploaded") {
         const payload = event.payload as Record<string, unknown>;
         await boss.send("media-process-avatar", mediaJob(payload), {
@@ -358,7 +486,16 @@ if (m04Ready) {
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
-    const { outboxEventId, templateKey, tokenRef, ...message } = data;
+    const {
+      outboxEventId,
+      templateKey,
+      tokenRef,
+      workspaceName,
+      recipientName,
+      actionLabel,
+      securityNote,
+      ...message
+    } = data;
     if (tokenRef && templateKey?.startsWith("m02.")) {
       // M02: nội dung có chỗ đặt M02_LINK; mã thô chỉ dựng ở đây, lúc gửi.
       const href = m02TokenLink(
@@ -371,12 +508,25 @@ await boss.work("email", async (jobs) => {
     } else if (tokenRef) {
       if (!templateKey || !(templateKey in tokenLinkPath))
         throw new Error("token email without a known template");
-      message.text = tokenLink(
+      const href = tokenLink(
         templateKey as EmailTokenType,
         tokenRef.subjectId,
         tokenRef.version,
       );
+      // Job tạo trước bản này có nội dung rỗng: chỉ gửi link như trước.
+      message.text = message.text.includes(M01_LINK)
+        ? message.text.replace(M01_LINK, href)
+        : href;
     }
+    const html = renderEmailHtml({
+      subject: message.subject,
+      text: message.text,
+      workspaceName,
+      recipientName,
+      actionLabel,
+      securityNote: securityNote ?? Boolean(tokenRef),
+      appUrl,
+    });
     const recipientHash = sha256(data.to);
     const [local, domain = ""] = data.to.split("@");
     const recipientMask = `${local.slice(0, 2)}***@${domain}`;
@@ -401,7 +551,9 @@ await boss.work("email", async (jobs) => {
     try {
       await mailer.sendMail({
         ...message,
-        from: process.env.SMTP_FROM ?? "QLLH <hello@qllh.local>",
+        subject: brandSubject(message.subject),
+        html,
+        from: process.env.SMTP_FROM ?? `${EMAIL_BRAND} <hello@qllh.local>`,
         messageId: `<${job.id}@qllh.local>`,
       });
       if (outboxEventId && templateKey)

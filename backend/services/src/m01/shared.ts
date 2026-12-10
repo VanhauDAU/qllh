@@ -33,6 +33,9 @@ export function sha256(value: string) {
  * bảng nghiệp vụ): dẫn xuất bằng HMAC từ BETTER_AUTH_SECRET + loại email +
  * id + phiên bản, DB chỉ giữ `sha256(mã)`. Worker tính lại mã lúc gửi.
  * Phiên bản mới (gửi lại) cho mã mới; mã cũ hết khớp hash.
+ * Mã lấy 72 bit đầu của HMAC (12 ký tự base64url): ngắn gọn mà vẫn không dò
+ * được qua mạng (2^72 khả năng, hết hạn sau vài ngày, dùng một lần). Link đã
+ * gửi trước đây (mã 43 ký tự) vẫn dùng được vì DB tra theo hash.
  */
 export const EMAIL_TOKEN_SUBJECT = {
   "identity.teacher.activation.requested": "provisioningId",
@@ -51,7 +54,9 @@ export function emailToken(
     throw new Error("BETTER_AUTH_SECRET is required to derive email tokens");
   return createHmac("sha256", secret)
     .update(`qllh:email-token:v1:${type}:${subjectId}:${version}`)
-    .digest("base64url");
+    .digest()
+    .subarray(0, 9)
+    .toString("base64url");
 }
 
 /** Tham chiếu dựng lại mã từ payload outbox; null nếu không phải email có mã. */

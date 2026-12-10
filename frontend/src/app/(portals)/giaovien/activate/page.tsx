@@ -25,9 +25,11 @@ export default async function ActivatePage({
       </div>
       <ActivationForm
         token={token}
+        loginHref="/giaovien"
         labels={{
           token: t("activationToken"),
           tokenPlaceholder: t("activationTokenPlaceholder"),
+          tokenReady: t("activationTokenReady"),
           phone: t("phone"),
           phonePlaceholder: t("phonePlaceholder"),
           password: t("password"),

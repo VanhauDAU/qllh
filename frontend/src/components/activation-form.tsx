@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { MailCheck } from "lucide-react";
 import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { submitForm } from "@/lib/form-submit";
+import { PasswordInput } from "@/components/password-input";
 
 export type ActivationLabels = {
   token: string;
   tokenPlaceholder: string;
+  tokenReady: string;
   phone: string;
   phonePlaceholder: string;
   password: string;
@@ -23,12 +27,16 @@ export type ActivationLabels = {
 export function ActivationForm({
   token,
   endpoint = "/api/m01/activate",
+  loginHref,
   labels,
 }: {
   token: string;
   endpoint?: string;
+  /** Trang đăng nhập của cổng; kích hoạt xong chuyển thẳng tới đây. */
+  loginHref: string;
   labels: ActivationLabels;
 }) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const errorText = useErrorText();
   const [success, setSuccess] = useState(false);
@@ -53,22 +61,34 @@ export function ActivationForm({
       toast.error(data.error?.code ? errorText(data.error.code) : labels.error);
     } else {
       setSuccess(true);
-      toast.success(labels.done, { duration: 10_000 });
+      toast.success(labels.done);
+      router.replace(loginHref);
+      return;
     }
     setPending(false);
   }
 
   return (
     <form className="form" onSubmit={submitForm(submit)}>
-      <label className="field">
-        <span>{labels.token}</span>
-        <Input
-          name="token"
-          defaultValue={token}
-          placeholder={labels.tokenPlaceholder}
-          required
-        />
-      </label>
+      {token ? (
+        // Mã đến từ link trong email: không bắt người dùng nhìn chuỗi dài.
+        <p className="alert alert-info flex items-center gap-2" role="status">
+          <MailCheck className="size-4 shrink-0" aria-hidden="true" />
+          <span>{labels.tokenReady}</span>
+          <input type="hidden" name="token" value={token} />
+        </p>
+      ) : (
+        <label className="field">
+          <span>{labels.token}</span>
+          <Input
+            name="token"
+            placeholder={labels.tokenPlaceholder}
+            autoComplete="one-time-code"
+            spellCheck={false}
+            required
+          />
+        </label>
+      )}
 
       <label className="field">
         <span>{labels.phone}</span>
@@ -83,9 +103,8 @@ export function ActivationForm({
 
       <label className="field">
         <span>{labels.password}</span>
-        <Input
+        <PasswordInput
           name="password"
-          type="password"
           autoComplete="new-password"
           minLength={12}
           maxLength={24}
