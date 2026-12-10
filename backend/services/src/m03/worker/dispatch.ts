@@ -1,5 +1,6 @@
 /**
  * Thông báo web + email cho sự kiện outbox M03 (thiết kế M03 mục 12.3).
+ * Báo vắng, điểm danh và đối soát ở `./attendance`.
  * Mọi người nhận và trạng thái được đọc lại lúc gửi: buổi đã đổi/hủy tiếp,
  * học viên đã thôi học thì không gửi thư cũ.
  */
@@ -22,6 +23,11 @@ import {
   type OutboxLike,
   type Tx,
 } from "./common";
+import {
+  attendanceEmails,
+  attendanceNotifications,
+  isAttendanceEvent,
+} from "./attendance";
 import { reminderEmails, reminderNotifications } from "./reminders";
 
 /** Tối đa số buổi liệt kê trong một email đổi lịch. */
@@ -248,6 +254,9 @@ export async function m03NotificationsForOutbox(
   if (event.type === M03_EVENTS.lessonReminder)
     return reminderNotifications(event);
 
+  if (isAttendanceEvent(event.type))
+    return attendanceNotifications(event, workspaceId, requestId);
+
   if (SCHEDULE_KIND[event.type])
     return system(workspaceId, requestId, async (tx) => {
       const context = await scheduleContext(event, tx);
@@ -388,6 +397,9 @@ export async function m03EmailsForOutbox(
   const requestId = `outbox:${event.id}`;
 
   if (event.type === M03_EVENTS.lessonReminder) return reminderEmails(event);
+
+  if (isAttendanceEvent(event.type))
+    return attendanceEmails(event, workspaceId, requestId);
 
   if (SCHEDULE_KIND[event.type])
     return system(workspaceId, requestId, async (tx) => {

@@ -17,7 +17,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
-import { StatusBadge, type Mark } from "./status";
+import { MinuteField, StatusBadge, StatusSegment, type Mark } from "./status";
 type Absence = {
   id: string;
   code: string;
@@ -32,10 +32,13 @@ type Dispute = {
   id: string;
   status: string;
   body: string;
+  createdAt: string;
   attendance: {
-    status: string;
+    status: Mark;
+    lateMinutes: number | null;
     roster: {
       membership: { student: { code: string; user: { name: string } | null } };
+      lesson: { code: string; startsAt: string; timezone: string };
     };
   };
 };
@@ -293,14 +296,22 @@ export function AbsenceReviewList({
   );
 }
 
-/** Đối soát điểm danh đang mở của học viên. */
+/**
+ * Đối soát điểm danh đang mở của học viên. Trả lời "Giữ nguyên" hoặc sửa kết
+ * quả ngay trong hộp này: server sửa điểm danh (lý do = câu trả lời) và đóng
+ * đối soát trong cùng một transaction (thiết kế M03 mục 8.9).
+ */
 export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
   const t = useTranslations();
+  const format = useFormatter();
   const errorText = useErrorText();
   const [rows, setRows] = useState<Dispute[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Dispute | null>(null);
   const [response, setResponse] = useState("");
+  const [mark, setMark] = useState<Mark>("PRESENT");
+  const [lateMinutes, setLateMinutes] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const d = await apiRequest<Dispute[]>("/api/m03/disputes");
     if (d.ok) {
@@ -311,13 +322,38 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+  function pick(dispute: Dispute) {
+    setSelected(dispute);
+    setResponse("");
+    setMark(dispute.attendance.status);
+    setLateMinutes(dispute.attendance.lateMinutes);
+  }
+  const corrected =
+    selected !== null &&
+    (mark !== selected.attendance.status ||
+      (mark === "LATE" && lateMinutes !== selected.attendance.lateMinutes));
   async function resolve(changed: boolean) {
     if (!selected) return;
+    setBusy(true);
     const r = await apiRequest(`/api/m03/disputes/${selected.id}/resolve`, {
-      body: { changed, response },
+      body: changed
+        ? {
+            changed,
+            response,
+            correction: {
+              status: mark,
+              lateMinutes: mark === "LATE" ? lateMinutes : null,
+            },
+          }
+        : { changed, response },
     });
+    setBusy(false);
     if (!r.ok) {
       toast.error(errorText(r.code));
+      if (r.code === "DISPUTE_NOT_OPEN") {
+        setSelected(null);
+        await load();
+      }
       return;
     }
     setSelected(null);
@@ -339,6 +375,14 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
     );
   if (!rows) return <MascotLoader active layout="block" />;
   const open = rows.filter((d) => d.status === "OPEN");
+  const lessonLabel = (d: Dispute) => {
+    const lesson = d.attendance.roster.lesson;
+    return `${lesson.code} · ${format.dateTime(new Date(lesson.startsAt), {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: lesson.timezone,
+    })}`;
+  };
   return (
     <>
       {open.length ? (
@@ -351,17 +395,18 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
                 className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"
               >
                 <Person name={student.user?.name ?? student.code}>
-                  <StatusBadge status={d.attendance.status as Mark} />
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <CalendarDays aria-hidden className="size-3.5" />
+                    {lessonLabel(d)}
+                  </span>
+                  <StatusBadge status={d.attendance.status} />
                   <Quote>{d.body}</Quote>
                 </Person>
                 <Button
                   variant="outline"
                   size="sm"
                   className="shrink-0"
-                  onClick={() => {
-                    setSelected(d);
-                    setResponse("");
-                  }}
+                  onClick={() => pick(d)}
                 >
                   {t("m03AttendanceResolve")}
                 </Button>
@@ -381,34 +426,84 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
         {selected && (
           <DialogContent
             closeLabel={t("m03AttendanceClose")}
-            className="gap-4 p-5 sm:max-w-md"
+            className="max-h-[90dvh] gap-4 overflow-y-auto p-5 sm:max-w-md"
           >
             <DialogHeader>
               <DialogTitle>{t("m03AttendanceResolve")}</DialogTitle>
+              <DialogDescription>
+                {(selected.attendance.roster.membership.student.user?.name ??
+                  selected.attendance.roster.membership.student.code) +
+                  " · " +
+                  lessonLabel(selected)}
+              </DialogDescription>
             </DialogHeader>
             <Quote>{selected.body}</Quote>
-            <Textarea
-              aria-label={t("m03AttendanceResolve")}
-              placeholder={t("m03AttendanceResolve")}
-              rows={3}
-              maxLength={1000}
-              value={response}
-              onChange={(event) => setResponse(event.target.value)}
-            />
+            <div className="grid gap-2">
+              <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                {t("m03AttendanceResolveCurrent")}
+                <StatusBadge status={selected.attendance.status} />
+              </p>
+              <p className="text-sm font-medium">
+                {t("m03AttendanceResolveNew")}
+              </p>
+              <StatusSegment
+                label={t("m03AttendanceResolveNew")}
+                value={mark}
+                onChange={(next) => {
+                  setMark(next);
+                  if (next !== "LATE") setLateMinutes(null);
+                }}
+              />
+              {mark === "LATE" ? (
+                <MinuteField
+                  label={t("m03AttendanceLateMinutes")}
+                  unit={t("m03AttendanceMinutes")}
+                  value={lateMinutes}
+                  onChange={setLateMinutes}
+                />
+              ) : null}
+            </div>
+            <div className="grid gap-1.5">
+              <label
+                htmlFor={`dispute-response-${selected.id}`}
+                className="text-sm font-medium"
+              >
+                {t("m03AttendanceResolveResponse")}
+              </label>
+              <Textarea
+                id={`dispute-response-${selected.id}`}
+                aria-describedby={`dispute-hint-${selected.id}`}
+                rows={3}
+                maxLength={1000}
+                value={response}
+                onChange={(event) => setResponse(event.target.value)}
+              />
+              <p
+                id={`dispute-hint-${selected.id}`}
+                className="text-xs text-muted-foreground"
+              >
+                {t("m03AttendanceResolveHint")}
+              </p>
+            </div>
             <DialogFooter className="-mx-5 -mb-5 px-5">
-              <Button
-                variant="outline"
-                disabled={!response.trim()}
-                onClick={() => void resolve(false)}
-              >
-                {t("m03AttendanceResolveUnchanged")}
-              </Button>
-              <Button
-                disabled={!response.trim()}
-                onClick={() => void resolve(true)}
-              >
-                {t("m03AttendanceResolveChanged")}
-              </Button>
+              <DialogClose render={<Button variant="outline" />}>
+                {t("m03AttendanceClose")}
+              </DialogClose>
+              {corrected ? (
+                <Button
+                  disabled={!response.trim() || busy}
+                  onClick={() => void resolve(true)}
+                >
+                  {t("m03AttendanceResolveCorrectSubmit")}
+                </Button>
+              ) : (
+                <Button
+                  disabled={!response.trim() || busy}
+                  onClick={() => void resolve(false)}
+                >
+                  {t("m03AttendanceResolveUnchanged")}
+                </Button>
+              )}
             </DialogFooter>
           </DialogContent>
         )}

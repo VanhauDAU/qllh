@@ -13,6 +13,7 @@ import { memberLessons } from "../shared/projection";
 import { readM03Setting } from "../shared/settings";
 import { registerLessonHook } from "../shared/lesson-hooks";
 import { registerCompletionEffect } from "../../m02/shared/completion";
+import { attendanceCorrectionSchema, correctAttendanceRow } from "./recording";
 
 type Tx = Prisma.TransactionClient;
 const reason = z.string().trim().min(1).max(1000);
@@ -44,7 +45,21 @@ const disputeInput = z.object({
   attendanceId: z.string().min(1),
   body: reason,
 });
-const disputeResolve = z.object({ changed: z.boolean(), response: reason });
+/**
+ * `changed: true` kèm `correction` = sửa kết quả và đóng đối soát trong một
+ * transaction (lý do sửa là câu trả lời). Không kèm `correction` thì kết quả
+ * phải đã được sửa sau khi đối soát mở (thiết kế M03 mục 8.9, ATTENDANCE-045).
+ */
+const disputeResolve = z
+  .object({
+    changed: z.boolean(),
+    response: reason,
+    correction: attendanceCorrectionSchema.optional(),
+  })
+  .refine((value) => value.changed || !value.correction, {
+    path: ["correction"],
+  });
+const disputeWithdraw = z.object({ membershipId: z.string().min(1) });
 
 async function event(
   tx: Tx,
@@ -586,6 +601,7 @@ export async function listMyAttendance(
         roster: { select: { lessonId: true, eligible: true } },
         disputes: {
           select: { id: true, status: true, response: true, createdAt: true },
+          orderBy: { createdAt: "desc" },
         },
       },
       orderBy: { recordedAt: "desc" },
@@ -689,13 +705,27 @@ export async function resolveDispute(
     actor,
     { write: true },
     async ({ tx, workspaceId }) => {
+      // Khóa hàng đối soát: hai tab trả lời cùng lúc chỉ một bên thắng.
+      await tx.$queryRaw`SELECT id FROM "AttendanceDispute" WHERE id = ${disputeId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
       const row = await tx.attendanceDispute.findFirst({
         where: { id: disputeId, workspaceId },
         include: { attendance: true },
       });
-      if (!row || row.status !== "OPEN")
-        throw m03Error("DISPUTE_WINDOW_CLOSED");
-      if (input.changed && row.attendance.recordedAt <= row.createdAt)
+      if (!row || row.status !== "OPEN") throw m03Error("DISPUTE_NOT_OPEN");
+      let correction: Awaited<ReturnType<typeof correctAttendanceRow>> | null =
+        null;
+      if (input.changed && input.correction)
+        correction = await correctAttendanceRow({
+          tx,
+          workspaceId,
+          actor,
+          attendanceId: row.attendanceId,
+          correction: input.correction,
+          reason: input.response,
+          disputeId,
+        });
+      else if (input.changed && row.attendance.recordedAt <= row.createdAt)
+        // Chưa sửa kết quả sau khi đối soát mở → không được đánh dấu "đã sửa".
         throw m03Error("CORRECTION_REASON_REQUIRED");
       const now = await dbNow(tx);
       const updated = await tx.attendanceDispute.update({
@@ -718,7 +748,54 @@ export async function resolveDispute(
         disputeId,
         { disputeId, attendanceId: row.attendanceId, version: updated.version },
       );
-      return { id: disputeId, status: updated.status };
+      return {
+        id: disputeId,
+        status: updated.status,
+        attendanceVersion: correction?.attendanceVersion ?? null,
+      };
+    },
+  );
+}
+
+/** Học viên rút đối soát đang mở của chính mình (ATTENDANCE-045, RLS `MEMBER`). */
+export async function withdrawMyDispute(
+  actor: M01Actor,
+  disputeId: string,
+  raw: unknown,
+) {
+  const input = disputeWithdraw.parse(raw);
+  return memberTransaction(
+    actor,
+    input.membershipId,
+    async ({ tx, workspaceId }) => {
+      const row = await tx.attendanceDispute.findFirst({
+        where: {
+          id: disputeId,
+          attendance: { roster: { membershipId: input.membershipId } },
+        },
+      });
+      if (!row) throw m03Error("DISPUTE_NOT_OPEN");
+      // Điều kiện status nằm trong WHERE: giáo viên vừa trả lời thì không rút được.
+      const { count } = await tx.attendanceDispute.updateMany({
+        where: { id: disputeId, status: "OPEN" },
+        data: { status: "WITHDRAWN", version: { increment: 1 } },
+      });
+      if (count === 0) throw m03Error("DISPUTE_NOT_OPEN");
+      await event(
+        tx,
+        actor.id,
+        actor.requestId ?? "",
+        workspaceId,
+        M03_EVENTS.disputeWithdrawn,
+        "AttendanceDispute",
+        disputeId,
+        {
+          disputeId,
+          attendanceId: row.attendanceId,
+          version: row.version + 1,
+        },
+      );
+      return { id: disputeId, status: "WITHDRAWN" as const };
     },
   );
 }

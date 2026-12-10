@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import {
   CalendarDays,
+  ClipboardCheck,
   Clock,
   ExternalLink,
   FileText,
@@ -33,6 +34,7 @@ import {
   useLessonTime,
   type TeacherLesson,
 } from "./schedule-parts";
+import { LessonNoteSection } from "./lesson-note";
 import { classTone } from "./schedule-week";
 
 /**
@@ -47,6 +49,7 @@ export function LessonDetailDialog({
   tone,
   editable,
   canPublish,
+  canTakeAttendance,
   now,
   onOpenChange,
   onAction,
@@ -57,6 +60,8 @@ export function LessonDetailDialog({
   tone: number;
   editable: boolean;
   canPublish: boolean;
+  /** Lớp `ACTIVE`/`COMPLETED`: server nhận điểm danh (ATTENDANCE_NOT_OPEN nếu không). */
+  canTakeAttendance: boolean;
   now: number;
   onOpenChange: (open: boolean) => void;
   onAction: (action: LessonAction) => void;
@@ -82,6 +87,11 @@ export function LessonDetailDialog({
     lesson.status === "SCHEDULED" &&
     now >= start.getTime() - 30 * 60_000 &&
     now < end.getTime();
+  // Cùng điều kiện với `saveLessonAttendance`: buổi đã/đang diễn ra, chưa hủy.
+  const attendanceLesson =
+    canTakeAttendance &&
+    (lesson.status === "SCHEDULED" || lesson.status === "COMPLETED");
+  const attendanceOpen = attendanceLesson && now >= start.getTime();
   const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const day = new Intl.DateTimeFormat(locale, {
     weekday: "long",
@@ -212,7 +222,8 @@ export function LessonDetailDialog({
               <p className="text-sm whitespace-pre-wrap">{lesson.plan}</p>
             </section>
           ) : null}
-          {roomOpen || main.length ? (
+          <LessonNoteSection lessonId={lesson.id} editable={editable} />
+          {roomOpen || attendanceOpen || main.length ? (
             <div className="flex flex-wrap gap-2">
               {roomOpen ? (
                 <a
@@ -225,11 +236,24 @@ export function LessonDetailDialog({
                   {t("m03ScheduleOpenRoom")}
                 </a>
               ) : null}
+              {attendanceOpen ? (
+                <Link
+                  href={`/giaovien/diem-danh/${lesson.id}`}
+                  className={buttonVariants({
+                    variant: roomOpen ? "outline" : "default",
+                  })}
+                >
+                  <ClipboardCheck aria-hidden />
+                  {t("m03ScheduleTakeAttendance")}
+                </Link>
+              ) : null}
               {main.map((action) => (
                 <Button
                   key={action}
                   variant={
-                    !roomOpen && action === main[0] ? "default" : "outline"
+                    !roomOpen && !attendanceOpen && action === main[0]
+                      ? "default"
+                      : "outline"
                   }
                   onClick={() => onAction(action)}
                 >
@@ -237,6 +261,12 @@ export function LessonDetailDialog({
                 </Button>
               ))}
             </div>
+          ) : null}
+          {attendanceLesson && !attendanceOpen ? (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <ClipboardCheck aria-hidden className="size-3.5" />
+              {t("m03ScheduleAttendanceNotYet")}
+            </p>
           ) : null}
         </div>
 

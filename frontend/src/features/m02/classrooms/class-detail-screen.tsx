@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -40,6 +41,8 @@ type CompletionPreview = {
   invitations: number;
   holds: number;
   memberships: number;
+  /** Cảnh báo không chặn từ registry hiệu ứng (vd. `m03.schedule`). */
+  warnings?: Record<string, number>;
 };
 
 const ACTION_HINT: Record<LifecycleAction, string> = {
@@ -273,6 +276,9 @@ export function ClassDetailScreen({
                   {t("m02ClassroomsTabStudents")}: {preview.memberships}
                 </span>
               )}
+              {confirm === "complete" && preview ? (
+                <CompletionWarnings warnings={preview.warnings} />
+              ) : null}
             </span>
           ) : undefined
         }
@@ -372,5 +378,36 @@ export function ClassDetailScreen({
         )}
       </ActionDialog>
     </div>
+  );
+}
+
+/** Cảnh báo không chặn khi kết thúc lớp; chỉ hiện khóa có chuỗi dịch và > 0. */
+function CompletionWarnings({
+  warnings,
+}: {
+  warnings?: Record<string, number>;
+}) {
+  const t = useTranslations();
+  const items = Object.entries(warnings ?? {}).filter(
+    ([key, count]) => count > 0 && t.has(`m03CompletionWarn_${key}`),
+  );
+  if (!items.length) return null;
+  return (
+    // Nằm trong DialogDescription (<p>) nên dùng span + role thay cho ul/li.
+    <span
+      role="list"
+      className="mt-3 grid gap-1.5 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+    >
+      {items.map(([key, count]) => (
+        <span
+          role="listitem"
+          key={key}
+          className="flex items-start gap-2 text-sm"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{t(`m03CompletionWarn_${key}`, { count })}</span>
+        </span>
+      ))}
+    </span>
   );
 }

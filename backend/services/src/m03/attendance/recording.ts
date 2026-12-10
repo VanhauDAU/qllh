@@ -1,4 +1,5 @@
 import { Prisma } from "@qllh/database";
+import { M03_LIMITS } from "@qllh/domain";
 import { z } from "zod";
 import { writeAudit, writeOutbox } from "../../m01/shared";
 import { dbNow, withCapacityLock } from "../../m02/shared/coordinator";
@@ -36,6 +37,17 @@ const draftInput = z.object({
   entries: z.array(entry).max(2000),
 });
 const voidInput = z.object({ reason: z.string().trim().min(1).max(1000) });
+/** Sửa một kết quả (dùng khi trả lời đối soát — thiết kế M03 mục 8.9). */
+export const attendanceCorrectionSchema = z.object({
+  status,
+  lateMinutes: z.number().int().min(0).max(720).nullish(),
+  earlyLeaveMinutes: z.number().int().min(0).max(720).nullish(),
+  studentNote: z.string().trim().max(1000).nullish(),
+});
+const privateNoteInput = z.object({
+  body: z.string().max(M03_LIMITS.attendancePrivateNoteMax),
+  expectedVersion: z.number().int().min(0).nullable(),
+});
 type Tx = Prisma.TransactionClient;
 
 async function lessonFor(tx: Tx, workspaceId: string, lessonId: string) {
@@ -75,7 +87,7 @@ async function rosterFor(
   );
   const saved = await tx.attendanceRoster.findMany({
     where: { workspaceId, lessonId: lesson.id },
-    include: { attendance: true },
+    include: { attendance: { include: { privateNote: true } } },
   });
   const byMember = new Map(saved.map((r) => [r.membershipId, r]));
   const absences = await tx.absenceRequest.findMany({
@@ -121,6 +133,13 @@ async function rosterFor(
             firstRecordedAt: result.firstRecordedAt,
             voidedAt: result.voidedAt,
             version: result.version,
+            // Ghi chú nội bộ: chỉ DTO giáo viên (rosterFor chỉ chạy trong teacherTransaction).
+            privateNote: result.privateNote
+              ? {
+                  body: result.privateNote.body,
+                  version: result.privateNote.version,
+                }
+              : null,
           }
         : null,
       suggestedStatus:
@@ -267,6 +286,9 @@ export async function saveLessonAttendance(
             "attendance.edit_window_days",
           );
           let changed = 0;
+          // Người nhận thông báo (thiết kế 12.3): kết quả mới vs sửa kết quả cũ.
+          const recordedIds: string[] = [];
+          const correctedIds: string[] = [];
           for (const e of input.entries) {
             if (e.status !== "LATE" && e.lateMinutes != null)
               throw m03Error("ROSTER_MISMATCH");
@@ -368,6 +390,9 @@ export async function saveLessonAttendance(
                 },
               });
             }
+            (kind === "CREATED" ? recordedIds : correctedIds).push(
+              attendance.id,
+            );
             await tx.attendanceRevision.create({
               data: {
                 workspaceId,
@@ -418,7 +443,14 @@ export async function saveLessonAttendance(
           await writeOutbox(tx, {
             type: event,
             dedupeKey: `${event}:${lessonId}:${lesson.attendanceVersion + 1}`,
-            payload: { workspaceId, classId: lesson.classId, lessonId },
+            // Chỉ ID: worker đọc lại kết quả lúc gửi (không PII/ghi chú).
+            payload: {
+              workspaceId,
+              classId: lesson.classId,
+              lessonId,
+              recordedIds,
+              correctedIds,
+            },
           });
           return { attendanceVersion: lesson.attendanceVersion + 1, changed };
         },
@@ -493,6 +525,198 @@ export async function voidAttendance(
           return { id: attendanceId, version: updated.version };
         },
       );
+    },
+  );
+}
+
+type CorrectionContext = {
+  tx: Tx;
+  workspaceId: string;
+  actor: M02Actor;
+  attendanceId: string;
+  correction: z.infer<typeof attendanceCorrectionSchema>;
+  reason: string;
+  /** Sửa khi trả lời đối soát: thông báo đi theo `dispute.resolved`. */
+  disputeId?: string;
+};
+
+/**
+ * Sửa đúng một kết quả điểm danh trong transaction giáo viên đang mở (8.7):
+ * khóa sức chứa lớp + hàng `Lesson`, revision `CORRECTED` (hoặc
+ * `HISTORY_ADJUSTED` khi ngoài `edit_window_days` tính từ `firstRecordedAt`),
+ * tăng `attendanceVersion` để tab đang mở nhận `ATTENDANCE_STALE`.
+ */
+export async function correctAttendanceRow({
+  tx,
+  workspaceId,
+  actor,
+  attendanceId,
+  correction,
+  reason,
+  disputeId,
+}: CorrectionContext) {
+  const probe = await tx.attendance.findFirst({
+    where: { id: attendanceId, workspaceId },
+    select: { roster: { select: { lessonId: true } } },
+  });
+  if (!probe) throw m03Error("ATTENDANCE_NOT_OPEN");
+  const lessonId = probe.roster.lessonId;
+  const head = await lessonFor(tx, workspaceId, lessonId);
+  return withCapacityLock(
+    tx,
+    { workspaceId, classIds: [head.classId] },
+    async () => {
+      await tx.$queryRaw`SELECT id FROM "Lesson" WHERE id = ${lessonId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+      const lesson = await lessonFor(tx, workspaceId, lessonId);
+      if (
+        !["SCHEDULED", "COMPLETED"].includes(lesson.status) ||
+        (lesson.classroom.status !== "ACTIVE" &&
+          lesson.classroom.status !== "COMPLETED")
+      )
+        throw m03Error("ATTENDANCE_NOT_OPEN");
+      const before = await tx.attendance.findFirst({
+        where: { id: attendanceId, workspaceId },
+      });
+      if (!before || before.voidedAt) throw m03Error("ATTENDANCE_NOT_OPEN");
+      if (correction.status !== "LATE" && correction.lateMinutes != null)
+        throw m03Error("ROSTER_MISMATCH");
+      const next = {
+        status: correction.status,
+        lateMinutes:
+          correction.status === "LATE"
+            ? (correction.lateMinutes ?? before.lateMinutes ?? null)
+            : null,
+        earlyLeaveMinutes:
+          correction.earlyLeaveMinutes === undefined
+            ? before.earlyLeaveMinutes
+            : correction.earlyLeaveMinutes,
+        studentNote:
+          correction.studentNote === undefined
+            ? before.studentNote
+            : correction.studentNote || null,
+      };
+      if (
+        before.status === next.status &&
+        before.lateMinutes === next.lateMinutes &&
+        before.earlyLeaveMinutes === next.earlyLeaveMinutes &&
+        before.studentNote === next.studentNote
+      )
+        throw m03Error("ATTENDANCE_UNCHANGED");
+      const now = await dbNow(tx);
+      const editWindow = await readM03Setting(
+        tx,
+        "attendance.edit_window_days",
+      );
+      const kind =
+        now.getTime() - before.firstRecordedAt.getTime() > editWindow * 86400000
+          ? "HISTORY_ADJUSTED"
+          : "CORRECTED";
+      const updated = await tx.attendance.update({
+        where: { id: attendanceId },
+        data: {
+          ...next,
+          recordedById: actor.id,
+          recordedAt: now,
+          version: { increment: 1 },
+        },
+      });
+      await tx.attendanceRevision.create({
+        data: {
+          workspaceId,
+          attendanceId,
+          version: updated.version,
+          kind,
+          before: {
+            status: before.status,
+            lateMinutes: before.lateMinutes,
+            earlyLeaveMinutes: before.earlyLeaveMinutes,
+            studentNote: before.studentNote,
+          },
+          after: next,
+          reason,
+          actorId: actor.id,
+        },
+      });
+      await tx.lesson.update({
+        where: { id: lessonId },
+        data: { attendanceVersion: { increment: 1 } },
+      });
+      await writeAudit(tx, {
+        actorId: actor.id,
+        action: M03_EVENTS.attendanceCorrected,
+        targetType: "Lesson",
+        targetId: lessonId,
+        workspaceId,
+        after: { classId: lesson.classId, attendanceId, count: 1 },
+        reason,
+        requestId: actor.requestId,
+      });
+      await writeOutbox(tx, {
+        type: M03_EVENTS.attendanceCorrected,
+        dedupeKey: `${M03_EVENTS.attendanceCorrected}:${lessonId}:${lesson.attendanceVersion + 1}`,
+        payload: {
+          workspaceId,
+          classId: lesson.classId,
+          lessonId,
+          recordedIds: [],
+          correctedIds: [attendanceId],
+          ...(disputeId ? { disputeId } : {}),
+        },
+      });
+      return {
+        attendanceId,
+        version: updated.version,
+        attendanceVersion: lesson.attendanceVersion + 1,
+        kind,
+      };
+    },
+  );
+}
+
+/**
+ * Ghi chú nội bộ của giáo viên cho một kết quả điểm danh (`AttendancePrivateNote`,
+ * ≤2.000 ký tự). Không vào DTO học viên, CSV mặc định hay email. Chuỗi rỗng xóa
+ * ghi chú; `expectedVersion` chống ghi đè âm thầm giữa hai tab.
+ */
+export async function saveAttendancePrivateNote(
+  actor: M02Actor,
+  attendanceId: string,
+  raw: unknown,
+) {
+  const input = privateNoteInput.parse(raw);
+  return teacherTransaction(
+    actor,
+    { write: true },
+    async ({ tx, workspaceId }) => {
+      const row = await tx.attendance.findFirst({
+        where: { id: attendanceId, workspaceId },
+        select: { id: true },
+      });
+      if (!row) throw m03Error("ATTENDANCE_NOT_OPEN");
+      const current = await tx.attendancePrivateNote.findFirst({
+        where: { workspaceId, attendanceId },
+      });
+      if ((current?.version ?? null) !== input.expectedVersion)
+        throw m03Error(
+          "ATTENDANCE_STALE",
+          { current: current?.version ?? null },
+          409,
+        );
+      const body = input.body.trim();
+      if (!body) {
+        if (current)
+          await tx.attendancePrivateNote.delete({ where: { attendanceId } });
+        return { body: "", version: null };
+      }
+      const saved = current
+        ? await tx.attendancePrivateNote.update({
+            where: { attendanceId },
+            data: { body, updatedById: actor.id, version: { increment: 1 } },
+          })
+        : await tx.attendancePrivateNote.create({
+            data: { workspaceId, attendanceId, body, updatedById: actor.id },
+          });
+      return { body: saved.body, version: saved.version };
     },
   );
 }
