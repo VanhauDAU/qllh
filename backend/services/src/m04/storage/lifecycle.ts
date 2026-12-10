@@ -13,6 +13,7 @@ import {
   m04SystemWorkspaceTransaction,
   readM04Settings,
 } from "../shared";
+import { objectHooks } from "./hooks";
 import { releaseReservation, subtractBytes, usageBucket } from "./quota";
 import { abortMultipart, deleteObject, listKeys } from "./s3";
 import { processUploadedObject } from "./verify";
@@ -182,7 +183,13 @@ async function expireReservations(requestId: string, now: Date, limit: number) {
       (tx) =>
         tx.mediaAsset.findFirst({
           where: { id: item.assetId, workspaceId: item.workspaceId },
-          select: { status: true, objectKey: true, multipartUploadId: true },
+          select: {
+            status: true,
+            objectKey: true,
+            multipartUploadId: true,
+            purpose: true,
+            createdById: true,
+          },
         }),
     );
     if (!asset) continue;
@@ -207,6 +214,14 @@ async function expireReservations(requestId: string, now: Date, limit: number) {
         });
         if (await releaseReservation(tx, item.workspaceId, item.assetId))
           count += 1;
+        if (asset.status === "PENDING")
+          await objectHooks(asset.purpose as MediaPurpose).onCancelled?.(tx, {
+            workspaceId: item.workspaceId,
+            assetId: item.assetId,
+            purpose: asset.purpose as MediaPurpose,
+            uploaderId: asset.createdById,
+            requestId,
+          });
       },
     );
   }
@@ -492,6 +507,17 @@ export async function compareWorkspaceObjects(
   return { strayDeleted, strayKept, missing: missing.length, sizeMismatch };
 }
 
+/**
+ * Việc hằng ngày của phần khác (kho: thùng rác quá hạn) chạy cho từng
+ * workspace TRƯỚC khi xóa object đã đánh dấu, để đánh dấu mới được xóa ngay.
+ */
+type DailyTask = (workspaceId: string, requestId: string) => Promise<unknown>;
+const dailyTasks = new Map<string, DailyTask>();
+
+export function registerStorageDailyTask(key: string, task: DailyTask) {
+  dailyTasks.set(key, task);
+}
+
 /** Việc hằng ngày cho mọi workspace (STORAGE-047/048). */
 export async function runStorageDaily(requestId: string) {
   const workspaces = await systemTransaction(requestId, (tx) =>
@@ -506,6 +532,7 @@ export async function runStorageDaily(requestId: string) {
   };
   for (const { workspaceId } of workspaces) {
     const orphans = await sweepOrphans(workspaceId, requestId);
+    for (const task of dailyTasks.values()) await task(workspaceId, requestId);
     await purgeMarkedObjects(workspaceId, requestId);
     const objects = await compareWorkspaceObjects(workspaceId, requestId);
     const usage = await reconcileWorkspaceBytes(workspaceId, requestId);

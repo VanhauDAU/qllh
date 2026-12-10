@@ -15,7 +15,28 @@ export type ObjectHookContext = {
   requestId: string;
 };
 
+export type ReservedContext = ObjectHookContext & {
+  /** Tên tệp đã làm sạch (dùng làm tên tài liệu). */
+  name: string;
+  extension: string;
+  bytes: number;
+  context: { folderId?: string; documentId?: string; journalId?: string };
+};
+
 export type ObjectHooks = {
+  /**
+   * Trong transaction giữ chỗ của giáo viên (8.1), ngay sau khi tạo
+   * `MediaAsset`: kho tài liệu tạo tài liệu/phiên bản "Đang xử lý".
+   */
+  onReserved?: (
+    tx: Prisma.TransactionClient,
+    ctx: ReservedContext,
+  ) => Promise<void>;
+  /** Lượt tải bị hủy hoặc hết hạn trước khi hoàn tất: dọn phần đã tạo ở `onReserved`. */
+  onCancelled?: (
+    tx: Prisma.TransactionClient,
+    ctx: ObjectHookContext,
+  ) => Promise<void>;
   onReady?: (
     tx: Prisma.TransactionClient,
     ctx: ObjectHookContext,

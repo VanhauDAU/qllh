@@ -10,6 +10,8 @@ export type LessonChange =
   /** Đổi ngày/giờ; `version` của buổi đã tăng. */
   | { kind: "rescheduled"; lessonIds: readonly string[] }
   | { kind: "cancelled"; lessonIds: readonly string[] }
+  /** Buổi nháp được công bố (M04: tài liệu gắn chờ được chia sẻ cho lớp). */
+  | { kind: "published"; lessonIds: readonly string[] }
   | { kind: "restored"; lessonIds: readonly string[] };
 
 export type LessonHookContext = {

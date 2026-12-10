@@ -2013,6 +2013,8 @@ model Document {
   trashedAt           DateTime?    @db.Timestamptz
   /// Thư mục trước khi vào thùng rác (không FK: thư mục có thể đã bị xóa).
   trashedFromFolderId String?
+  /// Đã xóa vĩnh viễn khỏi kho (ẩn); hàng giữ lại khi còn tham chiếu lịch sử.
+  purgedAt            DateTime?    @db.Timestamptz
   createdById         String
   version             Int          @default(0)
   createdAt           DateTime     @default(now()) @db.Timestamptz
