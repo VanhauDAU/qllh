@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import type { AdmissionFormConfig } from "@qllh/domain";
@@ -21,6 +21,7 @@ import {
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 
 /**
@@ -68,19 +69,18 @@ export function ClassAdmissionTab({
 }: ClassAdmissionTabProps) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const load = useCallback(async () => {
-    const result = await apiRequest<Settings>(
-      `/api/m02/classes/${classId}/admission`,
-    );
-    if (result.ok) setSettings(result.data);
-    else toast.error(errorText(result.code));
-  }, [classId, errorText]);
+  // Cache: quay lại tab Tuyển sinh hiện cài đặt ngay rồi làm mới ngầm.
+  const query = useApiQuery<Settings>(`/api/m02/classes/${classId}/admission`);
+  const settings = query.data ?? null;
+  const failed = query.error?.code;
   useEffect(() => {
-    void load();
-    // errorText đổi theo locale; chỉ tải lại khi đổi lớp.
+    if (failed) toast.error(errorText(failed));
+    // Chỉ báo một lần mỗi lỗi; errorText đổi theo locale.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [classId]);
+  }, [failed]);
+  const load = async () => {
+    await query.refetch();
+  };
 
   if (!settings)
     return (

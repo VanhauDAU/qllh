@@ -1,8 +1,8 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { StatusBadge, type Mark } from "./status";
@@ -19,20 +19,11 @@ export function StudentAttendanceTab({ studentId }: { studentId: string }) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    const r = await apiRequest<Row[]>(
-      `/api/m03/attendance/students/${studentId}`,
-    );
-    if (r.ok) {
-      setRows(r.data);
-      setError(null);
-    } else setError(errorText(r.code));
-  }, [studentId, errorText]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Cache: quay lại tab hiện ngay rồi làm mới ngầm.
+  const query = useApiQuery<Row[]>(`/api/m03/attendance/students/${studentId}`);
+  const rows = query.data ?? null;
+  const error = !rows && query.error ? errorText(query.error.code) : null;
+  const load = () => query.refetch();
   if (error)
     return (
       <MascotNotice

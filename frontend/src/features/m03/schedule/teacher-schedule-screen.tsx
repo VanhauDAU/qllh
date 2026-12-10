@@ -16,6 +16,7 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -76,29 +77,22 @@ export function TeacherScheduleScreen() {
   const [courseId, setCourseId] = useState("");
   const [classId, setClassId] = useState("");
   const [status, setStatus] = useState("");
-  const [data, setData] = useState<TeacherCalendar | null>(null);
   const [next, setNext] = useState<CalendarLesson | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [holidaysOpen, setHolidaysOpen] = useState(false);
   const [selected, setSelected] = useState<CalendarLesson | null>(null);
 
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({
+  // Cache theo tuần: quay lại tuần/trang đã xem hiện ngay; chuyển tuần giữ
+  // lịch cũ trong lúc tải tuần mới thay vì nháy về khung chờ.
+  const calendar = useApiQuery<TeacherCalendar>(
+    `/api/m03/lessons?${new URLSearchParams({
       from: week.range.from.toISOString(),
       to: week.range.to.toISOString(),
-    });
-    const result = await apiRequest<TeacherCalendar>(
-      `/api/m03/lessons?${params}`,
-    );
-    if (result.ok) {
-      setData(result.data);
-      setError(null);
-    } else setError(errorText(result.code));
-  }, [week.range, errorText]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+    })}`,
+    { keepPrevious: true },
+  );
+  const data = calendar.data ?? null;
+  const error = !data && calendar.error ? errorText(calendar.error.code) : null;
+  const load = () => calendar.refetch();
 
   // Buổi tiếp theo (có thể ngoài tuần đang xem): tìm trong 30 ngày tới.
   const loadNext = useCallback(() => {

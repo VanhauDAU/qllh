@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   CalendarDays,
@@ -35,6 +36,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
@@ -98,17 +100,14 @@ const isCurrent = (m: Member) => m.status === "ACTIVE" || m.status === "PAUSED";
  * đích — Tổng quan (lớp đang học + thao tác), Các lớp (cả lớp cũ),
  * Lịch sử (thay đổi trạng thái, sửa sai), Ghi chú riêng.
  */
-export function StudentDetailScreen({
-  studentId,
-  tab,
-}: {
-  studentId: string;
-  tab?: string;
-}) {
+export function StudentDetailScreen({ studentId }: { studentId: string }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [student, setStudent] = useState<Student | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Tab đọc từ URL phía client: đổi tab tức thì, không gọi lại máy chủ.
+  const tab = useSearchParams().get("tab") ?? undefined;
+  const studentQuery = useApiQuery<Student>(`/api/m03/students/${studentId}`);
+  const student = studentQuery.data ?? null;
+  const error = student ? null : (studentQuery.error?.code ?? null);
   const [action, setAction] = useState<{
     member: Member;
     kind: MemberAction;
@@ -118,17 +117,7 @@ export function StudentDetailScreen({
     change: Member["changes"][number];
   } | null>(null);
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<Student>(`/api/m03/students/${studentId}`);
-    if (result.ok) {
-      setStudent(result.data);
-      setError(null);
-    } else setError(result.code);
-  }, [studentId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = () => studentQuery.refetch();
 
   const back = (
     <BackButton
@@ -190,6 +179,7 @@ export function StudentDetailScreen({
         active={active}
         label={t("m03StudentsTitle")}
         variant="pills"
+        shallow
       />
       {active === "tong-quan" ? (
         current.length ? (

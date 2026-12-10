@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { QueryLink } from "@/features/portals/shared/query-link";
 import { useTranslations } from "next-intl";
 import {
   ArrowRight,
@@ -133,9 +133,8 @@ export function OverviewTab({
                     {step.label}
                   </span>
                   {!step.done && step.href && (
-                    <Link
+                    <QueryLink
                       href={step.href}
-                      scroll={false}
                       aria-label={step.label}
                       className={buttonVariants({
                         variant: "ghost",
@@ -143,7 +142,7 @@ export function OverviewTab({
                       })}
                     >
                       <ArrowRight aria-hidden />
-                    </Link>
+                    </QueryLink>
                   )}
                   {!step.done && step.action && (
                     <Button size="sm" onClick={() => onAction(step.action!)}>
@@ -169,14 +168,13 @@ export function OverviewTab({
         className={cn(steps.length === 0 ? "lg:col-span-2" : "lg:col-span-1")}
         aside={
           editable ? (
-            <Link
+            <QueryLink
               href={tabHref("cai-dat", "lich-hoc")}
-              scroll={false}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
             >
               <Pencil aria-hidden />
               {t("m02ClassroomsEditSchedule")}
-            </Link>
+            </QueryLink>
           ) : null
         }
       >
@@ -202,14 +200,13 @@ export function OverviewTab({
         className={cn(steps.length === 0 ? "lg:col-span-3" : "lg:col-span-2")}
         aside={
           editable ? (
-            <Link
+            <QueryLink
               href={tabHref("cai-dat", "thong-tin")}
-              scroll={false}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
             >
               <Pencil aria-hidden />
               {t("m02ClassroomsEditInfo")}
-            </Link>
+            </QueryLink>
           ) : null
         }
       >
@@ -280,14 +277,13 @@ function Enrollment({ stats }: { stats: ClassStats }) {
       <ul className="grid gap-0.5 text-sm">
         {rows.map(([label, value, href]) => (
           <li key={label}>
-            <Link
+            <QueryLink
               href={href}
-              scroll={false}
               className="flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted"
             >
               <span className="text-muted-foreground">{label}</span>
               <span className="font-medium tabular-nums">{value}</span>
-            </Link>
+            </QueryLink>
           </li>
         ))}
       </ul>

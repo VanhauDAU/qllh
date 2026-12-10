@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -16,7 +16,8 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -61,21 +62,16 @@ const dayKey = (iso: string, timeZone: string) =>
 export function TeacherAttendanceScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [data, setData] = useState<Tasks | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("buoi-hoc");
-  const load = useCallback(async () => {
-    const r = await apiRequest<Tasks>("/api/m03/attendance/tasks");
-    if (r.ok) {
-      setData(r.data);
-      setError(null);
-    } else setError(errorText(r.code));
-  }, [errorText]);
+  // Cache: quay lại trang hiện danh sách việc ngay rồi làm mới ngầm.
+  const tasks = useApiQuery<Tasks>("/api/m03/attendance/tasks");
+  const data = tasks.data ?? null;
+  const error = !data && tasks.error ? errorText(tasks.error.code) : null;
+  const load = () => tasks.refetch();
   useEffect(() => {
-    void load();
     const value = new URLSearchParams(window.location.search).get("tab");
     if (TABS.includes(value as Tab)) setTab(value as Tab);
-  }, [load]);
+  }, []);
   function pick(next: Tab) {
     setTab(next);
     const url = new URL(window.location.href);

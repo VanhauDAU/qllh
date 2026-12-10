@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, CalendarArrowDown, MapPin, Video } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -66,23 +67,13 @@ type MemberSchedule = {
 export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [data, setData] = useState<MemberSchedule | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    void apiRequest<MemberSchedule>(
-      `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
-    ).then((result) => {
-      if (!alive) return;
-      if (result.ok) setData(result.data);
-      else setError(errorText(result.code));
-    });
-    return () => {
-      alive = false;
-    };
-  }, [membershipId, errorText]);
+  // Cache: quay lại tab hiện lịch ngay rồi làm mới ngầm.
+  const query = useApiQuery<MemberSchedule>(
+    `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
+  );
+  const data = query.data ?? null;
+  const error = !data && query.error ? errorText(query.error.code) : null;
 
   const lessons = useMemo(() => {
     if (!data) return [];
@@ -147,36 +138,21 @@ export function StudentScheduleScreen() {
   const week = useWeek();
   const classFilterId = useId();
   const [classId, setClassId] = useState("");
-  const [data, setData] = useState<MemberSchedule | null>(null);
-  const [next, setNext] = useState<
-    (MemberSchedule & { lesson: MemberLesson | null }) | null
-  >(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const params = new URLSearchParams({
+  // Cache theo tuần: quay lại trang/tuần đã xem hiện ngay; chuyển tuần giữ
+  // lịch cũ trong lúc tải tuần mới thay vì nháy về khung chờ.
+  const calendar = useApiQuery<MemberSchedule>(
+    `/api/m03/me/lessons?${new URLSearchParams({
       from: week.range.from.toISOString(),
       to: week.range.to.toISOString(),
-    });
-    const result = await apiRequest<MemberSchedule>(
-      `/api/m03/me/lessons?${params}`,
-    );
-    if (result.ok) {
-      setData(result.data);
-      setError(null);
-    } else setError(errorText(result.code));
-  }, [week.range, errorText]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    void apiRequest<MemberSchedule & { lesson: MemberLesson | null }>(
+    })}`,
+    { keepPrevious: true },
+  );
+  const data = calendar.data ?? null;
+  const error = !data && calendar.error ? errorText(calendar.error.code) : null;
+  const next =
+    useApiQuery<MemberSchedule & { lesson: MemberLesson | null }>(
       "/api/m03/me/lessons/next",
-    ).then((result) => {
-      if (result.ok) setNext(result.data);
-    });
-  }, []);
+    ).data ?? null;
 
   const lessons = useMemo(() => data?.lessons ?? [], [data]);
   const classes = useMemo(() => {

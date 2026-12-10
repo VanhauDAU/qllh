@@ -2,7 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
+
+/**
+ * Signed URL tải ảnh sống 60 giây (backend M01). Giữ lại tối đa 25 giây trong
+ * cache (giữ mới + chờ dọn ≤ 50 giây, còn hạn khi trình duyệt tải): quay lại
+ * trang dùng đúng URL cũ nên ảnh lấy từ bộ nhớ trình duyệt, không tải lại.
+ */
+const SIGNED_URL_CACHE_MS = 25_000;
 
 /**
  * Ảnh private (media pipeline M01): chỉ xin signed URL ngắn hạn khi khung ảnh
@@ -30,9 +37,6 @@ export function MediaImage({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
-  const [signed, setSigned] = useState<{ id: string; url: string } | null>(
-    null,
-  );
   const [failedId, setFailedId] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
 
@@ -56,23 +60,13 @@ export function MediaImage({
     return () => observer.disconnect();
   }, [visible]);
 
-  useEffect(() => {
-    if (src || !assetId || !visible || signed?.id === assetId) return;
-    let cancelled = false;
-    void apiRequest<{ downloadUrl: string }>(
-      `/api/m01/media/${encodeURIComponent(assetId)}`,
-    ).then((result) => {
-      if (cancelled) return;
-      if (result.ok) setSigned({ id: assetId, url: result.data.downloadUrl });
-      else setFailedId(assetId);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [assetId, src, visible, signed?.id]);
+  const signed = useApiQuery<{ downloadUrl: string }>(
+    !src && assetId ? `/api/m01/media/${encodeURIComponent(assetId)}` : null,
+    { enabled: visible, cacheMs: SIGNED_URL_CACHE_MS },
+  );
 
-  const url = src ?? (signed && signed.id === assetId ? signed.url : null);
-  const failed = !src && (!assetId || failedId === assetId);
+  const url = src ?? signed.data?.downloadUrl ?? null;
+  const failed = !src && (!assetId || signed.isError || failedId === assetId);
   const loading = !failed && loadedUrl !== url;
 
   return (
