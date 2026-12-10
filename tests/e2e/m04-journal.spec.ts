@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import sharp from "../../backend/services/node_modules/sharp/dist/index.mjs";
 import {
   DeleteObjectCommand,
+  GetBucketCorsCommand,
   ListObjectsV2Command,
+  PutBucketCorsCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import AxeBuilder from "@axe-core/playwright";
@@ -56,6 +58,8 @@ async function signIn(page: Page) {
 }
 
 async function audit(page: Page) {
+  // Next.js gửi metadata bất đồng bộ; đợi tiêu đề trước khi chạy axe.
+  await expect.poll(() => page.title(), { timeout: 15_000 }).not.toBe("");
   const report = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
@@ -337,16 +341,8 @@ test("học viên chỉ thấy nhật ký đã đăng, tìm Pinyin và không l�
     await expect(
       page.getByText("Nhật ký đã đăng 你好", { exact: true }),
     ).toBeVisible();
-    await page
-      .getByRole("button", {
-        name:
-          locale === "vi"
-            ? "Xem nội dung"
-            : locale === "en"
-              ? "Read journal"
-              : "阅读日志",
-      })
-      .click();
+    // Giao diện mới mở sẵn nhật ký mới nhất; nội dung phải đọc được ngay.
+    await expect(page.locator("[data-journal-print]")).toBeVisible();
     await expect(page.getByText("xin chào")).toBeVisible();
     await audit(page);
     await page.screenshot({
@@ -486,6 +482,33 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
   })
     .png()
     .toBuffer();
+  // RustFS local dùng chung giữa các worktree; giữ cả origin của E2E trước PUT.
+  const bucket = m04Bucket();
+  const cors = await m04Storage.send(
+    new GetBucketCorsCommand({ Bucket: bucket }),
+  );
+  const uploadOrigin = new URL(
+    info.project.use.baseURL ?? "http://localhost:3000",
+  ).origin;
+  const origins = [
+    ...new Set([...(cors.CORSRules?.[0]?.AllowedOrigins ?? []), uploadOrigin]),
+  ];
+  await m04Storage.send(
+    new PutBucketCorsCommand({
+      Bucket: bucket,
+      CORSConfiguration: {
+        CORSRules: [
+          {
+            AllowedOrigins: origins,
+            AllowedMethods: ["PUT", "GET", "HEAD"],
+            AllowedHeaders: ["content-type"],
+            ExposeHeaders: ["etag"],
+            MaxAgeSeconds: 600,
+          },
+        ],
+      },
+    }),
+  );
   await page
     .locator('input[type="file"][accept*=".png"]')
     .setInputFiles({ name: "anh-lop.png", mimeType: "image/png", buffer: png });
@@ -606,11 +629,7 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
   await expect(
     page.getByText("Ảnh và tài liệu lớp", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("heading", { name: "Ảnh và tài liệu lớp" })
-    .locator("xpath=ancestor::li[1]")
-    .getByRole("button", { name: "Xem nội dung" })
-    .click();
+  await expect(page.locator("[data-journal-print]")).toBeVisible();
   await expect(
     page
       .locator(`img[src*="/api/m04/me/journals/${mediaJournal.id}/files/"]`)
@@ -631,11 +650,7 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
   ]);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(`/hocvien/lop-hoc/${membershipId}?tab=nhat-ky`);
-  await page
-    .getByRole("heading", { name: "Ảnh và tài liệu lớp" })
-    .locator("xpath=ancestor::li[1]")
-    .getByRole("button", { name: "阅读日志" })
-    .click();
+  await expect(page.locator("[data-journal-print]")).toBeVisible();
   await expect(
     page
       .locator(`img[src*="/api/m04/me/journals/${mediaJournal.id}/files/"]`)
@@ -730,11 +745,21 @@ test("hẹn đăng rồi hủy hẹn trong giao diện giáo viên", async ({
     fullPage: true,
   });
   await page.goto("/giaovien/nhat-ky");
-  const scheduledRow = page
-    .getByText("Nhật ký hẹn đăng", { exact: true })
-    .first()
-    .locator("xpath=ancestor::li[1]");
-  await expect(scheduledRow.getByText(/Đã hẹn/)).toBeVisible();
+  // Buổi chưa tới nằm trong nhóm thu gọn khi danh sách đã có buổi cũ.
+  await page.locator("summary").filter({ hasText: "Buổi sắp tới" }).click();
+  // Danh sách có cả bản desktop/mobile; chỉ kiểm thẻ đang hiển thị.
+  await expect(
+    page
+      .getByText("Nhật ký hẹn đăng", { exact: true })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByText(/Đã hẹn/)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
   await audit(page);
   await page.screenshot({
     path: `tests/e2e/screenshots/m04-journal-media-${info.project.name}-vi-light-scheduled-list.png`,
