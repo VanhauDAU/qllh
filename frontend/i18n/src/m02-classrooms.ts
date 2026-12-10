@@ -175,11 +175,15 @@ export const m02Classrooms = {
     m02ClassroomsWizardTitle_review: "Kiểm tra lần cuối",
     m02ClassroomsWizardHint_source:
       "Tạo lớp mới hoàn toàn hoặc chép thông tin từ một lớp đã có.",
-    m02ClassroomsWizardHint_basics: "Tên lớp, mô tả và khóa học. Những phần còn lại có thể bổ sung sau.",
-    m02ClassroomsWizardHint_schedule: "Chọn ngày trong tuần, giờ bắt đầu và số buổi, hệ thống tự tính ngày kết thúc.",
+    m02ClassroomsWizardHint_basics:
+      "Tên lớp, mô tả và khóa học. Những phần còn lại có thể bổ sung sau.",
+    m02ClassroomsWizardHint_schedule:
+      "Chọn ngày trong tuần, giờ bắt đầu và số buổi, hệ thống tự tính ngày kết thúc.",
     m02ClassroomsWizardHint_fee: "Chọn cách thu và mức học phí cho lớp này.",
-    m02ClassroomsWizardHint_students: "Chọn sẵn học viên, họ được ghi danh ngay khi lớp mở.",
-    m02ClassroomsWizardHint_review: "Mở lớp sẽ tạo các buổi học và ghi danh những học viên đã chọn.",
+    m02ClassroomsWizardHint_students:
+      "Chọn sẵn học viên, họ được ghi danh ngay khi lớp mở.",
+    m02ClassroomsWizardHint_review:
+      "Mở lớp sẽ tạo các buổi học và ghi danh những học viên đã chọn.",
     m02ClassroomsSourceNew: "Tạo mới",
     m02ClassroomsSourceNewHint: "Bắt đầu với một biểu mẫu trống.",
     m02ClassroomsSourceClone: "Nhân bản lớp",
@@ -306,11 +310,13 @@ export const m02Classrooms = {
     m02ClassroomsBannerNoDays: "Chọn ngày học để xem ngày kết thúc.",
     m02ClassroomsBannerNoDaysHint: "Chưa chọn ngày học",
     m02ClassroomsBannerOpen: "Lớp chạy liên tục, chưa có ngày kết thúc.",
-    m02ClassroomsBannerOpenHint: "Hệ thống luôn xếp sẵn buổi học trong {weeks} tuần tới và tự thêm buổi mới khi buổi cũ đã qua.",
+    m02ClassroomsBannerOpenHint:
+      "Hệ thống luôn xếp sẵn buổi học trong {weeks} tuần tới và tự thêm buổi mới khi buổi cũ đã qua.",
     m02ClassroomsBannerEnds: "Kết thúc dự kiến: {date}",
     m02ClassroomsBannerFirst: "Buổi đầu {date} · tổng {count} buổi",
     m02ClassroomsBannerNeedStart: "Chọn ngày bắt đầu để xem ngày kết thúc.",
-    m02ClassroomsCapacityHint: "Lớp đủ người thì học viên mới vào danh sách chờ.",
+    m02ClassroomsCapacityHint:
+      "Lớp đủ người thì học viên mới vào danh sách chờ.",
     m02ClassroomsCapacitySuffix: "học viên",
     m02ClassroomsContinuous: "Chạy liên tục",
     m02ClassroomsNoEnd: "Không có (lớp liên tục)",
@@ -324,37 +330,47 @@ export const m02Classrooms = {
     m02ClassroomsErrPastMidnight: "Buổi học không được kéo qua nửa đêm.",
     m02ClassroomsErrStartRequired: "Chọn ngày bắt đầu.",
     m02ClassroomsErrTimeRequired: "Nhập giờ bắt đầu.",
-    m02ClassroomsLocationHint: "Địa chỉ hoặc phòng học, học viên thấy trong lịch học.",
-    m02ClassroomsMeetingUrlHint: "Không bắt buộc. Dán link Zoom, Google Meet hoặc Teams, học viên vào lớp chỉ với một chạm.",
+    m02ClassroomsLocationHint:
+      "Địa chỉ hoặc phòng học, học viên thấy trong lịch học.",
+    m02ClassroomsMeetingUrlHint:
+      "Không bắt buộc. Dán link Zoom, Google Meet hoặc Teams, học viên vào lớp chỉ với một chạm.",
     m02ClassroomsMeetingUrlOnline: "Link học trực tuyến",
     m02ClassroomsOpenFrom: "Từ {date}, chạy liên tục",
-    m02ClassroomsPerDayPickDays: "Chọn ngày học ở trên để đặt giờ cho từng ngày.",
+    m02ClassroomsPerDayPickDays:
+      "Chọn ngày học ở trên để đặt giờ cho từng ngày.",
     m02ClassroomsPerDayTimes: "Giờ khác nhau cho mỗi ngày",
-    m02ClassroomsPerDayTimesHint: "Bật nếu mỗi thứ học vào một giờ khác nhau; thời lượng dùng chung.",
+    m02ClassroomsPerDayTimesHint:
+      "Bật nếu mỗi thứ học vào một giờ khác nhau; thời lượng dùng chung.",
     m02ClassroomsPerDayTimesValue: "Giờ riêng từng ngày · {minutes} phút",
     m02ClassroomsReviewEnrollOnOpen: "Ghi danh khi mở lớp",
     m02ClassroomsReviewMissingTitle: "Chưa đủ thông tin để mở lớp",
-    m02ClassroomsReviewReady: "Kiểm tra lại rồi mở lớp. Buổi học sẽ được tạo tự động.",
+    m02ClassroomsReviewReady:
+      "Kiểm tra lại rồi mở lớp. Buổi học sẽ được tạo tự động.",
     m02ClassroomsMissing_weekdays: "Chưa chọn ngày học trong tuần",
     m02ClassroomsMissing_startTime: "Chưa nhập giờ bắt đầu",
     m02ClassroomsMissing_duration: "Chưa nhập thời lượng buổi học",
     m02ClassroomsMissing_expectedStart: "Chưa chọn ngày bắt đầu",
-    m02ClassroomsScheduleSettingsHint: "Đổi lịch dự kiến không sửa các buổi đã tạo; dùng tab Lịch học để sửa buổi.",
-    m02ClassroomsSessionsOpenHint: "Bỏ trống nếu lớp chạy liên tục, chưa có ngày kết thúc. Hệ thống tự xếp buổi học theo lịch tuần và tự thêm buổi mới khi buổi cũ đã qua.",
+    m02ClassroomsScheduleSettingsHint:
+      "Đổi lịch dự kiến không sửa các buổi đã tạo; dùng tab Lịch học để sửa buổi.",
+    m02ClassroomsSessionsOpenHint:
+      "Bỏ trống nếu lớp chạy liên tục, chưa có ngày kết thúc. Hệ thống tự xếp buổi học theo lịch tuần và tự thêm buổi mới khi buổi cũ đã qua.",
     m02ClassroomsSessionsPlaceholder: "ví dụ: 24",
     m02ClassroomsSessionsSuffix: "buổi",
     m02ClassroomsSettingsTuition: "Học phí",
     m02ClassroomsStudentsAddNow: "Thêm học viên ngay (không bắt buộc)",
     m02ClassroomsStudentsAddOther: "Thêm học viên khác",
-    m02ClassroomsStudentsCapacityLine: "Tối đa {capacity} học viên · đặt ở bước Học phí:",
+    m02ClassroomsStudentsCapacityLine:
+      "Tối đa {capacity} học viên · đặt ở bước Học phí:",
     m02ClassroomsStudentsLimitReached: "Đã chọn đủ {max} học viên.",
-    m02ClassroomsStudentsNonePicked: "Chưa chọn học viên nào. Tìm theo tên, mã hoặc email bên dưới.",
+    m02ClassroomsStudentsNonePicked:
+      "Chưa chọn học viên nào. Tìm theo tên, mã hoặc email bên dưới.",
     m02ClassroomsStudentsRemove: "Bỏ {name}",
     m02ClassroomsStudentsSearch: "Tìm học viên",
     m02ClassroomsTimeLabel: "Giờ học",
     m02ClassroomsTimezoneChange: "Đổi",
     m02ClassroomsTimezoneCurrent: "Múi giờ: {zone}",
-    m02ClassroomsWeekdaysHint: "Không bắt buộc. Chọn các ngày lớp học diễn ra để sẵn sàng lên lịch; để trống nếu muốn thiết lập sau.",
+    m02ClassroomsWeekdaysHint:
+      "Không bắt buộc. Chọn các ngày lớp học diễn ra để sẵn sàng lên lịch; để trống nếu muốn thiết lập sau.",
   },
   en: {
     m02ClassroomsQuotaExceeded: "Workspace storage is full.",
@@ -526,11 +542,15 @@ export const m02Classrooms = {
     m02ClassroomsWizardTitle_review: "Final check",
     m02ClassroomsWizardHint_source:
       "Start from scratch or copy the details of an existing class.",
-    m02ClassroomsWizardHint_basics: "Class name, description and course. The rest can be added later.",
-    m02ClassroomsWizardHint_schedule: "Pick weekdays, start time and number of lessons; the end date is calculated for you.",
+    m02ClassroomsWizardHint_basics:
+      "Class name, description and course. The rest can be added later.",
+    m02ClassroomsWizardHint_schedule:
+      "Pick weekdays, start time and number of lessons; the end date is calculated for you.",
     m02ClassroomsWizardHint_fee: "Choose how and how much this class charges.",
-    m02ClassroomsWizardHint_students: "Pre-select students; they are enrolled as soon as the class opens.",
-    m02ClassroomsWizardHint_review: "Opening the class creates its lessons and enrols the selected students.",
+    m02ClassroomsWizardHint_students:
+      "Pre-select students; they are enrolled as soon as the class opens.",
+    m02ClassroomsWizardHint_review:
+      "Opening the class creates its lessons and enrols the selected students.",
     m02ClassroomsSourceNew: "Start fresh",
     m02ClassroomsSourceNewHint: "Begin with an empty form.",
     m02ClassroomsSourceClone: "Copy a class",
@@ -664,11 +684,13 @@ export const m02Classrooms = {
     m02ClassroomsBannerNoDays: "Pick class days to see the end date.",
     m02ClassroomsBannerNoDaysHint: "No class days yet",
     m02ClassroomsBannerOpen: "Continuous class, no end date.",
-    m02ClassroomsBannerOpenHint: "Lessons are always scheduled {weeks} weeks ahead and new ones are added as old ones pass.",
+    m02ClassroomsBannerOpenHint:
+      "Lessons are always scheduled {weeks} weeks ahead and new ones are added as old ones pass.",
     m02ClassroomsBannerEnds: "Expected end: {date}",
     m02ClassroomsBannerFirst: "First lesson {date} · {count} lessons in total",
     m02ClassroomsBannerNeedStart: "Pick a start date to see the end date.",
-    m02ClassroomsCapacityHint: "When the class is full, new students go to the waitlist.",
+    m02ClassroomsCapacityHint:
+      "When the class is full, new students go to the waitlist.",
     m02ClassroomsCapacitySuffix: "students",
     m02ClassroomsContinuous: "Continuous",
     m02ClassroomsNoEnd: "None (continuous class)",
@@ -682,37 +704,47 @@ export const m02Classrooms = {
     m02ClassroomsErrPastMidnight: "A lesson cannot run past midnight.",
     m02ClassroomsErrStartRequired: "Pick a start date.",
     m02ClassroomsErrTimeRequired: "Enter a start time.",
-    m02ClassroomsLocationHint: "Address or room, shown to students in the schedule.",
-    m02ClassroomsMeetingUrlHint: "Optional. Paste a Zoom, Google Meet or Teams link so students join in one tap.",
+    m02ClassroomsLocationHint:
+      "Address or room, shown to students in the schedule.",
+    m02ClassroomsMeetingUrlHint:
+      "Optional. Paste a Zoom, Google Meet or Teams link so students join in one tap.",
     m02ClassroomsMeetingUrlOnline: "Online class link",
     m02ClassroomsOpenFrom: "From {date}, continuous",
-    m02ClassroomsPerDayPickDays: "Pick class days above to set a time for each day.",
+    m02ClassroomsPerDayPickDays:
+      "Pick class days above to set a time for each day.",
     m02ClassroomsPerDayTimes: "Different time each day",
-    m02ClassroomsPerDayTimesHint: "Turn on if each weekday starts at a different time; the duration is shared.",
+    m02ClassroomsPerDayTimesHint:
+      "Turn on if each weekday starts at a different time; the duration is shared.",
     m02ClassroomsPerDayTimesValue: "Per-day times · {minutes} min",
     m02ClassroomsReviewEnrollOnOpen: "Enrol when opening",
     m02ClassroomsReviewMissingTitle: "Not enough information to open the class",
-    m02ClassroomsReviewReady: "Check, then open the class. Lessons are created automatically.",
+    m02ClassroomsReviewReady:
+      "Check, then open the class. Lessons are created automatically.",
     m02ClassroomsMissing_weekdays: "No class days selected",
     m02ClassroomsMissing_startTime: "No start time",
     m02ClassroomsMissing_duration: "No lesson duration",
     m02ClassroomsMissing_expectedStart: "No start date",
-    m02ClassroomsScheduleSettingsHint: "Changing the planned schedule does not edit existing lessons; use the Schedule tab for that.",
-    m02ClassroomsSessionsOpenHint: "Leave empty for a continuous class with no end date. Lessons are scheduled weekly and new ones are added as old ones pass.",
+    m02ClassroomsScheduleSettingsHint:
+      "Changing the planned schedule does not edit existing lessons; use the Schedule tab for that.",
+    m02ClassroomsSessionsOpenHint:
+      "Leave empty for a continuous class with no end date. Lessons are scheduled weekly and new ones are added as old ones pass.",
     m02ClassroomsSessionsPlaceholder: "e.g. 24",
     m02ClassroomsSessionsSuffix: "lessons",
     m02ClassroomsSettingsTuition: "Fees",
     m02ClassroomsStudentsAddNow: "Add students now (optional)",
     m02ClassroomsStudentsAddOther: "Add another student",
-    m02ClassroomsStudentsCapacityLine: "Up to {capacity} students · set in the Fee step:",
+    m02ClassroomsStudentsCapacityLine:
+      "Up to {capacity} students · set in the Fee step:",
     m02ClassroomsStudentsLimitReached: "{max} students selected — the limit.",
-    m02ClassroomsStudentsNonePicked: "No students yet. Search by name, code or email below.",
+    m02ClassroomsStudentsNonePicked:
+      "No students yet. Search by name, code or email below.",
     m02ClassroomsStudentsRemove: "Remove {name}",
     m02ClassroomsStudentsSearch: "Search students",
     m02ClassroomsTimeLabel: "Time",
     m02ClassroomsTimezoneChange: "Change",
     m02ClassroomsTimezoneCurrent: "Time zone: {zone}",
-    m02ClassroomsWeekdaysHint: "Optional. Pick the days the class meets to get ready for scheduling; leave empty to set up later.",
+    m02ClassroomsWeekdaysHint:
+      "Optional. Pick the days the class meets to get ready for scheduling; leave empty to set up later.",
   },
   "zh-CN": {
     m02ClassroomsQuotaExceeded: "工作区存储空间已满。",
@@ -877,8 +909,10 @@ export const m02Classrooms = {
     m02ClassroomsWizardTitle_students: "谁来上这个班？",
     m02ClassroomsWizardTitle_review: "最后确认",
     m02ClassroomsWizardHint_source: "从空白开始，或复制已有班级的信息。",
-    m02ClassroomsWizardHint_basics: "班级名称、简介和所属课程。其余内容可稍后补充。",
-    m02ClassroomsWizardHint_schedule: "选择星期、开始时间和课次，系统会自动计算结束日期。",
+    m02ClassroomsWizardHint_basics:
+      "班级名称、简介和所属课程。其余内容可稍后补充。",
+    m02ClassroomsWizardHint_schedule:
+      "选择星期、开始时间和课次，系统会自动计算结束日期。",
     m02ClassroomsWizardHint_fee: "选择本班的收费方式和学费。",
     m02ClassroomsWizardHint_students: "预先选择学员，开班后立即报名。",
     m02ClassroomsWizardHint_review: "开班将创建课次并为所选学员报名。",
@@ -1000,7 +1034,8 @@ export const m02Classrooms = {
     m02ClassroomsBannerNoDays: "选择上课日以查看结束日期。",
     m02ClassroomsBannerNoDaysHint: "尚未选择上课日",
     m02ClassroomsBannerOpen: "持续开班，无结束日期。",
-    m02ClassroomsBannerOpenHint: "系统始终提前排好未来 {weeks} 周的课次，旧课次结束后自动补充。",
+    m02ClassroomsBannerOpenHint:
+      "系统始终提前排好未来 {weeks} 周的课次，旧课次结束后自动补充。",
     m02ClassroomsBannerEnds: "预计结束：{date}",
     m02ClassroomsBannerFirst: "首节 {date} · 共 {count} 节",
     m02ClassroomsBannerNeedStart: "选择开始日期以查看结束日期。",
@@ -1019,7 +1054,8 @@ export const m02Classrooms = {
     m02ClassroomsErrStartRequired: "请选择开始日期。",
     m02ClassroomsErrTimeRequired: "请填写开始时间。",
     m02ClassroomsLocationHint: "地址或教室，学员可在课表中看到。",
-    m02ClassroomsMeetingUrlHint: "可选。粘贴 Zoom、Google Meet 或 Teams 链接，学员一键进入。",
+    m02ClassroomsMeetingUrlHint:
+      "可选。粘贴 Zoom、Google Meet 或 Teams 链接，学员一键进入。",
     m02ClassroomsMeetingUrlOnline: "线上上课链接",
     m02ClassroomsOpenFrom: "自 {date} 起持续开班",
     m02ClassroomsPerDayPickDays: "请先在上方选择上课日，再为每天设置时间。",
@@ -1033,21 +1069,26 @@ export const m02Classrooms = {
     m02ClassroomsMissing_startTime: "尚未填写开始时间",
     m02ClassroomsMissing_duration: "尚未填写课次时长",
     m02ClassroomsMissing_expectedStart: "尚未选择开始日期",
-    m02ClassroomsScheduleSettingsHint: "修改计划课表不会改动已创建的课次；请在“课表”标签中修改课次。",
-    m02ClassroomsSessionsOpenHint: "若持续开班、暂无结束日期请留空。系统按每周课表排课，旧课次结束后自动补充。",
+    m02ClassroomsScheduleSettingsHint:
+      "修改计划课表不会改动已创建的课次；请在“课表”标签中修改课次。",
+    m02ClassroomsSessionsOpenHint:
+      "若持续开班、暂无结束日期请留空。系统按每周课表排课，旧课次结束后自动补充。",
     m02ClassroomsSessionsPlaceholder: "例如：24",
     m02ClassroomsSessionsSuffix: "节",
     m02ClassroomsSettingsTuition: "学费",
     m02ClassroomsStudentsAddNow: "立即添加学员（可选）",
     m02ClassroomsStudentsAddOther: "添加其他学员",
-    m02ClassroomsStudentsCapacityLine: "最多 {capacity} 名学员 · 在学费步骤设置：",
+    m02ClassroomsStudentsCapacityLine:
+      "最多 {capacity} 名学员 · 在学费步骤设置：",
     m02ClassroomsStudentsLimitReached: "已选满 {max} 名学员。",
-    m02ClassroomsStudentsNonePicked: "尚未选择学员。可在下方按姓名、编号或邮箱搜索。",
+    m02ClassroomsStudentsNonePicked:
+      "尚未选择学员。可在下方按姓名、编号或邮箱搜索。",
     m02ClassroomsStudentsRemove: "移除 {name}",
     m02ClassroomsStudentsSearch: "搜索学员",
     m02ClassroomsTimeLabel: "上课时间",
     m02ClassroomsTimezoneChange: "更改",
     m02ClassroomsTimezoneCurrent: "时区：{zone}",
-    m02ClassroomsWeekdaysHint: "可选。选择上课的日子以便排课；也可留空稍后设置。",
+    m02ClassroomsWeekdaysHint:
+      "可选。选择上课的日子以便排课；也可留空稍后设置。",
   },
 } as const;

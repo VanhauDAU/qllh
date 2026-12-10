@@ -75,7 +75,7 @@ test("a sixth device must revoke one session before signing in", async ({
     .click();
 
   await expect(
-    page.getByRole("heading", { name: `Lớp thietbi ${suffix}` }),
+    page.getByRole("heading", { level: 1, name: "Giáo viên thietbi" }),
   ).toBeVisible();
   const sessions = await owner.session.findMany({
     where: { userId: teacher.userId, revokedAt: null },

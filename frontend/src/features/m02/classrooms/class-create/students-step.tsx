@@ -14,9 +14,15 @@ import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { cn } from "@qllh/ui/lib/utils";
 import type { ExistingStudent } from "@/features/m02/admissions/teacher/existing-students";
-import { FeeChoicePicker, hasFeeChoice } from "@/features/m02/tuition/fee-choice";
+import {
+  FeeChoicePicker,
+  hasFeeChoice,
+} from "@/features/m02/tuition/fee-choice";
 
-export type PickedStudent = { student: ExistingStudent; choice: FeeChoice | null };
+export type PickedStudent = {
+  student: ExistingStudent;
+  choice: FeeChoice | null;
+};
 
 const MAX = M02_LIMITS.bulkInviteMax;
 const RESULTS = 8;
@@ -194,9 +200,7 @@ export function StudentsStep({
               onKeyDown={(event) => {
                 if (event.key === "ArrowDown") {
                   event.preventDefault();
-                  setActive((value) =>
-                    Math.min(value + 1, results.length - 1),
-                  );
+                  setActive((value) => Math.min(value + 1, results.length - 1));
                 } else if (event.key === "ArrowUp") {
                   event.preventDefault();
                   setActive((value) => Math.max(value - 1, 0));
@@ -245,7 +249,9 @@ export function StudentsStep({
           aria-live="polite"
           className={cn(
             "text-xs",
-            full ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground",
+            full
+              ? "text-amber-700 dark:text-amber-300"
+              : "text-muted-foreground",
           )}
         >
           {full

@@ -196,8 +196,7 @@ export const m02Tuition = {
     m02TuitionAmount_HOUR: "Fee per hour",
     m02TuitionAmount_WEEK: "Fee per week",
     m02TuitionAmount_MONTH: "Fee per month",
-    m02TuitionAmountHint_COURSE:
-      "Paid at once or split by month at enrolment.",
+    m02TuitionAmountHint_COURSE: "Paid at once or split by month at enrolment.",
     m02TuitionAmountHint_SESSION: "Charged for each lesson attended.",
     m02TuitionAmountHint_HOUR:
       "Each attended lesson is charged by its length in hours.",

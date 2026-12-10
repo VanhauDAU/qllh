@@ -117,9 +117,7 @@ export async function getPublicClass(
         timezone: classroom.timezone,
         fee: classroom.showFee ? classroom.baseFee : null,
         feeUnit: classroom.showFee ? classroom.feeUnit : null,
-        feePolicy: classroom.showFee
-          ? feeTermsView(classroom).feePolicy
-          : null,
+        feePolicy: classroom.showFee ? feeTermsView(classroom).feePolicy : null,
         admission: effective,
         opensAt: classroom.admissionOpensAt,
         closesAt: classroom.admissionClosesAt,

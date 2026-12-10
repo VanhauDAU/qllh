@@ -754,7 +754,10 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
     // Chạy lại cùng ngày: không sinh thêm.
     expect(
       await owner.$transaction((tx) =>
-        extendOpenRecurrences(tx, { workspaceId: a.workspaceId, now: new Date() }),
+        extendOpenRecurrences(tx, {
+          workspaceId: a.workspaceId,
+          now: new Date(),
+        }),
       ),
     ).toBe(0);
     // Hai tuần sau: thêm khoảng 4 buổi mới, không trùng buổi cũ.

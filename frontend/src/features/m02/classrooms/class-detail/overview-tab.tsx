@@ -178,10 +178,7 @@ export function OverviewTab({
           ) : null
         }
       >
-        <ScheduleSummary
-          bare
-          value={scheduleViewFromDetail(detail)}
-        />
+        <ScheduleSummary bare value={scheduleViewFromDetail(detail)} />
       </Card>
 
       <Card

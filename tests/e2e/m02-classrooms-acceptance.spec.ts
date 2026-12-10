@@ -42,7 +42,11 @@ async function signIn(page: Page, label: string) {
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: `Workspace ${label} ${suffix}` }),
+    // Trang Tổng quan chào giáo viên bằng tên (tên workspace nằm ở sidebar).
+    page.getByRole("heading", {
+      level: 1,
+      name: `Giáo viên ${label} ${suffix}`,
+    }),
   ).toBeVisible();
 }
 

@@ -78,7 +78,7 @@ test("an invited teacher activates, signs in, themes the workspace and signs out
   await page.locator('input[name="password"]').fill(password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: workspaceName }),
+    page.getByRole("heading", { level: 1, name: "Giáo viên E2E" }),
   ).toBeVisible();
 
   await page.goto("/giaovien/workspace?tab=appearance");

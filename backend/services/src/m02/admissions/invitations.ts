@@ -283,8 +283,7 @@ export async function issueInLock(
   if (feeChoice === undefined)
     throw m02Error("FEE_CHOICE_INVALID", undefined, 400);
   const feeDiffers =
-    feeSnapshot !== classroom.baseFee ||
-    !sameFeePolicy(feePolicy, classPolicy);
+    feeSnapshot !== classroom.baseFee || !sameFeePolicy(feePolicy, classPolicy);
   if (feeDiffers && !input.feeReason?.trim())
     throw new DomainError("VALIDATION_FAILED", undefined, 400, {
       fields: ["feeReason"],

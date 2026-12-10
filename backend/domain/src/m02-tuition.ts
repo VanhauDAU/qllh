@@ -67,8 +67,7 @@ export type FeePackage = {
 };
 
 export type CourseInstallment =
-  | { mode: "MONTHLY" }
-  | { mode: "BY_LESSON"; lessons: number[] };
+  { mode: "MONTHLY" } | { mode: "BY_LESSON"; lessons: number[] };
 
 export type FeePolicy =
   | { unit: "COURSE"; installment: CourseInstallment }
@@ -135,7 +134,12 @@ export function defaultFeePolicy(unit: FeeUnit): FeePolicy {
         dueDays: null,
       };
     case "HOUR":
-      return { unit, cycle: "END_OF_MONTH", cycleSessions: null, dueDays: null };
+      return {
+        unit,
+        cycle: "END_OF_MONTH",
+        cycleSessions: null,
+        dueDays: null,
+      };
     case "WEEK":
       return { unit, timing: "POSTPAID", dueDays: null };
     case "MONTH":
@@ -203,7 +207,12 @@ export function checkFeePolicy(raw: unknown): {
     const picked = choose("cycle", feeCycles, raw.cycle);
     const sessions =
       picked === "EVERY_N_SESSIONS"
-        ? int("cycleSessions", raw.cycleSessions, 1, TUITION_LIMITS.cycleSessionsMax)
+        ? int(
+            "cycleSessions",
+            raw.cycleSessions,
+            1,
+            TUITION_LIMITS.cycleSessionsMax,
+          )
         : null;
     return { cycle: picked, cycleSessions: sessions };
   };
@@ -240,7 +249,12 @@ export function checkFeePolicy(raw: unknown): {
       if (lessons[0] !== undefined && lessons[0] !== 0 && lessons[0] !== 1)
         issues.push({ path: "installment.lessons.0", code: "LESSON_FIRST" });
       lessons.forEach((lesson, index) => {
-        if (index > 0 && lesson && lessons[index - 1] && lesson <= lessons[index - 1]!)
+        if (
+          index > 0 &&
+          lesson &&
+          lessons[index - 1] &&
+          lesson <= lessons[index - 1]!
+        )
           issues.push({
             path: `installment.lessons.${index}`,
             code: "LESSON_ORDER",

@@ -26,7 +26,8 @@ export const m02Shared = {
     err_COURSE_HAS_CLASSES: "Khóa học đã có lớp, không thể xóa.",
     err_COURSE_ARCHIVED: "Khóa học đã lưu trữ.",
     err_CLASS_STATE_INVALID: "Trạng thái lớp không cho phép thao tác này.",
-    err_FEE_CHOICE_INVALID: "Lựa chọn học phí không còn hợp lệ với chính sách của lớp. Tải lại và chọn lại.",
+    err_FEE_CHOICE_INVALID:
+      "Lựa chọn học phí không còn hợp lệ với chính sách của lớp. Tải lại và chọn lại.",
     err_CLASS_HAS_BUSINESS_DATA: "Lớp đã có dữ liệu học viên, không thể xóa.",
     err_CLASS_FIELDS_INCOMPLETE: "Lớp còn thiếu thông tin bắt buộc.",
     err_CAPACITY_BELOW_OCCUPIED:
@@ -91,7 +92,8 @@ export const m02Shared = {
     err_CLASS_HAS_BUSINESS_DATA:
       "The class has student data and cannot be deleted.",
     err_CLASS_FIELDS_INCOMPLETE: "The class is missing required information.",
-    err_CAPACITY_BELOW_OCCUPIED: "Maximum students cannot be lower than seats in use.",
+    err_CAPACITY_BELOW_OCCUPIED:
+      "Maximum students cannot be lower than seats in use.",
     err_CAPACITY_ABOVE_LIMIT: "Maximum students exceeds the workspace limit.",
     err_CLASS_LIMIT_REACHED: "The workspace class limit has been reached.",
     err_COURSE_LIMIT_REACHED: "The workspace course limit has been reached.",
@@ -146,7 +148,8 @@ export const m02Shared = {
     err_COURSE_HAS_CLASSES: "课程已有班级，无法删除。",
     err_COURSE_ARCHIVED: "课程已归档。",
     err_CLASS_STATE_INVALID: "班级当前状态不允许此操作。",
-    err_FEE_CHOICE_INVALID: "所选的缴费方式已不符合班级的收费规则，请刷新后重新选择。",
+    err_FEE_CHOICE_INVALID:
+      "所选的缴费方式已不符合班级的收费规则，请刷新后重新选择。",
     err_CLASS_HAS_BUSINESS_DATA: "班级已有学员数据，无法删除。",
     err_CLASS_FIELDS_INCOMPLETE: "班级缺少必填信息。",
     err_CAPACITY_BELOW_OCCUPIED: "最多学员人数不能小于已占用的名额。",
