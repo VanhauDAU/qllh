@@ -21,6 +21,8 @@ import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab
 import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
+import { ClassJournalTab } from "@/features/m04/journal/class-journal-tab";
+import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -215,6 +217,18 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
       {active === "diem-danh" && (
         <ClassAttendanceTab
+          classId={classId}
+          readOnly={detail.status !== "ACTIVE"}
+        />
+      )}
+      {active === "nhat-ky" && (
+        <ClassJournalTab
+          classId={classId}
+          readOnly={detail.status !== "ACTIVE"}
+        />
+      )}
+      {active === "tai-lieu" && (
+        <ClassDocumentsTab
           classId={classId}
           readOnly={detail.status !== "ACTIVE"}
         />

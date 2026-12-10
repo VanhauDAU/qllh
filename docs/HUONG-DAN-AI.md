@@ -26,7 +26,7 @@ Khung và M01 nền tảng danh tính/workspace đã hoàn thành ngày 09/12/20
 
 R2 Standard lưu tệp thật, PostgreSQL lưu metadata/quyền/phiên bản; tách bucket public/private. Tệp mặc định riêng tư, kiểm tra extension/MIME/chữ ký/nội dung/dung lượng và quét mã độc trước truy cập; quota khởi điểm 5 GB/không gian kiểm tra tại backend. Signed URL 1–5 phút, quyền theo workspace/lớp/trạng thái học/từng bài. Luôn áp dụng giới hạn thấp hơn giữa loại tệp và chức năng, giữ đúng quy tắc phiên bản/bài nộp và sao lưu độc lập.
 
-Production giai đoạn đầu chạy không có ClamAV (`VIRUS_SCANNER=none`, [ADR 0005](adr/0005-production-deploy-r2-no-scanner.md)); phải triển khai lại máy quét trước khi mở upload tài liệu/bài tập/bài nộp. RustFS hiện tại chỉ là hạ tầng local/test. [ADR 0002](adr/0002-storage-policy-v1.md) thay thế lựa chọn lưu trữ cũ. M01 chỉ triển khai pipeline hẹp cho avatar/ảnh support; kho tài liệu/bài tập chưa được mở. Không coi pipeline local là chứng nhận R2 production.
+Không dùng ClamAV ở mọi môi trường (`VIRUS_SCANNER=none`; [ADR 0005](adr/0005-production-deploy-r2-no-scanner.md), quyết định 10/12/2026 ở [ADR 0007](adr/0007-m04-storage-library-journal.md)); upload tài liệu M04 dựa vào kiểm tra định dạng/chữ ký/cấu trúc, chặn macro và phục vụ tệp trong sandbox. ClamAV local chỉ là profile tùy chọn `scanner` trong `compose.yaml`. RustFS hiện tại chỉ là hạ tầng local/test. [ADR 0002](adr/0002-storage-policy-v1.md) thay thế lựa chọn lưu trữ cũ. M01/M02 có pipeline hẹp cho avatar/ảnh hỗ trợ/ảnh lớp; M04 mở kho tài liệu theo thiết kế M04. Không coi pipeline local là chứng nhận R2 production.
 
 ## Xác minh
 

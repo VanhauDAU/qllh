@@ -5,6 +5,7 @@ export * from "./m02-tuition";
 export * from "./m02-admissions";
 export * from "./m03";
 export * from "./m03-schedule";
+export * from "./m04";
 import { locales, type Locale, type Theme } from "./constants";
 export { locales, type Locale, type Role, type Theme } from "./constants";
 export const localeSchema = z.enum(locales);

@@ -1295,10 +1295,21 @@ export async function deleteDraftLesson(
     async ({ tx, workspaceId, row }) => {
       if (row.status !== "DRAFT")
         throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
-      const dependents = await tx.lesson.count({
-        where: { workspaceId, makeupForId: row.id },
-      });
-      if (dependents > 0) throw m03Error("LESSON_HAS_DEPENDENTS");
+      // Phụ thuộc: buổi bù trỏ tới, nhật ký (M04) và tài liệu gắn buổi chưa gỡ
+      // (thiết kế M04 mục 8.12, F-06).
+      const [makeups, journals, lessonDocuments] = await Promise.all([
+        tx.lesson.count({ where: { workspaceId, makeupForId: row.id } }),
+        tx.journal.count({ where: { workspaceId, lessonId: row.id } }),
+        tx.lessonDocument.count({
+          where: { workspaceId, lessonId: row.id, removedAt: null },
+        }),
+      ]);
+      if (makeups + journals + lessonDocuments > 0)
+        throw m03Error("LESSON_HAS_DEPENDENTS", {
+          makeups,
+          journals,
+          lessonDocuments,
+        });
       await emitScheduleEvent(tx, {
         actor,
         workspaceId,
@@ -1308,6 +1319,11 @@ export async function deleteDraftLesson(
         dedupe: row.id,
         extra: { code: row.code },
         outbox: false,
+      });
+      // Liên kết tài liệu đã gỡ (removedAt) chỉ còn là lịch sử của buổi nháp
+      // sắp xóa; FK Restrict nên dọn trước.
+      await tx.lessonDocument.deleteMany({
+        where: { workspaceId, lessonId: row.id, removedAt: { not: null } },
       });
       // LessonRevision xóa theo FK ON DELETE CASCADE (runtime không có quyền DELETE).
       await tx.lesson.delete({ where: { id: row.id } });
