@@ -464,14 +464,14 @@ function withFeePolicy<T extends { feePolicy?: unknown }>(value: T) {
     value.feePolicy === undefined
       ? defaultFeePolicy("COURSE")
       : checkFeePolicy(value.feePolicy).value!;
-  const dayTimes = (value as { plannedDayTimes?: Record<string, string> | null })
-    .plannedDayTimes;
+  const dayTimes = (
+    value as { plannedDayTimes?: Record<string, string> | null }
+  ).plannedDayTimes;
   return {
     ...value,
     feePolicy,
     feeUnit: feePolicy.unit,
-    plannedDayTimes:
-      dayTimes && Object.keys(dayTimes).length ? dayTimes : null,
+    plannedDayTimes: dayTimes && Object.keys(dayTimes).length ? dayTimes : null,
   };
 }
 

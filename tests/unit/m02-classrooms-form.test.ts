@@ -98,9 +98,8 @@ describe("M02 class form logic", () => {
       ]?.key,
     ).toBe("m02TuitionErr_LESSON_ORDER");
     expect(
-      validateClassDraft(
-        draft({ feeUnit: "SESSION", feePolicy: prepaid }),
-      ).feePolicy?.key,
+      validateClassDraft(draft({ feeUnit: "SESSION", feePolicy: prepaid }))
+        .feePolicy?.key,
     ).toBe("m02ClassroomsErrFeePolicy");
   });
 
@@ -118,7 +117,9 @@ describe("M02 class form logic", () => {
     const form = policyDraftFrom(policy);
     expect(form.cycleSessions).toBe("8");
     expect(form.dueDays).toBe("");
-    expect(feePayload(draft({ feeUnit: "SESSION", feePolicy: form })).feePolicy).toEqual({
+    expect(
+      feePayload(draft({ feeUnit: "SESSION", feePolicy: form })).feePolicy,
+    ).toEqual({
       ...policy,
       cycleSessions: 8,
     });
@@ -216,15 +217,15 @@ describe("M02 class form logic", () => {
   });
 
   it("checks start time and duration together", () => {
-    expect(validateClassDraft(draft({ startTime: "18:30" })).duration?.key).toBe(
-      "m02ClassroomsErrDuration",
-    );
+    expect(
+      validateClassDraft(draft({ startTime: "18:30" })).duration?.key,
+    ).toBe("m02ClassroomsErrDuration");
     expect(validateClassDraft(draft({ duration: "90" })).startTime?.key).toBe(
       "m02ClassroomsErrTimeRequired",
     );
     expect(
-      validateClassDraft(draft({ startTime: "18:30", duration: "10" }))
-        .duration?.key,
+      validateClassDraft(draft({ startTime: "18:30", duration: "10" })).duration
+        ?.key,
     ).toBe("m02ClassroomsErrDuration");
     expect(
       validateClassDraft(draft({ startTime: "23:30", duration: "90" }))

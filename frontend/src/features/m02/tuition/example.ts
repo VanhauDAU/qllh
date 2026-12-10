@@ -18,9 +18,7 @@ function parse(date?: string) {
     if (!Number.isNaN(value.getTime())) return value;
   }
   const now = new Date();
-  return new Date(
-    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
-  );
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
 }
 
 const addDays = (date: Date, days: number) =>

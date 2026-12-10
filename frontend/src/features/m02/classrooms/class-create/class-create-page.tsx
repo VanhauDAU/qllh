@@ -883,7 +883,9 @@ export function ClassCreatePage({
                     <ReviewRow label={t("m02ClassroomsTimeLabel")}>
                       {endTime
                         ? draft.perDayTimes
-                          ? t("m02ClassroomsPerDayTimesValue", { minutes: minutes! })
+                          ? t("m02ClassroomsPerDayTimesValue", {
+                              minutes: minutes!,
+                            })
                           : `${draft.startTime} – ${endTime}`
                         : notSet}
                     </ReviewRow>

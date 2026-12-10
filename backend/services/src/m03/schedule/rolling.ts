@@ -54,9 +54,7 @@ export async function extendOpenRecurrences(
     const parsed = recurrenceRuleSchema.safeParse(recurrence.rule);
     if (!parsed.success || !isOpenRule(parsed.data)) continue;
     const rule = parsed.data;
-    const localStartDate = recurrence.localStartDate
-      .toISOString()
-      .slice(0, 10);
+    const localStartDate = recurrence.localStartDate.toISOString().slice(0, 10);
     const lastDate = rollingLastDate(localStartDate, now, recurrence.timezone);
     const latest = await tx.lesson.findFirst({
       where: { workspaceId, recurrenceId: recurrence.id },
@@ -115,8 +113,7 @@ export async function extendOpenRecurrences(
         row,
         flags: conflicted.has(index) ? ["CONFLICT"] : [],
       })),
-      publish:
-        latest?.status === "SCHEDULED" || latest?.status === "COMPLETED",
+      publish: latest?.status === "SCHEDULED" || latest?.status === "COMPLETED",
       pastReason: null,
       now,
     });

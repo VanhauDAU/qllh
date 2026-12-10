@@ -140,9 +140,7 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
   await expect(wizard.getByLabel(/Ngày kết thúc/)).toHaveCount(0);
   await next();
   // Bước 4: học phí theo buổi (đóng sau) và số học viên tối đa.
-  await wizard
-    .getByRole("radio", { name: "Theo buổi", exact: true })
-    .click();
+  await wizard.getByRole("radio", { name: "Theo buổi", exact: true }).click();
   await wizard.getByLabel(/^Học phí mỗi buổi/).fill("200000");
   await expect(
     wizard.getByRole("textbox", { name: "Số học viên tối đa" }),
