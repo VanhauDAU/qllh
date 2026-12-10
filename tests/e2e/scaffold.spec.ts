@@ -64,7 +64,7 @@ test("one login page serves every portal in both themes", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Đăng nhập" })).toBeEnabled();
   await expect(page.getByLabel("Email")).toBeVisible();
-  await expect(page.getByLabel("Mật khẩu")).toBeVisible();
+  await expect(page.locator('input[name="password"]')).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
 
   await expect(
