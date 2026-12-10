@@ -143,6 +143,42 @@ test.afterAll(async () => {
   await owner.$disconnect();
 });
 
+test("mở thư mục từ Tất cả tài liệu", async ({ page }, info) => {
+  if (info.project.name === "mobile")
+    await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "/giaovien", ids.email("library-ui"), teacherPassword);
+  await page.goto("/giaovien/tai-lieu");
+  const name = `Thư mục mở ${suffix}`;
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Thêm", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Thư mục mới" }).click();
+  await page.getByLabel("Tên thư mục").fill(name);
+  await page.getByRole("button", { name: "Tạo thư mục" }).click();
+  const tile = page
+    .getByRole("list", { name: "Thư mục con" })
+    .getByRole("link", { name });
+  await expect(tile).toBeVisible();
+  await tile.click();
+  await expect(page).toHaveURL(/\/giaovien\/tai-lieu\?folder=/);
+  await expect(
+    page.getByRole("heading", { name: "Kho tài liệu" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Vị trí" }).getByText(name),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("navigation", { name: "Vị trí" }).getByText(name),
+  ).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `${screenshotRoot}/${info.project.name}-vi-light-folder.png`,
+    fullPage: true,
+  });
+});
+
 test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tài liệu", async ({
   page,
   browser,
