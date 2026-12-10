@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  completeClass,
   createJournal,
+  createJournalTemplate,
   deleteJournal,
   getJournal,
   getStudentJournals,
@@ -9,6 +11,7 @@ import {
   publishDueJournals,
   runLessonHooks,
   saveJournalDraft,
+  saveJournalPrivateNote,
   scheduleJournal,
   startJournalEdit,
   teacherTransaction,
@@ -88,6 +91,102 @@ async function lesson() {
 }
 
 describe("M04 nhật ký", () => {
+  it("tạo từ mẫu và sao chép bản nháp giữ tài liệu READY, bỏ ghi chú riêng", async () => {
+    const { classroom, row } = await lesson();
+    const template = await createJournalTemplate(actor(), {
+      name: "Mẫu chào hỏi",
+      draft: draft("Từ mẫu"),
+    });
+    const fromTemplate = await createJournal(actor(), row.id, {
+      templateId: template.id,
+    });
+    expect(
+      (await getJournal(actor(), fromTemplate.id)).draftRevision?.title,
+    ).toBe("Từ mẫu");
+    const document = await m04Document(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+    });
+    await saveJournalDraft(actor(), fromTemplate.id, {
+      expectedVersion: 0,
+      draft: draft("Nguồn"),
+      attachments: [{ kind: "DOCUMENT", versionId: document.version.id }],
+    });
+    await saveJournalPrivateNote(actor(), fromTemplate.id, {
+      expectedVersion: 0,
+      evaluation: "Riêng tư",
+      objectiveStatus: "DONE",
+    });
+    const targetLesson = await m03Lesson(owner, {
+      workspaceId: teacher.workspaceId,
+      classId: classroom.id,
+      teacherId: teacher.userId,
+      startsAt: new Date(Date.UTC(2026, 0, 1 + lessonDay++, 12)),
+      status: "SCHEDULED",
+    });
+    const copy = await createJournal(actor(), targetLesson.id, {
+      sourceJournalId: fromTemplate.id,
+    });
+    const detail = await getJournal(actor(), copy.id);
+    expect(detail.draftRevision?.title).toBe("Nguồn");
+    expect(detail.draftRevision?.attachments[0]).toMatchObject({
+      versionId: document.version.id,
+      shareId: null,
+    });
+    expect(detail.privateNote).toBeNull();
+  });
+
+  it("kết thúc lớp MATERIALS_AND_RESULTS giữ bản đăng trong CompletionMaterial", async () => {
+    const { classroom, row } = await lesson();
+    const { user, student } = await m03Student(owner, {
+      workspaceId: teacher.workspaceId,
+      suffix,
+      name: `hv${tag()}`,
+      code: `HV${tag()}`,
+    });
+    const membership = await m03Membership(owner, {
+      workspaceId: teacher.workspaceId,
+      classId: classroom.id,
+      studentId: student.id,
+      joinedAt: new Date("2025-12-01T00:00:00Z"),
+    });
+    const journal = await createJournal(actor(), row.id);
+    await saveJournalDraft(actor(), journal.id, {
+      expectedVersion: 0,
+      draft: draft("Bản giữ lại"),
+    });
+    await publishJournal(actor(), journal.id, { expectedVersion: 0 });
+    // m03Class là fixture owner: cân bộ đếm như service tạo lớp trước khi gọi completeClass.
+    await owner.workspaceUsage.update({
+      where: { workspaceId: teacher.workspaceId },
+      data: { classCount: { increment: 1 } },
+    });
+    await completeClass(actor(), classroom.id, {
+      expectedVersion: classroom.version,
+      completionMode: "MATERIALS_AND_RESULTS",
+      confirm: true,
+    });
+    expect(
+      await owner.completionMaterial.count({
+        where: {
+          classId: classroom.id,
+          kind: "JOURNAL",
+          journalId: journal.id,
+        },
+      }),
+    ).toBe(1);
+    const studentActor = {
+      id: user.id,
+      role: "STUDENT" as const,
+      requestId: ids.requestId,
+    };
+    expect(
+      (await getStudentJournals(studentActor, membership.id)).map(
+        (item) => item.journalId,
+      ),
+    ).toContain(journal.id);
+  });
+
   it("gửi lại cùng Idempotency-Key không tạo hoặc đăng hai lần", async () => {
     const { row } = await lesson();
     const key = `journal-create-${tag()}`;
@@ -167,6 +266,17 @@ describe("M04 nhật ký", () => {
     );
     const rejected = result.find((item) => item.status === "rejected");
     expect(rejected).toMatchObject({ reason: { code: "JOURNAL_DRAFT_STALE" } });
+    const latest = await getJournal(actor(), created.id);
+    await saveJournalDraft(actor(), created.id, {
+      expectedVersion: latest.draftRevision!.version,
+      forkDraft: true,
+      draft: draft("Bản của tôi"),
+    });
+    const after = await getJournal(actor(), created.id);
+    expect(after.draftRevision?.title).toBe("Bản của tôi");
+    expect(
+      await owner.journalRevision.count({ where: { journalId: created.id } }),
+    ).toBe(2);
   });
 
   it("lớp đã kết thúc chỉ cho sửa sai có lý do, không thêm tài liệu", async () => {
@@ -267,6 +377,54 @@ describe("M04 nhật ký", () => {
     const after = await getJournal(actor(), second.id);
     expect(after.scheduledPublishAt).toBeNull();
     expect(after.status).toBe("DRAFT");
+  });
+
+  it("đổi buổi sang sau giờ hẹn xóa lịch và phát sự kiện báo giáo viên", async () => {
+    const { row } = await lesson();
+    const created = await createJournal(actor(), row.id);
+    await saveJournalDraft(actor(), created.id, {
+      expectedVersion: 0,
+      draft: draft("Đổi lịch"),
+    });
+    await scheduleJournal(actor(), created.id, {
+      expectedVersion: 0,
+      scheduledPublishAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    await teacherTransaction(
+      actor(),
+      { write: true },
+      async ({ tx, workspaceId }) => {
+        const start = new Date(Date.now() + 120_000);
+        await tx.lesson.update({
+          where: { id: row.id },
+          data: {
+            startsAt: start,
+            endsAt: new Date(start.getTime() + 90 * 60_000),
+          },
+        });
+        await runLessonHooks(
+          {
+            tx,
+            workspaceId,
+            now: new Date(),
+            actorId: teacher.userId,
+            requestId: ids.requestId,
+          },
+          { kind: "rescheduled", lessonIds: [row.id] },
+        );
+      },
+    );
+    expect(
+      (await getJournal(actor(), created.id)).scheduledPublishAt,
+    ).toBeNull();
+    expect(
+      await owner.outboxEvent.count({
+        where: {
+          type: "m04.journal.schedule_failed",
+          dedupeKey: { contains: created.id },
+        },
+      }),
+    ).toBe(1);
   });
 
   it("đăng với tài liệu READY cần xác nhận chia sẻ; học viên chỉ thấy bản đăng", async () => {

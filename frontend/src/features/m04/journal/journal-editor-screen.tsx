@@ -134,8 +134,11 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [saveState, setSaveState] = useState<
     "saved" | "saving" | "error" | "stale"
   >("saved");
+  const [staleOpen, setStaleOpen] = useState(false);
+  const [staleAt, setStaleAt] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [audioKey, setAudioKey] = useState<string | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [unpublishOpen, setUnpublishOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -157,6 +160,7 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [correctionReason, setCorrectionReason] = useState("");
   const [newWord, setNewWord] = useState("");
   const [newGrammar, setNewGrammar] = useState("");
+  const [newExamples, setNewExamples] = useState<Record<string, string>>({});
   const generation = useRef(0);
   const saving = useRef(false);
 
@@ -181,6 +185,7 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     generation.current = 0;
     setDirty(false);
     setSaveState("saved");
+    setStaleAt(null);
   }, [row]);
 
   useEffect(() => {
@@ -197,7 +202,7 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     setDraft((current) => ({ ...current, ...patch }));
     generation.current++;
     setDirty(true);
-    setSaveState("saving");
+    setSaveState((current) => (current === "stale" ? "stale" : "saving"));
   }, []);
 
   function addWord() {
@@ -234,6 +239,26 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     });
     setNewGrammar("");
   }
+  function addExample(grammarKey: string) {
+    const value = newExamples[grammarKey]?.trim();
+    if (!value) return;
+    change({
+      grammar: draft.grammar.map((item) =>
+        item.key === grammarKey
+          ? {
+              ...item,
+              examples: [...item.examples, { text: value, meaning: null }],
+            }
+          : item,
+      ),
+    });
+    setNewExamples((current) => ({ ...current, [grammarKey]: "" }));
+  }
+  function removeAttachment(match: (item: Attachment) => boolean) {
+    setAttachments((current) => current.filter((item) => !match(item)));
+    generation.current++;
+    setDirty(true);
+  }
 
   const save = useCallback(async () => {
     if (!row?.draftRevision || saving.current) return false;
@@ -255,6 +280,8 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
     saving.current = false;
     if (!result.ok) {
       setSaveState(result.code === "JOURNAL_DRAFT_STALE" ? "stale" : "error");
+      if (result.code === "JOURNAL_DRAFT_STALE")
+        setStaleAt(String(result.details?.updatedAt ?? ""));
       if (result.code !== "JOURNAL_DRAFT_STALE")
         toast.error(errorText(result.code));
       return false;
@@ -276,10 +303,10 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   ]);
 
   useEffect(() => {
-    if (!dirty || !row?.draftRevision || saveState === "stale") return;
+    if (!dirty || !row?.draftRevision || staleAt !== null) return;
     const timer = window.setTimeout(() => void save(), 3000);
     return () => window.clearTimeout(timer);
-  }, [dirty, draft, attachments, row, saveState, save]);
+  }, [dirty, draft, attachments, row, staleAt, save]);
 
   async function publish() {
     if (!row) return { ok: false as const, code: "JOURNAL_NOT_FOUND" };
@@ -395,9 +422,14 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                   : t("saveFailed")}
           </span>
           {saveState === "stale" ? (
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              {t("reload")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void query.refetch()}>
+                {t("reload")}
+              </Button>
+              <Button variant="outline" onClick={() => setStaleOpen(true)}>
+                {t("saveMine")}
+              </Button>
+            </div>
           ) : saveState === "error" ? (
             <Button variant="outline" onClick={() => void save()}>
               {t("retry")}
@@ -490,7 +522,19 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                 <h3 className="font-semibold">{t("grammar")}</h3>
                 <ul>
                   {draft.grammar.map((item) => (
-                    <li key={item.key}>{item.title}</li>
+                    <li key={item.key}>
+                      {item.title}
+                      {item.examples.length > 0 && (
+                        <ul>
+                          {item.examples.map((example, index) => (
+                            <li key={index}>
+                              {example.text}
+                              {example.meaning ? ` · ${example.meaning}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
                   ))}
                 </ul>
               </section>
@@ -645,17 +689,45 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                             })
                           }
                         />
+                        <div className="sm:col-span-3 flex flex-wrap items-center gap-2 text-sm">
+                          <span>
+                            {t("audio")}:{" "}
+                            {attachments.find(
+                              (item) =>
+                                item.kind === "VOCAB_AUDIO" &&
+                                item.vocabKey === word.key,
+                            )?.caption ?? "—"}
+                          </span>
+                          {isEditable &&
+                            row.classroom.status !== "COMPLETED" && (
+                              <Button
+                                variant="outline"
+                                className="min-h-11"
+                                onClick={() => {
+                                  setAudioKey(word.key);
+                                  setPicker(true);
+                                }}
+                              >
+                                {t("audio")}
+                              </Button>
+                            )}
+                        </div>
                         {isEditable && (
                           <Button
                             variant="ghost"
                             className="justify-self-start"
-                            onClick={() =>
+                            onClick={() => {
                               change({
                                 vocabulary: draft.vocabulary.filter(
                                   (item) => item.key !== word.key,
                                 ),
-                              })
-                            }
+                              });
+                              removeAttachment(
+                                (item) =>
+                                  item.kind === "VOCAB_AUDIO" &&
+                                  item.vocabKey === word.key,
+                              );
+                            }}
                           >
                             {t("removeRow")}
                           </Button>
@@ -737,6 +809,113 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                             })
                           }
                         />
+                        <div className="grid gap-2">
+                          <p className="text-sm font-medium">{t("example")}</p>
+                          {grammar.examples.map((example, exampleIndex) => (
+                            <div
+                              key={exampleIndex}
+                              className="grid gap-2 rounded-lg bg-muted/30 p-2 sm:grid-cols-2"
+                            >
+                              <Field
+                                label={t("example")}
+                                value={example.text}
+                                disabled={!isEditable}
+                                onChange={(v) =>
+                                  change({
+                                    grammar: draft.grammar.map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            examples: item.examples.map(
+                                              (part, n) =>
+                                                n === exampleIndex
+                                                  ? { ...part, text: v }
+                                                  : part,
+                                            ),
+                                          }
+                                        : item,
+                                    ),
+                                  })
+                                }
+                              />
+                              <Field
+                                label={t("exampleMeaning")}
+                                value={example.meaning ?? ""}
+                                disabled={!isEditable}
+                                onChange={(v) =>
+                                  change({
+                                    grammar: draft.grammar.map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            examples: item.examples.map(
+                                              (part, n) =>
+                                                n === exampleIndex
+                                                  ? { ...part, meaning: v }
+                                                  : part,
+                                            ),
+                                          }
+                                        : item,
+                                    ),
+                                  })
+                                }
+                              />
+                              {isEditable && (
+                                <Button
+                                  variant="ghost"
+                                  className="justify-self-start"
+                                  onClick={() =>
+                                    change({
+                                      grammar: draft.grammar.map((item, i) =>
+                                        i === index
+                                          ? {
+                                              ...item,
+                                              examples: item.examples.filter(
+                                                (_, n) => n !== exampleIndex,
+                                              ),
+                                            }
+                                          : item,
+                                      ),
+                                    })
+                                  }
+                                >
+                                  {t("removeRow")}
+                                </Button>
+                              )}
+                            </div>
+                          ))}
+                          {isEditable && grammar.examples.length < 5 && (
+                            <div className="flex flex-wrap gap-2">
+                              <label className="min-w-0 flex-1">
+                                <span className="sr-only">{t("example")}</span>
+                                <Input
+                                  value={newExamples[grammar.key] ?? ""}
+                                  onChange={(e) =>
+                                    setNewExamples((current) => ({
+                                      ...current,
+                                      [grammar.key]: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      e.preventDefault();
+                                      addExample(grammar.key);
+                                    }
+                                  }}
+                                  placeholder={t("example")}
+                                  className="min-h-11"
+                                />
+                              </label>
+                              <Button
+                                variant="outline"
+                                className="min-h-11"
+                                onClick={() => addExample(grammar.key)}
+                              >
+                                {t("addExample")}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
                         {isEditable && (
                           <Button
                             variant="ghost"
@@ -792,14 +971,35 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                   </p>
                   {attachments.map((item) => (
                     <div
-                      key={item.versionId}
-                      className="rounded-lg border p-3 text-sm"
+                      key={`${item.kind}:${item.versionId}:${item.vocabKey ?? ""}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
                     >
-                      {item.caption || item.versionId}
+                      <span>{item.caption || item.versionId}</span>
+                      {isEditable && (
+                        <Button
+                          variant="ghost"
+                          className="min-h-11"
+                          onClick={() =>
+                            removeAttachment(
+                              (other) =>
+                                other.versionId === item.versionId &&
+                                other.kind === item.kind,
+                            )
+                          }
+                        >
+                          {t("removeAttachment")}
+                        </Button>
+                      )}
                     </div>
                   ))}
-                  {isEditable && (
-                    <Button variant="outline" onClick={() => setPicker(true)}>
+                  {isEditable && row.classroom.status !== "COMPLETED" && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setAudioKey(null);
+                        setPicker(true);
+                      }}
+                    >
                       {t("chooseDocument")}
                     </Button>
                   )}
@@ -924,6 +1124,16 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               {draft.grammar.map((item) => (
                 <li key={item.key}>
                   {item.title} · {item.structure}
+                  {item.examples.length > 0 && (
+                    <ul>
+                      {item.examples.map((example, index) => (
+                        <li key={index}>
+                          {example.text}
+                          {example.meaning ? ` · ${example.meaning}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -942,21 +1152,69 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
       </article>
       <DocumentPicker
         open={picker}
-        onOpenChange={setPicker}
-        multiple
+        onOpenChange={(open) => {
+          setPicker(open);
+          if (!open) setAudioKey(null);
+        }}
+        multiple={!audioKey}
+        accept={audioKey ? ["AUDIO"] : undefined}
         onPick={(versions: PickedVersion[]) => {
+          const picked = audioKey ? versions.slice(0, 1) : versions;
           setAttachments([
-            ...attachments,
-            ...versions.map((item, index) => ({
-              kind: "DOCUMENT" as const,
+            ...attachments.filter(
+              (item) => !audioKey || item.vocabKey !== audioKey,
+            ),
+            ...picked.map((item, index) => ({
+              kind: audioKey ? ("VOCAB_AUDIO" as const) : ("DOCUMENT" as const),
               versionId: item.versionId,
               caption: item.name,
               position: attachments.length + index,
-              vocabKey: null,
+              vocabKey: audioKey,
             })),
           ]);
           generation.current++;
           setDirty(true);
+          setPicker(false);
+          setAudioKey(null);
+        }}
+      />
+      <ActionDialog
+        open={staleOpen}
+        onOpenChange={setStaleOpen}
+        title={t("saveMine")}
+        description={`${t("staleConfirm")}${staleAt ? ` (${date(staleAt, true)})` : ""}`}
+        submitLabel={t("saveMine")}
+        reason={false}
+        onSubmit={async () => {
+          const latest = await apiRequest<Journal>(
+            `/api/m04/journals/${journalId}`,
+          );
+          if (!latest.ok) return latest;
+          if (!latest.data.draftRevision)
+            return { ok: false as const, code: "JOURNAL_ALREADY_PUBLISHED" };
+          const result = await apiRequest<{ version: number }>(
+            `/api/m04/journals/${journalId}/draft`,
+            {
+              method: "PUT",
+              body: {
+                expectedVersion: latest.data.draftRevision.version,
+                forkDraft: true,
+                draft,
+                attachments,
+                ...(row.classroom.status === "COMPLETED"
+                  ? { correctionReason }
+                  : {}),
+              },
+            },
+          );
+          if (result.ok) {
+            setDraftVersion(result.data.version);
+            setDirty(false);
+            setSaveState("saved");
+            setStaleAt(null);
+            await query.refetch();
+          }
+          return result;
         }}
       />
       <ActionDialog

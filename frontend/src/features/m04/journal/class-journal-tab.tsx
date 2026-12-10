@@ -109,7 +109,13 @@ export function JournalList({
     );
   return (
     <div className="min-w-0 space-y-5">
-      {heading && <PageHeader title={t("title")} description={t("subtitle")} />}
+      {heading && (
+        <PageHeader
+          title={t("title")}
+          description={t("subtitle")}
+          className="sr-only sm:not-sr-only"
+        />
+      )}
       {heading && (
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

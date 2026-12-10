@@ -6,9 +6,9 @@
 
 Đã có: service + API tạo/tự lưu/đăng/thu hồi/sửa bản đăng/lịch sử/khôi phục/xóa/mẫu/sao chép; ghi chú riêng; lesson hook; completion effect; projection học viên; trang danh sách, trang soạn, tab lớp và tab học viên; menu Nhật ký và thao tác từ buổi Lịch dạy. Tự lưu dùng `expectedVersion`, lệnh tạo/đăng dùng `Idempotency-Key`. Khi đăng, service gán `shareId` trước `publishedAt` trong cùng transaction.
 
-Sau khi gộp PR #65, các cổng đều PASS: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (230 ca), `pnpm build`, `pnpm test:integration tests/integration/m04-journal.test.ts` (5 ca, gồm race 15.2 mục 7/8) và E2E desktop/mobile 390 px Việt/Sáng, Trung giản thể/Tối (4 ca, axe serious/critical bằng 0). Ảnh ở `tests/e2e/screenshots/m04-journal-*`.
+Sau khi gộp PR #65, các cổng đều PASS: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (230 ca), `pnpm build`, `pnpm test:integration tests/integration/m04-journal.test.ts` (10 ca, gồm race 15.2 mục 7/8, hẹn giờ trùng, mẫu/sao chép, completion) và E2E desktop/mobile 390 px (6 ca, Việt/Sáng, Anh/Theo thiết bị, Trung giản thể/Tối; axe serious/critical bằng 0). Ảnh ở `tests/e2e/screenshots/m04-journal-*`.
 
-Sau khi chủ dự án xác nhận rõ chỉ viết hàm xử lý hẹn giờ, Codex đã triển khai `publishDueJournals` (không chạy worker). Integration hiện 7 ca PASS, gồm đăng hẹn một lần khi hai lượt quét trùng, hủy hẹn khi tệp không còn READY và đánh dấu ảnh `ORPHANED` khi xóa nháp. Đã chạy lại toàn bộ cổng: lint, typecheck, format:check, unit test, build, integration và E2E đều PASS.
+Sau khi chủ dự án xác nhận rõ chỉ viết hàm xử lý hẹn giờ, Codex đã triển khai `publishDueJournals` (không chạy worker). Khi hai tab sửa nháp, lệnh cũ trả `JOURNAL_DRAFT_STALE`; sau khi người dùng xác nhận, client đọc version mới nhất rồi lưu nội dung của mình thành revision mới, giữ revision trước.
 
 PR #65 đã định dạng 27 file M02/M03 tồn tại trên `dev`; nhánh Nhật ký chỉ gộp thay đổi này, không tự sửa chéo quyền sở hữu.
 

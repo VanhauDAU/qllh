@@ -142,7 +142,7 @@ export async function createJournal(
             if (!lesson) throw m04Error("JOURNAL_NOT_FOUND");
             if (
               lesson.status === "CANCELLED" ||
-              lesson.classroom.status === "COMPLETED"
+              !["DRAFT", "ACTIVE"].includes(lesson.classroom.status)
             )
               throw m04Error("JOURNAL_NOT_PUBLISHABLE", {
                 reasons: ["LESSON_OR_CLASS_CLOSED"],
@@ -356,6 +356,19 @@ export async function saveJournalDraft(
   journalIdSchema.parse(journalId);
   const input = journalDraftCommandSchema.parse(raw);
   const parsed = parseDraft(input.draft);
+  const vocabKeys = new Set(parsed.draft.vocabulary.map((item) => item.key));
+  const audioKeys = input.attachments
+    .filter((item) => item.kind === "VOCAB_AUDIO")
+    .map((item) => item.vocabKey);
+  if (
+    input.attachments.some((item) =>
+      item.kind === "VOCAB_AUDIO"
+        ? !item.vocabKey || !vocabKeys.has(item.vocabKey)
+        : Boolean(item.vocabKey),
+    ) ||
+    new Set(audioKeys).size !== audioKeys.length
+  )
+    throw m04Error("JOURNAL_CONTENT_INVALID", { reason: "VOCAB_AUDIO_LINK" });
   return teacherTransaction(
     actor,
     { write: true },
@@ -388,31 +401,55 @@ export async function saveJournalDraft(
         throw m04Error("JOURNAL_CONTENT_INVALID", {
           reason: "IMAGE_NOT_IN_JOURNAL",
         });
-      const r = row.draftRevision;
-      const updated = await tx.journalRevision.update({
-        where: { id: r.id },
-        data: {
-          title: parsed.draft.title,
-          summary: parsed.draft.summary,
-          objectives: parsed.draft.objectives,
-          body: json(parsed.draft.body),
-          keyPoints: parsed.draft.keyPoints,
-          review: parsed.draft.review,
-          vocabulary: json(parsed.draft.vocabulary),
-          grammar: json(parsed.draft.grammar),
-          searchText: extractSearchText(parsed.draft),
-          correctionReason: input.correctionReason,
-          version: { increment: 1 },
-        },
-      });
-      await tx.journalAttachment.deleteMany({
-        where: { workspaceId, revisionId: r.id },
-      });
+      const data = {
+        title: parsed.draft.title,
+        summary: parsed.draft.summary,
+        objectives: parsed.draft.objectives,
+        body: json(parsed.draft.body),
+        keyPoints: parsed.draft.keyPoints,
+        review: parsed.draft.review,
+        vocabulary: json(parsed.draft.vocabulary),
+        grammar: json(parsed.draft.grammar),
+        searchText: extractSearchText(parsed.draft),
+        correctionReason: input.correctionReason,
+      };
+      const updated = input.forkDraft
+        ? await tx.journalRevision.create({
+            data: {
+              ...data,
+              workspaceId,
+              journalId,
+              number:
+                ((
+                  await tx.journalRevision.aggregate({
+                    where: { workspaceId, journalId },
+                    _max: { number: true },
+                  })
+                )._max.number ?? 0) + 1,
+              createdById: actor.id,
+            },
+          })
+        : await tx.journalRevision.update({
+            where: { id: row.draftRevision.id },
+            data: { ...data, version: { increment: 1 } },
+          });
+      if (input.forkDraft)
+        await tx.journal.update({
+          where: { id: journalId },
+          data: {
+            draftRevisionId: updated.id,
+            version: { increment: 1 },
+          },
+        });
+      else
+        await tx.journalAttachment.deleteMany({
+          where: { workspaceId, revisionId: updated.id },
+        });
       if (input.attachments.length)
         await tx.journalAttachment.createMany({
           data: input.attachments.map((item) => ({
             workspaceId,
-            revisionId: r.id,
+            revisionId: updated.id,
             kind: item.kind,
             versionId: item.versionId,
             caption: item.caption,
@@ -423,7 +460,7 @@ export async function saveJournalDraft(
       await syncRevisionImages(tx, {
         workspaceId,
         journalId,
-        revisionId: r.id,
+        revisionId: updated.id,
         body: parsed.draft.body,
       });
       await event(
@@ -434,7 +471,7 @@ export async function saveJournalDraft(
         M04_EVENTS.journalDraftSaved,
         updated.version,
         {},
-        r.id,
+        updated.id,
       );
       return {
         version: updated.version,
@@ -1134,10 +1171,19 @@ registerPurposeGuard("JOURNAL_IMAGE", async (tx, _actor, ctx) => {
     select: {
       status: true,
       draftRevisionId: true,
+      classroom: { select: { status: true } },
+      lesson: { select: { status: true } },
       images: { select: { id: true } },
     },
   });
-  if (!row || !row.draftRevisionId || row.images.length >= 20)
+  if (
+    !row ||
+    !row.draftRevisionId ||
+    row.images.length >= 20 ||
+    row.classroom.status === "COMPLETED" ||
+    row.lesson.status === "CANCELLED" ||
+    ctx.group !== "IMAGE"
+  )
     throw m04Error("JOURNAL_CONTENT_INVALID", {
       reason: "IMAGE_LIMIT_OR_LOCKED",
     });
@@ -1160,8 +1206,9 @@ registerLessonHook({
         cancel ||
         (row.scheduledPublishAt &&
           row.scheduledPublishAt < row.lesson.startsAt);
-      if (!clearSchedule && !cancel) continue;
       const published = cancel && row.status === "PUBLISHED";
+      const hadSchedule = Boolean(row.scheduledPublishAt && clearSchedule);
+      if (!published && !hadSchedule) continue;
       const updated = await ctx.tx.journal.update({
         where: { id: row.id },
         data: {
@@ -1193,6 +1240,28 @@ registerLessonHook({
             reason: "LESSON_CANCELLED",
           },
         });
+      if (hadSchedule)
+        await writeOutbox(ctx.tx, {
+          type: M04_EVENTS.journalScheduleFailed,
+          dedupeKey: `${M04_EVENTS.journalScheduleFailed}:${row.id}:${updated.version}`,
+          payload: {
+            workspaceId: ctx.workspaceId,
+            journalId: row.id,
+            teacherId: row.scheduledById ?? row.createdById,
+            reasons: [cancel ? "LESSON_CANCELLED" : "LESSON_RESCHEDULED"],
+          },
+        });
+      await writeAudit(ctx.tx, {
+        actorId: ctx.actorId ?? undefined,
+        action: published
+          ? M04_EVENTS.journalUnpublished
+          : M04_EVENTS.journalScheduleFailed,
+        targetType: "Journal",
+        targetId: row.id,
+        workspaceId: ctx.workspaceId,
+        after: { version: updated.version, status: updated.status },
+        requestId: ctx.requestId,
+      });
     }
   },
 });

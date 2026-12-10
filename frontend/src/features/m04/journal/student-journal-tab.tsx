@@ -33,6 +33,7 @@ type StudentJournal = {
     title: string;
     structure: string | null;
     explanation: string | null;
+    examples: Array<{ text: string; meaning: string | null }>;
   }>;
   attachments: Array<{ id: string; title: string }>;
 };
@@ -160,6 +161,18 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                             <p className="text-sm text-muted-foreground">
                               {item.explanation}
                             </p>
+                            {item.examples.length > 0 && (
+                              <ul className="mt-2 space-y-1 text-sm">
+                                {item.examples.map((example, index) => (
+                                  <li key={index}>
+                                    {example.text}
+                                    {example.meaning
+                                      ? ` · ${example.meaning}`
+                                      : ""}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </li>
                         ))}
                       </ul>

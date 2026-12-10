@@ -94,8 +94,18 @@ test.beforeAll(async () => {
       },
       keyPoints: "Phát âm rõ",
       review: "Luyện lại ở nhà",
-      vocabulary: [],
-      grammar: [],
+      vocabulary: [
+        { key: "hello", hanzi: "你好", pinyin: "nǐ hǎo", meaning: "xin chào" },
+      ],
+      grammar: [
+        {
+          key: "greeting",
+          title: "Câu chào",
+          structure: "你好",
+          explanation: "Dùng để chào.",
+          examples: [{ text: "你好！", meaning: "Xin chào!" }],
+        },
+      ],
     },
   });
   const publishedLesson = await m03Lesson(owner, {
@@ -192,17 +202,25 @@ test("danh sách và trang soạn Nhật ký: mobile, theme, locale, axe", async
   const baseURL = info.project.use.baseURL ?? "http://localhost:3100";
   for (const [locale, theme] of [
     ["vi", "light"],
+    ["en", "system"],
     ["zh-CN", "dark"],
   ] as const) {
     await page.context().addCookies([
       { name: "locale", value: locale, url: baseURL },
       { name: "theme", value: theme, url: baseURL },
     ]);
-    await page.emulateMedia({ colorScheme: theme });
+    await page.emulateMedia({
+      colorScheme: theme === "system" ? "dark" : theme,
+    });
     await page.goto("/giaovien/nhat-ky");
     await expect(
       page.getByRole("heading", {
-        name: locale === "vi" ? "Nhật ký buổi học" : "课堂日志",
+        name:
+          locale === "vi"
+            ? "Nhật ký buổi học"
+            : locale === "en"
+              ? "Lesson journals"
+              : "课堂日志",
       }),
     ).toBeVisible();
     await expect(page.getByText("Bài học 你好")).toBeVisible();
@@ -218,7 +236,12 @@ test("danh sách và trang soạn Nhật ký: mobile, theme, locale, axe", async
     await expect(
       page
         .getByRole("button", {
-          name: locale === "vi" ? "Đăng nhật ký" : "发布日志",
+          name:
+            locale === "vi"
+              ? "Đăng nhật ký"
+              : locale === "en"
+                ? "Publish journal"
+                : "发布日志",
         })
         .filter({ visible: true })
         .first(),
@@ -228,6 +251,15 @@ test("danh sách và trang soạn Nhật ký: mobile, theme, locale, axe", async
       path: `tests/e2e/screenshots/m04-journal-${info.project.name}-${locale}-${theme}-editor.png`,
       fullPage: true,
     });
+    if (locale !== "en")
+      for (const section of ["tu-vung", "ngu-phap", "ghi-chu"] as const) {
+        await page.goto(`/giaovien/nhat-ky/${journalId}?tab=${section}`);
+        await audit(page);
+        await page.screenshot({
+          path: `tests/e2e/screenshots/m04-journal-${info.project.name}-${locale}-${theme}-${section}.png`,
+          fullPage: true,
+        });
+      }
   }
   await page.goto(`/giaovien/lop-hoc/${classId}?tab=nhat-ky`);
   await expect(page.getByText("Bài học 你好", { exact: true })).toBeVisible();
@@ -250,13 +282,16 @@ test("học viên chỉ thấy nhật ký đã đăng, tìm Pinyin và không l�
   const baseURL = info.project.use.baseURL ?? "http://localhost:3100";
   for (const [locale, theme] of [
     ["vi", "light"],
+    ["en", "system"],
     ["zh-CN", "dark"],
   ] as const) {
     await page.context().addCookies([
       { name: "locale", value: locale, url: baseURL },
       { name: "theme", value: theme, url: baseURL },
     ]);
-    await page.emulateMedia({ colorScheme: theme });
+    await page.emulateMedia({
+      colorScheme: theme === "system" ? "dark" : theme,
+    });
     await page.goto(`/hocvien/lop-hoc/${membershipId}?tab=nhat-ky`);
     await expect(
       page.getByText("Nhật ký đã đăng 你好", { exact: true }),
@@ -267,7 +302,11 @@ test("học viên chỉ thấy nhật ký đã đăng, tìm Pinyin và không l�
     await expect(page.getByText("Chỉ giáo viên xem")).toHaveCount(0);
     await page
       .getByPlaceholder(
-        locale === "vi" ? "Tìm buổi, lớp hoặc nhật ký" : "搜索课时、班级或日志",
+        locale === "vi"
+          ? "Tìm buổi, lớp hoặc nhật ký"
+          : locale === "en"
+            ? "Search lessons, classes or journals"
+            : "搜索课时、班级或日志",
       )
       .fill("ni hao");
     await expect(
@@ -275,7 +314,12 @@ test("học viên chỉ thấy nhật ký đã đăng, tìm Pinyin và không l�
     ).toBeVisible();
     await page
       .getByRole("button", {
-        name: locale === "vi" ? "Xem nội dung" : "阅读日志",
+        name:
+          locale === "vi"
+            ? "Xem nội dung"
+            : locale === "en"
+              ? "Read journal"
+              : "阅读日志",
       })
       .click();
     await expect(page.getByText("xin chào")).toBeVisible();
@@ -289,4 +333,58 @@ test("học viên chỉ thấy nhật ký đã đăng, tìm Pinyin và không l�
     await expect(page.getByText("Chỉ giáo viên xem")).toHaveCount(0);
     await page.emulateMedia({ media: "screen" });
   }
+});
+
+test("hai tab xung đột: xác nhận lưu bản của mình thành nháp mới", async ({
+  page,
+}, info) => {
+  test.setTimeout(60_000);
+  await signIn(page);
+  await page.goto(`/giaovien/nhat-ky/${journalId}`);
+  await expect(
+    page.getByRole("heading", { name: "Bài học 你好" }).first(),
+  ).toBeVisible();
+  const response = await page.request.get(`/api/m04/journals/${journalId}`);
+  const current = (await response.json()).data as {
+    draftRevision: {
+      version: number;
+      title: string;
+      summary: string | null;
+      objectives: string | null;
+      body: unknown;
+      keyPoints: string | null;
+      review: string | null;
+      vocabulary: unknown[];
+      grammar: unknown[];
+    };
+  };
+  const other = await page.request.put(`/api/m04/journals/${journalId}/draft`, {
+    data: {
+      expectedVersion: current.draftRevision.version,
+      draft: { ...current.draftRevision, title: "Bản từ tab khác" },
+    },
+  });
+  expect(other.ok()).toBe(true);
+  await page.getByRole("textbox", { name: "Tiêu đề" }).fill("Bản của tôi");
+  await expect(
+    page.getByRole("button", { name: "Lưu bản của tôi thành nháp mới" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await page
+    .getByRole("button", { name: "Lưu bản của tôi thành nháp mới" })
+    .click();
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-journal-${info.project.name}-vi-light-conflict.png`,
+    fullPage: true,
+  });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Lưu bản của tôi thành nháp mới" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Bản của tôi" }).first(),
+  ).toBeVisible();
+  await expect
+    .poll(() => owner.journalRevision.count({ where: { journalId } }))
+    .toBe(2);
 });
