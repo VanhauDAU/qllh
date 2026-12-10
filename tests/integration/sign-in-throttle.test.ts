@@ -69,6 +69,21 @@ describe("per-account failures", () => {
   });
 });
 
+describe("concurrent failures (AUTH-001)", () => {
+  it("counts every simultaneous failure and escalates the lock only once", async () => {
+    const { mail, address } = track(email("burst"), ip(5));
+    const t0 = Date.now();
+    await Promise.all(
+      Array.from({ length: M01_LIMITS.signInFailures * 2 }, () =>
+        recordSignInFailure(mail, address, t0),
+      ),
+    );
+    const blocked = await checkSignInAllowed(mail, address, t0);
+    // Mức tái phạm đầu tiên: 15 phút, không bị nhân đôi vì chạy đồng thời.
+    expect(blocked?.retryAfterSeconds).toBe(15 * 60);
+  });
+});
+
 describe("per-IP failures", () => {
   it("blocks an address only after many failures across accounts", async () => {
     const address = ip(3);

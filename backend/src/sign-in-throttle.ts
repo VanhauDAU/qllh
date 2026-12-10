@@ -40,22 +40,27 @@ async function read(key: string) {
   return db.rateLimit.findUnique({ where: { key } });
 }
 
+/**
+ * Tăng bộ đếm bằng một câu lệnh nguyên tử (AUTH-001): nhiều lần sai đồng thời
+ * không làm mất lượt đếm. Hết cửa sổ thì đếm lại từ 1, `lastRequest` giữ mốc
+ * bắt đầu cửa sổ đếm.
+ */
 async function bump(key: string, now: number) {
-  const current = await read(key);
-  if (!current || now - Number(current.lastRequest) > WINDOW_MS) {
-    // lastRequest giữ mốc bắt đầu cửa sổ đếm.
-    await db.rateLimit.upsert({
-      where: { key },
-      create: { id: key, key, count: 1, lastRequest: BigInt(now) },
-      update: { count: 1, lastRequest: BigInt(now) },
-    });
-    return 1;
-  }
-  const updated = await db.rateLimit.update({
-    where: { key },
-    data: { count: { increment: 1 } },
-  });
-  return updated.count;
+  const at = BigInt(now);
+  const [row] = await db.$queryRaw<{ count: number }[]>`
+    INSERT INTO "RateLimit" (id, key, count, "lastRequest")
+    VALUES (${key}, ${key}, 1, ${at})
+    ON CONFLICT (key) DO UPDATE SET
+      count = CASE
+        WHEN ${at} - "RateLimit"."lastRequest" > ${BigInt(WINDOW_MS)} THEN 1
+        ELSE "RateLimit".count + 1
+      END,
+      "lastRequest" = CASE
+        WHEN ${at} - "RateLimit"."lastRequest" > ${BigInt(WINDOW_MS)} THEN ${at}
+        ELSE "RateLimit"."lastRequest"
+      END
+    RETURNING count`;
+  return Number(row!.count);
 }
 
 export type SignInBlock = { retryAfterSeconds: number };
@@ -96,16 +101,27 @@ export async function recordSignInFailure(
   const { failures, lock } = keys(email);
   const count = await bump(failures, now);
   if (count < M01_LIMITS.signInFailures) return;
-  const previous = await read(lock);
-  const strike =
-    previous && now - Number(previous.lastRequest) < STRIKE_RESET_MS
-      ? previous.count + 1
-      : 1;
-  const until = now + Math.min(WINDOW_MS * 2 ** (strike - 1), MAX_LOCK_MS);
-  await db.rateLimit.upsert({
-    where: { key: lock },
-    create: { id: lock, key: lock, count: strike, lastRequest: BigInt(until) },
-    update: { count: strike, lastRequest: BigInt(until) },
+  // Khóa dòng khóa-tài-khoản (AUTH-001): nhiều lần sai đồng thời vượt ngưỡng
+  // chỉ nâng mức tái phạm một lần. Đang bị khóa thì giữ nguyên.
+  await db.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      INSERT INTO "RateLimit" (id, key, count, "lastRequest")
+      VALUES (${lock}, ${lock}, 0, 0)
+      ON CONFLICT (key) DO NOTHING`;
+    const [previous] = await tx.$queryRaw<
+      { count: number; lastRequest: bigint }[]
+    >`SELECT count, "lastRequest" FROM "RateLimit" WHERE key = ${lock} FOR UPDATE`;
+    const lockedUntil = Number(previous!.lastRequest);
+    if (lockedUntil > now) return;
+    const strike =
+      previous!.count > 0 && now - lockedUntil < STRIKE_RESET_MS
+        ? previous!.count + 1
+        : 1;
+    const until = now + Math.min(WINDOW_MS * 2 ** (strike - 1), MAX_LOCK_MS);
+    await tx.rateLimit.update({
+      where: { key: lock },
+      data: { count: strike, lastRequest: BigInt(until) },
+    });
   });
   await db.rateLimit.deleteMany({ where: { key: failures } });
 }

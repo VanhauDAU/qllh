@@ -790,6 +790,90 @@ describe("planned schedule, holidays and class completion (Q10, Q08, M03-D12)", 
     ).toBe(0);
   });
 
+  /** Lớp học liên tục từ lịch dự kiến: một buổi mỗi tuần vào `weekday`/`time`. */
+  async function continuousClass(weekday: number, start: string, end: string) {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    await owner.classroom.update({
+      where: { id: klass.id },
+      data: {
+        plannedWeekdays: [weekday],
+        plannedStartTime: start,
+        plannedEndTime: end,
+        plannedDayTimes: {},
+        plannedSessions: null,
+        expectedStart: new Date(`${localIn(2)}T00:00:00Z`),
+      },
+    });
+    expect(await createScheduleFromPlan(teacher(a), klass.id)).toMatchObject({
+      status: "CREATED",
+    });
+    return klass;
+  }
+
+  it("extends every open series, not only the first page (SCH-003)", async () => {
+    const classes = [
+      await continuousClass(0, "05:05", "05:35"),
+      await continuousClass(0, "06:05", "06:35"),
+      await continuousClass(0, "07:05", "07:35"),
+    ];
+    const before = await Promise.all(
+      classes.map((klass) =>
+        owner.lesson.count({ where: { classId: klass.id } }),
+      ),
+    );
+    await owner.$transaction(
+      (tx) =>
+        extendOpenRecurrences(tx, {
+          workspaceId: a.workspaceId,
+          now: new Date(Date.now() + 21 * DAY),
+          pageSize: 1,
+        }),
+      { timeout: 60_000 },
+    );
+    for (const [index, klass] of classes.entries())
+      expect(
+        await owner.lesson.count({ where: { classId: klass.id } }),
+      ).toBeGreaterThan(before[index]!);
+  });
+
+  it("keeps publishing a published series after its latest lesson is cancelled (SCH-004)", async () => {
+    const klass = await continuousClass(6, "05:05", "05:35");
+    const lessons = await owner.lesson.findMany({
+      where: { classId: klass.id },
+      orderBy: { startsAt: "asc" },
+    });
+    // Chuỗi đã công bố, rồi buổi cuối bị hủy.
+    await owner.lesson.updateMany({
+      where: { classId: klass.id },
+      data: { status: "SCHEDULED", publishedAt: new Date() },
+    });
+    await owner.lesson.update({
+      where: { id: lessons.at(-1)!.id },
+      data: {
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        cancelReason: "Nghỉ",
+      },
+    });
+    await owner.$transaction(
+      (tx) =>
+        extendOpenRecurrences(tx, {
+          workspaceId: a.workspaceId,
+          now: new Date(Date.now() + 21 * DAY),
+        }),
+      { timeout: 60_000 },
+    );
+    const added = await owner.lesson.findMany({
+      where: { classId: klass.id, id: { notIn: lessons.map((row) => row.id) } },
+    });
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every((row) => row.status === "SCHEDULED")).toBe(true);
+  });
+
   it("lets only admins manage system holidays and teachers see them", async () => {
     const admin = {
       id: adminId,
