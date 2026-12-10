@@ -281,7 +281,7 @@ export function MemberDocumentsList({
             "flex min-h-11 w-full items-center gap-2.5 rounded-full border px-3 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             "lg:min-h-12 lg:rounded-lg lg:border-transparent lg:px-2.5",
             active
-              ? "border-primary bg-primary/10 font-semibold text-primary"
+              ? "border-primary/30 bg-primary/10 font-medium text-primary"
               : "bg-card hover:bg-muted lg:bg-transparent",
           )}
         >
@@ -300,14 +300,14 @@ export function MemberDocumentsList({
             ) : null}
           </span>
           {badge ? (
-            <span className="hidden shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold text-primary-foreground lg:inline">
+            <span className="hidden shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium text-muted-foreground lg:inline">
               {badge}
             </span>
           ) : null}
           <span
             className={cn(
               "shrink-0 rounded-full px-1.5 text-xs tabular-nums",
-              active ? "bg-primary/15" : "bg-muted text-muted-foreground",
+              active ? "text-primary" : "text-muted-foreground",
             )}
           >
             {count}
@@ -321,7 +321,7 @@ export function MemberDocumentsList({
       aria-hidden
       className={cn(
         "hidden w-9 shrink-0 justify-items-center rounded-md border py-0.5 leading-none lg:grid",
-        active ? "border-primary/40 bg-background" : "bg-background",
+        active ? "border-primary/30 bg-background" : "bg-background",
       )}
     >
       <span className="text-[9px] font-medium text-muted-foreground uppercase">
@@ -419,7 +419,7 @@ export function MemberDocumentsList({
         >
           <FormatTile
             group={kindOf(item)}
-            className="bg-primary/10 text-primary"
+            className="bg-muted text-muted-foreground"
           />
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="flex min-w-0 items-center gap-2">
@@ -427,7 +427,7 @@ export function MemberDocumentsList({
                 {item.title}
               </span>
               {isNew ? (
-                <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold text-primary-foreground">
+                <span className="shrink-0 text-xs font-medium text-primary">
                   {t("m04StudentDocsNew")}
                 </span>
               ) : null}
@@ -448,7 +448,7 @@ export function MemberDocumentsList({
               })}
             </span>
           ) : null}
-          <span className="hidden shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-primary group-hover/row:bg-primary/10 sm:inline-flex">
+          <span className="hidden shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground sm:inline-flex">
             {external ? (
               <ExternalLink aria-hidden className="size-4" />
             ) : (
@@ -487,13 +487,13 @@ export function MemberDocumentsList({
       key={title}
       type="button"
       onClick={() => select(group.lesson.id)}
-      className="flex min-h-16 items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3 text-left transition-colors outline-none hover:bg-primary/10 focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="flex min-h-16 items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-xs transition-colors outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+      <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-primary">
         {icon}
       </span>
       <span className="grid min-w-0 flex-1">
-        <span className="text-xs font-medium text-primary">{title}</span>
+        <span className="text-xs text-muted-foreground">{title}</span>
         <span className="truncate font-semibold">
           {lessonName(group.lesson)}
         </span>
@@ -530,7 +530,7 @@ export function MemberDocumentsList({
       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
         {lessonName(current.lesson)}
         {badgeOf(current) ? (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+          <span className="rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">
             {badgeOf(current)}
           </span>
         ) : null}
@@ -585,7 +585,7 @@ export function MemberDocumentsList({
                 className={cn(
                   "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   active
-                    ? "border-primary bg-primary text-primary-foreground"
+                    ? "border-primary/30 bg-primary/10 text-primary"
                     : "bg-card hover:bg-muted",
                 )}
               >
