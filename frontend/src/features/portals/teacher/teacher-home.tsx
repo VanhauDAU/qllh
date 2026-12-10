@@ -25,7 +25,6 @@ import {
 import {
   getAdmissionOverview,
   listLessons,
-  listMembershipRequests,
   teacherHomeInsights,
 } from "@qllh/services";
 import { buttonVariants } from "@qllh/ui/components/button";
@@ -79,18 +78,21 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   const weekEnd = new Date(todayStart.getTime() + 7 * DAY);
   const heatFrom = new Date(todayStart.getTime() - HEATMAP_WEEKS * 7 * DAY);
 
-  const [calendar, admissions, requests, insights] = await Promise.all([
+  // Lịch chỉ lấy 7 ngày tới; lịch hoạt động 16 tuần lấy mốc giờ riêng trong
+  // `teacherHomeInsights` để buổi hôm nay không bị cắt khi workspace lớn.
+  const [calendar, admissions, insights] = await Promise.all([
     listLessons(actor, {
-      from: heatFrom.toISOString(),
+      from: todayStart.toISOString(),
       to: weekEnd.toISOString(),
     }),
     getAdmissionOverview(actor, {}),
-    listMembershipRequests(actor),
-    teacherHomeInsights(actor),
+    teacherHomeInsights(actor, {
+      activityFrom: heatFrom,
+      activityTo: tomorrowStart,
+    }),
   ]);
 
-  const published = calendar.lessons.filter((row) => row.status !== "DRAFT");
-  const week = published.filter((row) => row.startsAt >= todayStart);
+  const week = calendar.lessons.filter((row) => row.status !== "DRAFT");
   const today = week.filter((row) => row.startsAt < tomorrowStart);
   const upcoming = week.filter(
     (row) => row.startsAt >= tomorrowStart && row.status === "SCHEDULED",
@@ -107,9 +109,8 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
     ) / 10;
 
   const heat = new Map<string, number>();
-  for (const row of published) {
-    if (row.status === "CANCELLED" || row.startsAt >= tomorrowStart) continue;
-    const key = zonedDayKey(row.startsAt, timeZone);
+  for (const startsAt of insights.activity) {
+    const key = zonedDayKey(startsAt, timeZone);
     heat.set(key, (heat.get(key) ?? 0) + 1);
   }
   const heatLessons = [...heat.values()].reduce((sum, value) => sum + value, 0);
@@ -160,9 +161,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
     (row) => row.status === "SCHEDULED" && row.startsAt > now,
   );
 
-  const pendingRequests = requests.filter(
-    (row) => row.status === "PENDING",
-  ).length;
+  const pendingRequests = insights.pendingRequests;
   const oldest = (date: Date | null) =>
     date ? t("teacherHomeOldest", { date: dayShort.format(date) }) : undefined;
   const attention: (AttentionItem & { count: number })[] = [

@@ -2,15 +2,7 @@ import type { Prisma } from "@qllh/database";
 import { admissionOverviewQuerySchema } from "@qllh/domain";
 import { teacherTransaction, type M02Actor } from "../shared/context";
 import { dbNow } from "../shared/coordinator";
-
-function range(from?: string, to?: string) {
-  return {
-    ...(from ? { gte: new Date(`${from}T00:00:00.000Z`) } : {}),
-    ...(to
-      ? { lt: new Date(Date.parse(`${to}T00:00:00.000Z`) + 86_400_000) }
-      : {}),
-  };
-}
+import { teacherLocalDayRange } from "./date-range";
 
 export async function getAdmissionOverview(actor: M02Actor, rawQuery: unknown) {
   const query = admissionOverviewQuerySchema.parse(rawQuery);
@@ -19,22 +11,28 @@ export async function getAdmissionOverview(actor: M02Actor, rawQuery: unknown) {
     { write: false },
     async ({ tx, workspaceId }) => {
       const now = await dbNow(tx);
+      const period = await teacherLocalDayRange(
+        tx,
+        actor.id,
+        query.from,
+        query.to,
+      );
       const classWhere = query.classId ? { classId: query.classId } : {};
       const applicationWhere: Prisma.ApplicationWhereInput = {
         workspaceId,
         ...classWhere,
         status: { not: "UNVERIFIED" },
-        submittedAt: range(query.from, query.to),
+        submittedAt: period,
       };
       const invitationWhere: Prisma.InvitationWhereInput = {
         workspaceId,
         ...classWhere,
-        issuedAt: range(query.from, query.to),
+        issuedAt: period,
       };
       const waitlistWhere: Prisma.WaitlistEntryWhereInput = {
         workspaceId,
         ...classWhere,
-        joinedAt: range(query.from, query.to),
+        joinedAt: period,
       };
       const [applications, pendingInvitations, activeHolds, waiting] =
         await Promise.all([
@@ -56,7 +54,7 @@ export async function getAdmissionOverview(actor: M02Actor, rawQuery: unknown) {
               ...classWhere,
               status: "HELD",
               expiresAt: { gt: now },
-              createdAt: range(query.from, query.to),
+              createdAt: period,
             },
           }),
           tx.waitlistEntry.count({

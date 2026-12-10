@@ -11,7 +11,11 @@ import {
 import { dbNow } from "../../m02/shared/coordinator";
 import { teacherTransaction, type M02Actor } from "../../m02/shared/context";
 import type { M01Actor } from "../../m01/shared";
-import { memberTransaction, loadMemberState } from "../shared/context";
+import {
+  memberTransaction,
+  loadMemberState,
+  type MemberScope,
+} from "../shared/context";
 import { nextAbsenceCode } from "../shared/codes";
 import { M03_EVENTS } from "../shared/events";
 import { m03Error, mapM03UniqueViolation } from "../shared/errors";
@@ -165,13 +169,7 @@ async function submitAbsencesOnce(
     return await memberTransaction(actor, input.membershipId, (scope) =>
       guard(scope.tx, async () => {
         const { tx, workspaceId } = scope;
-        const state = await loadMemberState(scope);
-        if (
-          state.workspaceStatus !== "ACTIVE" ||
-          state.classStatus !== "ACTIVE" ||
-          state.membership.status !== "ACTIVE"
-        )
-          throw m03Error("MEMBERSHIP_STATE_INVALID");
+        const state = await assertMemberCanAct(scope);
         const max = await readM03Setting(
           tx,
           "attendance.absence_max_lessons_per_submit",
@@ -249,58 +247,70 @@ async function submitAbsencesOnce(
   }
 }
 
+/**
+ * Gửi/sửa/rút/xác nhận lại báo vắng chỉ khi workspace, lớp và membership đều
+ * `ACTIVE` (thiết kế M03 mục 8.1 và bảng quyền): workspace bị khóa thì mọi
+ * lệnh ghi của học viên bị chặn.
+ */
+async function assertMemberCanAct(scope: MemberScope) {
+  const state = await loadMemberState(scope);
+  if (
+    state.workspaceStatus !== "ACTIVE" ||
+    state.classStatus !== "ACTIVE" ||
+    state.membership.status !== "ACTIVE"
+  )
+    throw m03Error("MEMBERSHIP_STATE_INVALID");
+  return state;
+}
+
 export async function editMyAbsence(
   actor: M01Actor,
   requestId: string,
   raw: unknown,
 ) {
   const input = edit.parse(raw);
-  return memberTransaction(
-    actor,
-    input.membershipId,
-    async ({ tx, workspaceId }) => {
-      const row = await tx.absenceRequest.findFirst({
-        where: { id: requestId, membershipId: input.membershipId },
-      });
-      if (!row) throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const now = await dbNow(tx);
-      const horizon = new Date(now);
-      horizon.setUTCDate(horizon.getUTCDate() + 399);
-      const visible = await memberLessons(tx, now, horizon);
-      if (
-        !visible.some(
-          (l) =>
-            l.id === row.lessonId &&
-            l.startsAt > now &&
-            l.status === "SCHEDULED",
-        ) ||
-        row.status !== "PENDING"
-      )
-        throw m03Error("ABSENCE_WINDOW_CLOSED");
-      if (row.version !== input.expectedVersion)
-        throw m03Error("ATTENDANCE_STALE");
-      const updated = await tx.absenceRequest.update({
-        where: { id: requestId },
-        data: {
-          reason: input.reason,
-          needsReconfirm: false,
-          version: { increment: 1 },
-        },
-      });
-      await revision(tx, updated, "EDITED", actor.id);
-      await event(
-        tx,
-        actor.id,
-        actor.requestId ?? "",
-        workspaceId,
-        M03_EVENTS.absenceEdited,
-        "AbsenceRequest",
-        requestId,
-        { requestId, lessonId: row.lessonId, version: updated.version },
-      );
-      return { id: requestId, version: updated.version };
-    },
-  );
+  return memberTransaction(actor, input.membershipId, async (scope) => {
+    const { tx, workspaceId } = scope;
+    await assertMemberCanAct(scope);
+    const row = await tx.absenceRequest.findFirst({
+      where: { id: requestId, membershipId: input.membershipId },
+    });
+    if (!row) throw m03Error("ABSENCE_WINDOW_CLOSED");
+    const now = await dbNow(tx);
+    const horizon = new Date(now);
+    horizon.setUTCDate(horizon.getUTCDate() + 399);
+    const visible = await memberLessons(tx, now, horizon);
+    if (
+      !visible.some(
+        (l) =>
+          l.id === row.lessonId && l.startsAt > now && l.status === "SCHEDULED",
+      ) ||
+      row.status !== "PENDING"
+    )
+      throw m03Error("ABSENCE_WINDOW_CLOSED");
+    if (row.version !== input.expectedVersion)
+      throw m03Error("ATTENDANCE_STALE");
+    const updated = await tx.absenceRequest.update({
+      where: { id: requestId },
+      data: {
+        reason: input.reason,
+        needsReconfirm: false,
+        version: { increment: 1 },
+      },
+    });
+    await revision(tx, updated, "EDITED", actor.id);
+    await event(
+      tx,
+      actor.id,
+      actor.requestId ?? "",
+      workspaceId,
+      M03_EVENTS.absenceEdited,
+      "AbsenceRequest",
+      requestId,
+      { requestId, lessonId: row.lessonId, version: updated.version },
+    );
+    return { id: requestId, version: updated.version };
+  });
 }
 
 export async function reconfirmMyAbsence(
@@ -309,51 +319,49 @@ export async function reconfirmMyAbsence(
   raw: unknown,
 ) {
   const input = withdraw.parse(raw);
-  return memberTransaction(
-    actor,
-    input.membershipId,
-    async ({ tx, workspaceId }) => {
-      const row = await tx.absenceRequest.findFirst({
-        where: { id: requestId, membershipId: input.membershipId },
-      });
-      if (
-        !row ||
-        !row.needsReconfirm ||
-        !["PENDING", "APPROVED"].includes(row.status) ||
-        row.version !== input.expectedVersion
-      )
-        throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const now = await dbNow(tx);
-      const horizon = new Date(now);
-      horizon.setUTCDate(horizon.getUTCDate() + 399);
-      const visible = await memberLessons(tx, now, horizon);
-      const lesson = visible.find(
-        (l) =>
-          l.id === row.lessonId && l.startsAt > now && l.status === "SCHEDULED",
-      );
-      if (!lesson) throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const updated = await tx.absenceRequest.update({
-        where: { id: requestId },
-        data: {
-          needsReconfirm: false,
-          lessonVersion: lesson.version,
-          version: { increment: 1 },
-        },
-      });
-      await revision(tx, updated, "EDITED", actor.id);
-      await event(
-        tx,
-        actor.id,
-        actor.requestId ?? "",
-        workspaceId,
-        M03_EVENTS.absenceEdited,
-        "AbsenceRequest",
-        requestId,
-        { requestId, lessonId: row.lessonId, version: updated.version },
-      );
-      return { id: requestId, version: updated.version };
-    },
-  );
+  return memberTransaction(actor, input.membershipId, async (scope) => {
+    const { tx, workspaceId } = scope;
+    await assertMemberCanAct(scope);
+    const row = await tx.absenceRequest.findFirst({
+      where: { id: requestId, membershipId: input.membershipId },
+    });
+    if (
+      !row ||
+      !row.needsReconfirm ||
+      !["PENDING", "APPROVED"].includes(row.status) ||
+      row.version !== input.expectedVersion
+    )
+      throw m03Error("ABSENCE_WINDOW_CLOSED");
+    const now = await dbNow(tx);
+    const horizon = new Date(now);
+    horizon.setUTCDate(horizon.getUTCDate() + 399);
+    const visible = await memberLessons(tx, now, horizon);
+    const lesson = visible.find(
+      (l) =>
+        l.id === row.lessonId && l.startsAt > now && l.status === "SCHEDULED",
+    );
+    if (!lesson) throw m03Error("ABSENCE_WINDOW_CLOSED");
+    const updated = await tx.absenceRequest.update({
+      where: { id: requestId },
+      data: {
+        needsReconfirm: false,
+        lessonVersion: lesson.version,
+        version: { increment: 1 },
+      },
+    });
+    await revision(tx, updated, "EDITED", actor.id);
+    await event(
+      tx,
+      actor.id,
+      actor.requestId ?? "",
+      workspaceId,
+      M03_EVENTS.absenceEdited,
+      "AbsenceRequest",
+      requestId,
+      { requestId, lessonId: row.lessonId, version: updated.version },
+    );
+    return { id: requestId, version: updated.version };
+  });
 }
 
 export async function withdrawMyAbsence(
@@ -362,50 +370,48 @@ export async function withdrawMyAbsence(
   raw: unknown,
 ) {
   const input = withdraw.parse(raw);
-  return memberTransaction(
-    actor,
-    input.membershipId,
-    async ({ tx, workspaceId }) => {
-      const row = await tx.absenceRequest.findFirst({
-        where: { id: requestId, membershipId: input.membershipId },
-      });
-      if (!row) throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const now = await dbNow(tx);
-      const horizon = new Date(now);
-      horizon.setUTCDate(horizon.getUTCDate() + 399);
-      const visible = await memberLessons(tx, now, horizon);
-      if (
-        !visible.some((l) => l.id === row.lessonId && l.startsAt > now) ||
-        !["PENDING", "APPROVED"].includes(row.status) ||
-        row.version !== input.expectedVersion ||
-        (await tx.attendance.count({
-          where: {
-            roster: { lessonId: row.lessonId, membershipId: row.membershipId },
-          },
-        }))
-      )
-        throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const updated = await tx.absenceRequest.update({
-        where: { id: requestId },
-        data: {
-          status: "WITHDRAWN",
-          version: { increment: 1 },
+  return memberTransaction(actor, input.membershipId, async (scope) => {
+    const { tx, workspaceId } = scope;
+    await assertMemberCanAct(scope);
+    const row = await tx.absenceRequest.findFirst({
+      where: { id: requestId, membershipId: input.membershipId },
+    });
+    if (!row) throw m03Error("ABSENCE_WINDOW_CLOSED");
+    const now = await dbNow(tx);
+    const horizon = new Date(now);
+    horizon.setUTCDate(horizon.getUTCDate() + 399);
+    const visible = await memberLessons(tx, now, horizon);
+    if (
+      !visible.some((l) => l.id === row.lessonId && l.startsAt > now) ||
+      !["PENDING", "APPROVED"].includes(row.status) ||
+      row.version !== input.expectedVersion ||
+      (await tx.attendance.count({
+        where: {
+          roster: { lessonId: row.lessonId, membershipId: row.membershipId },
         },
-      });
-      await revision(tx, updated, "WITHDRAWN", actor.id);
-      await event(
-        tx,
-        actor.id,
-        actor.requestId ?? "",
-        workspaceId,
-        M03_EVENTS.absenceWithdrawn,
-        "AbsenceRequest",
-        requestId,
-        { requestId, lessonId: row.lessonId, version: updated.version },
-      );
-      return { id: requestId, version: updated.version };
-    },
-  );
+      }))
+    )
+      throw m03Error("ABSENCE_WINDOW_CLOSED");
+    const updated = await tx.absenceRequest.update({
+      where: { id: requestId },
+      data: {
+        status: "WITHDRAWN",
+        version: { increment: 1 },
+      },
+    });
+    await revision(tx, updated, "WITHDRAWN", actor.id);
+    await event(
+      tx,
+      actor.id,
+      actor.requestId ?? "",
+      workspaceId,
+      M03_EVENTS.absenceWithdrawn,
+      "AbsenceRequest",
+      requestId,
+      { requestId, lessonId: row.lessonId, version: updated.version },
+    );
+    return { id: requestId, version: updated.version };
+  });
 }
 
 export async function listMyAbsences(
@@ -433,34 +439,57 @@ export async function listMyAbsences(
   });
 }
 
+/** Số báo vắng đã xử lý xong hiện kèm (báo vắng chờ duyệt luôn hiện đủ). */
+const DECIDED_ABSENCE_LIMIT = 500;
+
+/**
+ * Báo vắng chờ duyệt lấy đủ, chỉ lịch sử đã xử lý mới giới hạn — trước đây cả
+ * hai bị cắt chung ở 500 dòng mới nhất nên báo vắng chờ lâu có thể biến mất.
+ */
 export async function listAbsences(actor: M02Actor, classId?: string) {
   return teacherTransaction(
     actor,
     { write: false },
-    async ({ tx, workspaceId }) =>
-      tx.absenceRequest.findMany({
-        where: { workspaceId, ...(classId ? { lesson: { classId } } : {}) },
-        include: {
-          lesson: {
-            select: {
-              id: true,
-              code: true,
-              startsAt: true,
-              classId: true,
-              classroom: { select: { name: true } },
-            },
+    async ({ tx, workspaceId }) => {
+      const scope = {
+        workspaceId,
+        ...(classId ? { lesson: { classId } } : {}),
+      };
+      const include = {
+        lesson: {
+          select: {
+            id: true,
+            code: true,
+            startsAt: true,
+            classId: true,
+            classroom: { select: { name: true } },
           },
-          membership: {
-            select: {
-              student: {
-                select: { code: true, user: { select: { name: true } } },
-              },
+        },
+        membership: {
+          select: {
+            student: {
+              select: { code: true, user: { select: { name: true } } },
             },
           },
         },
-        orderBy: { requestedAt: "desc" },
-        take: 500,
-      }),
+      } as const;
+      const [pending, decided] = await Promise.all([
+        tx.absenceRequest.findMany({
+          where: { ...scope, status: "PENDING" },
+          include,
+          orderBy: { requestedAt: "desc" },
+        }),
+        tx.absenceRequest.findMany({
+          where: { ...scope, status: { not: "PENDING" } },
+          include,
+          orderBy: { requestedAt: "desc" },
+          take: DECIDED_ABSENCE_LIMIT,
+        }),
+      ]);
+      return [...pending, ...decided].sort(
+        (a, b) => b.requestedAt.getTime() - a.requestedAt.getTime(),
+      );
+    },
   );
 }
 
@@ -502,8 +531,10 @@ export async function reviewAbsence(
       const now = await dbNow(tx);
       if (changing && now >= row.lesson.startsAt)
         throw m03Error("ABSENCE_WINDOW_CLOSED");
-      const updated = await tx.absenceRequest.update({
-        where: { id: requestId },
+      // Ghi có điều kiện theo version: hai lần duyệt cùng lúc thì lần sau
+      // nhận ATTENDANCE_STALE (409) thay vì va unique của AbsenceRevision.
+      const written = await tx.absenceRequest.updateMany({
+        where: { id: requestId, workspaceId, version: input.expectedVersion },
         data: {
           status: input.decision,
           reviewNote: input.reviewNote ?? null,
@@ -513,6 +544,10 @@ export async function reviewAbsence(
           reviewedAt: now,
           version: { increment: 1 },
         },
+      });
+      if (written.count === 0) throw m03Error("ATTENDANCE_STALE");
+      const updated = await tx.absenceRequest.findUniqueOrThrow({
+        where: { id: requestId },
       });
       const kind = changing
         ? "DECISION_CHANGED"
@@ -557,15 +592,20 @@ export async function createAbsenceOnBehalf(
   options?: IdempotencyOptions,
 ) {
   const input = onBehalf.parse(raw);
-  return withIdempotency(
-    {
-      actorId: actor.id,
-      operation: "m03.absence.on-behalf",
-      key: options?.idempotencyKey,
-      payload: { lessonId, input },
-    },
-    (guard) => createAbsenceOnBehalfOnce(actor, lessonId, input, guard),
-  );
+  try {
+    return await withIdempotency(
+      {
+        actorId: actor.id,
+        operation: "m03.absence.on-behalf",
+        key: options?.idempotencyKey,
+        payload: { lessonId, input },
+      },
+      (guard) => createAbsenceOnBehalfOnce(actor, lessonId, input, guard),
+    );
+  } catch (error) {
+    // Đã có báo vắng hiện hành (partial unique) → ABSENCE_EXISTS, không 500.
+    throw mapM03UniqueViolation(error) ?? error;
+  }
 }
 
 function createAbsenceOnBehalfOnce(
@@ -595,6 +635,10 @@ function createAbsenceOnBehalfOnce(
       });
       if (!lesson || !member || lesson.status !== "SCHEDULED")
         throw m03Error("ABSENCE_WINDOW_CLOSED");
+      // Như học viên tự gửi (mục 11: membership `ACTIVE`): không ghi thay cho
+      // người đã tạm nghỉ/thôi học/chuyển lớp.
+      if (member.status !== "ACTIVE")
+        throw m03Error("MEMBERSHIP_STATE_INVALID");
       const now = await dbNow(tx);
       if (now >= lesson.startsAt && !input.afterStartException)
         throw m03Error("ABSENCE_WINDOW_CLOSED");

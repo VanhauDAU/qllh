@@ -466,6 +466,13 @@ async function insertSchedule(
   if (timed.length === 0)
     throw m03Error("LESSON_STATE_INVALID", { reason: "EMPTY_SCHEDULE" });
 
+  // Lịch liên tục: ghi mốc đã sinh để job hằng ngày nối tiếp đúng chỗ.
+  const generatedThrough = isOpenRule(input.rule)
+    ? preview.expanded.reduce<string | null>(
+        (last, row) => (!last || row.localDate > last ? row.localDate : last),
+        null,
+      )
+    : null;
   const recurrence = await tx.recurrence.create({
     data: {
       workspaceId,
@@ -474,6 +481,9 @@ async function insertSchedule(
       localStartDate: new Date(`${input.localStartDate}T00:00:00.000Z`),
       rule: input.rule as unknown as Prisma.InputJsonObject,
       createdById: actor.id,
+      generatedThrough: generatedThrough
+        ? new Date(`${generatedThrough}T00:00:00.000Z`)
+        : null,
     },
   });
   const lessons = await insertLessons(tx, {

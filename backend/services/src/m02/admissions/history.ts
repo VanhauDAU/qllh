@@ -5,6 +5,7 @@ import {
   DomainError,
 } from "@qllh/domain";
 import { teacherTransaction, type M02Actor } from "../shared/context";
+import { teacherLocalDayRange } from "./date-range";
 
 const actions: readonly string[] = admissionHistoryActions;
 
@@ -41,18 +42,12 @@ export async function listAdmissionHistory(actor: M02Actor, rawQuery: unknown) {
       const where: Prisma.AuditEventWhereInput = {
         workspaceId,
         action: query.action ?? { in: [...actions] },
-        createdAt: {
-          ...(query.from
-            ? { gte: new Date(`${query.from}T00:00:00.000Z`) }
-            : {}),
-          ...(query.to
-            ? {
-                lt: new Date(
-                  Date.parse(`${query.to}T00:00:00.000Z`) + 86_400_000,
-                ),
-              }
-            : {}),
-        },
+        createdAt: await teacherLocalDayRange(
+          tx,
+          actor.id,
+          query.from,
+          query.to,
+        ),
       };
       if (query.classId) {
         const [applications, invitations, entries] = await Promise.all([

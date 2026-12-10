@@ -306,5 +306,10 @@ describe("M03 Idempotency-Key", () => {
       createAbsenceOnBehalf(teacherActor(), other, body, { idempotencyKey }),
     ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
     expect(await absenceCount(other)).toBe(0);
+    // Không key, buổi đã có báo vắng hiện hành: lỗi nghiệp vụ, không phải 500.
+    await expect(
+      createAbsenceOnBehalf(teacherActor(), lessonId, body),
+    ).rejects.toMatchObject({ code: "ABSENCE_EXISTS" });
+    expect(await absenceCount(lessonId)).toBe(1);
   });
 });
