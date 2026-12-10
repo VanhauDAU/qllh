@@ -11,6 +11,8 @@ import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
 import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
 import { PasswordInput } from "@/components/password-input";
+import { GoogleLogo } from "@/components/google-logo";
+import { signInWithGoogle } from "./google-sign-in";
 
 export type LoginLabels = {
   heading: string;
@@ -144,16 +146,9 @@ export function LoginForm({
     const loginHint = EMAIL_PATTERN.test(email.trim())
       ? email.trim()
       : undefined;
-    const result = await authClient.signIn.social({
-      provider: "google",
-      callbackURL: AFTER_SIGN_IN,
-      errorCallbackURL: "/login",
-      loginHint,
-    });
-    if (result?.error) {
-      toast.error(errorText(result.error.code, result.error.status));
-      setPending(false);
-    }
+    const error = await signInWithGoogle(loginHint);
+    if (error) toast.error(errorText(error.code, error.status));
+    setPending(false);
   }
 
   return (
@@ -247,6 +242,7 @@ export function LoginForm({
             void google(email instanceof HTMLInputElement ? email.value : "");
           }}
         >
+          <GoogleLogo />
           {labels.google}
         </Button>
       </form>
