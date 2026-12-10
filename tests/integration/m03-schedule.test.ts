@@ -18,6 +18,7 @@ import {
   createSystemHoliday,
   extendOpenRecurrences,
   deleteDraftLesson,
+  deleteDraftLessons,
   deleteSystemHoliday,
   getLesson,
   joinLesson,
@@ -598,6 +599,64 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
       durationMin: 60,
     });
     expect(next.code).toBe("B002");
+  });
+
+  it("deletes many drafts at once, all-or-nothing on stale or published rows", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    // Giáo viên nhập lại lịch của những tuần đã dạy: hàng loạt nháp cần dọn.
+    const { created } = await previewAndCreate(a, klass.id, {
+      localStartDate: localIn(500),
+      rule: weeklyRule(3, "18:00", 6, { skipHolidays: false }),
+    });
+    expect(created.created).toBe(6);
+    const drafts = (await listClassLessons(teacher(a), klass.id)).lessons;
+    const [published, ...rest] = drafts;
+    await publishLesson(teacher(a), published!.id, {
+      expectedVersion: published!.version,
+    });
+    const items = rest.map((row) => ({
+      id: row.id,
+      expectedVersion: row.version,
+    }));
+
+    // Lẫn một buổi đã công bố → cả lô dừng, không xóa gì.
+    await expect(
+      deleteDraftLessons(teacher(a), {
+        lessons: [
+          ...items,
+          { id: published!.id, expectedVersion: published!.version + 1 },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    // Version cũ → cả lô dừng.
+    await expect(
+      deleteDraftLessons(teacher(a), {
+        lessons: [{ ...items[0]!, expectedVersion: 99 }, ...items.slice(1)],
+      }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    // Workspace khác không thấy buổi.
+    await expect(
+      deleteDraftLessons(teacher(b), { lessons: items }),
+    ).rejects.toMatchObject({ code: "LESSON_NOT_FOUND" });
+    expect(await owner.lesson.count({ where: { classId: klass.id } })).toBe(6);
+
+    const result = await deleteDraftLessons(teacher(a), { lessons: items });
+    expect(result.deleted).toHaveLength(5);
+    expect(result.kept).toEqual([]);
+    const left = await owner.lesson.findMany({ where: { classId: klass.id } });
+    expect(left.map((row) => row.id)).toEqual([published!.id]);
+    expect(
+      await owner.auditEvent.count({
+        where: {
+          action: "m03.lesson.deleted",
+          targetId: { in: items.map((item) => item.id) },
+        },
+      }),
+    ).toBe(5);
   });
 });
 

@@ -45,6 +45,10 @@ Giống M01 và M02, đây là chứng nhận trên hạ tầng local/CI, chưa 
   - Áp dụng cho tạo buổi, tạo lịch lặp, học viên gửi báo vắng và giáo viên ghi thay báo vắng.
   - Gửi lại cùng key và cùng nội dung thì nhận lại kết quả cũ; khác nội dung thì nhận `IDEMPOTENCY_CONFLICT` (409).
   - Giao diện giữ nguyên key khi gửi lại đúng dữ liệu đó (ví dụ sau lỗi mạng).
+- **Chọn nhiều buổi nháp (10/12/2026):** tab Lịch học của lớp có nút “Chọn nhiều” để công bố hoặc xóa nhiều buổi nháp cùng lúc (giáo viên nhập lại lịch của các tuần đã dạy thường sinh hàng loạt nháp).
+  - `POST /api/m03/lessons/delete-drafts` nhận tối đa 200 buổi/lần (giao diện tự chia lô). Một buổi lệch version hoặc không còn là nháp thì cả lô dừng, không xóa gì.
+  - Buổi có phụ thuộc (buổi bù, nhật ký, tài liệu gắn buổi) được **giữ lại** và trả về trong `kept`; các buổi còn lại vẫn xóa. Mỗi buổi xóa vẫn ghi audit `m03.lesson.deleted`, mã buổi không tái dùng (M03-D13).
+  - Trang Lịch dạy (lịch tuần/tháng) chưa có chọn nhiều.
 
 ## Bằng chứng nghiệm thu
 
