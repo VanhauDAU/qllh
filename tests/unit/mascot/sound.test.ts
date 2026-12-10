@@ -95,7 +95,17 @@ describe("mascot sound player", () => {
   beforeEach(() => {
     vi.resetModules();
     started.length = 0;
-    localStorage.clear();
+    const entries = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        entries.set(key, String(value));
+      },
+      removeItem: (key: string) => {
+        entries.delete(key);
+      },
+      clear: () => entries.clear(),
+    });
     fetchMock = vi.fn(() =>
       Promise.resolve(new Response(new ArrayBuffer(1500))),
     );
