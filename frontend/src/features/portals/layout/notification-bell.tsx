@@ -70,6 +70,24 @@ const M03_KINDS = new Set([
   "pause_long",
 ]);
 
+/** Loại thông báo M03 báo vắng/điểm danh/đối soát — chuỗi `m03AttendanceNotify_*`. */
+const M03_ATTENDANCE_KINDS = new Set([
+  "absence_submitted",
+  "absence_edited",
+  "absence_withdrawn",
+  "absence_needs_reconfirm",
+  "absence_reconfirm",
+  "absence_approved",
+  "absence_rejected",
+  "attendance_recorded",
+  "attendance_corrected",
+  "attendance_voided",
+  "dispute_opened",
+  "dispute_withdrawn",
+  "dispute_resolved_changed",
+  "dispute_resolved_unchanged",
+]);
+
 const POLL_MS = 60_000;
 
 /**
@@ -128,6 +146,8 @@ export function NotificationBell() {
     };
     if (M03_KINDS.has(item.kind))
       return t(`m03ScheduleNotify_${item.kind}`, values);
+    if (M03_ATTENDANCE_KINDS.has(item.kind))
+      return t(`m03AttendanceNotify_${item.kind}`, values);
     return KNOWN_KINDS.has(item.kind)
       ? t(`m02AdmissionsNotify_${item.kind}`, values)
       : t("m02AdmissionsNotifyGeneric");

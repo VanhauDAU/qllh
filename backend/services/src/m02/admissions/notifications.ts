@@ -156,10 +156,23 @@ export async function listNotifications(
   };
 }
 
+/** M03: thông báo báo vắng/điểm danh mở đúng tab trong trang lớp của học viên. */
+function memberTab(kind: string) {
+  if (kind.startsWith("absence_")) return "?tab=bao-vang";
+  if (kind.startsWith("attendance_") || kind.startsWith("dispute_"))
+    return "?tab=chuyen-can";
+  return "";
+}
+
 /** Đường dẫn mở đối tượng nếu người xem vẫn còn quyền; null nếu không. */
 async function resolveTarget(
   actor: NotificationActor,
-  target: { targetType: string; targetId: string; workspaceId: string | null },
+  target: {
+    targetType: string;
+    targetId: string;
+    workspaceId: string | null;
+    kind: string;
+  },
 ): Promise<string | null> {
   if (actor.role === "TEACHER") {
     return teacherTransaction(
@@ -219,6 +232,21 @@ async function resolveTarget(
             }))
               ? "/giaovien/hoc-vien?tab=yeu-cau"
               : null;
+          // M03: báo vắng/đối soát → tab tương ứng của màn Điểm danh.
+          case "AbsenceRequest":
+            return (await tx.absenceRequest.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/diem-danh?tab=bao-vang"
+              : null;
+          case "AttendanceDispute":
+            return (await tx.attendanceDispute.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/diem-danh?tab=doi-soat"
+              : null;
           default:
             return null;
         }
@@ -261,7 +289,7 @@ async function resolveTarget(
             where: { id },
             select: { id: true },
           }))
-            ? `/hocvien/lop-hoc/${encodeURIComponent(id)}`
+            ? `/hocvien/lop-hoc/${encodeURIComponent(id)}${memberTab(target.kind)}`
             : null;
         default:
           return null;
@@ -288,6 +316,7 @@ export async function readNotifications(
           targetType: true,
           targetId: true,
           workspaceId: true,
+          kind: true,
           readAt: true,
         },
       });

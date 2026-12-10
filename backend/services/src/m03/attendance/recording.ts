@@ -286,6 +286,9 @@ export async function saveLessonAttendance(
             "attendance.edit_window_days",
           );
           let changed = 0;
+          // Người nhận thông báo (thiết kế 12.3): kết quả mới vs sửa kết quả cũ.
+          const recordedIds: string[] = [];
+          const correctedIds: string[] = [];
           for (const e of input.entries) {
             if (e.status !== "LATE" && e.lateMinutes != null)
               throw m03Error("ROSTER_MISMATCH");
@@ -387,6 +390,9 @@ export async function saveLessonAttendance(
                 },
               });
             }
+            (kind === "CREATED" ? recordedIds : correctedIds).push(
+              attendance.id,
+            );
             await tx.attendanceRevision.create({
               data: {
                 workspaceId,
@@ -437,7 +443,14 @@ export async function saveLessonAttendance(
           await writeOutbox(tx, {
             type: event,
             dedupeKey: `${event}:${lessonId}:${lesson.attendanceVersion + 1}`,
-            payload: { workspaceId, classId: lesson.classId, lessonId },
+            // Chỉ ID: worker đọc lại kết quả lúc gửi (không PII/ghi chú).
+            payload: {
+              workspaceId,
+              classId: lesson.classId,
+              lessonId,
+              recordedIds,
+              correctedIds,
+            },
           });
           return { attendanceVersion: lesson.attendanceVersion + 1, changed };
         },
@@ -523,6 +536,8 @@ type CorrectionContext = {
   attendanceId: string;
   correction: z.infer<typeof attendanceCorrectionSchema>;
   reason: string;
+  /** Sửa khi trả lời đối soát: thông báo đi theo `dispute.resolved`. */
+  disputeId?: string;
 };
 
 /**
@@ -538,6 +553,7 @@ export async function correctAttendanceRow({
   attendanceId,
   correction,
   reason,
+  disputeId,
 }: CorrectionContext) {
   const probe = await tx.attendance.findFirst({
     where: { id: attendanceId, workspaceId },
@@ -638,7 +654,14 @@ export async function correctAttendanceRow({
       await writeOutbox(tx, {
         type: M03_EVENTS.attendanceCorrected,
         dedupeKey: `${M03_EVENTS.attendanceCorrected}:${lessonId}:${lesson.attendanceVersion + 1}`,
-        payload: { workspaceId, classId: lesson.classId, lessonId },
+        payload: {
+          workspaceId,
+          classId: lesson.classId,
+          lessonId,
+          recordedIds: [],
+          correctedIds: [attendanceId],
+          ...(disputeId ? { disputeId } : {}),
+        },
       });
       return {
         attendanceId,

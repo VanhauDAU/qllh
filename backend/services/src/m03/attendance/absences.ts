@@ -722,6 +722,7 @@ export async function resolveDispute(
           attendanceId: row.attendanceId,
           correction: input.correction,
           reason: input.response,
+          disputeId,
         });
       else if (input.changed && row.attendance.recordedAt <= row.createdAt)
         // Chưa sửa kết quả sau khi đối soát mở → không được đánh dấu "đã sửa".
