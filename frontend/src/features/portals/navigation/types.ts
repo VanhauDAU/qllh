@@ -7,7 +7,7 @@ export type NavLink = {
   label: MessageKey;
   icon: LucideIcon;
   href?: string;
-  /** Hiện trên thanh điều hướng dưới cùng của cổng học viên (mobile). */
+  /** Hiện trên thanh điều hướng dưới cùng (mobile) của cổng giáo viên/học viên. */
   mobile?: boolean;
 };
 

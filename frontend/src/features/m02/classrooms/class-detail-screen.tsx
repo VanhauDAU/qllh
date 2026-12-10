@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -11,14 +12,17 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { ClassAdmissionTab } from "@/features/m02/admissions/class-admission-tab";
-import { formatFee } from "@/features/m02/admissions/admission-badge";
+import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { InviteDialog } from "@/features/m02/admissions/teacher/invite-dialog";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
+import { ClassJournalTab } from "@/features/m04/journal/class-journal-tab";
+import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -40,6 +44,8 @@ type CompletionPreview = {
   invitations: number;
   holds: number;
   memberships: number;
+  /** Cảnh báo không chặn từ registry hiệu ứng (vd. `m03.schedule`). */
+  warnings?: Record<string, number>;
 };
 
 const ACTION_HINT: Record<LifecycleAction, string> = {
@@ -54,28 +60,18 @@ const ACTION_HINT: Record<LifecycleAction, string> = {
 /**
  * Chi tiết lớp: đầu trang (thông tin nhanh + một hành động chính), 11 tab
  * (CLASS-033), mỗi tab một mục đích. Mẫu chuẩn cho các trang chi tiết khác.
+ * Tab (`?tab=`) và mục cài đặt (`?muc=`) đọc từ URL phía client: đổi tab tức
+ * thì, không gọi lại máy chủ; dữ liệu cache theo URL API nên quay lại tab cũ
+ * hiện ngay.
  */
-export function ClassDetailScreen({
-  classId,
-  tab,
-  section,
-}: {
-  classId: string;
-  tab?: string;
-  section?: string;
-}) {
+export function ClassDetailScreen({ classId }: { classId: string }) {
   const t = useTranslations();
-  const locale = useLocale();
+  const feeText = useFeeText();
   const errorText = useErrorText();
   const router = useRouter();
-  const [detail, setDetail] = useState<ClassDetail | null>(null);
-  const [stats, setStats] = useState<ClassStats | null>(null);
-  const [students, setStudents] = useState<ClassStudent[] | null>(null);
-  const [courses, setCourses] = useState<
-    Array<{ id: string; name: string; status: string }>
-  >([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const tab = searchParams.get("tab") ?? undefined;
+  const section = searchParams.get("muc") ?? undefined;
   const [confirm, setConfirm] = useState<LifecycleAction | null>(null);
   const [preview, setPreview] = useState<CompletionPreview | null>(null);
   const [completionMode, setCompletionMode] = useState("RESULTS_ONLY");
@@ -91,46 +87,28 @@ export function ClassDetailScreen({
   const active = pickTab(tabs, tab);
   const activeTab = CLASS_TABS.find((item) => item.id === active)!;
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<ClassDetail>(
-      `/api/m02/classes/${encodeURIComponent(classId)}`,
-    );
-    if (result.ok) {
-      setDetail(result.data);
-      setError(null);
-    } else setError(result.code);
-    setLoading(false);
-  }, [classId]);
-  const loadStats = useCallback(async () => {
-    const result = await apiRequest<ClassStats>(
-      `/api/m02/classes/${encodeURIComponent(classId)}/stats`,
-    );
-    if (result.ok) setStats(result.data);
-  }, [classId]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const loadStudents = useCallback(
-    () =>
-      apiRequest<ClassStudent[]>(
-        `/api/m02/classes/${encodeURIComponent(classId)}/students`,
-      ).then((result) => {
-        if (result.ok) setStudents(result.data);
-      }),
-    [classId],
+  const base = `/api/m02/classes/${encodeURIComponent(classId)}`;
+  const detailQuery = useApiQuery<ClassDetail>(base);
+  const detail = detailQuery.data ?? null;
+  const statsQuery = useApiQuery<ClassStats>(
+    active === "tong-quan" ? `${base}/stats` : null,
   );
-  useEffect(() => {
-    if (active === "tong-quan") void loadStats();
-    if (active === "hoc-vien" || confirm === "reopen") void loadStudents();
-  }, [active, confirm, loadStats, loadStudents]);
-  useEffect(() => {
-    if (active !== "cai-dat" || detail?.status !== "DRAFT") return;
-    void apiRequest<{
-      items: Array<{ id: string; name: string; status: string }>;
-    }>("/api/m02/courses?status=ACTIVE&limit=100").then((result) => {
-      if (result.ok) setCourses(result.data.items);
-    });
-  }, [active, detail?.status]);
+  const stats = statsQuery.data ?? null;
+  const studentsQuery = useApiQuery<ClassStudent[]>(
+    active === "hoc-vien" || confirm === "reopen" ? `${base}/students` : null,
+  );
+  const students = studentsQuery.data ?? null;
+  const coursesQuery = useApiQuery<{
+    items: Array<{ id: string; name: string; status: string }>;
+  }>(
+    active === "cai-dat" && detail?.status === "DRAFT"
+      ? "/api/m02/courses?status=ACTIVE&limit=100"
+      : null,
+  );
+  const courses = coursesQuery.data?.items ?? [];
+  const load = () => detailQuery.refetch();
+  const loadStats = () => statsQuery.refetch();
+  const loadStudents = () => studentsQuery.refetch();
   useEffect(() => {
     if (confirm !== "complete") return;
     void apiRequest<CompletionPreview>(
@@ -160,7 +138,7 @@ export function ClassDetailScreen({
       fallbackLabel={t("m02ClassroomsClassesTitle")}
     />
   );
-  if (loading)
+  if (detailQuery.isPending)
     return (
       <div>
         {back}
@@ -171,13 +149,13 @@ export function ClassDetailScreen({
         />
       </div>
     );
-  if (error || !detail)
+  if (!detail)
     return (
       <div>
         {back}
         <MascotNotice
           variant="error"
-          title={errorText(error ?? "NOT_FOUND")}
+          title={errorText(detailQuery.error?.code ?? "NOT_FOUND")}
           action={
             <Button onClick={() => void load()}>
               {t("m02ClassroomsRetry")}
@@ -200,6 +178,7 @@ export function ClassDetailScreen({
         active={active}
         label={t("m02ClassroomsClassesTitle")}
         variant="pills"
+        shallow
       />
 
       {active === "tong-quan" && (
@@ -222,7 +201,9 @@ export function ClassDetailScreen({
                   {
                     id: classId,
                     label: `${detail.code} · ${detail.name}`,
-                    fee: formatFee(detail.baseFee, locale),
+                    fee: feeText(detail.baseFee, detail.feeUnit),
+                    baseFee: detail.baseFee,
+                    feePolicy: detail.feePolicy,
                   },
                 ]}
                 defaultClassId={classId}
@@ -236,6 +217,18 @@ export function ClassDetailScreen({
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
       {active === "diem-danh" && (
         <ClassAttendanceTab
+          classId={classId}
+          readOnly={detail.status !== "ACTIVE"}
+        />
+      )}
+      {active === "nhat-ky" && (
+        <ClassJournalTab
+          classId={classId}
+          readOnly={detail.status !== "ACTIVE"}
+        />
+      )}
+      {active === "tai-lieu" && (
+        <ClassDocumentsTab
           classId={classId}
           readOnly={detail.status !== "ACTIVE"}
         />
@@ -269,6 +262,9 @@ export function ClassDetailScreen({
                   {t("m02ClassroomsTabStudents")}: {preview.memberships}
                 </span>
               )}
+              {confirm === "complete" && preview ? (
+                <CompletionWarnings warnings={preview.warnings} />
+              ) : null}
             </span>
           ) : undefined
         }
@@ -277,7 +273,6 @@ export function ClassDetailScreen({
         reason={false}
         onSubmit={async () => {
           if (!confirm) return { ok: false, code: "BAD_REQUEST" };
-          const base = `/api/m02/classes/${encodeURIComponent(classId)}`;
           const path = confirm === "delete" ? base : `${base}/${confirm}`;
           const body =
             confirm === "complete"
@@ -368,5 +363,36 @@ export function ClassDetailScreen({
         )}
       </ActionDialog>
     </div>
+  );
+}
+
+/** Cảnh báo không chặn khi kết thúc lớp; chỉ hiện khóa có chuỗi dịch và > 0. */
+function CompletionWarnings({
+  warnings,
+}: {
+  warnings?: Record<string, number>;
+}) {
+  const t = useTranslations();
+  const items = Object.entries(warnings ?? {}).filter(
+    ([key, count]) => count > 0 && t.has(`m03CompletionWarn_${key}`),
+  );
+  if (!items.length) return null;
+  return (
+    // Nằm trong DialogDescription (<p>) nên dùng span + role thay cho ul/li.
+    <span
+      role="list"
+      className="mt-3 grid gap-1.5 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+    >
+      {items.map(([key, count]) => (
+        <span
+          role="listitem"
+          key={key}
+          className="flex items-start gap-2 text-sm"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{t(`m03CompletionWarn_${key}`, { count })}</span>
+        </span>
+      ))}
+    </span>
   );
 }

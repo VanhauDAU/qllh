@@ -2,11 +2,15 @@ import type { Locale } from "@qllh/domain";
 import { m02Admissions } from "./m02-admissions";
 import { m02Classrooms } from "./m02-classrooms";
 import { m02Shared } from "./m02-shared";
+import { m02Tuition } from "./m02-tuition";
 import { m03Attendance } from "./m03-attendance";
 import { m03Schedule } from "./m03-schedule";
 import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
+import { m04Errors } from "./m04-errors";
+import { m04Shared } from "./m04-shared";
 import { mascotMessages } from "./mascot";
+import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
 export const coreMessages = {
@@ -39,6 +43,7 @@ export const coreMessages = {
     navStorage: "Lưu trữ",
     navEmail: "Email",
     navMaintenance: "Bảo trì",
+    navHolidays: "Ngày nghỉ",
     navHealth: "Sức khỏe hệ thống",
     navMyProfile: "Hồ sơ của tôi",
     navGroupManagement: "QUẢN LÝ",
@@ -68,7 +73,7 @@ export const coreMessages = {
       "Tài khoản giáo viên chưa được gắn với workspace. Hãy gửi yêu cầu hỗ trợ để quản trị viên kiểm tra.",
     navWelcome: "Không gian của bạn",
     navComingLater: "Chức năng nghiệp vụ sẽ mở ở milestone tiếp theo.",
-    dashboardIntro: "Thông tin nền tảng M01 được cập nhật từ dữ liệu hệ thống.",
+    dashboardIntro: "Số liệu chính của hệ thống, cập nhật trực tiếp.",
     dashboardUsers: "Tài khoản",
     dashboardWorkspaces: "Workspace",
     dashboardOutbox: "Tác vụ chờ xử lý",
@@ -568,6 +573,8 @@ export const coreMessages = {
     err_DELETION_REQUEST_NOT_CANCELLABLE: "Yêu cầu xóa không còn hủy được.",
     err_EMAIL_ALREADY_EXISTS: "Email này đã được sử dụng.",
     err_FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+    err_IDEMPOTENCY_CONFLICT:
+      "Yêu cầu này đã được gửi với nội dung khác. Hãy tải lại trang rồi thử lại.",
     err_IMAGE_REJECTED:
       "Ảnh không hợp lệ hoặc không vượt qua kiểm tra an toàn.",
     err_INTERNAL_ERROR: "Có lỗi hệ thống. Vui lòng thử lại sau.",
@@ -863,6 +870,7 @@ export const coreMessages = {
     navStorage: "Storage",
     navEmail: "Email",
     navMaintenance: "Maintenance",
+    navHolidays: "Holidays",
     navHealth: "System health",
     navMyProfile: "My profile",
     navGroupManagement: "MANAGEMENT",
@@ -891,7 +899,7 @@ export const coreMessages = {
       "This teacher account has no workspace. Contact support so an administrator can review it.",
     navWelcome: "Your space",
     navComingLater: "Learning features will open in a later milestone.",
-    dashboardIntro: "M01 foundation information from live system data.",
+    dashboardIntro: "Key system figures, updated live.",
     dashboardUsers: "Accounts",
     dashboardWorkspaces: "Workspaces",
     dashboardOutbox: "Pending jobs",
@@ -1391,6 +1399,8 @@ export const coreMessages = {
       "The deletion request can no longer be cancelled.",
     err_EMAIL_ALREADY_EXISTS: "This email is already in use.",
     err_FORBIDDEN: "You don't have permission to do this.",
+    err_IDEMPOTENCY_CONFLICT:
+      "This request was already sent with different data. Reload the page and try again.",
     err_IMAGE_REJECTED: "The image is invalid or failed the safety check.",
     err_INTERNAL_ERROR: "Something went wrong. Please try again later.",
     err_INVALID_AUDIENCE: "Invalid audience.",
@@ -1690,6 +1700,7 @@ export const coreMessages = {
     navStorage: "存储",
     navEmail: "邮件",
     navMaintenance: "维护",
+    navHolidays: "节假日",
     navHealth: "系统健康",
     navMyProfile: "我的资料",
     navGroupManagement: "管理",
@@ -1718,7 +1729,7 @@ export const coreMessages = {
       "此教师账号尚未关联工作空间。请联系支持人员以便管理员检查。",
     navWelcome: "您的空间",
     navComingLater: "教学功能将在后续里程碑开放。",
-    dashboardIntro: "来自系统实时数据的 M01 基础信息。",
+    dashboardIntro: "系统关键数据，实时更新。",
     dashboardUsers: "账号",
     dashboardWorkspaces: "工作空间",
     dashboardOutbox: "待处理任务",
@@ -2181,6 +2192,7 @@ export const coreMessages = {
     err_DELETION_REQUEST_NOT_CANCELLABLE: "删除申请已无法撤销。",
     err_EMAIL_ALREADY_EXISTS: "该邮箱已被使用。",
     err_FORBIDDEN: "你没有执行此操作的权限。",
+    err_IDEMPOTENCY_CONFLICT: "该请求已使用不同内容提交过，请刷新页面后重试。",
     err_IMAGE_REJECTED: "图片无效或未通过安全检查。",
     err_INTERNAL_ERROR: "系统出错，请稍后再试。",
     err_INVALID_AUDIENCE: "接收对象无效。",
@@ -2422,10 +2434,14 @@ function compose<L extends Locale>(locale: L) {
     ...m02Shared[locale],
     ...m02Classrooms[locale],
     ...m02Admissions[locale],
+    ...m02Tuition[locale],
     ...m03Shared[locale],
     ...m03Students[locale],
     ...m03Schedule[locale],
     ...m03Attendance[locale],
+    ...m04Shared[locale],
+    ...m04Errors[locale],
+    ...teacherHome[locale],
     ...mascotMessages[locale],
   };
 }
@@ -2436,10 +2452,14 @@ export const messageParts = {
   m02Shared,
   m02Classrooms,
   m02Admissions,
+  m02Tuition,
   m03Shared,
   m03Students,
   m03Schedule,
   m03Attendance,
+  m04Shared,
+  m04Errors,
+  teacherHome,
   mascot: mascotMessages,
 } as const;
 

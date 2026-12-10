@@ -88,11 +88,14 @@ export function FormField({
 export function MoneyInput({
   value,
   onChange,
+  suffix = "₫",
   className,
   ...props
 }: Omit<React.ComponentProps<"input">, "value" | "onChange" | "type"> & {
   value: string;
   onChange: (digits: string) => void;
+  /** Đơn vị hiện cuối ô, ví dụ "₫/buổi". */
+  suffix?: string;
 }) {
   const locale = useLocale();
   const ref = useRef<HTMLInputElement>(null);
@@ -118,13 +121,14 @@ export function MoneyInput({
             ref.current?.setSelectionRange(position, position);
           });
         }}
-        className={cn("pr-9 text-right tabular-nums", className)}
+        style={{ paddingRight: `${suffix.length * 0.5 + 1.5}rem` }}
+        className={cn("text-right tabular-nums", className)}
       />
       <span
         aria-hidden
-        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground"
+        className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
       >
-        ₫
+        {suffix}
       </span>
     </div>
   );
@@ -184,16 +188,183 @@ export function UrlInput({
   );
 }
 
+/** Ô số nguyên ngắn kèm đơn vị phía sau (buổi, ngày, %). Giá trị là chuỗi chữ số. */
+export function NumberInput({
+  value,
+  onChange,
+  suffix,
+  maxLength = 3,
+  className,
+  ...props
+}: Omit<
+  React.ComponentProps<"input">,
+  "value" | "onChange" | "type" | "maxLength"
+> & {
+  value: string;
+  onChange: (digits: string) => void;
+  suffix?: string;
+  maxLength?: number;
+}) {
+  return (
+    <div className={cn("relative", className)}>
+      <Input
+        {...props}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={maxLength}
+        value={value}
+        onChange={(event) =>
+          onChange(event.target.value.replace(/\D/g, "").slice(0, maxLength))
+        }
+        style={
+          suffix
+            ? { paddingRight: `${suffix.length * 0.5 + 1.25}rem` }
+            : undefined
+        }
+        className="tabular-nums"
+      />
+      {suffix && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm whitespace-nowrap text-muted-foreground"
+        >
+          {suffix}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Nhóm lựa chọn dạng thẻ (tiêu đề + mô tả), một lựa chọn. */
+export function ChoiceCards<T extends string>({
+  value,
+  onChange,
+  options,
+  labelledBy,
+  columns = 2,
+  id,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  options: readonly { value: T; label: string; hint?: string }[];
+  labelledBy?: string;
+  columns?: 1 | 2 | 3;
+  id?: string;
+}) {
+  return (
+    <div
+      id={id}
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      className={cn(
+        "grid gap-2",
+        columns === 2 && "sm:grid-cols-2",
+        columns === 3 && "sm:grid-cols-3",
+      )}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "flex min-h-11 items-start gap-2.5 rounded-xl border p-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              selected
+                ? "border-primary bg-primary/5 ring-1 ring-primary"
+                : "hover:bg-muted/60",
+            )}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border",
+                selected ? "border-primary" : "border-muted-foreground/40",
+              )}
+            >
+              {selected && <span className="size-2 rounded-full bg-primary" />}
+            </span>
+            <span className="grid gap-0.5">
+              <span className="text-sm font-medium">{option.label}</span>
+              {option.hint && (
+                <span className="text-xs text-muted-foreground">
+                  {option.hint}
+                </span>
+              )}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Công tắc bật/tắt có nhãn. */
+export function SwitchField({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-3">
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative mt-0.5 inline-flex h-6 w-10 shrink-0 items-center rounded-full border-2 border-transparent transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          checked ? "bg-primary" : "bg-input dark:bg-input/80",
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "size-5 rounded-full bg-background shadow-sm transition-transform",
+            checked ? "translate-x-4" : "translate-x-0",
+          )}
+        />
+      </button>
+      <span className="grid gap-0.5">
+        <label htmlFor={id} className="cursor-pointer text-sm font-medium">
+          {label}
+        </label>
+        {hint && (
+          <span id={`${id}-hint`} className="text-xs text-muted-foreground">
+            {hint}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 /** Chọn các thứ học trong tuần (Thứ hai → Chủ nhật), nhãn lấy theo ngôn ngữ. */
 export function WeekdayPicker({
   labelledBy,
   value,
   onChange,
+  order = WEEKDAY_ORDER,
   ...props
 }: ControlProps & {
   labelledBy: string;
   value: number[];
   onChange: (value: number[]) => void;
+  /** Thứ tự hiện các thứ (mặc định Thứ hai → Chủ nhật). */
+  order?: readonly number[];
 }) {
   const locale = useLocale();
   const short = new Intl.DateTimeFormat(locale, {
@@ -215,7 +386,7 @@ export function WeekdayPicker({
       aria-invalid={props["aria-invalid"]}
       className="flex flex-wrap gap-1.5"
     >
-      {WEEKDAY_ORDER.map((day) => {
+      {order.map((day) => {
         const checked = value.includes(day);
         return (
           <button

@@ -22,6 +22,11 @@ import {
 } from "@qllh/domain";
 import type { Prisma } from "@qllh/database";
 import {
+  withIdempotency,
+  type IdempotencyGuard,
+  type IdempotencyOptions,
+} from "../../m01/shared";
+import {
   encryptField,
   m02Error,
   teacherTransaction,
@@ -40,6 +45,7 @@ import {
   assertNoOverlap,
   emitScheduleEvent,
   findLesson,
+  listHolidaysBetween,
   liveLessonCount,
   lockClass,
   lockLessons,
@@ -148,6 +154,17 @@ export async function listClassLessons(actor: M02Actor, classId: string) {
         tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`,
       ]);
       const lessons = rows.map(teacherLesson);
+      // Ngày nghỉ trong khoảng ngày của các buổi: đánh dấu buổi trùng ngày
+      // nghỉ (chỉ cảnh báo, không tự hủy — Q08).
+      const dates = lessons.map((row) => row.localOrigin.localDate).sort();
+      const holidays = dates.length
+        ? await listHolidaysBetween(
+            tx,
+            workspaceId,
+            dates[0]!,
+            dates[dates.length - 1]!,
+          )
+        : [];
       const count = (predicate: (row: LessonRow) => boolean) =>
         rows.filter(predicate).length;
       const scheduled = count(
@@ -160,6 +177,7 @@ export async function listClassLessons(actor: M02Actor, classId: string) {
         timezone: classroom.timezone,
         now: clock!.now,
         lessons,
+        holidays,
         recurrences: recurrences.map((item) => ({
           id: item.id,
           timezone: item.timezone,
@@ -251,140 +269,164 @@ export async function createLesson(
   actor: M02Actor,
   classId: string,
   rawInput: unknown,
+  options?: IdempotencyOptions,
 ) {
   idSchema.parse(classId);
   const input = lessonCreateSchema.parse(rawInput);
+  return withIdempotency(
+    {
+      actorId: actor.id,
+      operation: "m03.lesson.create",
+      key: options?.idempotencyKey,
+      payload: { classId, input },
+    },
+    (guard) => createLessonOnce(actor, classId, input, guard),
+  );
+}
+
+function createLessonOnce(
+  actor: M02Actor,
+  classId: string,
+  input: z.infer<typeof lessonCreateSchema>,
+  guard: IdempotencyGuard,
+) {
   return mapScheduleErrors(() =>
     teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
-      lockClass(tx, workspaceId, [classId], async (lock) => {
-        const classroom = await classOf(tx, workspaceId, classId);
-        assertClassWritable(classroom.status, input.publish);
-        if (input.makeupForId) {
-          const original = await findLesson(tx, workspaceId, input.makeupForId);
-          if (original.classId !== classId || original.status !== "CANCELLED")
-            throw m03Error("LESSON_STATE_INVALID", {
-              reason: "MAKEUP_NOT_CANCELLED",
+      guard(tx, () =>
+        lockClass(tx, workspaceId, [classId], async (lock) => {
+          const classroom = await classOf(tx, workspaceId, classId);
+          assertClassWritable(classroom.status, input.publish);
+          if (input.makeupForId) {
+            const original = await findLesson(
+              tx,
+              workspaceId,
+              input.makeupForId,
+            );
+            if (original.classId !== classId || original.status !== "CANCELLED")
+              throw m03Error("LESSON_STATE_INVALID", {
+                reason: "MAKEUP_NOT_CANCELLED",
+              });
+          }
+          const time = resolveLessonTime({
+            localDate: input.localDate,
+            startLocal: input.startLocal,
+            durationMin: input.durationMin,
+            timezone: classroom.timezone,
+            dstChoice: input.dstChoice,
+          });
+          if (!time.ok)
+            throw m03Error("DST_CHOICE_REQUIRED", {
+              dates: [
+                {
+                  localDate: input.localDate,
+                  startLocal: input.startLocal,
+                  dst: time.dst,
+                },
+              ],
             });
-        }
-        const time = resolveLessonTime({
-          localDate: input.localDate,
-          startLocal: input.startLocal,
-          durationMin: input.durationMin,
-          timezone: classroom.timezone,
-          dstChoice: input.dstChoice,
-        });
-        if (!time.ok)
-          throw m03Error("DST_CHOICE_REQUIRED", {
-            dates: [
-              {
+          const past = time.startsAt.getTime() < lock.now.getTime();
+          if (past && !input.pastReason) throw m03Error("PAST_REASON_REQUIRED");
+          const settings = await readM03Settings(tx, [
+            "schedule.max_lessons_per_class",
+            "schedule.horizon_months",
+          ]);
+          if (
+            (await liveLessonCount(tx, workspaceId, classId)) + 1 >
+            settings["schedule.max_lessons_per_class"]
+          )
+            throw m03Error("LESSON_LIMIT_REACHED");
+          if (
+            time.startsAt.getTime() >
+            addMonths(lock.now, settings["schedule.horizon_months"]).getTime()
+          )
+            throw m03Error("LESSON_HORIZON_EXCEEDED");
+          if (input.publish) await assertNoOverlap(tx, workspaceId, [time], []);
+
+          const overridden =
+            input.mode !== undefined ||
+            input.location !== undefined ||
+            input.meetingUrl !== undefined;
+          const mode = input.mode ?? classroom.mode;
+          const encrypted =
+            input.meetingUrl === undefined
+              ? {
+                  cipher: classroom.meetingUrlCipher,
+                  keyVersion: classroom.meetingUrlKeyVer,
+                }
+              : input.meetingUrl
+                ? encryptField(input.meetingUrl)
+                : { cipher: null, keyVersion: null };
+          const code = await nextLessonCode(tx, classId);
+          const created = await tx.lesson.create({
+            data: {
+              workspaceId,
+              classId,
+              makeupForId: input.makeupForId ?? null,
+              code,
+              title: input.title ?? null,
+              plan: input.plan ?? null,
+              startsAt: time.startsAt,
+              endsAt: time.endsAt,
+              timezone: classroom.timezone,
+              localOrigin: {
                 localDate: input.localDate,
                 startLocal: input.startLocal,
-                dst: time.dst,
+                endLocal: time.endLocal,
+                ...(time.dstChoice ? { dstChoice: time.dstChoice } : {}),
               },
-            ],
-          });
-        const past = time.startsAt.getTime() < lock.now.getTime();
-        if (past && !input.pastReason) throw m03Error("PAST_REASON_REQUIRED");
-        const settings = await readM03Settings(tx, [
-          "schedule.max_lessons_per_class",
-          "schedule.horizon_months",
-        ]);
-        if (
-          (await liveLessonCount(tx, workspaceId, classId)) + 1 >
-          settings["schedule.max_lessons_per_class"]
-        )
-          throw m03Error("LESSON_LIMIT_REACHED");
-        if (
-          time.startsAt.getTime() >
-          addMonths(lock.now, settings["schedule.horizon_months"]).getTime()
-        )
-          throw m03Error("LESSON_HORIZON_EXCEEDED");
-        if (input.publish) await assertNoOverlap(tx, workspaceId, [time], []);
-
-        const overridden =
-          input.mode !== undefined ||
-          input.location !== undefined ||
-          input.meetingUrl !== undefined;
-        const mode = input.mode ?? classroom.mode;
-        const encrypted =
-          input.meetingUrl === undefined
-            ? {
-                cipher: classroom.meetingUrlCipher,
-                keyVersion: classroom.meetingUrlKeyVer,
-              }
-            : input.meetingUrl
-              ? encryptField(input.meetingUrl)
-              : { cipher: null, keyVersion: null };
-        const code = await nextLessonCode(tx, classId);
-        const created = await tx.lesson.create({
-          data: {
-            workspaceId,
-            classId,
-            makeupForId: input.makeupForId ?? null,
-            code,
-            title: input.title ?? null,
-            plan: input.plan ?? null,
-            startsAt: time.startsAt,
-            endsAt: time.endsAt,
-            timezone: classroom.timezone,
-            localOrigin: {
-              localDate: input.localDate,
-              startLocal: input.startLocal,
-              endLocal: time.endLocal,
-              ...(time.dstChoice ? { dstChoice: time.dstChoice } : {}),
+              mode,
+              modeOverridden: overridden,
+              location:
+                input.location !== undefined
+                  ? input.location
+                  : classroom.location,
+              ...linkFields(mode, encrypted.cipher, encrypted.keyVersion),
+              kind: input.kind,
+              status: input.publish ? "SCHEDULED" : "DRAFT",
+              publishedAt: input.publish ? lock.now : null,
+              pastCreationReason: past ? input.pastReason! : null,
+              createdById: actor.id,
+              version: input.publish ? 1 : 0,
             },
-            mode,
-            modeOverridden: overridden,
-            location:
-              input.location !== undefined
-                ? input.location
-                : classroom.location,
-            ...linkFields(mode, encrypted.cipher, encrypted.keyVersion),
-            kind: input.kind,
-            status: input.publish ? "SCHEDULED" : "DRAFT",
-            publishedAt: input.publish ? lock.now : null,
-            pastCreationReason: past ? input.pastReason! : null,
-            createdById: actor.id,
-            version: input.publish ? 1 : 0,
-          },
-        });
-        await writeRevision(tx, {
-          workspaceId,
-          lesson: { ...created, version: 0, status: "DRAFT" },
-          kind: "CREATED",
-          scope: "THIS",
-          reason: created.pastCreationReason,
-          actorId: actor.id,
-        });
-        if (input.publish)
+          });
           await writeRevision(tx, {
             workspaceId,
-            lesson: created,
-            kind: "PUBLISHED",
+            lesson: { ...created, version: 0, status: "DRAFT" },
+            kind: "CREATED",
             scope: "THIS",
+            reason: created.pastCreationReason,
             actorId: actor.id,
           });
-        await emitScheduleEvent(tx, {
-          actor,
-          workspaceId,
-          event: M03_EVENTS.lessonCreated,
-          classId,
-          lessonIds: [created.id],
-          dedupe: created.id,
-          extra: { kind: input.kind },
-          outbox: false,
-        });
-        if (input.publish)
+          if (input.publish)
+            await writeRevision(tx, {
+              workspaceId,
+              lesson: created,
+              kind: "PUBLISHED",
+              scope: "THIS",
+              actorId: actor.id,
+            });
           await emitScheduleEvent(tx, {
             actor,
             workspaceId,
-            event: M03_EVENTS.lessonsPublished,
+            event: M03_EVENTS.lessonCreated,
             classId,
             lessonIds: [created.id],
-            dedupe: `${created.id}:${created.version}`,
+            dedupe: created.id,
+            extra: { kind: input.kind },
+            outbox: false,
           });
-        return teacherLesson(created);
-      }),
+          if (input.publish)
+            await emitScheduleEvent(tx, {
+              actor,
+              workspaceId,
+              event: M03_EVENTS.lessonsPublished,
+              classId,
+              lessonIds: [created.id],
+              dedupe: `${created.id}:${created.version}`,
+            });
+          return teacherLesson(created);
+        }),
+      ),
     ),
   );
 }
@@ -1253,10 +1295,21 @@ export async function deleteDraftLesson(
     async ({ tx, workspaceId, row }) => {
       if (row.status !== "DRAFT")
         throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
-      const dependents = await tx.lesson.count({
-        where: { workspaceId, makeupForId: row.id },
-      });
-      if (dependents > 0) throw m03Error("LESSON_HAS_DEPENDENTS");
+      // Phụ thuộc: buổi bù trỏ tới, nhật ký (M04) và tài liệu gắn buổi chưa gỡ
+      // (thiết kế M04 mục 8.12, F-06).
+      const [makeups, journals, lessonDocuments] = await Promise.all([
+        tx.lesson.count({ where: { workspaceId, makeupForId: row.id } }),
+        tx.journal.count({ where: { workspaceId, lessonId: row.id } }),
+        tx.lessonDocument.count({
+          where: { workspaceId, lessonId: row.id, removedAt: null },
+        }),
+      ]);
+      if (makeups + journals + lessonDocuments > 0)
+        throw m03Error("LESSON_HAS_DEPENDENTS", {
+          makeups,
+          journals,
+          lessonDocuments,
+        });
       await emitScheduleEvent(tx, {
         actor,
         workspaceId,
@@ -1266,6 +1319,11 @@ export async function deleteDraftLesson(
         dedupe: row.id,
         extra: { code: row.code },
         outbox: false,
+      });
+      // Liên kết tài liệu đã gỡ (removedAt) chỉ còn là lịch sử của buổi nháp
+      // sắp xóa; FK Restrict nên dọn trước.
+      await tx.lessonDocument.deleteMany({
+        where: { workspaceId, lessonId: row.id, removedAt: { not: null } },
       });
       // LessonRevision xóa theo FK ON DELETE CASCADE (runtime không có quyền DELETE).
       await tx.lesson.delete({ where: { id: row.id } });

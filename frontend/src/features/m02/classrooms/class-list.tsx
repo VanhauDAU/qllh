@@ -24,6 +24,8 @@ import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { MediaImage } from "@/features/portals/shared/media-image";
+import type { FeeUnit } from "@qllh/domain/client";
+import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { DefaultClassCover } from "./default-class-cover";
 import { accentFor, type ViewMode } from "./view-mode";
 import { compactSchedule } from "./schedule-fields";
@@ -39,6 +41,7 @@ export type ClassListItem = {
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
+  feeUnit?: FeeUnit;
   timezone?: string;
   plannedWeekdays?: number[];
   plannedStartTime?: string | null;
@@ -65,6 +68,7 @@ export function ClassCollection({
   const t = useTranslations();
   const format = useFormatter();
   const locale = useLocale();
+  const feeText = useFeeText();
   const schedule = (row: Classroom) => compactSchedule(locale, row);
   const classHref = (row: Classroom) =>
     `/giaovien/lop-hoc/${encodeURIComponent(row.id)}`;
@@ -81,14 +85,7 @@ export function ClassCollection({
           )
           .join(" – ")
       : t("m02ClassroomsNoDates");
-  const fee = (row: Classroom) =>
-    row.baseFee === "0"
-      ? t("m02ClassroomsFree")
-      : format.number(Number(row.baseFee), {
-          style: "currency",
-          currency: "VND",
-          maximumFractionDigits: 0,
-        });
+  const fee = (row: Classroom) => feeText(row.baseFee, row.feeUnit);
 
   if (view === "grid")
     return (

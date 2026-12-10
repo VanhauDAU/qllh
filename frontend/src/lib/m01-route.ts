@@ -50,3 +50,11 @@ export function jsonResponse(data: unknown, init?: ResponseInit) {
     },
   );
 }
+
+/**
+ * Header `Idempotency-Key` cho lệnh tạo dễ bị gửi lặp. Không có header →
+ * undefined; có nhưng sai định dạng thì service trả lỗi validation.
+ */
+export function idempotencyKey(request: Request) {
+  return request.headers.get("idempotency-key") ?? undefined;
+}

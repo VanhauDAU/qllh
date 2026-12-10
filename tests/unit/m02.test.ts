@@ -104,6 +104,37 @@ describe("M02 domain", () => {
       timezone: "Asia/Ho_Chi_Minh",
     };
     expect(classInputSchema.safeParse(valid).success).toBe(true);
+    // Hình thức học phí lấy từ chính sách thu (Q15); mặc định trọn khóa.
+    expect(classInputSchema.parse(valid).feeUnit).toBe("COURSE");
+    expect(
+      classInputSchema.parse({
+        ...valid,
+        feePolicy: { unit: "MONTH", timing: "PREPAID", period: "CALENDAR" },
+      }),
+    ).toMatchObject({
+      feeUnit: "MONTH",
+      feePolicy: { unit: "MONTH", timing: "PREPAID", dueDays: null },
+    });
+    expect(
+      classInputSchema.safeParse({
+        ...valid,
+        feePolicy: { unit: "SESSION", timing: "PREPAID", packages: [] },
+      }).success,
+    ).toBe(false);
+    expect(
+      classInputSchema.safeParse({ ...valid, feePolicy: { unit: "YEAR" } })
+        .success,
+    ).toBe(false);
+    // Giờ riêng từng thứ: thứ hợp lệ, giờ HH:MM.
+    expect(
+      classInputSchema.safeParse({
+        ...valid,
+        plannedWeekdays: [1, 3],
+        plannedStartTime: "18:30",
+        plannedEndTime: "20:00",
+        plannedDayTimes: { "3": "19:00" },
+      }).success,
+    ).toBe(true);
     expect(
       classInputSchema.safeParse({ ...valid, mode: "IN_PERSON" }).success,
     ).toBe(false);

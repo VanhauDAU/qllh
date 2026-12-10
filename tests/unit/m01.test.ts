@@ -4,12 +4,12 @@ import {
   M01_LIMITS,
   normalizeEmail,
   normalizePhone,
-  passwordWeakReason,
   profileInputSchema,
   provisionTeacherSchema,
   quotaState,
   workspaceSlugSchema,
 } from "@qllh/domain";
+import { passwordWeakReason } from "@qllh/domain/server";
 
 describe("M01 identity rules", () => {
   it("normalizes email and Vietnamese phone numbers", () => {

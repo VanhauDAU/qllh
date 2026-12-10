@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -19,7 +19,9 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
+import { holidayLookup, type Holiday } from "./holidays-editor";
 import { LabeledInput, Warning } from "./recurrence-dialog";
 import type { TeacherLesson } from "./schedule-parts";
 
@@ -47,6 +49,22 @@ function minutesBetween(start: string, end: string) {
 }
 
 /**
+ * Tên ngày nghỉ (hệ thống + workspace) của ngày địa phương đang chọn; đọc
+ * theo năm, cache dùng chung với trình sửa ngày nghỉ (cùng URL). Chỉ để cảnh
+ * báo (Q08).
+ */
+function useHolidayName(localDate: string) {
+  const year = /^\d{4}-\d{2}-\d{2}$/.test(localDate)
+    ? localDate.slice(0, 4)
+    : "";
+  const holidays = useApiQuery<Holiday[]>(
+    year ? `/api/m03/holidays?year=${year}` : null,
+  ).data;
+  const lookup = useMemo(() => holidayLookup(holidays ?? []), [holidays]);
+  return year ? lookup.get(localDate) : undefined;
+}
+
+/**
  * Thêm buổi lẻ/bổ sung/bù (SCHEDULE-009–012, 033) hoặc sửa buổi theo phạm vi
  * (SCHEDULE-027–031). Sửa luôn xem trước tác động (dryRun) rồi mới ghi; lỗi
  * yêu cầu lý do (sát giờ, đã qua, sửa buổi đã dạy) hiện ô lý do.
@@ -66,6 +84,7 @@ export function LessonDialog({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
+  const idempotency = useIdempotencyKey();
   const reasonId = useId();
   const editing = mode.type === "edit" ? mode.lesson : null;
   const [localDate, setLocalDate] = useState("");
@@ -118,6 +137,7 @@ export function LessonDialog({
     }
   }, [open, editing, mode]);
 
+  const holidayName = useHolidayName(localDate);
   const series = Boolean(editing?.recurrenceId);
   const dateChanged = editing && localDate !== editing.localOrigin.localDate;
 
@@ -169,20 +189,23 @@ export function LessonDialog({
       toast.success(t("m03ScheduleLessonSaved"));
     } else {
       const create = mode as Extract<Mode, { type: "create" }>;
+      const body = {
+        kind: create.kind,
+        makeupForId: create.makeupFor?.id,
+        localDate,
+        startLocal,
+        durationMin: Number(duration),
+        title: title || undefined,
+        plan: plan || undefined,
+        pastReason: reason.trim() || undefined,
+      };
       const result = await apiRequest(`/api/m03/classes/${classId}/lessons`, {
-        body: {
-          kind: create.kind,
-          makeupForId: create.makeupFor?.id,
-          localDate,
-          startLocal,
-          durationMin: Number(duration),
-          title: title || undefined,
-          plan: plan || undefined,
-          pastReason: reason.trim() || undefined,
-        },
+        body,
+        idempotencyKey: idempotency.keyFor({ classId, body }),
       });
       setBusy(false);
       if (!result.ok) return handleError(result.code);
+      idempotency.reset();
       toast.success(t("m03ScheduleLessonCreated"));
     }
     onOpenChange(false);
@@ -267,6 +290,11 @@ export function LessonDialog({
               }}
             />
           </div>
+          {holidayName ? (
+            <Warning>
+              {t("m03ScheduleLessonOnHoliday", { name: holidayName })}
+            </Warning>
+          ) : null}
           <LabeledInput
             label={t("m03ScheduleTitle")}
             maxLength={120}

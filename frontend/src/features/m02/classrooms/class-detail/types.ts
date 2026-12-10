@@ -1,3 +1,4 @@
+import type { FeePolicy, FeeUnit } from "@qllh/domain/client";
 import {
   BookOpenCheck,
   CalendarClock,
@@ -26,10 +27,13 @@ export type ClassDetail = {
   expectedStart: string | null;
   expectedEnd: string | null;
   baseFee: string;
+  feeUnit: FeeUnit;
+  feePolicy: FeePolicy;
   timezone: string;
   plannedWeekdays?: number[];
   plannedStartTime?: string | null;
   plannedEndTime?: string | null;
+  plannedDayTimes?: Record<string, string> | null;
   plannedSessions?: number | null;
   admissionStatus?: "NOT_OPEN" | "OPEN" | "CLOSED";
   course: { id: string; code: string; name: string };
@@ -69,18 +73,9 @@ export const CLASS_TABS = [
     icon: ClipboardCheck,
     label: "m02ClassroomsTabAttendance",
   },
-  {
-    id: "nhat-ky",
-    icon: NotebookPen,
-    label: "m02ClassroomsTabJournal",
-    coming: "m02ClassroomsComingJournal",
-  },
-  {
-    id: "tai-lieu",
-    icon: FileText,
-    label: "m02ClassroomsTabMaterials",
-    coming: "m02ClassroomsComingMaterials",
-  },
+  // M04: nội dung tab do ClassJournalTab/ClassDocumentsTab (features/m04) đảm nhận.
+  { id: "nhat-ky", icon: NotebookPen, label: "m02ClassroomsTabJournal" },
+  { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
   {
     id: "bai-tap",
     icon: BookOpenCheck,
@@ -105,7 +100,7 @@ export const CLASS_TABS = [
 export type ClassTabId = (typeof CLASS_TABS)[number]["id"];
 
 export type SettingsSectionId =
-  "thong-tin" | "hinh-thuc" | "lich-hoc" | "anh-lop" | "ghi-chu";
+  "thong-tin" | "lich-hoc" | "hoc-phi" | "anh-lop" | "ghi-chu";
 
 /** Link tới tab (và mục trong tab Cài đặt) qua query, giữ được khi tải lại/chia sẻ. */
 export function tabHref(tab: ClassTabId, section?: SettingsSectionId) {

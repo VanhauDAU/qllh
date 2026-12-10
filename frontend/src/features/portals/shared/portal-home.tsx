@@ -1,21 +1,15 @@
 import Link from "next/link";
-import { headers } from "next/headers";
-import { getLocale, getTranslations } from "next-intl/server";
-import { getM01Actor } from "@qllh/backend/m01";
-import { DomainError } from "@qllh/domain";
-import {
-  getAdminDashboard,
-  getOwnProfile,
-  getTeacherWorkspace,
-} from "@qllh/services";
-import { formatBytes } from "@/lib/format";
+import { getTranslations } from "next-intl/server";
+import { getAdminDashboard } from "@qllh/services";
 import { type PortalKey } from "../paths";
 import { Mascot } from "@/features/mascot";
+import { TeacherHome } from "../teacher/teacher-home";
+import { getViewer, getViewerWorkspace } from "./viewer";
 
 export async function PortalHome({ portal }: { portal: PortalKey }) {
   const t = await getTranslations();
-  const locale = await getLocale();
-  const actor = await getM01Actor(await headers());
+  // Dùng chung actor/hồ sơ/workspace đã đọc cho khung layout trong cùng request.
+  const { actor, profile } = await getViewer();
   const heading = {
     admin: t("portalAdmin"),
     teacher: t("portalTeacher"),
@@ -49,15 +43,8 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
     );
   }
   if (portal === "teacher") {
-    let workspace;
-    try {
-      workspace = await getTeacherWorkspace(actor);
-    } catch (error) {
-      if (
-        !(error instanceof DomainError) ||
-        error.code !== "WORKSPACE_NOT_FOUND"
-      )
-        throw error;
+    const workspace = await getViewerWorkspace();
+    if (!workspace) {
       return (
         <>
           <header className="portal-page-heading">
@@ -73,42 +60,8 @@ export async function PortalHome({ portal }: { portal: PortalKey }) {
         </>
       );
     }
-    return (
-      <>
-        <header className="portal-page-heading portal-heading-mascot">
-          <div>
-            <h1>{workspace?.name ?? heading}</h1>
-            <p>{t("dashboardIntro")}</p>
-          </div>
-          <Mascot state="idle" size="md" interactive />
-        </header>
-        <div className="portal-grid">
-          <Metric
-            label={t("dashboardStatus")}
-            value={workspace?.status ?? "—"}
-          />
-          <Metric
-            label={t("dashboardStorage")}
-            value={
-              workspace?.usage?.readyBytes
-                ? formatBytes(workspace.usage.readyBytes, locale)
-                : "0 GB"
-            }
-          />
-          <section className="portal-panel">
-            <h2>{t("dashboardNext")}</h2>
-            <Link
-              className="button button-secondary"
-              href="/giaovien/workspace"
-            >
-              {t("navWorkspace")}
-            </Link>
-          </section>
-        </div>
-      </>
-    );
+    return <TeacherHome workspace={workspace} />;
   }
-  const profile = await getOwnProfile(actor);
   return (
     <>
       <header className="portal-page-heading portal-heading-mascot">

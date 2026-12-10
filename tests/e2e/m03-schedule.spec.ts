@@ -1,0 +1,271 @@
+import { randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { activateStudent } from "@qllh/backend/m02";
+import { instantToLocal } from "@qllh/domain";
+import { hashToken, issueClassInvitations, m02TokenLink } from "@qllh/services";
+import {
+  activeTeacher,
+  cleanupFixtures,
+  fixtureIds,
+  owner,
+  resetLoopbackSignInLimit,
+} from "../support/m01-fixtures";
+import { m03Class, m03Lesson } from "../support/m03-fixtures";
+
+/*
+ * E2E lịch học (M03-08): giáo viên tạo lịch lặp → xem trước → tạo và công bố
+ * qua giao diện; học viên thấy buổi đã công bố và "Vào lớp" trong cửa sổ được
+ * chuyển tới link họp (303), không lộ link trong HTML. Kiểm a11y, tràn ngang
+ * 390 px, Việt/Trung và Sáng/Tối.
+ */
+const suffix = randomUUID().slice(0, 8);
+const ids = fixtureIds(suffix);
+const teacherPassword = `Lichhoc-${suffix}-A!`;
+const studentPassword = `Hocvien-${suffix}-B!`;
+const studentEmail = ids.email("schedule-student");
+const MEETING = "https://meet.example.invalid/m03-schedule-e2e";
+const TZ = "Asia/Ho_Chi_Minh";
+const screenshotRoot = "tests/e2e/screenshots/m03-schedule";
+let teacher: { userId: string; workspaceId: string };
+let classId = "";
+let soonLessonId = "";
+
+async function signIn(page: Page, portal: string, email: string, pw: string) {
+  await resetLoopbackSignInLimit();
+  await page.goto(portal);
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.locator('input[name="password"]').fill(pw);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Đăng nhập", exact: true }),
+  ).toHaveCount(0);
+}
+
+async function audit(page: Page) {
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    report.violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+}
+
+test.beforeAll(async () => {
+  teacher = await activeTeacher(suffix, "schedule-ui", teacherPassword);
+  const klass = await m03Class(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    tag: suffix,
+    meetingUrl: MEETING,
+  });
+  classId = klass.id;
+  // Học viên thật (đăng nhập được) qua lời mời M02.
+  const issued = await issueClassInvitations(
+    { id: teacher.userId, role: "TEACHER", requestId: ids.requestId },
+    classId,
+    { recipients: [{ email: studentEmail, name: "Học viên lịch học" }] },
+  );
+  expect(issued.results[0]?.outcome).toBe("ISSUED");
+  const invitation = await owner.invitation.findFirstOrThrow({
+    where: { workspaceId: teacher.workspaceId, emailNormalized: studentEmail },
+  });
+  const url = m02TokenLink(
+    "m02.invitation.issued",
+    invitation.id,
+    invitation.tokenVersion,
+  )!;
+  const token = new URL(url).searchParams.get("token")!;
+  await owner.invitation.update({
+    where: { id: invitation.id },
+    data: {
+      tokenHash: hashToken(token),
+      lastSentAt: new Date(),
+      deliveryStatus: "SENT",
+    },
+  });
+  const activated = await activateStudent(
+    {
+      token,
+      name: "Học viên lịch học",
+      phoneE164: `+846${Date.now().toString().slice(-8)}`,
+      password: studentPassword,
+      locale: "vi",
+      timezone: TZ,
+    },
+    new Headers(),
+  );
+  expect(activated.enrolled).toBe(true);
+  // Buổi bắt đầu sau 5 phút: đã trong cửa sổ vào lớp (−15 phút).
+  const soon = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    teacherId: teacher.userId,
+    startsAt: new Date(Date.now() + 5 * 60_000),
+    meetingUrl: MEETING,
+  });
+  soonLessonId = soon.id;
+});
+
+test.afterAll(async () => {
+  await cleanupFixtures(suffix);
+  await owner.$disconnect();
+});
+
+test("giáo viên tạo và công bố lịch lặp, học viên thấy buổi và vào lớp", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(240_000);
+  const mobile = info.project.name === "mobile";
+  if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+  const baseURL = info.project.use.baseURL ?? "http://localhost:3000";
+
+  // --- Giáo viên: tạo lịch lặp 3 buổi, bắt đầu sau 14 ngày, 08:00 giờ lớp.
+  await signIn(page, "/giaovien", ids.email("schedule-ui"), teacherPassword);
+  const first = new Date(Date.now() + 14 * 86_400_000);
+  const startDate = instantToLocal(first, TZ).date;
+  const weekday = new Intl.DateTimeFormat("vi-VN", {
+    weekday: "long",
+    timeZone: TZ,
+  }).format(first);
+  await page.goto(`/giaovien/lop-hoc/${classId}?tab=lich-hoc`);
+  await page
+    .getByRole("button", { name: "Tạo lịch lặp" })
+    .filter({ visible: true })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Tạo lịch lặp" }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: new RegExp(`^${weekday}$`, "i") })
+    .click();
+  await dialog.getByLabel("Bắt đầu từ ngày").fill(startDate);
+  await dialog.getByLabel("Giờ bắt đầu").fill("08:00");
+  await dialog.getByRole("spinbutton", { name: "Sau số buổi" }).fill("3");
+  await dialog.getByRole("button", { name: "Xem trước" }).click();
+  await expect(dialog.getByText("3 buổi sẽ được tạo")).toBeVisible();
+  await audit(page);
+  await page.screenshot({
+    path: `${screenshotRoot}/${info.project.name}-vi-light-preview.png`,
+    fullPage: true,
+  });
+  await dialog.getByRole("button", { name: "Tạo và công bố" }).click();
+  await expect(
+    page.getByText("Đã tạo 3 buổi (3 đã công bố, 0 nháp)."),
+  ).toBeVisible({ timeout: 30_000 });
+  const created = await owner.lesson.findMany({
+    where: { classId, startsAt: { gte: new Date(Date.now() + 86_400_000) } },
+    orderBy: { startsAt: "asc" },
+  });
+  expect(created.map((row) => row.status)).toEqual([
+    "SCHEDULED",
+    "SCHEDULED",
+    "SCHEDULED",
+  ]);
+  // 08:00 giờ Việt Nam đúng instant, cách nhau đúng 7 ngày.
+  expect(instantToLocal(created[0]!.startsAt, TZ)).toMatchObject({
+    date: startDate,
+    time: "08:00",
+  });
+  expect(created[1]!.startsAt.getTime() - created[0]!.startsAt.getTime()).toBe(
+    7 * 86_400_000,
+  );
+
+  // Tab Lịch học ở hai locale/theme.
+  for (const [locale, theme] of [
+    ["vi", "light"],
+    ["zh-CN", "dark"],
+  ] as const) {
+    await page.context().addCookies([
+      { name: "locale", value: locale, url: baseURL },
+      { name: "theme", value: theme, url: baseURL },
+    ]);
+    await page.emulateMedia({ colorScheme: theme });
+    await page.goto(`/giaovien/lop-hoc/${classId}?tab=lich-hoc`);
+    await expect(
+      page
+        .getByRole("button", {
+          name: locale === "vi" ? "Tạo lịch lặp" : "创建每周课表",
+        })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+    await audit(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-class-schedule.png`,
+      fullPage: true,
+    });
+  }
+
+  // --- Học viên: phiên riêng.
+  const context = await browser.newContext({
+    baseURL,
+    ...(mobile ? { viewport: { width: 390, height: 844 } } : {}),
+  });
+  const student = await context.newPage();
+  try {
+    await signIn(student, "/hocvien", studentEmail, studentPassword);
+    const from = new Date(Date.now() - 86_400_000).toISOString();
+    const to = new Date(Date.now() + 40 * 86_400_000).toISOString();
+    const response = await student.request.get(
+      `/api/m03/me/lessons?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+    );
+    expect(response.ok()).toBe(true);
+    const body = await response.text();
+    // Đủ buổi đã công bố, không có link họp trong JSON.
+    for (const row of [...created, { id: soonLessonId }])
+      expect(body).toContain(row.id);
+    expect(body).not.toContain("meet.example");
+
+    for (const [locale, theme] of [
+      ["vi", "light"],
+      ["zh-CN", "dark"],
+    ] as const) {
+      await context.addCookies([
+        { name: "locale", value: locale, url: baseURL },
+        { name: "theme", value: theme, url: baseURL },
+      ]);
+      await student.emulateMedia({ colorScheme: theme });
+      await student.goto("/hocvien/lich-hoc");
+      const join = student
+        .getByRole("link", { name: locale === "vi" ? "Vào lớp" : "进入课堂" })
+        .filter({ visible: true })
+        .first();
+      await expect(join).toBeVisible();
+      expect(await student.content()).not.toContain("meet.example");
+      await audit(student);
+      await student.screenshot({
+        path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-student.png`,
+        fullPage: true,
+      });
+    }
+    // "Vào lớp": server kiểm tra cửa sổ rồi 303 tới link họp.
+    const joined = await student.request.get(
+      `/api/m03/lessons/${soonLessonId}/join`,
+      { maxRedirects: 0 },
+    );
+    expect(joined.status()).toBe(303);
+    expect(joined.headers().location).toBe(MEETING);
+    // Buổi còn 14 ngày: chưa mở → về trang chờ, không có link.
+    const early = await student.request.get(
+      `/api/m03/lessons/${created[0]!.id}/join`,
+      { maxRedirects: 0 },
+    );
+    expect(early.status()).toBe(303);
+    expect(early.headers().location).toContain(
+      `/hocvien/lich-hoc/vao-lop/${created[0]!.id}`,
+    );
+  } finally {
+    await context.close();
+  }
+});

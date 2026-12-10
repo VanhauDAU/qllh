@@ -1,10 +1,14 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getPortalAccess } from "@qllh/backend/portals/access";
 import type { Theme } from "@qllh/domain";
 import { listActiveAnnouncements } from "@qllh/services";
 import { brandCss } from "@/lib/brand-theme";
-import { getAvatarUrl, getViewer, getViewerWorkspace } from "../shared/viewer";
+import {
+  getAvatarUrl,
+  getViewer,
+  getViewerPortalAccess,
+  getViewerWorkspace,
+} from "../shared/viewer";
 import {
   portalPathForRole,
   portalPaths,
@@ -16,7 +20,39 @@ import { PortalShell } from "./portal-shell";
 /** Cookie do sidebar shadcn ghi khi người dùng thu gọn/mở rộng. */
 const SIDEBAR_COOKIE = "sidebar_state";
 
-/** Kiểm tra quyền vào cổng ở server rồi bọc trang trong khung layout. */
+/** Chuyển hướng khi người xem không được vào cổng; khách đi về form đăng nhập. */
+async function requirePortalAccess(portal: PortalKey, allowGuest: boolean) {
+  const access = await getViewerPortalAccess(portalRoles[portal]);
+  if (access.kind === "guest") {
+    if (allowGuest) return false;
+    redirect(portalPaths[portal]);
+  }
+  if (access.kind === "other-portal") redirect(portalPathForRole(access.role));
+  if (access.kind === "two-factor-setup") redirect("/admin/two-factor/setup");
+  return true;
+}
+
+/**
+ * Chốt chặn của từng trang trong cổng. Layout không chạy lại khi chuyển trang
+ * phía client nên mỗi trang vẫn tự kiểm quyền; actor được cache theo request
+ * nên không tốn thêm truy vấn khi layout cũng kiểm.
+ */
+export async function PortalGuard({
+  portal,
+  children,
+}: {
+  portal: PortalKey;
+  children: React.ReactNode;
+}) {
+  await requirePortalAccess(portal, false);
+  return children;
+}
+
+/**
+ * Khung cổng (sidebar, header), dùng trong `layout.tsx` của nhóm `(shell)` để
+ * giữ nguyên khi chuyển trang. Khách chỉ nhận nội dung trang trần: trang chủ
+ * cổng hiện form đăng nhập, các trang khác tự chuyển hướng qua `PortalGuard`.
+ */
 export async function PortalFrame({
   portal,
   children,
@@ -24,11 +60,7 @@ export async function PortalFrame({
   portal: PortalKey;
   children: React.ReactNode;
 }) {
-  const requestHeaders = await headers();
-  const access = await getPortalAccess(requestHeaders, portalRoles[portal]);
-  if (access.kind === "guest") redirect(portalPaths[portal]);
-  if (access.kind === "other-portal") redirect(portalPathForRole(access.role));
-  if (access.kind === "two-factor-setup") redirect("/admin/two-factor/setup");
+  if (!(await requirePortalAccess(portal, true))) return children;
 
   const { actor, profile, timeZone } = await getViewer();
   const [workspace, avatarUrl, announcements] = await Promise.all([

@@ -204,12 +204,15 @@ function minutesOf(time: string) {
 
 /**
  * Quy tắc lặp từ lịch dự kiến của lớp; null khi thiếu dữ liệu (mục 8.12).
- * Giờ kết thúc ≤ giờ bắt đầu nghĩa là qua nửa đêm.
+ * Giờ kết thúc ≤ giờ bắt đầu nghĩa là qua nửa đêm. Mỗi thứ dùng giờ bắt đầu
+ * riêng nếu có (`plannedDayTimes`, Q16), cùng một thời lượng. Không có số buổi
+ * lẫn ngày kết thúc = lớp chạy liên tục (`end: { open: true }`).
  */
 export function ruleFromPlannedSchedule(plan: {
   plannedWeekdays: readonly number[];
   plannedStartTime: string | null;
   plannedEndTime: string | null;
+  plannedDayTimes?: unknown;
   plannedSessions: number | null;
   expectedStart: LocalDate | null;
   expectedEnd: LocalDate | null;
@@ -218,8 +221,7 @@ export function ruleFromPlannedSchedule(plan: {
     plan.plannedWeekdays.length === 0 ||
     !plan.plannedStartTime ||
     !plan.plannedEndTime ||
-    !plan.expectedStart ||
-    (!plan.plannedSessions && !plan.expectedEnd)
+    !plan.expectedStart
   )
     return null;
   let duration =
@@ -230,17 +232,26 @@ export function ruleFromPlannedSchedule(plan: {
     duration > M03_LIMITS.lessonMaxMinutes
   )
     return null;
+  const dayTimes =
+    plan.plannedDayTimes && typeof plan.plannedDayTimes === "object"
+      ? (plan.plannedDayTimes as Record<string, unknown>)
+      : {};
   const rule = recurrenceRuleSchema.safeParse({
     schemaVersion: 1,
     intervalWeeks: 1,
     slots: [...new Set(plan.plannedWeekdays)].map((weekday) => ({
       weekday,
-      startLocal: plan.plannedStartTime,
+      startLocal:
+        typeof dayTimes[String(weekday)] === "string"
+          ? dayTimes[String(weekday)]
+          : plan.plannedStartTime,
       durationMin: duration,
     })),
     end: plan.plannedSessions
       ? { count: plan.plannedSessions }
-      : { untilDate: plan.expectedEnd },
+      : plan.expectedEnd
+        ? { untilDate: plan.expectedEnd }
+        : { open: true },
     skipHolidays: true,
     exclusions: [],
     dstChoices: {},
@@ -248,6 +259,11 @@ export function ruleFromPlannedSchedule(plan: {
   return rule.success
     ? { localStartDate: plan.expectedStart, rule: rule.data }
     : null;
+}
+
+/** Lịch chạy liên tục (không có số buổi/ngày kết thúc). */
+export function isOpenRule(rule: RecurrenceRule) {
+  return "open" in rule.end;
 }
 
 // ---------------------------------------------------------------------------

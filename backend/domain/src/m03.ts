@@ -145,6 +145,8 @@ export const M03_LIMITS = {
   lessonNoteMax: 5000,
   lessonMinMinutes: 15,
   lessonMaxMinutes: 12 * 60,
+  /** Lịch không có điểm kết thúc: luôn có sẵn buổi trong chừng này tuần tới. */
+  rollingWeeks: 8,
   reasonMax: 1000,
   studentNoteMax: 5000,
   attendanceNoteMax: 1000,
@@ -238,6 +240,8 @@ export const m03ErrorCodes = [
   "ABSENCE_LIMIT",
   "DISPUTE_WINDOW_CLOSED",
   "DISPUTE_OPEN_EXISTS",
+  "DISPUTE_NOT_OPEN",
+  "ATTENDANCE_UNCHANGED",
   "MEMBERSHIP_NOT_FOUND",
   "MEMBERSHIP_STATE_INVALID",
   "MEMBERSHIP_REQUEST_PENDING",
@@ -246,6 +250,8 @@ export const m03ErrorCodes = [
   "INVALID_TIMEZONE",
   "HOLIDAY_EXISTS",
   "HOLIDAY_NOT_FOUND",
+  // Mã chung M01 (IdempotencyRecord) — lệnh tạo M03 gửi lại cùng key khác payload.
+  "IDEMPOTENCY_CONFLICT",
 ] as const;
 export type M03ErrorCode = (typeof m03ErrorCodes)[number];
 
@@ -290,8 +296,9 @@ export const recurrenceSlotSchema = z.object({
 });
 
 /**
- * Quy tắc lặp lưu ở `Recurrence.rule` (thiết kế 5.2). Luôn có điểm kết thúc
- * (`count` hoặc `untilDate`, SCHEDULE-005). `dstChoices` khóa theo
+ * Quy tắc lặp lưu ở `Recurrence.rule` (thiết kế 5.2). Điểm kết thúc là `count`
+ * hoặc `untilDate` (SCHEDULE-005), hoặc `open` cho lớp chạy liên tục (M02 Q16,
+ * sinh cuốn chiếu theo `M03_LIMITS.rollingWeeks`). `dstChoices` khóa theo
  * "YYYY-MM-DD HH:MM" giờ địa phương mà giáo viên đã chọn cách xử lý.
  */
 export const recurrenceRuleSchema = z
@@ -309,6 +316,11 @@ export const recurrenceRuleSchema = z
     end: z.union([
       z.object({ count: z.number().int().min(1).max(1000) }),
       z.object({ untilDate: localDateSchema }),
+      /**
+       * Lớp chạy liên tục (M02 Q16): sinh trước `rollingWeeks` tuần, job hằng
+       * ngày tự sinh thêm để luôn giữ đủ khoảng đó.
+       */
+      z.object({ open: z.literal(true) }),
     ]),
     skipHolidays: z.boolean(),
     exclusions: z

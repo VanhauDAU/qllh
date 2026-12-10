@@ -18,20 +18,28 @@ import {
   withSavepoint,
 } from "./invitations";
 
-/** Học viên của workspace chưa ở trong lớp (đang học/tạm nghỉ) để chọn thêm. */
-export async function listAddableStudents(actor: M02Actor, classId: string) {
+/**
+ * Học viên của workspace chưa ở trong lớp (đang học/tạm nghỉ) để chọn thêm.
+ * Không có `classId` (trang tạo lớp mới, lớp chưa tồn tại) thì trả mọi học
+ * viên đang hoạt động của workspace.
+ */
+export async function listAddableStudents(actor: M02Actor, classId?: string) {
   return teacherTransaction(
     actor,
     { write: false },
     async ({ tx, workspaceId }) => {
-      await ownedClass(tx, workspaceId, classId);
+      if (classId) await ownedClass(tx, workspaceId, classId);
       const rows = await tx.workspaceStudent.findMany({
         where: {
           workspaceId,
           user: { role: "STUDENT", status: "ACTIVE" },
-          memberships: {
-            none: { classId, status: { in: ["ACTIVE", "PAUSED"] } },
-          },
+          ...(classId
+            ? {
+                memberships: {
+                  none: { classId, status: { in: ["ACTIVE", "PAUSED"] } },
+                },
+              }
+            : {}),
         },
         orderBy: { code: "asc" },
         take: 500,
@@ -101,6 +109,7 @@ export async function addStudentsToClass(
                       name: student.user.name,
                       feeOverride: input.feeOverride,
                       feeReason: input.feeReason,
+                      feeChoice: input.feeChoice,
                       waitlistBypassReason: input.waitlistBypassReason,
                     },
                     { actorId: actor.id, requestId: actor.requestId },

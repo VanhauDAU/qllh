@@ -6,6 +6,12 @@
  */
 import { z } from "zod";
 import {
+  applicationLevels,
+  M02_LIMITS,
+  optionalApplicationFields,
+} from "./constants";
+import { checkFeePolicy, defaultFeePolicy } from "./m02-tuition";
+import {
   emailSchema,
   personNameSchema,
   phoneSchema,
@@ -41,20 +47,8 @@ export const applicationStatuses = [
   "EXPIRED",
   "CANCELLED",
 ] as const;
-export const applicationLevels = [
-  "BEGINNER",
-  "BASIC",
-  "HSK1",
-  "HSK2",
-  "HSK3",
-  "HSK4",
-  "HSK5",
-  "HSK6",
-  "ADVANCED",
-  "HSK7_9",
-  "UNKNOWN",
-  "OTHER",
-] as const;
+export { applicationLevels } from "./constants";
+export { feeUnits, type FeeUnit } from "./constants";
 export const waitlistStatuses = [
   "WAITING",
   "INVITED",
@@ -94,8 +88,17 @@ export const invitationDeliveryStatuses = [
   "RETRYING",
   "FAILED",
 ] as const;
-/** BV = báo vắng (M03-D13). Khớp CHECK `code_counter_series`. */
-export const codeSeries = ["KH", "L", "DK", "LM", "HV", "HP", "BV"] as const;
+/** BV = báo vắng (M03-D13), TL = tài liệu (M04). Khớp CHECK `code_counter_series`. */
+export const codeSeries = [
+  "KH",
+  "L",
+  "DK",
+  "LM",
+  "HV",
+  "HP",
+  "BV",
+  "TL",
+] as const;
 
 export type CourseStatus = (typeof courseStatuses)[number];
 export type ClassStatus = (typeof classStatuses)[number];
@@ -116,44 +119,7 @@ export type CodeSeries = (typeof codeSeries)[number];
 // Giới hạn cố định theo SRS (không cấu hình được) — đơn vị byte thập phân
 // ---------------------------------------------------------------------------
 
-export const M02_LIMITS = {
-  nameMin: 2,
-  nameMax: 150,
-  descriptionMax: 5000,
-  locationMax: 300,
-  urlMax: 2048,
-  classNoteMax: 5000,
-  classImageBytes: 5_000_000, // STORAGE-012: MB thập phân
-  feeMaxDigits: 15,
-  plannedSessionsMax: 500,
-  applicantNameMin: 2,
-  applicantNameMax: 100,
-  chineseNameMax: 50,
-  longAnswerMax: 1000,
-  availabilityMax: 500,
-  customQuestionsMax: 5,
-  customQuestionMax: 200,
-  /** Lời nhắn của giáo viên hiện ở đầu form đăng ký (ví dụ kênh liên hệ thêm). */
-  formNoteMax: 500,
-  customAnswerMax: 1000,
-  applicationNoteMax: 2000,
-  reasonMax: 1000,
-  declineReasonMax: 500,
-  invitationMessageMax: 1000,
-  bulkInviteMax: 20,
-  resendCooldownSeconds: 60,
-  manualResendMax: 3,
-  verifyTokenSeconds: 24 * 60 * 60,
-  accessLinkSeconds: 60 * 60,
-  applicantSessionSeconds: 30 * 60,
-  unverifiedRetentionDays: 7,
-  reminderBeforeSeconds: 12 * 60 * 60,
-  staleApplicationSeconds: 48 * 60 * 60,
-  staleWaitlistDays: 30,
-  waitlistPositionGap: 1024n,
-  pageSizeDefault: 20,
-  pageSizeMax: 100,
-} as const;
+export { M02_LIMITS } from "./constants";
 
 /** Khóa cấu hình Admin mới của M02 (registry M01-D07) và giá trị mặc định. */
 export const M02_SETTING_DEFAULTS = {
@@ -186,6 +152,7 @@ export const m02ErrorCodes = [
   "COURSE_HAS_CLASSES",
   "COURSE_ARCHIVED",
   "CLASS_STATE_INVALID",
+  "FEE_CHOICE_INVALID",
   "CLASS_HAS_BUSINESS_DATA",
   "CLASS_FIELDS_INCOMPLETE",
   "CAPACITY_BELOW_OCCUPIED",
@@ -229,19 +196,7 @@ export function normalizeName(value: string) {
     .toLocaleLowerCase("vi");
 }
 
-/** Chuỗi tìm kiếm có/không dấu (LOCALE-003): bỏ dấu tổ hợp, đ → d. */
-export function toSearchText(...parts: Array<string | null | undefined>) {
-  return parts
-    .filter((part): part is string => Boolean(part))
-    .join(" ")
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/đ/gi, "d")
-    .normalize("NFC")
-    .trim()
-    .replace(/\s+/g, " ")
-    .toLocaleLowerCase("vi");
-}
+export { toSearchText } from "./constants";
 
 /** KH001…KH999, KH1000… — đệm tối thiểu 3 chữ số, tự mở rộng. */
 export function formatCode(series: CodeSeries, value: number) {
@@ -391,7 +346,13 @@ const classFields = {
   meetingUrl: httpsUrlSchema.nullable().optional(),
   expectedStart: calendarDateSchema.nullable().optional(),
   expectedEnd: calendarDateSchema.nullable().optional(),
+  /** Số tiền cho một đơn vị của hình thức (`feePolicy.unit`). */
   baseFee: vndAmountSchema,
+  /**
+   * Chính sách thu (Q15), kiểm tra bằng `checkFeePolicy`; không gửi thì là
+   * trọn khóa. Hình thức của lớp (`feeUnit`) lấy từ `feePolicy.unit`.
+   */
+  feePolicy: z.unknown().optional(),
   timezone: timezoneSchema,
   plannedWeekdays: z
     .array(z.number().int().min(0).max(6))
@@ -400,6 +361,14 @@ const classFields = {
     .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
   plannedStartTime: timeOfDaySchema.nullable().optional(),
   plannedEndTime: timeOfDaySchema.nullable().optional(),
+  /**
+   * Giờ bắt đầu riêng từng thứ (Q16), khóa "0"–"6" ⊆ `plannedWeekdays`; thời
+   * lượng chung = plannedEndTime − plannedStartTime. Rỗng/không gửi = cùng giờ.
+   */
+  plannedDayTimes: z
+    .record(z.string().regex(/^[0-6]$/), timeOfDaySchema)
+    .nullable()
+    .optional(),
   plannedSessions: z
     .number()
     .int()
@@ -412,16 +381,54 @@ const classFields = {
 function refineClass(
   value: {
     mode: LessonMode;
+    feePolicy?: unknown;
     meetingUrl?: string | null;
     expectedStart?: string | null;
     expectedEnd?: string | null;
     plannedWeekdays: number[];
     plannedStartTime?: string | null;
     plannedEndTime?: string | null;
+    plannedDayTimes?: Record<string, string> | null;
     plannedSessions?: number | null;
   },
   ctx: z.RefinementCtx,
 ) {
+  const dayTimes = Object.entries(value.plannedDayTimes ?? {});
+  if (dayTimes.length) {
+    const minutes = (time: string) =>
+      Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+    const duration =
+      value.plannedStartTime && value.plannedEndTime
+        ? minutes(value.plannedEndTime) - minutes(value.plannedStartTime)
+        : null;
+    for (const [day, time] of dayTimes) {
+      if (!value.plannedWeekdays.includes(Number(day)))
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedDayTimes", day],
+          message: "DAY_NOT_PLANNED",
+        });
+      else if (duration === null)
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedStartTime"],
+          message: "PLANNED_TIME_PAIR",
+        });
+      else if (minutes(time) + duration > 24 * 60)
+        ctx.addIssue({
+          code: "custom",
+          path: ["plannedDayTimes", day],
+          message: "END_AFTER_MIDNIGHT",
+        });
+    }
+  }
+  if (value.feePolicy !== undefined)
+    for (const issue of checkFeePolicy(value.feePolicy).issues)
+      ctx.addIssue({
+        code: "custom",
+        path: ["feePolicy", ...issue.path.split(".")],
+        message: `FEE_POLICY_${issue.code}`,
+      });
   if (Boolean(value.plannedStartTime) !== Boolean(value.plannedEndTime))
     ctx.addIssue({
       code: "custom",
@@ -457,11 +464,35 @@ function refineClass(
 }
 
 /** capacity max 100 là trần SRS; trần thực tế = WorkspaceLimit.studentsPerClass (server). */
-export const classInputSchema = z.object(classFields).superRefine(refineClass);
+/**
+ * Chuẩn hóa sau khi refineClass đã qua: chính sách thu + `feeUnit` suy ra, giờ
+ * từng ngày rỗng thành null.
+ */
+function withFeePolicy<T extends { feePolicy?: unknown }>(value: T) {
+  const feePolicy =
+    value.feePolicy === undefined
+      ? defaultFeePolicy("COURSE")
+      : checkFeePolicy(value.feePolicy).value!;
+  const dayTimes = (
+    value as { plannedDayTimes?: Record<string, string> | null }
+  ).plannedDayTimes;
+  return {
+    ...value,
+    feePolicy,
+    feeUnit: feePolicy.unit,
+    plannedDayTimes: dayTimes && Object.keys(dayTimes).length ? dayTimes : null,
+  };
+}
+
+export const classInputSchema = z
+  .object(classFields)
+  .superRefine(refineClass)
+  .transform(withFeePolicy);
 export const classUpdateSchema = z
   .object({ ...classFields, expectedVersion: expectedVersionSchema })
   .omit({ courseId: true, capacity: true })
-  .superRefine((value, ctx) => refineClass(value, ctx));
+  .superRefine((value, ctx) => refineClass(value, ctx))
+  .transform(withFeePolicy);
 export const classCapacitySchema = z.object({
   capacity: z.number().int().min(1).max(100),
   expectedVersion: expectedVersionSchema,
@@ -528,15 +559,7 @@ export const admissionSettingsSchema = z
     },
   );
 
-export const optionalApplicationFields = [
-  "chineseName",
-  "birthDate",
-  "level",
-  "goals",
-  "experience",
-  "availability",
-  "questions",
-] as const;
+export { optionalApplicationFields } from "./constants";
 export type OptionalApplicationField =
   (typeof optionalApplicationFields)[number];
 
@@ -614,6 +637,19 @@ export const waitlistReorderSchema = z.object({
 
 // --- Lời mời ---------------------------------------------------------------
 
+/**
+ * Hình dạng lựa chọn học phí; đúng/sai theo chính sách lớp do service kiểm tra
+ * bằng `resolveFeeChoice` (lỗi `FEE_CHOICE_INVALID`).
+ */
+export const feeChoiceInputSchema = z
+  .object({
+    plan: z.enum(["FULL", "INSTALLMENTS", "POSTPAID", "PACKAGE"]),
+    count: z.number().int().optional(),
+    packageIndex: z.number().int().optional(),
+  })
+  .nullable()
+  .optional();
+
 export const invitationIssueSchema = z.object({
   recipients: z
     .array(
@@ -627,6 +663,8 @@ export const invitationIssueSchema = z.object({
   message: optionalText(M02_LIMITS.invitationMessageMax),
   feeOverride: vndAmountSchema.nullable().optional(),
   feeReason: optionalText(M02_LIMITS.reasonMax),
+  /** Lựa chọn học phí của học viên (Q15); kiểm tra theo chính sách của lớp. */
+  feeChoice: feeChoiceInputSchema,
   waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });
 export const invitationRevokeSchema = z.object({ reason: reasonSchema });
@@ -652,5 +690,6 @@ export const classMemberAddSchema = z.object({
     .max(M02_LIMITS.bulkInviteMax),
   feeOverride: vndAmountSchema.nullable().optional(),
   feeReason: optionalText(M02_LIMITS.reasonMax),
+  feeChoice: feeChoiceInputSchema,
   waitlistBypassReason: optionalText(M02_LIMITS.reasonMax),
 });

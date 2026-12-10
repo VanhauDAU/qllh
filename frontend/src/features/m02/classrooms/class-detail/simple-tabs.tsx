@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { QueryLink } from "@/features/portals/shared/query-link";
 import { useFormatter, useTranslations } from "next-intl";
 import { Download, Pencil } from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
@@ -14,7 +14,7 @@ import {
 } from "@qllh/ui/components/table";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
 import { Mascot, MascotLoader, MascotNotice } from "@/features/mascot";
-import { ScheduleSummary } from "../schedule-fields";
+import { ScheduleSummary, scheduleViewFromDetail } from "../schedule-fields";
 import { Card } from "./overview-tab";
 import { tabHref, type ClassDetail, type ClassStudent } from "./types";
 import { ClassScheduleTab } from "@/features/m03/schedule/class-schedule-tab";
@@ -76,13 +76,12 @@ export function StudentsTab({
           <p className="max-w-sm text-sm text-muted-foreground">
             {t("m02ClassroomsStudentsEmptyHint")}
           </p>
-          <Link
+          <QueryLink
             href={tabHref("tuyen-sinh")}
-            scroll={false}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             {t("m02ClassroomsGoAdmissions")}
-          </Link>
+          </QueryLink>
           {/* Vẫn cho xuất CSV rỗng (có dòng tiêu đề) để giáo viên lấy mẫu. */}
           <a
             href={`/api/m02/classes/${encodeURIComponent(classId)}/students/export.csv`}
@@ -142,33 +141,16 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
     <ClassScheduleTab
       classId={detail.id}
       readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
-      planned={
-        <ScheduleSummary
-          bare
-          value={{
-            weekdays: detail.plannedWeekdays ?? [],
-            startTime: detail.plannedStartTime ?? "",
-            endTime: detail.plannedEndTime ?? "",
-            timezone: detail.timezone,
-            expectedStart: detail.expectedStart?.slice(0, 10) ?? "",
-            expectedEnd: detail.expectedEnd?.slice(0, 10) ?? "",
-            sessions: detail.plannedSessions
-              ? String(detail.plannedSessions)
-              : "",
-            autoEnd: false,
-          }}
-        />
-      }
+      planned={<ScheduleSummary bare value={scheduleViewFromDetail(detail)} />}
       plannedAction={
         editable ? (
-          <Link
+          <QueryLink
             href={tabHref("cai-dat", "lich-hoc")}
-            scroll={false}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             <Pencil aria-hidden />
             {t("m02ClassroomsEditSchedule")}
-          </Link>
+          </QueryLink>
         ) : null
       }
     />

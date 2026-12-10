@@ -6,7 +6,7 @@ import { getOptionalSessionUser, requestId } from "@qllh/backend/m02";
 import { DomainError } from "@qllh/domain";
 import { getPublicClass } from "@qllh/services";
 import { formatDate } from "@/lib/format";
-import { formatFee } from "../admission-badge";
+import { feeText } from "../admission-badge";
 import { ApplicationForm } from "./application-form";
 import { PublicCard, PublicShell } from "./public-shell";
 
@@ -52,7 +52,7 @@ export async function PublicClassPage({
     ],
     [
       t("m02AdmissionsFee"),
-      view.fee !== null ? formatFee(view.fee, locale) : null,
+      view.fee !== null ? feeText(t, locale, view.fee, view.feeUnit) : null,
     ],
     [
       t("m02AdmissionsSeats"),

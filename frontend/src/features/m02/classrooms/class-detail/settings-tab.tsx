@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
   CalendarClock,
@@ -10,12 +8,11 @@ import {
   Info,
   Loader2,
   Lock,
-  MapPin,
   NotebookPen,
   Upload,
-  Video,
+  Wallet,
 } from "lucide-react";
-import { M02_LIMITS } from "@qllh/domain";
+import { M02_LIMITS } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -28,37 +25,36 @@ import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { MediaImage } from "@/features/portals/shared/media-image";
 import { DefaultClassCover } from "../default-class-cover";
-import { FormField, MoneyInput, UrlInput } from "../form-fields";
+import { FormField, NumberInput } from "../form-fields";
 import {
-  capacityError,
+  feePayload,
   normalizeUrl,
+  scheduleDraftFrom,
+  schedulePayload,
   validateClassDraft,
   type ClassDraft,
 } from "../form-logic";
-import {
-  ScheduleFields,
-  withPlannedEnd,
-  type ScheduleDraft,
-} from "../schedule-fields";
+import { ScheduleFields } from "../schedule-fields";
+import { policyDraftFrom } from "@/features/m02/tuition/draft";
+import { TuitionFields } from "@/features/m02/tuition/tuition-fields";
 import { TabScroller } from "@/features/portals/shared/tab-scroller";
+import {
+  QueryLink,
+  useQueryNavigate,
+} from "@/features/portals/shared/query-link";
 import { tabHref, type ClassDetail, type SettingsSectionId } from "./types";
 
 type CourseOption = { id: string; name: string; status: string };
-type Draft = Omit<ClassDraft, "capacity" | "sessions"> & {
-  capacity: string;
-  sessions: string;
-  courseId: string;
-  note: string;
-};
+type Draft = ClassDraft & { courseId: string; note: string };
 
 const SECTIONS = [
   { id: "thong-tin", label: "m02ClassroomsSettingsGeneral", icon: Info },
-  { id: "hinh-thuc", label: "m02ClassroomsNavDelivery", icon: Video },
   {
     id: "lich-hoc",
     label: "m02ClassroomsPlannedSchedule",
     icon: CalendarClock,
   },
+  { id: "hoc-phi", label: "m02ClassroomsSettingsTuition", icon: Wallet },
   { id: "anh-lop", label: "m02ClassroomsImage", icon: ImageIcon },
   { id: "ghi-chu", label: "m02ClassroomsNote", icon: NotebookPen },
 ] as const satisfies readonly {
@@ -74,18 +70,12 @@ function fromDetail(detail: ClassDetail): Draft {
     description: detail.description ?? "",
     capacity: String(detail.capacity),
     baseFee: detail.baseFee,
+    feeUnit: detail.feeUnit,
+    feePolicy: policyDraftFrom(detail.feePolicy),
     mode: detail.mode,
     location: detail.location ?? "",
     meetingUrl: detail.meetingUrl ?? "",
-    expectedStart: detail.expectedStart?.slice(0, 10) ?? "",
-    expectedEnd: detail.expectedEnd?.slice(0, 10) ?? "",
-    sessions: detail.plannedSessions ? String(detail.plannedSessions) : "",
-    weekdays: detail.plannedWeekdays ?? [],
-    startTime: detail.plannedStartTime ?? "",
-    endTime: detail.plannedEndTime ?? "",
-    timezone: detail.timezone,
-    // Giữ ngày kết thúc đã lưu; giáo viên bấm "Tự tính lại" nếu muốn theo số buổi.
-    autoEnd: false,
+    ...scheduleDraftFrom(detail),
     note: detail.note?.body ?? "",
   };
 }
@@ -97,12 +87,15 @@ const INFO_FIELDS = [
   "location",
   "meetingUrl",
   "baseFee",
+  "feeUnit",
+  "feePolicy",
   "expectedStart",
-  "expectedEnd",
   "sessions",
   "weekdays",
   "startTime",
-  "endTime",
+  "duration",
+  "perDayTimes",
+  "dayTimes",
   "timezone",
 ] as const;
 
@@ -110,10 +103,9 @@ const INFO_FIELDS = [
 const FIELD_SECTION: Record<string, SettingsSectionId> = {
   name: "thong-tin",
   description: "thong-tin",
-  meetingUrl: "hinh-thuc",
-  location: "hinh-thuc",
-  capacity: "hinh-thuc",
-  baseFee: "hinh-thuc",
+  capacity: "hoc-phi",
+  baseFee: "hoc-phi",
+  feePolicy: "hoc-phi",
 };
 
 /**
@@ -132,7 +124,7 @@ export function SettingsTab({
   onSaved: () => void;
 }) {
   const t = useTranslations();
-  const router = useRouter();
+  const navigate = useQueryNavigate();
   const active: SettingsSectionId =
     SECTIONS.find((item) => item.id === section)?.id ?? "thong-tin";
   const errorText = useErrorText();
@@ -143,22 +135,12 @@ export function SettingsTab({
   const [saving, setSaving] = useState(false);
   const editable = detail.status === "DRAFT" || detail.status === "ACTIVE";
 
-  const effective = withPlannedEnd(draft);
-  const errors = {
-    ...validateClassDraft({ ...effective, capacity: "1" }),
-    ...(capacityError(draft.capacity)
-      ? { capacity: capacityError(draft.capacity)! }
-      : {}),
-  };
+  const errors = validateClassDraft(draft);
   const show = (field: string) => submitted || touched.has(field);
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
   const infoDirty = INFO_FIELDS.some(
-    (field) =>
-      !same(
-        field === "expectedEnd" ? effective.expectedEnd : draft[field],
-        initial[field],
-      ),
+    (field) => !same(draft[field], initial[field]),
   );
   const courseDirty = draft.courseId !== initial.courseId;
   const capacityDirty = draft.capacity !== initial.capacity;
@@ -187,7 +169,7 @@ export function SettingsTab({
       const first = Object.keys(errors)[0]!;
       const target = FIELD_SECTION[first] ?? "lich-hoc";
       if (target !== active)
-        router.replace(tabHref("cai-dat", target), { scroll: false });
+        navigate(tabHref("cai-dat", target), { replace: true });
       window.setTimeout(
         () =>
           document
@@ -219,7 +201,6 @@ export function SettingsTab({
       return true;
     };
     const base = `/api/m02/classes/${encodeURIComponent(detail.id)}`;
-    const hasTime = Boolean(effective.startTime && effective.endTime);
     // Chuỗi && chỉ dựng body của bước sau khi bước trước xong, nên `version`
     // luôn là phiên bản mới nhất server trả về.
     const ok =
@@ -236,14 +217,8 @@ export function SettingsTab({
           draft.mode === "ONLINE" && draft.meetingUrl
             ? normalizeUrl(draft.meetingUrl)
             : null,
-        expectedStart: effective.expectedStart || null,
-        expectedEnd: effective.expectedEnd || null,
-        baseFee: draft.baseFee || "0",
-        timezone: draft.timezone,
-        plannedWeekdays: draft.weekdays,
-        plannedStartTime: hasTime ? draft.startTime : null,
-        plannedEndTime: hasTime ? draft.endTime : null,
-        plannedSessions: draft.sessions ? Number(draft.sessions) : null,
+        ...feePayload(draft),
+        ...schedulePayload(draft),
         expectedVersion: version,
       })) &&
       (await step(capacityDirty, `${base}/capacity`, "POST", {
@@ -276,10 +251,9 @@ export function SettingsTab({
               const current = id === active;
               return (
                 <li key={id} className="shrink-0">
-                  <Link
+                  <QueryLink
                     href={tabHref("cai-dat", id)}
                     replace
-                    scroll={false}
                     aria-current={current ? "page" : undefined}
                     className={cn(
                       "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -290,7 +264,7 @@ export function SettingsTab({
                   >
                     <Icon aria-hidden className="size-4 shrink-0" />
                     {t(label)}
-                  </Link>
+                  </QueryLink>
                 </li>
               );
             })}
@@ -387,135 +361,55 @@ export function SettingsTab({
               </FormField>
             </Section>
           )}
-          {active === "hinh-thuc" && (
-            <Section id="hinh-thuc" title={t("m02ClassroomsSettingsDelivery")}>
-              <FormField
-                className="sm:col-span-2"
-                label={t("m02ClassroomsMode")}
-              >
-                {(props, labelId) => (
-                  <div
-                    id={props.id}
-                    role="radiogroup"
-                    aria-labelledby={labelId}
-                    className="grid grid-cols-2 gap-2"
-                  >
-                    {(
-                      [
-                        ["ONLINE", Video, t("m02ClassroomsOnline")],
-                        ["IN_PERSON", MapPin, t("m02ClassroomsInPerson")],
-                      ] as const
-                    ).map(([value, Icon, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.mode === value}
-                        onClick={() => patch({ mode: value }, "mode")}
-                        className={cn(
-                          "flex h-10 items-center justify-center gap-2 rounded-lg border text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60",
-                          draft.mode === value
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                        )}
-                      >
-                        <Icon aria-hidden className="size-4" />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </FormField>
-              {draft.mode === "ONLINE" ? (
-                <FormField
-                  className="sm:col-span-2"
-                  label={t("m02ClassroomsMeetingUrl")}
-                  error={errors.meetingUrl}
-                  show={show("meetingUrl")}
-                >
-                  {(props) => (
-                    <UrlInput
-                      {...props}
-                      value={draft.meetingUrl}
-                      valid={!errors.meetingUrl}
-                      onChange={(value) =>
-                        patch({ meetingUrl: value }, "meetingUrl")
-                      }
-                    />
-                  )}
-                </FormField>
-              ) : (
-                <FormField
-                  className="sm:col-span-2"
-                  label={t("m02ClassroomsLocation")}
-                  error={errors.location}
-                  show={show("location")}
-                  counter={{
-                    value: draft.location.trim().length,
-                    max: M02_LIMITS.locationMax,
-                  }}
-                >
-                  {(props) => (
-                    <Input
-                      {...props}
-                      value={draft.location}
-                      onChange={(event) =>
-                        patch({ location: event.target.value }, "location")
-                      }
-                    />
-                  )}
-                </FormField>
-              )}
-              <FormField
-                label={t("m02ClassroomsCapacity")}
-                error={errors.capacity}
-                show={show("capacity")}
-              >
-                {(props) => (
-                  <Input
-                    {...props}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={100}
-                    value={draft.capacity}
-                    onChange={(event) =>
-                      patch(
-                        { capacity: event.target.value.replace(/\D/g, "") },
-                        "capacity",
-                      )
-                    }
-                  />
-                )}
-              </FormField>
-              <FormField
-                label={t("m02ClassroomsFee")}
-                hint={t("m02ClassroomsFeeHint")}
-                error={errors.baseFee}
-                show={show("baseFee")}
-              >
-                {(props) => (
-                  <MoneyInput
-                    {...props}
-                    value={draft.baseFee}
-                    onChange={(value) => patch({ baseFee: value }, "baseFee")}
-                  />
-                )}
-              </FormField>
-            </Section>
-          )}
           {active === "lich-hoc" && (
             <Section
               id="lich-hoc"
               title={t("m02ClassroomsPlannedSchedule")}
+              description={t("m02ClassroomsScheduleSettingsHint")}
               single
             >
               <ScheduleFields
-                value={draft as ScheduleDraft}
+                value={draft}
                 errors={errors}
                 show={show}
                 onChange={(values, field) => patch(values, field)}
               />
+            </Section>
+          )}
+          {active === "hoc-phi" && (
+            <Section
+              id="hoc-phi"
+              title={t("m02ClassroomsSettingsTuition")}
+              single
+            >
+              <TuitionFields
+                value={draft}
+                errors={errors}
+                show={show}
+                startDate={draft.expectedStart}
+                plannedSessions={Number(draft.sessions) || null}
+                onChange={(values, field) => patch(values, field)}
+              />
+              <p className="flex items-start gap-1.5 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                <Info aria-hidden className="mt-px size-3.5 shrink-0" />
+                {t("m02ClassroomsFeeSnapshotNote")}
+              </p>
+              <FormField
+                className="max-w-56 border-t pt-4"
+                label={t("m02ClassroomsCapacity")}
+                hint={t("m02ClassroomsCapacityHint")}
+                error={errors.capacity}
+                show={show("capacity")}
+              >
+                {(props) => (
+                  <NumberInput
+                    {...props}
+                    suffix={t("m02ClassroomsCapacitySuffix")}
+                    value={draft.capacity}
+                    onChange={(value) => patch({ capacity: value }, "capacity")}
+                  />
+                )}
+              </FormField>
             </Section>
           )}
         </fieldset>
@@ -555,7 +449,7 @@ export function SettingsTab({
           <div
             role="region"
             aria-label={t("m02ClassroomsUnsavedChanges")}
-            className="sticky bottom-4 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur"
+            className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover/95 px-4 py-3 shadow-lg backdrop-blur md:bottom-4"
           >
             <span className="text-sm font-medium">
               {t("m02ClassroomsUnsavedChanges")}

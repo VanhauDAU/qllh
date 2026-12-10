@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Archive,
@@ -17,11 +17,11 @@ import {
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { MascotLoader } from "@/features/mascot";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
-import { ClassCreateDialog } from "./class-create-dialog";
 import { ClassCollection, type ClassListItem } from "./class-list";
 import {
   CourseArchiveDialog,
@@ -47,55 +47,36 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
   const errorText = useErrorText();
   const format = useFormatter();
   const router = useRouter();
-  const [course, setCourse] = useState<CourseDetail | null>(null);
-  const [courseError, setCourseError] = useState<string | null>(null);
-  const [classes, setClasses] = useState<ClassListItem[]>([]);
-  const [classesError, setClassesError] = useState<string | null>(null);
-  const [classesLoading, setClassesLoading] = useState(true);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [view, setView] = useViewMode("course-classes");
   const [editing, setEditing] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [creating, setCreating] = useState(false);
 
-  const loadCourse = useCallback(async () => {
-    const result = await apiRequest<CourseDetail>(
-      `/api/m02/courses/${encodeURIComponent(courseId)}`,
-    );
-    if (result.ok) {
-      setCourse(result.data);
-      setCourseError(null);
-    } else setCourseError(result.code);
-  }, [courseId]);
-
-  const loadClasses = useCallback(async () => {
-    setClassesLoading(true);
-    const params = new URLSearchParams({
-      courseId,
-      includeArchived: "true",
-      sort: "createdAt",
-      limit: "24",
-    });
-    if (cursor) params.set("cursor", cursor);
-    const result = await apiRequest<Page<ClassListItem>>(
-      `/api/m02/classes?${params}`,
-    );
-    if (result.ok) {
-      setClasses(result.data.items);
-      setNextCursor(result.data.nextCursor);
-      setClassesError(null);
-    } else setClassesError(result.code);
-    setClassesLoading(false);
-  }, [courseId, cursor]);
-
-  useEffect(() => {
-    void loadCourse();
-  }, [loadCourse]);
-  useEffect(() => {
-    void loadClasses();
-  }, [loadClasses]);
+  // Cache theo URL: quay lại trang hiện dữ liệu ngay rồi làm mới ngầm.
+  const courseQuery = useApiQuery<CourseDetail>(
+    `/api/m02/courses/${encodeURIComponent(courseId)}`,
+  );
+  const course = courseQuery.data ?? null;
+  const courseError = course ? null : (courseQuery.error?.code ?? null);
+  const params = new URLSearchParams({
+    courseId,
+    includeArchived: "true",
+    sort: "createdAt",
+    limit: "24",
+  });
+  if (cursor) params.set("cursor", cursor);
+  const classesQuery = useApiQuery<Page<ClassListItem>>(
+    `/api/m02/classes?${params}`,
+  );
+  const classes = classesQuery.data?.items ?? [];
+  const nextCursor = classesQuery.data?.nextCursor ?? null;
+  const classesLoading = classesQuery.isPending;
+  const classesError = classesQuery.data
+    ? null
+    : (classesQuery.error?.code ?? null);
+  const loadCourse = () => courseQuery.refetch();
+  const loadClasses = () => classesQuery.refetch();
 
   const refresh = () => {
     void loadCourse();
@@ -268,10 +249,13 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
               {t("m02ClassroomsViewAllClasses")}
             </Link>
             {active && (
-              <Button size="sm" onClick={() => setCreating(true)}>
+              <Link
+                href={`/giaovien/lop-hoc/moi?courseId=${encodeURIComponent(course.id)}`}
+                className={buttonVariants({ size: "sm" })}
+              >
                 <Plus aria-hidden />
                 {t("m02ClassroomsCreateClassInCourse")}
-              </Button>
+              </Link>
             )}
             <ViewModeToggle mode={view} onChange={setView} />
           </div>
@@ -326,15 +310,6 @@ export function CourseDetailScreen({ courseId }: { courseId: string }) {
         onClose={() => setDeleting(false)}
         onDone={() => router.push("/giaovien/khoa-hoc")}
       />
-      {creating && (
-        <ClassCreateDialog
-          open
-          onOpenChange={setCreating}
-          courses={[course]}
-          defaultCourseId={course.id}
-          onCreated={refresh}
-        />
-      )}
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
 import { nextCode } from "../shared/codes";
 import { dbNow, withCapacityLock } from "../shared/coordinator";
 import { m02Error } from "../shared/errors";
+import { feeTermsView } from "../shared/fees";
 import { M02_EVENTS } from "../shared/events";
 import { readM02NumberSetting } from "../shared/settings";
 import { record } from "./common";
@@ -115,6 +116,8 @@ export async function getPublicClass(
         expectedEnd: classroom.expectedEnd,
         timezone: classroom.timezone,
         fee: classroom.showFee ? classroom.baseFee : null,
+        feeUnit: classroom.showFee ? classroom.feeUnit : null,
+        feePolicy: classroom.showFee ? feeTermsView(classroom).feePolicy : null,
         admission: effective,
         opensAt: classroom.admissionOpensAt,
         closesAt: classroom.admissionClosesAt,

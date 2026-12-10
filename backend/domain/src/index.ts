@@ -1,13 +1,13 @@
 import { z } from "zod";
 export * from "./m01";
 export * from "./m02";
+export * from "./m02-tuition";
 export * from "./m02-admissions";
 export * from "./m03";
 export * from "./m03-schedule";
-export const locales = ["vi", "en", "zh-CN"] as const;
-export type Locale = (typeof locales)[number];
-export type Theme = "light" | "dark" | "system";
-export type Role = "ADMIN" | "TEACHER" | "STUDENT";
+export * from "./m04";
+import { locales, type Locale, type Theme } from "./constants";
+export { locales, type Locale, type Role, type Theme } from "./constants";
 export const localeSchema = z.enum(locales);
 export function resolveTheme(preference: Theme, systemDark: boolean) {
   return preference === "system" ? (systemDark ? "dark" : "light") : preference;

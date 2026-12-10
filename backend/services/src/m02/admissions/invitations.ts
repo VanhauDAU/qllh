@@ -13,6 +13,11 @@ import {
   isInvitationLive,
   M02_LIMITS,
   type BulkOutcome,
+  resolveFeeChoice,
+  sameFeePolicy,
+  type FeeChoice,
+  type FeePolicy,
+  type FeeUnit,
   type InvitationSource,
 } from "@qllh/domain";
 import { addSeconds } from "../../m01/shared";
@@ -26,6 +31,7 @@ import {
 import { m02Error } from "../shared/errors";
 import { M02_EVENTS } from "../shared/events";
 import { assertSeatAvailable } from "../shared/occupancy";
+import { feeTermsView, jsonOrNull } from "../shared/fees";
 import { readM02NumberSetting } from "../shared/settings";
 import { ownedClass, record } from "./common";
 import { endWaitlist, waitingCount } from "./placement";
@@ -131,6 +137,14 @@ export type IssueInput = {
   feeReason?: string | null;
   waitlistBypassReason?: string | null;
   replacesId?: string | null;
+  /** Lựa chọn học phí của học viên (Q15); không gửi thì lấy mặc định của lớp. */
+  feeChoice?: unknown;
+  /**
+   * Nội bộ: chính sách thu cần giữ (phát hành lại giữ chính sách và lựa chọn
+   * của lời mời cũ). Không có thì chụp chính sách hiện tại của lớp; học phí
+   * riêng chỉ đổi số tiền, không đổi hình thức hay chính sách.
+   */
+  feeTerms?: { policy: FeePolicy; choice: FeeChoice | null };
 };
 
 /**
@@ -261,7 +275,16 @@ export async function issueInLock(
 
   const feeSnapshot =
     input.feeOverride != null ? BigInt(input.feeOverride) : classroom.baseFee;
-  if (feeSnapshot !== classroom.baseFee && !input.feeReason?.trim())
+  const classPolicy = feeTermsView(classroom).feePolicy;
+  const feePolicy = input.feeTerms?.policy ?? classPolicy;
+  const feeChoice = input.feeTerms
+    ? input.feeTerms.choice
+    : resolveFeeChoice(feePolicy, input.feeChoice);
+  if (feeChoice === undefined)
+    throw m02Error("FEE_CHOICE_INVALID", undefined, 400);
+  const feeDiffers =
+    feeSnapshot !== classroom.baseFee || !sameFeePolicy(feePolicy, classPolicy);
+  if (feeDiffers && !input.feeReason?.trim())
     throw new DomainError("VALIDATION_FAILED", undefined, 400, {
       fields: ["feeReason"],
     });
@@ -286,8 +309,10 @@ export async function issueInLock(
       userId: student?.id ?? null,
       message: input.message ?? null,
       feeSnapshot,
-      feeReason:
-        feeSnapshot !== classroom.baseFee ? input.feeReason!.trim() : null,
+      feeUnit: feePolicy.unit,
+      feePolicy,
+      feeChoice: jsonOrNull(feeChoice),
+      feeReason: feeDiffers ? input.feeReason!.trim() : null,
       waitlistBypassReason: input.waitlistBypassReason?.trim() || null,
       issuedAt: lock.now,
       expiresAt,
@@ -424,6 +449,7 @@ export async function issueClassInvitations(
                     message: input.message,
                     feeOverride: input.feeOverride,
                     feeReason: input.feeReason,
+                    feeChoice: input.feeChoice,
                     waitlistBypassReason: input.waitlistBypassReason,
                   },
                   { actorId: actor.id, requestId: actor.requestId },
@@ -666,6 +692,10 @@ export async function reissueInvitation(
               applicationId: old.applicationId,
               message: old.message,
               feeOverride: old.feeSnapshot.toString(),
+              feeTerms: (() => {
+                const terms = feeTermsView(old);
+                return { policy: terms.feePolicy, choice: terms.feeChoice };
+              })(),
               feeReason: old.feeReason ?? "REISSUE",
               replacesId: old.id,
             },
@@ -734,6 +764,9 @@ export function invitationTeacherView(
     recipientName: string | null;
     status: string;
     feeSnapshot: bigint;
+    feeUnit: FeeUnit;
+    feePolicy: Prisma.JsonValue;
+    feeChoice: Prisma.JsonValue;
     issuedAt: Date;
     expiresAt: Date;
     deliveryStatus: string;
@@ -755,6 +788,7 @@ export function invitationTeacherView(
     recipientName: row.recipientName,
     status: expired ? "EXPIRED" : row.status,
     fee: row.feeSnapshot,
+    ...feeTermsView(row),
     issuedAt: row.issuedAt,
     expiresAt: row.expiresAt,
     deliveryStatus: row.deliveryStatus,

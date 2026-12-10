@@ -143,6 +143,9 @@ export async function listNotifications(
         params: {
           className: names.get(classId) ?? null,
           count: typeof values.count === "number" ? values.count : null,
+          // M03: giờ bắt đầu buổi (ISO) để hiển thị theo múi giờ người xem.
+          startsAt:
+            typeof values.startsAt === "string" ? values.startsAt : null,
         },
         readAt: row.readAt?.toISOString() ?? null,
         createdAt: row.createdAt.toISOString(),
@@ -153,10 +156,23 @@ export async function listNotifications(
   };
 }
 
+/** M03: thông báo báo vắng/điểm danh mở đúng tab trong trang lớp của học viên. */
+function memberTab(kind: string) {
+  if (kind.startsWith("absence_")) return "?tab=bao-vang";
+  if (kind.startsWith("attendance_") || kind.startsWith("dispute_"))
+    return "?tab=chuyen-can";
+  return "";
+}
+
 /** Đường dẫn mở đối tượng nếu người xem vẫn còn quyền; null nếu không. */
 async function resolveTarget(
   actor: NotificationActor,
-  target: { targetType: string; targetId: string; workspaceId: string | null },
+  target: {
+    targetType: string;
+    targetId: string;
+    workspaceId: string | null;
+    kind: string;
+  },
 ): Promise<string | null> {
   if (actor.role === "TEACHER") {
     return teacherTransaction(
@@ -189,6 +205,55 @@ async function resolveTarget(
               select: { id: true },
             }))
               ? `/giaovien/lop-hoc/${encodeURIComponent(id)}`
+              : null;
+          // M03: buổi học → tab Lịch học của lớp; học viên → hồ sơ học viên.
+          case "Lesson": {
+            const lesson = await tx.lesson.findFirst({
+              where: { id, workspaceId },
+              select: { classId: true },
+            });
+            return lesson
+              ? `/giaovien/lop-hoc/${encodeURIComponent(lesson.classId)}?tab=lich-hoc`
+              : null;
+          }
+          // Nhắc điểm danh → mở thẳng màn điểm danh của buổi.
+          case "LessonAttendance":
+            return (await tx.lesson.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? `/giaovien/diem-danh/${encodeURIComponent(id)}`
+              : null;
+          case "Membership": {
+            const membership = await tx.membership.findFirst({
+              where: { id, workspaceId },
+              select: { studentId: true },
+            });
+            return membership
+              ? `/giaovien/hoc-vien/${encodeURIComponent(membership.studentId)}`
+              : null;
+          }
+          case "MembershipRequest":
+            return (await tx.membershipRequest.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/hoc-vien?tab=yeu-cau"
+              : null;
+          // M03: báo vắng/đối soát → tab tương ứng của màn Điểm danh.
+          case "AbsenceRequest":
+            return (await tx.absenceRequest.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/diem-danh?tab=bao-vang"
+              : null;
+          case "AttendanceDispute":
+            return (await tx.attendanceDispute.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? "/giaovien/diem-danh?tab=doi-soat"
               : null;
           default:
             return null;
@@ -223,6 +288,17 @@ async function resolveTarget(
           }))
             ? "/hocvien/lop-hoc"
             : null;
+        // M03: không đọc bảng Lesson (M03-D08) — mở Lịch học; trang lịch tự
+        // lọc buổi theo quyền qua hàm projection.
+        case "Lesson":
+          return "/hocvien/lich-hoc";
+        case "Membership":
+          return (await tx.membership.findFirst({
+            where: { id },
+            select: { id: true },
+          }))
+            ? `/hocvien/lop-hoc/${encodeURIComponent(id)}${memberTab(target.kind)}`
+            : null;
         default:
           return null;
       }
@@ -248,6 +324,7 @@ export async function readNotifications(
           targetType: true,
           targetId: true,
           workspaceId: true,
+          kind: true,
           readAt: true,
         },
       });

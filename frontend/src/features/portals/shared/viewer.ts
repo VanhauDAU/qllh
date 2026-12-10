@@ -2,7 +2,8 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { getLocale } from "next-intl/server";
 import { getM01Actor } from "@qllh/backend/m01";
-import { DomainError } from "@qllh/domain";
+import { resolvePortalAccess } from "@qllh/backend/portals/access";
+import { DomainError, type Role } from "@qllh/domain";
 import {
   createMediaDownloadUrl,
   getOwnProfile,
@@ -11,11 +12,24 @@ import {
 import { DEFAULT_TIMEZONE } from "@/lib/format";
 
 /**
+ * Actor của request hiện tại. Better Auth không bật cookie cache nên mỗi lần
+ * đọc phiên là một truy vấn DB (kèm kiểm tra bảo trì); bọc `cache` để layout,
+ * trang và `generateMetadata` dùng chung một lần đọc. Lỗi (khách, tài khoản
+ * không hoạt động…) cũng được giữ nguyên cho mọi nơi gọi.
+ */
+export const getRequestActor = cache(async () => getM01Actor(await headers()));
+
+/** Quyền vào cổng của người đang xem; dùng chung actor đã cache. */
+export const getViewerPortalAccess = cache((role: Role) =>
+  resolvePortalAccess(getRequestActor, role),
+);
+
+/**
  * Người đang xem trang: actor đã xác thực, locale và múi giờ hiển thị.
  * Dùng `cache` để khung layout và nội dung trang chỉ đọc hồ sơ một lần.
  */
 export const getViewer = cache(async () => {
-  const actor = await getM01Actor(await headers());
+  const actor = await getRequestActor();
   const [profile, locale] = await Promise.all([
     getOwnProfile(actor),
     getLocale(),

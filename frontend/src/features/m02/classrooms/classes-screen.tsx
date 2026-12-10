@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   BookOpen,
@@ -17,10 +17,11 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { cn } from "@qllh/ui/lib/utils";
+import { useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
-import { ClassCreateDialog } from "./class-create-dialog";
 import { ClassCollection, type ClassListItem } from "./class-list";
 import {
   CursorPager,
@@ -41,10 +42,7 @@ export function ClassesScreen({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [rows, setRows] = useState<Classroom[]>([]);
-  const [courses, setCourses] = useState<Course[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [qDraft, setQDraft] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -56,43 +54,28 @@ export function ClassesScreen({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [sort, setSort] = useState("createdAt");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const createTrigger = useRef<HTMLButtonElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams({ sort });
-    if (q) params.set("q", q);
-    if (status) params.set("status", status);
-    if (admission) params.set("admission", admission);
-    if (filterMode) params.set("mode", filterMode);
-    if (filterCourse) params.set("courseId", filterCourse);
-    if (from) params.set("from", from);
-    if (to) params.set("to", to);
-    if (cursor) params.set("cursor", cursor);
-    const result = await apiRequest<Page<Classroom>>(
-      `/api/m02/classes?${params}`,
-    );
-    if (result.ok) {
-      setRows(result.data.items);
-      setNextCursor(result.data.nextCursor);
-      setError(null);
-    } else setError(result.code);
-    setLoading(false);
-  }, [q, status, admission, filterMode, filterCourse, from, to, sort, cursor]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-  useEffect(() => {
-    void apiRequest<Page<Course>>("/api/m02/courses?limit=100").then(
-      (result) => {
-        if (result.ok) setCourses(result.data.items);
-      },
-    );
-  }, []);
+  const params = new URLSearchParams({ sort });
+  if (q) params.set("q", q);
+  if (status) params.set("status", status);
+  if (admission) params.set("admission", admission);
+  if (filterMode) params.set("mode", filterMode);
+  if (filterCourse) params.set("courseId", filterCourse);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  if (cursor) params.set("cursor", cursor);
+  // Cache theo URL: quay lại danh sách hiện ngay; đổi bộ lọc giữ kết quả cũ
+  // (làm mờ) trong lúc tải thay vì nháy về khung chờ.
+  const list = useApiQuery<Page<Classroom>>(`/api/m02/classes?${params}`, {
+    keepPrevious: true,
+  });
+  const rows = list.data?.items ?? [];
+  const nextCursor = list.data?.nextCursor ?? null;
+  const loading = list.isPending;
+  const error = list.data ? null : (list.error?.code ?? null);
+  const load = () => list.refetch();
+  const courses =
+    useApiQuery<Page<Course>>("/api/m02/courses?limit=100").data?.items ?? [];
 
   const hasActiveCourse = courses.some((course) => course.status === "ACTIVE");
   const advancedCount = [admission, filterMode, filterCourse, from, to].filter(
@@ -108,15 +91,27 @@ export function ClassesScreen({
         title={t("m02ClassroomsClassesTitle")}
         description={t("m02ClassroomsClassesDescription")}
         actions={
-          <Button
-            ref={createTrigger}
-            className="min-h-11 hover:bg-[var(--primary-hover)]"
-            onClick={() => setOpen(true)}
-            disabled={!hasActiveCourse}
-          >
-            <Plus aria-hidden />
-            {t("m02ClassroomsClassCreate")}
-          </Button>
+          hasActiveCourse ? (
+            <Link
+              href={
+                filterCourse
+                  ? `/giaovien/lop-hoc/moi?courseId=${encodeURIComponent(filterCourse)}`
+                  : "/giaovien/lop-hoc/moi"
+              }
+              className={cn(
+                buttonVariants(),
+                "min-h-11 hover:bg-[var(--primary-hover)]",
+              )}
+            >
+              <Plus aria-hidden />
+              {t("m02ClassroomsClassCreate")}
+            </Link>
+          ) : (
+            <Button className="min-h-11" disabled>
+              <Plus aria-hidden />
+              {t("m02ClassroomsClassCreate")}
+            </Button>
+          )
         }
       />
       {!hasActiveCourse && (
@@ -319,7 +314,14 @@ export function ClassesScreen({
           />
         </DataPanel>
       ) : (
-        <ClassCollection rows={rows} view={view} />
+        <div
+          aria-busy={list.isPlaceholderData}
+          className={
+            list.isPlaceholderData ? "opacity-60 transition-opacity" : undefined
+          }
+        >
+          <ClassCollection rows={rows} view={view} />
+        </div>
       )}
       <CursorPager
         hasPrevious={cursor !== null}
@@ -327,19 +329,6 @@ export function ClassesScreen({
         onFirst={() => setCursor(null)}
         onNext={setCursor}
       />
-      {open && (
-        <ClassCreateDialog
-          open
-          onOpenChange={(value) => {
-            setOpen(value);
-            if (!value)
-              requestAnimationFrame(() => createTrigger.current?.focus());
-          }}
-          courses={courses}
-          defaultCourseId={filterCourse}
-          onCreated={() => void load()}
-        />
-      )}
     </div>
   );
 }

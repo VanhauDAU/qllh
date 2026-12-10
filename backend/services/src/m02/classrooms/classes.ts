@@ -27,7 +27,7 @@ import {
   withCapacityLock,
   type M02Actor,
 } from "../shared";
-import type { Prisma } from "@qllh/database";
+import { Prisma } from "@qllh/database";
 
 const commandSchema = z.object({ expectedVersion: z.number().int().min(0) });
 const idSchema = z.string().min(1);
@@ -156,10 +156,13 @@ function classData(
       ? new Date(`${input.expectedEnd}T00:00:00.000Z`)
       : null,
     baseFee: BigInt(input.baseFee),
+    feeUnit: input.feeUnit,
+    feePolicy: input.feePolicy,
     timezone: input.timezone,
     plannedWeekdays: input.plannedWeekdays,
     plannedStartTime: input.plannedStartTime ?? null,
     plannedEndTime: input.plannedEndTime ?? null,
+    plannedDayTimes: input.plannedDayTimes ?? Prisma.DbNull,
     plannedSessions: input.plannedSessions ?? null,
   };
 }
@@ -590,9 +593,12 @@ export async function cloneClass(
               expectedStart: current.expectedStart,
               expectedEnd: current.expectedEnd,
               baseFee: current.baseFee,
+              feeUnit: current.feeUnit,
+              feePolicy: current.feePolicy ?? undefined,
               timezone: current.timezone,
               plannedWeekdays: current.plannedWeekdays,
               plannedStartTime: current.plannedStartTime,
+              plannedDayTimes: current.plannedDayTimes ?? Prisma.DbNull,
               plannedEndTime: current.plannedEndTime,
               plannedSessions: current.plannedSessions,
               createdById: actor.id,

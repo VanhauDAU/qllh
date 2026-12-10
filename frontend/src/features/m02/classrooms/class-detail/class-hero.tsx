@@ -29,6 +29,7 @@ import {
 } from "@qllh/ui/components/dropdown-menu";
 import { cn } from "@qllh/ui/lib/utils";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
+import { useFeeText } from "@/features/m02/admissions/admission-badge";
 import { urlHost } from "../form-logic";
 import { compactSchedule } from "../schedule-fields";
 import { MascotStage, mascotStateForStatus } from "@/features/mascot";
@@ -64,6 +65,7 @@ export function ClassHero({
   const t = useTranslations();
   const format = useFormatter();
   const locale = useLocale();
+  const feeText = useFeeText();
   const primary = PRIMARY[detail.status];
   const PrimaryIcon = primary?.icon;
   const schedule = compactSchedule(locale, detail);
@@ -121,14 +123,7 @@ export function ClassHero({
     {
       icon: Wallet,
       label: t("m02ClassroomsFee"),
-      value:
-        detail.baseFee === "0"
-          ? t("m02ClassroomsFree")
-          : format.number(Number(detail.baseFee), {
-              style: "currency",
-              currency: "VND",
-              maximumFractionDigits: 0,
-            }),
+      value: feeText(detail.baseFee, detail.feeUnit),
     },
   ];
 

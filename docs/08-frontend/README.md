@@ -19,6 +19,12 @@ Layout gốc đặt `title.template` là `%s · eduVH` (mặc định `eduVH`), 
 
 `tests/unit/page-metadata.test.ts` quét mọi `page.tsx`/`not-found.tsx` dưới `frontend/src/app` (trừ `api/`) và fail nếu thiếu `metadata`/`generateMetadata`. Chỉ trang chuyển hướng ngay (không JSX) được ghi vào danh sách miễn kèm lý do; test cũng fail nếu trang được miễn không còn là trang chuyển hướng.
 
+## Hiệu năng tải trang
+
+- Khung cổng nằm ở `layout.tsx` của nhóm `(shell)`: chuyển trang chỉ tải lại vùng nội dung (Pinky chờ trong vùng nội dung), sidebar/header đứng yên.
+- Mỗi request chỉ đọc phiên đăng nhập một lần (`getRequestActor`/`getViewerPortalAccess` trong `features/portals/shared/viewer.ts`); Better Auth không bật cookie cache nên mỗi lần đọc phiên là một truy vấn DB.
+- Component client không import barrel `@qllh/domain` chỉ để lấy hằng số: dùng `@qllh/domain/client`. Từ điển zxcvbn (vài trăm KB) chỉ nằm ở `@qllh/domain/server`.
+
 [Layout ba cổng M01](m01-layout-ba-cong.md) chốt header, điều hướng, vùng nội dung và menu theo vai trò (đã triển khai trong M01).
 
 Mascot Pinky: xem [mascot-pinky.md](mascot-pinky.md) — asset Figma, API component, animation, bảng QA `/preview/mascot`.

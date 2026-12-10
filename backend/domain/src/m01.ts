@@ -1,11 +1,5 @@
 import { z } from "zod";
-import { zxcvbn, zxcvbnOptions } from "@zxcvbn-ts/core";
-import * as common from "@zxcvbn-ts/language-common";
-
-zxcvbnOptions.setOptions({
-  dictionary: common.dictionary,
-  graphs: common.adjacencyGraphs,
-});
+import { M01_LIMITS } from "./constants";
 
 export const roles = ["ADMIN", "TEACHER", "STUDENT"] as const;
 export const userStatuses = [
@@ -26,45 +20,9 @@ export type M01Role = (typeof roles)[number];
 export type M01UserStatus = (typeof userStatuses)[number];
 export type M01WorkspaceStatus = (typeof workspaceStatuses)[number];
 
-export const M01_LIMITS = {
-  passwordMin: 12,
-  passwordMax: 24,
-  sessionsPerUser: 5,
-  sessionSeconds: 7 * 24 * 60 * 60,
-  rememberedSessionSeconds: 30 * 24 * 60 * 60,
-  activationSeconds: 72 * 60 * 60,
-  emailVerificationSeconds: 24 * 60 * 60,
-  emailChangeSeconds: 30 * 60,
-  passwordResetSeconds: 30 * 60,
-  resendCooldownSeconds: 60,
-  resendPerHour: 5,
-  resendPerDay: 10,
-  /** Lần SAI tối đa mỗi tài khoản trong cửa sổ (AT-003). */
-  signInFailures: 5,
-  signInWindowSeconds: 15 * 60,
-  /** Lần SAI tối đa mỗi IP: cao để cả lớp dùng chung mạng (quyết định 09/12/2026). */
-  signInIpFailures: 50,
-  /** Chặn dội request đăng nhập (đúng lẫn sai) từ một IP. */
-  signInIpRequests: 300,
-  // STORAGE-012: đơn vị thập phân, 1 MB = 1.000.000 byte, 1 GB = 1.000.000.000 byte.
-  workspaceStorageBytes: 5_000_000_000n,
-  avatarBytes: 5_000_000,
-  supportImageBytes: 5_000_000,
-  supportImagesPerRequest: 5,
-  slugRedirectDays: 90,
-  slugChangeCooldownDays: 30,
-  deletionWaitDays: 30,
-} as const;
+export { M01_LIMITS } from "./constants";
 
 const controlCharacter = /[\p{Cc}\p{Cf}]/u;
-const commonPasswords = new Set([
-  "123456789012",
-  "password1234",
-  "qwertyuiop12",
-  "admin123456",
-  "letmein12345",
-  "iloveyou1234",
-]);
 
 export function normalizeEmail(value: string) {
   return value.trim().toLocaleLowerCase("en-US");
@@ -80,32 +38,6 @@ export function normalizePhone(value: string, defaultCountryCode = "+84") {
 
 export function passwordLength(value: string) {
   return Array.from(value).length;
-}
-
-export function passwordWeakReason(
-  password: string,
-  identity?: { email?: string; name?: string },
-) {
-  const length = passwordLength(password);
-  if (length < M01_LIMITS.passwordMin) return "PASSWORD_TOO_SHORT";
-  if (length > M01_LIMITS.passwordMax) return "PASSWORD_TOO_LONG";
-  const folded = password.toLocaleLowerCase("en-US");
-  if (commonPasswords.has(folded)) return "PASSWORD_TOO_COMMON";
-  const emailLocal = identity?.email
-    ? normalizeEmail(identity.email).split("@")[0]
-    : undefined;
-  if (emailLocal && emailLocal.length >= 4 && folded.includes(emailLocal))
-    return "PASSWORD_CONTAINS_EMAIL";
-  const name = identity?.name
-    ?.normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .replace(/\s+/g, "")
-    .toLocaleLowerCase("en-US");
-  if (name && name.length >= 4 && folded.includes(name))
-    return "PASSWORD_CONTAINS_NAME";
-  if (zxcvbn(password, [identity?.email ?? "", identity?.name ?? ""]).score < 2)
-    return "PASSWORD_TOO_WEAK";
-  return null;
 }
 
 export const emailSchema = z
@@ -127,11 +59,6 @@ export const personNameSchema = z
   .min(2)
   .max(100)
   .refine((value) => !controlCharacter.test(value), "NAME_CONTROL_CHARACTER");
-
-export const passwordSchema = z.string().superRefine((value, context) => {
-  const reason = passwordWeakReason(value);
-  if (reason) context.addIssue({ code: "custom", message: reason, path: [] });
-});
 
 export const localeValues = ["vi", "en", "zh-CN"] as const;
 export const localePreferenceSchema = z.enum(localeValues);

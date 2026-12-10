@@ -5,8 +5,8 @@
 import {
   db,
   m02ContextTransaction,
+  Prisma,
   studentTransaction,
-  type Prisma,
 } from "@qllh/database";
 import {
   admissionFormConfigSchema,
@@ -21,9 +21,11 @@ import {
   normalizeEmail,
   openApplicationStatuses,
   toSearchText,
+  type FeeUnit,
 } from "@qllh/domain";
 import { z } from "zod";
 import { createId, jsonObject } from "../../m01/shared";
+import { feeTermsView } from "../shared/fees";
 import { nextCode } from "../shared/codes";
 import {
   dbNow,
@@ -69,6 +71,9 @@ function invitationPublicView(
     recipientName: string | null;
     message: string | null;
     feeSnapshot: bigint;
+    feeUnit: FeeUnit;
+    feePolicy: Prisma.JsonValue;
+    feeChoice: Prisma.JsonValue;
     expiresAt: Date;
     status: string;
     classroom: {
@@ -89,6 +94,7 @@ function invitationPublicView(
     recipientName: invitation.recipientName,
     message: invitation.message,
     fee: invitation.feeSnapshot,
+    ...feeTermsView(invitation),
     expiresAt: invitation.expiresAt,
     status: isInvitationLive(
       invitation.status as "PENDING",
@@ -495,6 +501,9 @@ export async function enrollInLock(
       membershipId: membership.id,
       code: await nextCode(tx, workspaceId, "HP"),
       originalFee: invitation.feeSnapshot,
+      feeUnit: invitation.feeUnit,
+      feePolicy: invitation.feePolicy ?? undefined,
+      feeChoice: invitation.feeChoice ?? Prisma.DbNull,
       feeReason: invitation.feeReason,
     },
   });
@@ -749,7 +758,15 @@ export async function listMyClasses(actor: StudentActor) {
       orderBy: { joinedAt: "desc" },
       include: {
         student: { select: { code: true } },
-        receivable: { select: { originalFee: true, code: true } },
+        receivable: {
+          select: {
+            originalFee: true,
+            feeUnit: true,
+            feePolicy: true,
+            feeChoice: true,
+            code: true,
+          },
+        },
         classroom: {
           select: {
             code: true,
@@ -772,6 +789,9 @@ export async function listMyClasses(actor: StudentActor) {
       joinedAt: row.joinedAt,
       studentCode: row.student.code,
       fee: row.receivable?.originalFee ?? null,
+      ...(row.receivable
+        ? feeTermsView(row.receivable)
+        : { feeUnit: null, feePolicy: null, feeChoice: null }),
       receivableCode: row.receivable?.code ?? null,
       classCode: row.classroom.code,
       className: row.classroom.name,

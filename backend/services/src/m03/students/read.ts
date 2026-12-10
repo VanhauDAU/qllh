@@ -1,6 +1,7 @@
 import { studentListQuery } from "@qllh/domain";
 import type { Prisma } from "@qllh/database";
 import { teacherTransaction, type M02Actor } from "../../m02/shared/context";
+import { feeTermsView } from "../../m02/shared/fees";
 import { m03Error } from "../shared/errors";
 
 const studentInclude = {
@@ -24,7 +25,15 @@ const studentInclude = {
           status: true,
         },
       },
-      receivable: { select: { originalFee: true, currency: true } },
+      receivable: {
+        select: {
+          originalFee: true,
+          feeUnit: true,
+          feePolicy: true,
+          feeChoice: true,
+          currency: true,
+        },
+      },
       changes: { orderBy: [{ effectiveAt: "asc" }, { recordedAt: "asc" }] },
     },
   },
@@ -57,6 +66,11 @@ function summary(
       fee: m.receivable
         ? {
             originalFee: String(m.receivable.originalFee),
+            ...(({ feeUnit, feePolicy, feeChoice }) => ({
+              unit: feeUnit,
+              policy: feePolicy,
+              choice: feeChoice,
+            }))(feeTermsView(m.receivable)),
             currency: m.receivable.currency,
           }
         : null,

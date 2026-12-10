@@ -22,10 +22,20 @@ export type ReopenContext = Omit<CompletionContext, "mode"> & {
   reason: string;
 };
 
+export type CompletionPreviewContext = Pick<
+  CompletionContext,
+  "tx" | "workspaceId" | "classId" | "now"
+>;
+
 export type CompletionEffect = {
   key: string;
   onComplete(context: CompletionContext): Promise<void>;
   onReopen?(context: ReopenContext): Promise<void>;
+  /**
+   * Cảnh báo không chặn cho `completion-preview` (chỉ đọc): số đếm theo khóa,
+   * ví dụ M03 trả số buổi tương lai sẽ bị hủy (thiết kế M03 mục 8.13).
+   */
+  preview?(context: CompletionPreviewContext): Promise<Record<string, number>>;
 };
 
 const effects = new Map<string, CompletionEffect>();
@@ -45,6 +55,22 @@ export async function runCompletionEffects(context: CompletionContext) {
 
 export async function runReopenEffects(context: ReopenContext) {
   for (const effect of effects.values()) await effect.onReopen?.(context);
+}
+
+/** Gộp cảnh báo của mọi hiệu ứng; khóa trùng giữa hai hiệu ứng là lỗi lập trình. */
+export async function previewCompletionEffects(
+  context: CompletionPreviewContext,
+) {
+  const warnings: Record<string, number> = {};
+  for (const effect of effects.values()) {
+    const part = (await effect.preview?.(context)) ?? {};
+    for (const [key, value] of Object.entries(part)) {
+      if (key in warnings)
+        throw new Error(`DUPLICATE_COMPLETION_WARNING:${key}`);
+      warnings[key] = value;
+    }
+  }
+  return warnings;
 }
 
 export function completionEffectKeys() {

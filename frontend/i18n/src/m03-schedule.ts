@@ -64,6 +64,82 @@ export const m03Schedule = {
     m03ScheduleEnds: "Kết thúc",
     m03ScheduleEndCount: "Sau số buổi",
     m03ScheduleEndUntil: "Vào ngày",
+    m03ScheduleNextWeekLabel: "Tuần sau",
+    m03ScheduleLastWeek: "Tuần trước",
+    m03ScheduleWeeksAhead: "{count} tuần sau",
+    m03ScheduleWeeksAgo: "{count} tuần trước",
+    m03ScheduleJumpTo: "Chọn ngày để chuyển tuần",
+    m03ScheduleToday: "Hôm nay",
+    m03ScheduleNotify_lessons_published:
+      "Lớp {className} vừa công bố {count} buổi học mới.",
+    m03ScheduleNotify_lesson_rescheduled:
+      "Lớp {className} đổi giờ {count} buổi. Buổi gần nhất: {time}.",
+    m03ScheduleNotify_lesson_cancelled:
+      "Buổi học lớp {className} lúc {time} đã bị hủy.",
+    m03ScheduleNotify_lesson_restored:
+      "Buổi học lớp {className} lúc {time} được khôi phục, học như lịch cũ.",
+    m03ScheduleNotify_lesson_reminder:
+      "Nhắc lịch: lớp {className} học lúc {time}.",
+    m03ScheduleNotify_lesson_starting_soon:
+      "Lớp {className} sắp bắt đầu lúc {time}.",
+    m03ScheduleNotify_lesson_link_missing:
+      "Buổi lớp {className} lúc {time} chưa có link học trực tuyến.",
+    m03ScheduleNotify_lesson_location_missing:
+      "Buổi lớp {className} lúc {time} chưa có địa điểm học.",
+    m03ScheduleNotify_membership_paused: "Bạn đang tạm nghỉ lớp {className}.",
+    m03ScheduleNotify_membership_returned:
+      "Bạn đã quay lại học lớp {className}.",
+    m03ScheduleNotify_membership_withdrawn: "Bạn đã thôi học lớp {className}.",
+    m03ScheduleNotify_request_submitted_pause:
+      "Một học viên lớp {className} xin tạm nghỉ.",
+    m03ScheduleNotify_request_submitted_return:
+      "Một học viên lớp {className} xin quay lại học.",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "Một học viên lớp {className} xin thôi học.",
+    m03ScheduleNotify_request_approved_pause:
+      "Yêu cầu tạm nghỉ lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_approved_return:
+      "Yêu cầu quay lại lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_approved_withdraw:
+      "Yêu cầu thôi học lớp {className} đã được duyệt.",
+    m03ScheduleNotify_request_rejected_pause:
+      "Yêu cầu tạm nghỉ lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_request_rejected_return:
+      "Yêu cầu quay lại lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "Yêu cầu thôi học lớp {className} chưa được chấp nhận.",
+    m03ScheduleNotify_seat_released:
+      "Lớp {className} vừa trống một chỗ và đang có người chờ.",
+    m03ScheduleNotify_pause_long:
+      "Một học viên lớp {className} đã tạm nghỉ {count} ngày.",
+    m03ScheduleLessonDetail: "Chi tiết buổi",
+    m03ScheduleMinutes: "{count} phút",
+    m03ScheduleCancelledBecause: "Đã hủy: {reason}",
+    m03ScheduleCancelExplain:
+      "Hủy buổi = tạm ngưng buổi này: học viên được báo, buổi vẫn giữ trong lịch. Sau đó có thể khôi phục hoặc tạo buổi bù.",
+    m03ScheduleDeleteExplain:
+      "Buổi nháp chưa công bố, xóa sẽ không báo học viên.",
+    m03SchedulePeriodMorning: "Sáng",
+    m03SchedulePeriodAfternoon: "Chiều",
+    m03SchedulePeriodEvening: "Tối",
+    m03ScheduleView: "Kiểu xem",
+    m03ScheduleViewWeek: "Tuần",
+    m03ScheduleViewList: "Danh sách",
+    m03ScheduleLive: "Đang học",
+    m03ScheduleLiveNow: "Đang diễn ra",
+    m03ScheduleNextLesson: "Buổi tiếp theo",
+    m03ScheduleEndsIn: "Kết thúc {time}",
+    m03ScheduleCourse: "Khóa học",
+    m03ScheduleClass: "Lớp",
+    m03ScheduleAllCourses: "Tất cả khóa",
+    m03ScheduleStatus: "Trạng thái",
+    m03ScheduleAllStatuses: "Tất cả trạng thái",
+    m03ScheduleClearFilters: "Xóa lọc",
+    m03ScheduleWeekSummary:
+      "{count, plural, =0 {Không có buổi nào} other {# buổi}} · {hours} giờ học trong tuần",
+    m03ScheduleNoMatch: "Không có buổi phù hợp bộ lọc",
+    m03ScheduleNoMatchHint: "Thử chọn khóa, lớp hoặc trạng thái khác.",
+    m03ScheduleJoinOpensAt: "Nút vào lớp mở trước giờ học {minutes} phút.",
     m03ScheduleRepeat: "Lặp lại",
     m03ScheduleEveryWeeks:
       "{count, plural, =1 {Mỗi tuần} other {Cách # tuần một lần}}",
@@ -135,7 +211,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "Lớp đã được tạo. Lịch học cần bạn xem lại trước khi tạo buổi.",
     m03ScheduleTeacherHint:
-      "Mọi buổi dạy trong tuần của các lớp. Thao tác trên từng buổi tại tab Lịch học của lớp.",
+      "Mọi buổi dạy trong tuần của các lớp. Bấm vào một buổi để xem chi tiết, sửa, đánh dấu đã dạy hoặc hủy buổi.",
     m03ScheduleWeekOf: "Tuần {from} – {to}",
     m03SchedulePrevWeek: "Tuần trước",
     m03ScheduleNextWeek: "Tuần sau",
@@ -147,7 +223,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "Mở phòng học",
     m03ScheduleHolidays: "Ngày nghỉ",
     m03ScheduleHolidaysHint:
-      "Ngày nghỉ được bỏ qua khi tạo lịch lặp. Ngày nghỉ hệ thống do quản trị viên đặt.",
+      "Ngày nghỉ được bỏ qua khi tạo lịch lặp và được đánh dấu trên lịch; buổi đã có không tự hủy. Ngày nghỉ hệ thống do quản trị viên đặt.",
     m03ScheduleHolidaysEmpty: "Chưa có ngày nghỉ trong năm này.",
     m03ScheduleHolidaySystem: "Hệ thống",
     m03ScheduleHolidayName: "Tên ngày nghỉ",
@@ -155,6 +231,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "Đã thêm ngày nghỉ.",
     m03ScheduleHolidayDelete: "Xóa ngày nghỉ {name}",
     m03ScheduleYear: "Năm",
+    m03ScheduleHolidayTag: "Nghỉ: {name}",
+    m03ScheduleOnHoliday: "Trùng ngày nghỉ",
+    m03ScheduleOnHolidayTitle: "Ngày nghỉ: {name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, other {Có # buổi đã lên lịch rơi vào ngày nghỉ. Buổi học không tự hủy — hãy hủy hoặc dời nếu lớp nghỉ.}}",
+    m03ScheduleLessonOnHoliday:
+      "Ngày này là ngày nghỉ ({name}). Bạn vẫn tạo/lưu được nếu lớp vẫn học.",
+    m03ScheduleHolidaysAdminTitle: "Ngày nghỉ hệ thống",
+    m03ScheduleHolidaysAdminHint:
+      "Áp dụng cho mọi workspace: được bỏ qua khi tạo lịch lặp và được đánh dấu trên lịch của giáo viên. Không tự hủy buổi đã có.",
     m03ScheduleStudentTitle: "Lịch học của lớp",
     m03ScheduleStudentHint:
       "Các buổi học của bạn trong tuần. Nút Vào lớp mở trước giờ học ít phút.",
@@ -177,6 +263,25 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "Lớp học hiện không hoạt động.",
     m03ScheduleLobbyAccountInactive: "Tài khoản của bạn hiện không hoạt động.",
     m03ScheduleBackToSchedule: "Về lịch học",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, other {# buổi sắp tới đã công bố sẽ bị hủy và học viên được báo.}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, other {# buổi nháp sắp tới sẽ bị xóa.}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, other {# buổi đã diễn ra chưa được điểm danh.}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, other {# buổi đã qua chưa đánh dấu hoàn thành.}}",
+    m03ScheduleTakeAttendance: "Điểm danh",
+    m03ScheduleAttendanceNotYet: "Điểm danh mở khi buổi học bắt đầu.",
+    m03ScheduleNote: "Ghi chú riêng",
+    m03ScheduleNoteHint:
+      "Chỉ giáo viên trong lớp thấy. Học viên không thấy ghi chú này.",
+    m03ScheduleNotePlaceholder: "Ví dụ: nhắc lại bài 3, mang tài liệu in…",
+    m03ScheduleNoteSave: "Lưu ghi chú",
+    m03ScheduleNoteSaved: "Đã lưu ghi chú",
+    m03ScheduleNoteStale:
+      "Ghi chú vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
+    m03ScheduleNoteCount: "{count}/{max} ký tự",
   },
   en: {
     m03ScheduleLessons: "Lessons",
@@ -241,6 +346,83 @@ export const m03Schedule = {
     m03ScheduleEnds: "Ends",
     m03ScheduleEndCount: "After lessons",
     m03ScheduleEndUntil: "On date",
+    m03ScheduleNextWeekLabel: "Next week",
+    m03ScheduleLastWeek: "Last week",
+    m03ScheduleWeeksAhead: "In {count} weeks",
+    m03ScheduleWeeksAgo: "{count} weeks ago",
+    m03ScheduleJumpTo: "Pick a date to jump to its week",
+    m03ScheduleToday: "Today",
+    m03ScheduleNotify_lessons_published:
+      "{className} published {count, plural, one {# new lesson} other {# new lessons}}.",
+    m03ScheduleNotify_lesson_rescheduled:
+      "{className} moved {count, plural, one {# lesson} other {# lessons}}. Next: {time}.",
+    m03ScheduleNotify_lesson_cancelled:
+      "The {className} lesson at {time} was cancelled.",
+    m03ScheduleNotify_lesson_restored:
+      "The {className} lesson at {time} is back on schedule.",
+    m03ScheduleNotify_lesson_reminder:
+      "Reminder: {className} has a lesson at {time}.",
+    m03ScheduleNotify_lesson_starting_soon:
+      "{className} starts soon, at {time}.",
+    m03ScheduleNotify_lesson_link_missing:
+      "The {className} lesson at {time} has no online link yet.",
+    m03ScheduleNotify_lesson_location_missing:
+      "The {className} lesson at {time} has no location yet.",
+    m03ScheduleNotify_membership_paused: "You are on a break from {className}.",
+    m03ScheduleNotify_membership_returned: "You are back in {className}.",
+    m03ScheduleNotify_membership_withdrawn:
+      "You have withdrawn from {className}.",
+    m03ScheduleNotify_request_submitted_pause:
+      "A student in {className} asked for a break.",
+    m03ScheduleNotify_request_submitted_return:
+      "A student in {className} asked to come back.",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "A student in {className} asked to withdraw.",
+    m03ScheduleNotify_request_approved_pause:
+      "Your break request for {className} was approved.",
+    m03ScheduleNotify_request_approved_return:
+      "Your return request for {className} was approved.",
+    m03ScheduleNotify_request_approved_withdraw:
+      "Your withdrawal request for {className} was approved.",
+    m03ScheduleNotify_request_rejected_pause:
+      "Your break request for {className} was not accepted.",
+    m03ScheduleNotify_request_rejected_return:
+      "Your return request for {className} was not accepted.",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "Your withdrawal request for {className} was not accepted.",
+    m03ScheduleNotify_seat_released:
+      "A seat opened in {className} and people are waiting.",
+    m03ScheduleNotify_pause_long:
+      "A student in {className} has been on a break for {count} days.",
+    m03ScheduleLessonDetail: "Lesson details",
+    m03ScheduleMinutes: "{count} min",
+    m03ScheduleCancelledBecause: "Cancelled: {reason}",
+    m03ScheduleCancelExplain:
+      "Cancelling suspends this lesson: students are notified and it stays on the calendar. You can restore it or add a make-up lesson later.",
+    m03ScheduleDeleteExplain:
+      "This draft was never published; deleting it won't notify students.",
+    m03SchedulePeriodMorning: "Morning",
+    m03SchedulePeriodAfternoon: "Afternoon",
+    m03SchedulePeriodEvening: "Evening",
+    m03ScheduleView: "View",
+    m03ScheduleViewWeek: "Week",
+    m03ScheduleViewList: "List",
+    m03ScheduleLive: "Live",
+    m03ScheduleLiveNow: "Happening now",
+    m03ScheduleNextLesson: "Next lesson",
+    m03ScheduleEndsIn: "Ends {time}",
+    m03ScheduleCourse: "Course",
+    m03ScheduleClass: "Class",
+    m03ScheduleAllCourses: "All courses",
+    m03ScheduleStatus: "Status",
+    m03ScheduleAllStatuses: "All statuses",
+    m03ScheduleClearFilters: "Clear filters",
+    m03ScheduleWeekSummary:
+      "{count, plural, =0 {No lessons} one {# lesson} other {# lessons}} · {hours} hours this week",
+    m03ScheduleNoMatch: "No lessons match the filters",
+    m03ScheduleNoMatchHint: "Try another course, class or status.",
+    m03ScheduleJoinOpensAt:
+      "The join button opens {minutes} minutes before class.",
     m03ScheduleRepeat: "Repeat",
     m03ScheduleEveryWeeks:
       "{count, plural, =1 {Every week} other {Every # weeks}}",
@@ -312,7 +494,7 @@ export const m03Schedule = {
     m03SchedulePlanNeedsReview:
       "The class was created. Please review the schedule before lessons are created.",
     m03ScheduleTeacherHint:
-      "All lessons of your classes this week. Manage each lesson in the class Schedule tab.",
+      "All lessons across your classes this week. Click a lesson to view, edit, mark as taught or cancel it.",
     m03ScheduleWeekOf: "Week {from} – {to}",
     m03SchedulePrevWeek: "Previous week",
     m03ScheduleNextWeek: "Next week",
@@ -325,7 +507,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "Open room",
     m03ScheduleHolidays: "Holidays",
     m03ScheduleHolidaysHint:
-      "Holidays are skipped when creating weekly schedules. System holidays are set by administrators.",
+      "Holidays are skipped when creating weekly schedules and marked on the calendar; existing lessons are not cancelled. System holidays are set by administrators.",
     m03ScheduleHolidaysEmpty: "No holidays in this year.",
     m03ScheduleHolidaySystem: "System",
     m03ScheduleHolidayName: "Holiday name",
@@ -333,6 +515,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "Holiday added.",
     m03ScheduleHolidayDelete: "Delete holiday {name}",
     m03ScheduleYear: "Year",
+    m03ScheduleHolidayTag: "Holiday: {name}",
+    m03ScheduleOnHoliday: "On a holiday",
+    m03ScheduleOnHolidayTitle: "Holiday: {name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, one {# scheduled lesson falls on a holiday. Lessons are not cancelled automatically — cancel or move it if the class is off.} other {# scheduled lessons fall on a holiday. Lessons are not cancelled automatically — cancel or move them if the class is off.}}",
+    m03ScheduleLessonOnHoliday:
+      "This date is a holiday ({name}). You can still save if the class meets.",
+    m03ScheduleHolidaysAdminTitle: "System holidays",
+    m03ScheduleHolidaysAdminHint:
+      "Apply to every workspace: skipped when creating weekly schedules and marked on teachers' calendars. Existing lessons are not cancelled.",
     m03ScheduleStudentTitle: "Class schedule",
     m03ScheduleStudentHint:
       "Your lessons this week. The Join button opens a few minutes before class.",
@@ -356,6 +548,25 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "This class is not active.",
     m03ScheduleLobbyAccountInactive: "Your account is not active.",
     m03ScheduleBackToSchedule: "Back to schedule",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, one {# upcoming published lesson will be cancelled and students notified.} other {# upcoming published lessons will be cancelled and students notified.}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, one {# upcoming draft lesson will be deleted.} other {# upcoming draft lessons will be deleted.}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, one {# past lesson has no attendance yet.} other {# past lessons have no attendance yet.}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, one {# past lesson is not marked as taught.} other {# past lessons are not marked as taught.}}",
+    m03ScheduleTakeAttendance: "Take attendance",
+    m03ScheduleAttendanceNotYet: "Attendance opens when the lesson starts.",
+    m03ScheduleNote: "Private note",
+    m03ScheduleNoteHint:
+      "Only teachers of this class can see it. Students cannot.",
+    m03ScheduleNotePlaceholder: "E.g. revise unit 3, bring printed handouts…",
+    m03ScheduleNoteSave: "Save note",
+    m03ScheduleNoteSaved: "Note saved",
+    m03ScheduleNoteStale:
+      "The note was changed elsewhere. The latest version has been loaded.",
+    m03ScheduleNoteCount: "{count}/{max} characters",
   },
   "zh-CN": {
     m03ScheduleLessons: "课次",
@@ -414,6 +625,74 @@ export const m03Schedule = {
     m03ScheduleEnds: "结束方式",
     m03ScheduleEndCount: "按课次数",
     m03ScheduleEndUntil: "按日期",
+    m03ScheduleNextWeekLabel: "下周",
+    m03ScheduleLastWeek: "上周",
+    m03ScheduleWeeksAhead: "{count} 周后",
+    m03ScheduleWeeksAgo: "{count} 周前",
+    m03ScheduleJumpTo: "选择日期跳转到该周",
+    m03ScheduleToday: "今天",
+    m03ScheduleNotify_lessons_published: "{className} 发布了 {count} 节新课。",
+    m03ScheduleNotify_lesson_rescheduled:
+      "{className} 调整了 {count} 节课的时间，最近一节：{time}。",
+    m03ScheduleNotify_lesson_cancelled: "{className} 在 {time} 的课已取消。",
+    m03ScheduleNotify_lesson_restored:
+      "{className} 在 {time} 的课已恢复，按原时间上课。",
+    m03ScheduleNotify_lesson_reminder:
+      "上课提醒：{className} 将于 {time} 上课。",
+    m03ScheduleNotify_lesson_starting_soon: "{className} 即将于 {time} 开始。",
+    m03ScheduleNotify_lesson_link_missing:
+      "{className} 在 {time} 的课尚未设置线上链接。",
+    m03ScheduleNotify_lesson_location_missing:
+      "{className} 在 {time} 的课尚未设置上课地点。",
+    m03ScheduleNotify_membership_paused: "您已暂停 {className} 的课程。",
+    m03ScheduleNotify_membership_returned: "您已恢复 {className} 的课程。",
+    m03ScheduleNotify_membership_withdrawn: "您已退出 {className}。",
+    m03ScheduleNotify_request_submitted_pause:
+      "{className} 有学员申请暂停上课。",
+    m03ScheduleNotify_request_submitted_return: "{className} 有学员申请复课。",
+    m03ScheduleNotify_request_submitted_withdraw:
+      "{className} 有学员申请退课。",
+    m03ScheduleNotify_request_approved_pause:
+      "您在 {className} 的暂停申请已通过。",
+    m03ScheduleNotify_request_approved_return:
+      "您在 {className} 的复课申请已通过。",
+    m03ScheduleNotify_request_approved_withdraw:
+      "您在 {className} 的退课申请已通过。",
+    m03ScheduleNotify_request_rejected_pause:
+      "您在 {className} 的暂停申请未通过。",
+    m03ScheduleNotify_request_rejected_return:
+      "您在 {className} 的复课申请未通过。",
+    m03ScheduleNotify_request_rejected_withdraw:
+      "您在 {className} 的退课申请未通过。",
+    m03ScheduleNotify_seat_released: "{className} 有空位，且有学员在候补。",
+    m03ScheduleNotify_pause_long: "{className} 有学员已暂停 {count} 天。",
+    m03ScheduleLessonDetail: "课次详情",
+    m03ScheduleMinutes: "{count} 分钟",
+    m03ScheduleCancelledBecause: "已取消：{reason}",
+    m03ScheduleCancelExplain:
+      "取消即暂停本节课：学员会收到通知，课次仍保留在课表中，之后可以恢复或安排补课。",
+    m03ScheduleDeleteExplain: "草稿尚未发布，删除不会通知学员。",
+    m03SchedulePeriodMorning: "上午",
+    m03SchedulePeriodAfternoon: "下午",
+    m03SchedulePeriodEvening: "晚上",
+    m03ScheduleView: "视图",
+    m03ScheduleViewWeek: "周",
+    m03ScheduleViewList: "列表",
+    m03ScheduleLive: "进行中",
+    m03ScheduleLiveNow: "正在上课",
+    m03ScheduleNextLesson: "下一节课",
+    m03ScheduleEndsIn: "{time}结束",
+    m03ScheduleCourse: "课程",
+    m03ScheduleClass: "班级",
+    m03ScheduleAllCourses: "全部课程",
+    m03ScheduleStatus: "状态",
+    m03ScheduleAllStatuses: "全部状态",
+    m03ScheduleClearFilters: "清除筛选",
+    m03ScheduleWeekSummary:
+      "{count, plural, =0 {没有课次} other {# 节课}} · 本周 {hours} 小时",
+    m03ScheduleNoMatch: "没有符合筛选条件的课次",
+    m03ScheduleNoMatchHint: "试试其他课程、班级或状态。",
+    m03ScheduleJoinOpensAt: "上课前 {minutes} 分钟开放进入按钮。",
     m03ScheduleRepeat: "重复",
     m03ScheduleEveryWeeks: "{count, plural, =1 {每周} other {每 # 周一次}}",
     m03SchedulePastStart:
@@ -474,7 +753,7 @@ export const m03Schedule = {
       "{count, plural, other {已按计划课表创建 # 节草稿课。}}",
     m03SchedulePlanNeedsReview: "班级已创建。请先检查课表再创建课次。",
     m03ScheduleTeacherHint:
-      "本周所有班级的课次。请在班级的“课表”标签中管理每节课。",
+      "本周所有班级的课次。点击课次可查看详情、修改、标记已上或取消。",
     m03ScheduleWeekOf: "{from} – {to} 周",
     m03SchedulePrevWeek: "上一周",
     m03ScheduleNextWeek: "下一周",
@@ -486,7 +765,7 @@ export const m03Schedule = {
     m03ScheduleOpenRoom: "打开教室",
     m03ScheduleHolidays: "节假日",
     m03ScheduleHolidaysHint:
-      "创建每周课表时会跳过节假日。系统节假日由管理员设置。",
+      "创建每周课表时会跳过节假日，并在课表上标注；已有课程不会自动取消。系统节假日由管理员设置。",
     m03ScheduleHolidaysEmpty: "该年度暂无节假日。",
     m03ScheduleHolidaySystem: "系统",
     m03ScheduleHolidayName: "节假日名称",
@@ -494,6 +773,16 @@ export const m03Schedule = {
     m03ScheduleHolidayAdded: "已添加节假日。",
     m03ScheduleHolidayDelete: "删除节假日 {name}",
     m03ScheduleYear: "年份",
+    m03ScheduleHolidayTag: "休：{name}",
+    m03ScheduleOnHoliday: "逢节假日",
+    m03ScheduleOnHolidayTitle: "节假日：{name}",
+    m03ScheduleHolidayLessons:
+      "{count, plural, other {有 # 节已排课程落在节假日。课程不会自动取消——如班级放假，请取消或调整。}}",
+    m03ScheduleLessonOnHoliday:
+      "该日期是节假日（{name}）。如班级照常上课，仍可保存。",
+    m03ScheduleHolidaysAdminTitle: "系统节假日",
+    m03ScheduleHolidaysAdminHint:
+      "适用于所有工作区：创建每周课表时跳过，并在教师课表上标注。不会自动取消已有课程。",
     m03ScheduleStudentTitle: "班级课表",
     m03ScheduleStudentHint:
       "您本周的课次。“进入课堂”按钮会在上课前几分钟开放。",
@@ -513,5 +802,22 @@ export const m03Schedule = {
     m03ScheduleLobbyClassInactive: "该班级当前未开课。",
     m03ScheduleLobbyAccountInactive: "您的账号当前不可用。",
     m03ScheduleBackToSchedule: "返回课表",
+    m03CompletionWarn_lessonsToCancel:
+      "{count, plural, other {# 节已发布的后续课次将被取消，并通知学员。}}",
+    m03CompletionWarn_draftsToRemove:
+      "{count, plural, other {# 节后续草稿课次将被删除。}}",
+    m03CompletionWarn_lessonsWithoutAttendance:
+      "{count, plural, other {# 节已上过的课次尚未点名。}}",
+    m03CompletionWarn_lessonsNotCompleted:
+      "{count, plural, other {# 节已过去的课次尚未标记为已上课。}}",
+    m03ScheduleTakeAttendance: "点名",
+    m03ScheduleAttendanceNotYet: "课次开始后才能点名。",
+    m03ScheduleNote: "私人备注",
+    m03ScheduleNoteHint: "仅本班老师可见，学员看不到。",
+    m03ScheduleNotePlaceholder: "例如：复习第 3 课，带打印资料…",
+    m03ScheduleNoteSave: "保存备注",
+    m03ScheduleNoteSaved: "备注已保存",
+    m03ScheduleNoteStale: "备注已在其他地方被修改，已载入最新版本。",
+    m03ScheduleNoteCount: "{count}/{max} 个字符",
   },
 } as const;

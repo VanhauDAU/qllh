@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Bell } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -21,7 +21,12 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 type NotificationItem = {
   id: string;
   kind: string;
-  params: { className: string | null; count: number | null };
+  params: {
+    className: string | null;
+    count: number | null;
+    /** M03: giờ bắt đầu buổi (ISO), hiển thị theo múi giờ người xem. */
+    startsAt?: string | null;
+  };
   readAt: string | null;
   createdAt: string;
 };
@@ -45,6 +50,46 @@ const KNOWN_KINDS = new Set([
   "waitlist_stale",
 ]);
 
+/** Loại thông báo M03 (lịch học, học viên) — chuỗi `m03ScheduleNotify_*`. */
+const M03_KINDS = new Set([
+  "lessons_published",
+  "lesson_rescheduled",
+  "lesson_cancelled",
+  "lesson_restored",
+  "lesson_reminder",
+  "lesson_starting_soon",
+  "lesson_link_missing",
+  "lesson_location_missing",
+  "membership_paused",
+  "membership_returned",
+  "membership_withdrawn",
+  ...["submitted", "approved", "rejected"].flatMap((step) =>
+    ["pause", "return", "withdraw"].map((kind) => `request_${step}_${kind}`),
+  ),
+  "seat_released",
+  "pause_long",
+]);
+
+/** Loại thông báo M03 báo vắng/điểm danh/đối soát — chuỗi `m03AttendanceNotify_*`. */
+const M03_ATTENDANCE_KINDS = new Set([
+  "absence_submitted",
+  "absence_edited",
+  "absence_withdrawn",
+  "absence_needs_reconfirm",
+  "absence_reconfirm",
+  "absence_approved",
+  "absence_rejected",
+  "attendance_recorded",
+  "attendance_corrected",
+  "attendance_voided",
+  "dispute_opened",
+  "dispute_withdrawn",
+  "dispute_resolved_changed",
+  "dispute_resolved_unchanged",
+  "attendance_due",
+  "attendance_warning",
+]);
+
 const POLL_MS = 60_000;
 
 /**
@@ -55,6 +100,8 @@ const POLL_MS = 60_000;
 export function NotificationBell() {
   const t = useTranslations();
   const format = useFormatter();
+  // Mốc "bây giờ" chung, cập nhật mỗi phút để "x phút trước" không bị đứng yên.
+  const now = useNow({ updateInterval: 60_000 });
   const errorText = useErrorText();
   const router = useRouter();
   const [page, setPage] = useState<NotificationPage | null>(null);
@@ -89,7 +136,20 @@ export function NotificationBell() {
     const values = {
       className: item.params.className ?? t("m02AdmissionsNotifyUnknownClass"),
       count: item.params.count ?? 0,
+      time: item.params.startsAt
+        ? format.dateTime(new Date(item.params.startsAt), {
+            weekday: "short",
+            day: "numeric",
+            month: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          })
+        : "",
     };
+    if (M03_KINDS.has(item.kind))
+      return t(`m03ScheduleNotify_${item.kind}`, values);
+    if (M03_ATTENDANCE_KINDS.has(item.kind))
+      return t(`m03AttendanceNotify_${item.kind}`, values);
     return KNOWN_KINDS.has(item.kind)
       ? t(`m02AdmissionsNotify_${item.kind}`, values)
       : t("m02AdmissionsNotifyGeneric");
@@ -209,7 +269,7 @@ export function NotificationBell() {
                     dateTime={item.createdAt}
                     className="text-xs text-muted-foreground"
                   >
-                    {format.relativeTime(new Date(item.createdAt))}
+                    {format.relativeTime(new Date(item.createdAt), now)}
                   </time>
                 </span>
               </DropdownMenuItem>

@@ -17,7 +17,7 @@ import type { SearchParams } from "@/features/portals/admin/types";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { FilterBar } from "@/features/portals/shared/filter-bar";
 import { getViewer } from "@/features/portals/shared/viewer";
-import { AdmissionBadge, formatFee } from "../admission-badge";
+import { AdmissionBadge, feeText } from "../admission-badge";
 import { InvitationActions } from "./invitation-actions";
 import { ADMISSIONS_PATH, admissionsHref } from "./routes";
 import { WaitlistPanel } from "./waitlist-panel";
@@ -120,7 +120,9 @@ export async function InvitationsTab({
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {row.classCode} · {row.className}
-                  <div className="text-xs">{formatFee(row.fee, locale)}</div>
+                  <div className="text-xs">
+                    {feeText(t, locale, row.fee, row.feeUnit)}
+                  </div>
                 </TableCell>
                 <TableCell>
                   <AdmissionBadge kind="Invitation" status={row.status} />

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   CalendarDays,
@@ -35,12 +36,20 @@ import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
-import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
+import type { FeeChoice, FeePolicy, FeeUnit } from "@qllh/domain/client";
+import { feeChoiceText } from "@/features/m02/tuition/summary";
+import {
+  AdmissionBadge,
+  useFeeText,
+} from "@/features/m02/admissions/admission-badge";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { CorrectionDialog } from "./correction-dialog";
+import { StudentAttendanceTab } from "../attendance/student-attendance-tab";
+import { ClipboardCheck } from "lucide-react";
 
 export type Member = {
   id: string;
@@ -52,7 +61,13 @@ export type Member = {
   joinedAt: string;
   endedAt: string | null;
   version: number;
-  fee: { originalFee: string; currency: string } | null;
+  fee: {
+    originalFee: string;
+    unit: FeeUnit;
+    policy: FeePolicy;
+    choice: FeeChoice | null;
+    currency: string;
+  } | null;
   changes: {
     id: string;
     fromStatus: string | null;
@@ -87,17 +102,14 @@ const isCurrent = (m: Member) => m.status === "ACTIVE" || m.status === "PAUSED";
  * đích — Tổng quan (lớp đang học + thao tác), Các lớp (cả lớp cũ),
  * Lịch sử (thay đổi trạng thái, sửa sai), Ghi chú riêng.
  */
-export function StudentDetailScreen({
-  studentId,
-  tab,
-}: {
-  studentId: string;
-  tab?: string;
-}) {
+export function StudentDetailScreen({ studentId }: { studentId: string }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [student, setStudent] = useState<Student | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Tab đọc từ URL phía client: đổi tab tức thì, không gọi lại máy chủ.
+  const tab = useSearchParams().get("tab") ?? undefined;
+  const studentQuery = useApiQuery<Student>(`/api/m03/students/${studentId}`);
+  const student = studentQuery.data ?? null;
+  const error = student ? null : (studentQuery.error?.code ?? null);
   const [action, setAction] = useState<{
     member: Member;
     kind: MemberAction;
@@ -107,17 +119,7 @@ export function StudentDetailScreen({
     change: Member["changes"][number];
   } | null>(null);
 
-  const load = useCallback(async () => {
-    const result = await apiRequest<Student>(`/api/m03/students/${studentId}`);
-    if (result.ok) {
-      setStudent(result.data);
-      setError(null);
-    } else setError(result.code);
-  }, [studentId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const load = () => studentQuery.refetch();
 
   const back = (
     <BackButton
@@ -163,6 +165,7 @@ export function StudentDetailScreen({
       icon: History,
       ...(changeCount ? { badge: String(changeCount) } : {}),
     },
+    { id: "diem-danh", label: t("m03AttendanceTitle"), icon: ClipboardCheck },
     { id: "ghi-chu", label: t("m03StudentsNotes"), icon: NotebookPen },
   ];
   const active = pickTab(tabs, tab);
@@ -178,6 +181,7 @@ export function StudentDetailScreen({
         active={active}
         label={t("m03StudentsTitle")}
         variant="pills"
+        shallow
       />
       {active === "tong-quan" ? (
         current.length ? (
@@ -218,6 +222,9 @@ export function StudentDetailScreen({
           memberships={student.memberships}
           onCorrect={(member, change) => setCorrection({ member, change })}
         />
+      ) : null}
+      {active === "diem-danh" ? (
+        <StudentAttendanceTab studentId={studentId} />
       ) : null}
       {active === "ghi-chu" ? (
         <NotesTab student={student} onSaved={() => void load()} />
@@ -323,6 +330,7 @@ function MemberCard({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const feeText = useFeeText();
   const day = (value: string) =>
     format.dateTime(new Date(value), {
       dateStyle: "medium",
@@ -339,11 +347,12 @@ function MemberCard({
     {
       label: t("m03StudentsFeeSnapshot"),
       value: member.fee
-        ? format.number(Number(member.fee.originalFee), {
-            style: "currency",
-            currency: member.fee.currency,
-            maximumFractionDigits: 0,
-          })
+        ? [
+            feeText(member.fee.originalFee, member.fee.unit),
+            feeChoiceText(t, member.fee.policy, member.fee.choice),
+          ]
+            .filter(Boolean)
+            .join(" · ")
         : "—",
     },
   ];

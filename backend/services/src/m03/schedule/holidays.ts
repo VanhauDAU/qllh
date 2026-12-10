@@ -1,6 +1,7 @@
 /**
  * Ngày nghỉ (Q08, SCHEDULE-014): hệ thống do Admin nhập, workspace do giáo
- * viên. Chỉ dùng khi xem trước/tạo lịch; không tự hủy buổi đã có.
+ * viên. Chỉ dùng khi xem trước/tạo lịch; không tự hủy buổi đã có. Lịch tuần
+ * và tab Lịch học chỉ hiển thị/cảnh báo buổi trùng ngày nghỉ.
  */
 import { z } from "zod";
 import { actorTransaction } from "@qllh/database";
@@ -13,6 +14,7 @@ import {
 } from "../../m01/shared";
 import { teacherTransaction, type M02Actor } from "../../m02/shared";
 import { m03Error, M03_EVENTS } from "../shared";
+import { holidayDto } from "./common";
 
 const idSchema = z.string().min(1);
 
@@ -20,20 +22,6 @@ function yearRange(year: number) {
   return {
     gte: new Date(`${year}-01-01T00:00:00.000Z`),
     lte: new Date(`${year}-12-31T00:00:00.000Z`),
-  };
-}
-
-function holidayDto(row: {
-  id: string;
-  workspaceId: string | null;
-  date: Date;
-  name: string;
-}) {
-  return {
-    id: row.id,
-    date: row.date.toISOString().slice(0, 10),
-    name: row.name,
-    scope: row.workspaceId ? ("WORKSPACE" as const) : ("SYSTEM" as const),
   };
 }
 
