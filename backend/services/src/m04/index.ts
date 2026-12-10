@@ -1,0 +1,3 @@
+// M04: mỗi phần thêm đúng một dòng export cho module của mình (storage/,
+// library/, journal/, worker/) — xem docs/02-tong-quan/m04-phan-cong.md mục 3.
+export * from "./shared/index";

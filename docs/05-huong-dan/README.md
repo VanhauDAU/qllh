@@ -6,10 +6,10 @@ Kho ảnh trên Cloudflare R2 và gửi thư thật qua Gmail khi chạy Docker:
 1. Cài Docker, Node 24+ và pnpm 11.22.0.
 2. Sao chép `frontend/.env.example` và `backend/.env.example` sang `.env` cùng thư mục.
 3. `pnpm install --frozen-lockfile && pnpm db:generate`.
-4. `bash scripts/compose.sh up --build -d` để chạy toàn bộ stack, gồm PostgreSQL, RustFS, Mailpit và ClamAV local.
+4. `bash scripts/compose.sh up --build -d` để chạy toàn bộ stack, gồm PostgreSQL, RustFS và Mailpit. ClamAV không chạy mặc định (ADR 0007, `VIRUS_SCANNER=none`); muốn thử thì thêm `--profile scanner` và đặt `VIRUS_SCANNER=clamav` trong `backend/.env`.
 5. Hoặc bật db/storage/mailpit bằng Compose, chạy migration container rồi `pnpm dev` trên máy.
 
-Web: localhost:3000; Mailpit: localhost:8025; RustFS: localhost:9000/9001; ClamAV: localhost:3310. Lệnh `bash scripts/compose.sh logs -f` xem log, `bash scripts/compose.sh down` dừng nhưng giữ volume.
+Web: localhost:3000; Mailpit: localhost:8025; RustFS: localhost:9000/9001; ClamAV (khi bật profile `scanner`): localhost:3310. Lệnh `bash scripts/compose.sh logs -f` xem log, `bash scripts/compose.sh down` dừng nhưng giữ volume.
 
 Tạo Admin đầu tiên sau migration, bằng thông tin thật do chủ dự án nhập trực tiếp, không seed:
 

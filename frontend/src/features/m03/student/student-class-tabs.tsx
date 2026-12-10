@@ -5,7 +5,9 @@ import { useTranslations } from "next-intl";
 import {
   CalendarDays,
   ClipboardCheck,
+  FileText,
   MessageSquareText,
+  NotebookPen,
   UserRoundX,
 } from "lucide-react";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
@@ -15,6 +17,8 @@ import {
 } from "../attendance/member-attendance-section";
 import { MemberScheduleSection } from "../schedule/member-schedule-section";
 import { MemberRequestsSection } from "../students/member-requests-section";
+import { StudentJournalTab } from "@/features/m04/journal/student-journal-tab";
+import { StudentDocumentsTab } from "@/features/m04/library/student-documents-tab";
 
 const TABS = [
   { id: "lich-hoc", icon: CalendarDays, label: "m03StudentClassTabSchedule" },
@@ -24,6 +28,8 @@ const TABS = [
     label: "m03StudentClassTabAttendance",
   },
   { id: "bao-vang", icon: UserRoundX, label: "m03StudentClassTabAbsences" },
+  { id: "nhat-ky", icon: NotebookPen, label: "m02ClassroomsTabJournal" },
+  { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
   {
     id: "yeu-cau",
     icon: MessageSquareText,
@@ -59,6 +65,12 @@ export function StudentClassTabs({
       {active === "chuyen-can" && <MemberAttendanceSection {...props} />}
       {active === "bao-vang" && <MemberAbsencesSection {...props} />}
       {active === "yeu-cau" && <MemberRequestsSection {...props} />}
+      {active === "nhat-ky" && (
+        <StudentJournalTab membershipId={membershipId} />
+      )}
+      {active === "tai-lieu" && (
+        <StudentDocumentsTab membershipId={membershipId} />
+      )}
     </>
   );
 }

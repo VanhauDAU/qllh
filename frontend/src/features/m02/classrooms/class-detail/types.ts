@@ -73,18 +73,9 @@ export const CLASS_TABS = [
     icon: ClipboardCheck,
     label: "m02ClassroomsTabAttendance",
   },
-  {
-    id: "nhat-ky",
-    icon: NotebookPen,
-    label: "m02ClassroomsTabJournal",
-    coming: "m02ClassroomsComingJournal",
-  },
-  {
-    id: "tai-lieu",
-    icon: FileText,
-    label: "m02ClassroomsTabMaterials",
-    coming: "m02ClassroomsComingMaterials",
-  },
+  // M04: nội dung tab do ClassJournalTab/ClassDocumentsTab (features/m04) đảm nhận.
+  { id: "nhat-ky", icon: NotebookPen, label: "m02ClassroomsTabJournal" },
+  { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
   {
     id: "bai-tap",
     icon: BookOpenCheck,
