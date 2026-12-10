@@ -4,14 +4,31 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BookOpen,
+  BookmarkPlus,
+  Copy,
+  Eye,
+  EyeOff,
   FileText,
   GraduationCap,
+  History as HistoryIcon,
   LockKeyhole,
+  MoreHorizontal,
   Paperclip,
+  Pencil,
   PenLine,
+  Printer,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { EMPTY_JOURNAL_DOC, type JournalDoc } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@qllh/ui/components/dropdown-menu";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
@@ -637,40 +654,59 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
               {mainActionLabel}
             </Button>
           )}
-          <details className="relative">
-            <summary className="flex min-h-11 cursor-pointer items-center rounded-md border px-3 text-sm">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="outline" className="min-h-11" />}
+            >
+              <MoreHorizontal aria-hidden />
               {t("more")}
-            </summary>
-            <div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-lg border bg-popover p-1 shadow-lg">
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
               {!isEditable && (
-                <Button variant="ghost" onClick={() => void startEdit()}>
+                <DropdownMenuItem onClick={() => void startEdit()}>
+                  <Pencil aria-hidden />
                   {t("edit")}
-                </Button>
+                </DropdownMenuItem>
               )}
-              <Button variant="ghost" onClick={() => setHistoryOpen(true)}>
+              <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+                <HistoryIcon aria-hidden />
                 {t("history")}
-              </Button>
-              <Button variant="ghost" onClick={() => setTemplateOpen(true)}>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setTemplateOpen(true)}>
+                <BookmarkPlus aria-hidden />
                 {t("saveTemplate")}
-              </Button>
-              <Button variant="ghost" onClick={() => setCopyOpen(true)}>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setCopyOpen(true)}>
+                <Copy aria-hidden />
                 {t("copyTo")}
-              </Button>
-              <Button variant="ghost" onClick={() => window.print()}>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => window.print()}>
+                <Printer aria-hidden />
                 {t("print")}
-              </Button>
+              </DropdownMenuItem>
+              {!row.everPublished || row.status === "PUBLISHED" ? (
+                <DropdownMenuSeparator />
+              ) : null}
               {!row.everPublished && (
-                <Button variant="ghost" onClick={() => setDeleteOpen(true)}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 aria-hidden />
                   {t("delete")}
-                </Button>
+                </DropdownMenuItem>
               )}
               {row.status === "PUBLISHED" && (
-                <Button variant="ghost" onClick={() => setUnpublishOpen(true)}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => setUnpublishOpen(true)}
+                >
+                  <EyeOff aria-hidden />
                   {t("unpublish")}
-                </Button>
+                </DropdownMenuItem>
               )}
-            </div>
-          </details>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
       {preview ? (
@@ -1255,51 +1291,58 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                           status={attachmentStatus(item)}
                           label={t(attachmentStatus(item))}
                         />
-                        <details className="relative">
-                          <summary
-                            className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border"
-                            aria-label={t("more")}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="size-11"
+                                aria-label={t("more")}
+                              />
+                            }
                           >
-                            ⋯
-                          </summary>
-                          <div className="absolute right-0 z-10 mt-1 grid min-w-40 rounded-lg border bg-popover p-1 shadow-lg">
-                            <Button
-                              variant="ghost"
-                              className="justify-start"
+                            <MoreHorizontal aria-hidden />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem
                               onClick={() => setFilePreview(item)}
                             >
+                              <Eye aria-hidden />
                               {t("preview")}
-                            </Button>
+                            </DropdownMenuItem>
                             {isEditable &&
                               row.classroom.status !== "COMPLETED" && (
-                                <Button
-                                  variant="ghost"
-                                  className="justify-start"
+                                <DropdownMenuItem
                                   onClick={() => {
                                     setAudioKey(null);
                                     setPicker(true);
                                   }}
                                 >
+                                  <RefreshCw aria-hidden />
                                   {t("replaceVersion")}
-                                </Button>
+                                </DropdownMenuItem>
                               )}
                             {isEditable && (
-                              <Button
-                                variant="ghost"
-                                className="justify-start"
-                                onClick={() =>
-                                  removeAttachment(
-                                    (other) =>
-                                      other.versionId === item.versionId &&
-                                      other.kind === item.kind,
-                                  )
-                                }
-                              >
-                                {t("removeAttachment")}
-                              </Button>
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() =>
+                                    removeAttachment(
+                                      (other) =>
+                                        other.versionId === item.versionId &&
+                                        other.kind === item.kind,
+                                    )
+                                  }
+                                >
+                                  <Trash2 aria-hidden />
+                                  {t("removeAttachment")}
+                                </DropdownMenuItem>
+                              </>
                             )}
-                          </div>
-                        </details>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     ))}
                   {isEditable && row.classroom.status !== "COMPLETED" && (

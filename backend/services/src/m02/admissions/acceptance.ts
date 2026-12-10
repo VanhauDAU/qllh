@@ -777,6 +777,10 @@ export async function listMyClasses(actor: StudentActor) {
             expectedEnd: true,
             timezone: true,
             status: true,
+            plannedWeekdays: true,
+            plannedStartTime: true,
+            plannedEndTime: true,
+            plannedSessions: true,
             course: { select: { name: true } },
             workspace: { select: { name: true } },
           },
@@ -793,6 +797,7 @@ export async function listMyClasses(actor: StudentActor) {
         ? feeTermsView(row.receivable)
         : { feeUnit: null, feePolicy: null, feeChoice: null }),
       receivableCode: row.receivable?.code ?? null,
+      classId: row.classId,
       classCode: row.classroom.code,
       className: row.classroom.name,
       classStatus: row.classroom.status,
@@ -803,6 +808,10 @@ export async function listMyClasses(actor: StudentActor) {
       expectedStart: row.classroom.expectedStart,
       expectedEnd: row.classroom.expectedEnd,
       timezone: row.classroom.timezone,
+      plannedWeekdays: row.classroom.plannedWeekdays,
+      plannedStartTime: row.classroom.plannedStartTime,
+      plannedEndTime: row.classroom.plannedEndTime,
+      plannedSessions: row.classroom.plannedSessions,
     }));
   });
 }

@@ -29,11 +29,11 @@ import { MascotSoundToggle } from "@/features/mascot";
 import { ThemeSwitcher } from "./theme-switcher";
 import { UserMenu, type PortalUser } from "./user-menu";
 
-/** Độ rộng nội dung theo cổng: Admin/giáo viên làm việc với bảng nên rộng hơn. */
+/** Độ rộng nội dung theo cổng: cả ba cổng dùng chung một bề rộng cho đồng bộ. */
 const contentWidth: Record<PortalKey, string> = {
   admin: "max-w-[1440px]",
   teacher: "max-w-[1440px]",
-  student: "max-w-5xl",
+  student: "max-w-[1440px]",
 };
 
 export function PortalShell({
