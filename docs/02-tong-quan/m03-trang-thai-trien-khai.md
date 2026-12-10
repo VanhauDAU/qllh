@@ -1,6 +1,6 @@
 # M03 — Trạng thái triển khai
 
-Trạng thái: **Đã nghiệm thu trên local, chờ chủ dự án xác nhận** (10/12/2026). M03 sẽ được coi là hoàn thành khi chủ dự án merge PR nghiệm thu (nhánh `test/m03-acceptance`) vào `dev`. Mã nghiệp vụ M03 đã vào `dev` qua các PR của M03-00 đến M03-07, sau đó là PR #52 (UX điểm danh), PR #53 (đóng các mục còn dở) và PR #54 (thông báo N22 cho báo vắng, điểm danh và đối soát).
+Trạng thái: **Đã hoàn thành** (10/12/2026, chủ dự án xác nhận bằng việc merge PR #57 nghiệm thu M03-08, nhánh `test/m03-acceptance`, commit `af08829`). Mã nghiệp vụ M03 đã vào `dev` qua các PR của M03-00 đến M03-07, sau đó là PR #52 (UX điểm danh), PR #53 (đóng các mục còn dở) và PR #54 (thông báo N22 cho báo vắng, điểm danh và đối soát).
 
 Thiết kế: [thiết kế chi tiết M03](m03-thiet-ke-chi-tiet.md), [ADR 0006](../adr/0006-m03-schedule-attendance.md). Chi tiết từng phần: [phân công](m03-phan-cong.md), [nhật ký Claude](m03-nhat-ky-claude.md).
 

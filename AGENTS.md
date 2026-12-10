@@ -4,7 +4,7 @@
 
 **Quy tắc lưu trữ bắt buộc:** đọc `docs/01-phan-tich/quy-tac-luu-tru-v1.md` trước mọi thay đổi liên quan đến tệp, media, upload, bài tập/bài nộp, quota, quyền truy cập, bucket/CDN hoặc backup. Đây là bản quy định V1 của chủ dự án; áp dụng cả các lần code tiếp theo, không tự thay giới hạn. R2 Standard là lưu trữ triển khai thật; RustFS hiện tại chỉ dùng local/test. Quyết định này thay thế phần lựa chọn lưu trữ cũ của ADR 0001; xem ADR 0002.
 
-- Phạm vi hiện tại: **M01** (danh tính/workspace, ADR 0003) và **M02** (khóa học/lớp/tuyển sinh, ADR 0004) đã hoàn thành. **M03** (học viên, lịch học, điểm danh, báo vắng) đã được duyệt thiết kế ngày 10/12/2026 — làm theo `docs/02-tong-quan/m03-thiet-ke-chi-tiet.md` và ADR 0006, gồm các quyết định Q01–Q13 ở mục 18. Chỉ triển khai nghiệp vụ M04 trở đi khi thiết kế/ADR tương ứng đã được chủ dự án phê duyệt. Không seed tài khoản/dữ liệu.
+- Phạm vi hiện tại: **M01** (danh tính/workspace, ADR 0003), **M02** (khóa học/lớp/tuyển sinh, ADR 0004) và **M03** (học viên, lịch học, điểm danh, báo vắng, ADR 0006) đã hoàn thành. Sửa hoặc mở rộng M03 phải giữ đúng `docs/02-tong-quan/m03-thiet-ke-chi-tiet.md` và các quyết định Q01–Q13 ở mục 18; việc còn để ngỏ ghi ở `docs/02-tong-quan/m03-trang-thai-trien-khai.md`. Chỉ triển khai nghiệp vụ M04 trở đi khi thiết kế/ADR tương ứng đã được chủ dự án phê duyệt. Không seed tài khoản/dữ liệu.
 - Mã UI ở `frontend/`; mã máy chủ, database và worker ở `backend/`.
 - Env thực tế chỉ ở `frontend/.env` và `backend/.env`; không commit env.
 - Giữ modular monolith; tách thư mục không đồng nghĩa với thêm một API server.
