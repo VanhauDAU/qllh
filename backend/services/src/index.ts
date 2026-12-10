@@ -14,6 +14,7 @@ export * from "./m03/index";
 export * from "./m04/index";
 export * from "./storage-presign";
 export * from "./email/layout";
+export * from "./email/policy";
 export const logger = pino({
   redact: [
     "password",

@@ -22,19 +22,19 @@ Gợi ý hạ tầng miễn phí: Oracle Cloud Always Free, máy Ampere A1 (ARM,
 
 Cài Docker Engine + Compose plugin, `age`, `git`. Chỉ đăng nhập SSH bằng key, tắt đăng nhập mật khẩu và root. Mở 22/80/443. Clone repo (nhánh phát hành `main`), tạo `backend/.env` và `frontend/.env` từ hai tệp `.env.example` ngay trên VPS (`chmod 600`):
 
-| Biến                                      | Giá trị production                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `APP_DOMAIN`                              | Domain, ví dụ `eduvh.click`                                                                 |
-| `BETTER_AUTH_URL`                         | `https://<domain>`                                                                          |
-| `DB_PASSWORD`, `APP_DB_PASSWORD`          | `openssl rand -hex 24` (mỗi biến một giá trị); `DATABASE_URL` dùng cùng `APP_DB_PASSWORD`   |
-| `BETTER_AUTH_SECRET`                      | `openssl rand -hex 32`                                                                      |
-| `DATA_ENCRYPTION_KEY`                     | `openssl rand -base64 32`. **Mất khóa này là mất dữ liệu đã mã hóa**: lưu một bản ngoài VPS |
-| `DOCKER_S3_ENDPOINT`, `S3_ENDPOINT`       | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`                                             |
-| `S3_REGION`, `S3_BUCKET`                  | `auto`, tên bucket production                                                               |
-| `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Khóa API token R2 production                                                                |
-| `STORAGE_CORS_ORIGINS`                    | `https://<domain>`                                                                          |
-| `SMTP_*`, `DOCKER_SMTP_HOST`, `SMTP_FROM` | SMTP thật (tạm thời Gmail theo [hướng dẫn](../05-huong-dan/r2-va-gmail.md) mục 4–5)         |
-| `NEXT_PUBLIC_APP_URL` (frontend)          | `https://<domain>`                                                                          |
+| Biến                                      | Giá trị production                                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `APP_DOMAIN`                              | Domain, ví dụ `eduvh.click`                                                                                     |
+| `BETTER_AUTH_URL`                         | `https://<domain>`                                                                                              |
+| `DB_PASSWORD`, `APP_DB_PASSWORD`          | `openssl rand -hex 24` (mỗi biến một giá trị); `DATABASE_URL` dùng cùng `APP_DB_PASSWORD`                       |
+| `BETTER_AUTH_SECRET`                      | `openssl rand -hex 32`                                                                                          |
+| `DATA_ENCRYPTION_KEY`                     | `openssl rand -base64 32`. **Mất khóa này là mất dữ liệu đã mã hóa**: lưu một bản ngoài VPS                     |
+| `DOCKER_S3_ENDPOINT`, `S3_ENDPOINT`       | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`                                                                 |
+| `S3_REGION`, `S3_BUCKET`                  | `auto`, tên bucket production                                                                                   |
+| `S3_ACCESS_KEY`, `S3_SECRET_KEY`          | Khóa API token R2 production                                                                                    |
+| `STORAGE_CORS_ORIGINS`                    | `https://<domain>`                                                                                              |
+| `SMTP_*`, `DOCKER_SMTP_HOST`, `SMTP_FROM` | SMTP thật: Resend theo [hướng dẫn](../05-huong-dan/r2-va-gmail.md) mục 4–5; `EMAIL_POLICY=essential` (ADR 0010) |
+| `NEXT_PUBLIC_APP_URL` (frontend)          | `https://<domain>`                                                                                              |
 
 Google OAuth (nếu dùng): thêm `https://<domain>/api/auth/callback/google` vào redirect URI.
 
