@@ -2,13 +2,13 @@
 
 ## 10/12/2026
 
-Đã tạo nhánh `feat/m04-journal` từ `origin/dev` sau PR #64 và đối chiếu hợp đồng cập nhật ở `origin/docs/m04-handoff`.
+Đã tạo nhánh `feat/m04-journal` từ `origin/dev` sau PR #64, gộp PR #65 vào nhánh và đối chiếu hợp đồng cập nhật.
 
 Đã có: service + API tạo/tự lưu/đăng/thu hồi/sửa bản đăng/lịch sử/khôi phục/xóa/mẫu/sao chép; ghi chú riêng; lesson hook; completion effect; projection học viên; trang danh sách, trang soạn, tab lớp và tab học viên; menu Nhật ký và thao tác từ buổi Lịch dạy. Tự lưu dùng `expectedVersion`, lệnh tạo/đăng dùng `Idempotency-Key`. Khi đăng, service gán `shareId` trước `publishedAt` trong cùng transaction.
 
-Kiểm tra đã chạy: `pnpm lint`, `pnpm typecheck`, `pnpm test` (230 ca), `pnpm build` PASS; `pnpm test:integration tests/integration/m04-journal.test.ts` (5 ca, gồm race 15.2 mục 7/8) PASS; E2E desktop/mobile 390 px Việt/Sáng và Trung giản thể/Tối, axe serious/critical bằng 0, PASS. Ảnh ở `tests/e2e/screenshots/m04-journal-*`.
+Sau khi gộp PR #65, các cổng đều PASS: `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (230 ca), `pnpm build`, `pnpm test:integration tests/integration/m04-journal.test.ts` (5 ca, gồm race 15.2 mục 7/8) và E2E desktop/mobile 390 px Việt/Sáng, Trung giản thể/Tối (4 ca, axe serious/critical bằng 0). Ảnh ở `tests/e2e/screenshots/m04-journal-*`.
 
-`pnpm format:check` **chưa PASS toàn repo**: Prettier báo 27 file M02/M03 có sẵn từ `origin/dev`, ngoài quyền sở hữu nhánh; file Nhật ký đã được format riêng. Không sửa chéo các file đó.
+PR #65 đã định dạng 27 file M02/M03 tồn tại trên `dev`; nhánh Nhật ký chỉ gộp thay đổi này, không tự sửa chéo quyền sở hữu.
 
 ## Yêu cầu
 
