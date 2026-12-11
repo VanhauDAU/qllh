@@ -1,30 +1,35 @@
 import type { LucideIcon } from "lucide-react";
 import type { MessageKey } from "@qllh/i18n";
 
+/** Trang con không có mục riêng trên menu; vẫn sáng mục cha khi đang mở. */
+export type NavSubpage = { href: string; label: MessageKey };
+
 /** Một mục menu. Không có `href` nghĩa là chức năng chưa mở (hiển thị "Sắp có"). */
 export type NavLink = {
-  type: "link";
   label: MessageKey;
   icon: LucideIcon;
   href?: string;
   /** Hiện trên thanh điều hướng dưới cùng (mobile) của cổng giáo viên/học viên. */
   mobile?: boolean;
+  /** Trang con gom vào mục này (ví dụ các trang trong Cài đặt trung tâm). */
+  subpages?: NavSubpage[];
 };
 
-/** Nhóm thu gọn được. Chỉ dùng khi các mục thật sự cùng một nghiệp vụ. */
-export type NavGroup = {
-  type: "group";
+/**
+ * Một nhóm trên sidebar: chữ nhỏ phía trên và đường kẻ bên dưới. Nhóm đầu
+ * tiên (trang dùng hằng ngày) không cần nhãn.
+ */
+export type NavSection = {
   id: string;
-  label: MessageKey;
-  icon: LucideIcon;
+  label?: MessageKey;
   items: NavLink[];
 };
 
-export type NavEntry = NavLink | NavGroup;
-
 export type PortalNavigation = {
-  /** Menu chính: trộn mục phẳng và nhóm. */
-  main: NavEntry[];
-  /** Mục cá nhân ở chân sidebar và trong menu tài khoản. */
-  secondary: NavLink[];
+  /** Menu chính chia theo nhóm. */
+  sections: NavSection[];
+  /** Mục cố định ở chân sidebar, ngay trên thẻ người dùng. */
+  footer: NavLink[];
+  /** Mục cá nhân trong menu tài khoản (thẻ người dùng). */
+  account: NavLink[];
 };

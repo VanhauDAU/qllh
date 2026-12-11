@@ -1,6 +1,5 @@
 import {
   Award,
-  BookOpen,
   CalendarDays,
   CircleUserRound,
   FilePen,
@@ -13,59 +12,64 @@ import {
 } from "lucide-react";
 import type { PortalNavigation } from "./types";
 
-/** Học viên ưu tiên mobile (LOCALE-014): menu ngắn, chỉ một nhóm "Học tập". */
+/** Học viên ưu tiên mobile (LOCALE-014): menu ngắn, hai nhóm Học tập và Cá nhân. */
 export const studentNavigation: PortalNavigation = {
-  main: [
+  sections: [
     {
-      type: "link",
-      label: "navOverview",
-      icon: LayoutDashboard,
-      href: "/hocvien",
-      mobile: true,
-    },
-    {
-      type: "link",
-      label: "navStudySchedule",
-      icon: CalendarDays,
-      href: "/hocvien/lich-hoc",
-      mobile: true,
-    },
-    {
-      type: "link",
-      label: "navMyClasses",
-      icon: School,
-      href: "/hocvien/lop-hoc",
-      mobile: true,
-    },
-    {
-      type: "group",
-      id: "study",
-      label: "navStudy",
-      icon: BookOpen,
+      id: "home",
       items: [
         {
-          type: "link",
+          label: "navOverview",
+          icon: LayoutDashboard,
+          href: "/hocvien",
+          mobile: true,
+        },
+        {
+          label: "navStudySchedule",
+          icon: CalendarDays,
+          href: "/hocvien/lich-hoc",
+          mobile: true,
+        },
+      ],
+    },
+    {
+      id: "study",
+      label: "navStudy",
+      items: [
+        {
+          label: "navMyClasses",
+          icon: School,
+          href: "/hocvien/lop-hoc",
+          mobile: true,
+        },
+        {
           label: "navMaterials",
           icon: FolderOpen,
           href: "/hocvien/tai-lieu",
         },
-        { type: "link", label: "navAssignments", icon: FilePen },
-        { type: "link", label: "navResults", icon: Award },
-        { type: "link", label: "navFeedback", icon: MessageSquareHeart },
+        { label: "navAssignments", icon: FilePen },
+        { label: "navResults", icon: Award },
       ],
     },
-    { type: "link", label: "navTuition", icon: Wallet },
-  ],
-  secondary: [
     {
-      type: "link",
+      id: "personal",
+      label: "navGroupPersonal",
+      items: [
+        { label: "navTuition", icon: Wallet },
+        { label: "navFeedback", icon: MessageSquareHeart },
+      ],
+    },
+  ],
+  footer: [
+    {
       label: "navSupport",
       icon: LifeBuoy,
       href: "/hocvien/support",
       mobile: true,
     },
+  ],
+  account: [
     {
-      type: "link",
       label: "navAccount",
       icon: CircleUserRound,
       href: "/hocvien/account",

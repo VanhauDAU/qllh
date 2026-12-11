@@ -19,7 +19,10 @@ import { portalLongLabel } from "./portal-labels";
 export function PageTitle({ portal }: { portal: PortalKey }) {
   const t = useTranslations();
   const pathname = usePathname();
-  const { group, item } = findActiveTrail(portalNavigation[portal], pathname);
+  const { section, parent, item } = findActiveTrail(
+    portalNavigation[portal],
+    pathname,
+  );
   const portalLabel = t(portalLongLabel[portal]);
   const title = item ? t(item.label) : portalLabel;
 
@@ -32,10 +35,20 @@ export function PageTitle({ portal }: { portal: PortalKey }) {
               {portalLabel}
             </BreadcrumbLink>
           </BreadcrumbItem>
-          {group ? (
+          {section?.label ? (
             <>
               <BreadcrumbSeparator />
-              <BreadcrumbItem>{t(group.label)}</BreadcrumbItem>
+              <BreadcrumbItem>{t(section.label)}</BreadcrumbItem>
+            </>
+          ) : null}
+          {parent?.href ? (
+            <>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                <BreadcrumbLink render={<Link href={parent.href} />}>
+                  {t(parent.label)}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
             </>
           ) : null}
           <BreadcrumbSeparator />

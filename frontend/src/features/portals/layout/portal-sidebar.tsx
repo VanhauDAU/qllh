@@ -19,12 +19,15 @@ import { portalPaths, type PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
 import { NavLinkItem, PortalNav } from "./portal-nav";
 import { portalLongLabel } from "./portal-labels";
+import { SidebarUserCard, type PortalUser } from "./user-menu";
 
 export function PortalSidebar({
   portal,
+  user,
   workspaceName,
 }: {
   portal: PortalKey;
+  user: PortalUser;
   workspaceName?: string | null;
 }) {
   const t = useTranslations();
@@ -63,18 +66,24 @@ export function PortalSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarSeparator />
-      <SidebarContent>
+      <SidebarContent className="gap-0">
         <nav aria-label={t("shellNavigation")}>
           <PortalNav navigation={navigation} />
         </nav>
       </SidebarContent>
       <SidebarSeparator />
-      <SidebarFooter>
-        <SidebarMenu className="gap-0.5">
-          {navigation.secondary.map((item) => (
-            <NavLinkItem key={item.label} item={item} pathname={pathname} />
-          ))}
-        </SidebarMenu>
+      <SidebarFooter className="gap-1">
+        {navigation.footer.length ? (
+          <>
+            <SidebarMenu className="gap-0.5">
+              {navigation.footer.map((item) => (
+                <NavLinkItem key={item.label} item={item} pathname={pathname} />
+              ))}
+            </SidebarMenu>
+            <div aria-hidden className="mx-1 my-1 h-px bg-sidebar-border" />
+          </>
+        ) : null}
+        <SidebarUserCard portal={portal} user={user} />
       </SidebarFooter>
       <SidebarRail
         aria-label={t("shellToggleSidebar")}
