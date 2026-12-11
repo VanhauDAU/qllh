@@ -1,54 +1,49 @@
-import Link from "next/link";
 import { getTranslations } from "next-intl/server";
-import { Brand } from "@/components/brand";
+import { EntryLayout } from "@/components/entry-layout";
 import { Preferences } from "@/components/preferences";
-import { Mascot, type MascotState } from "@/features/mascot";
+import type { MascotState } from "@/features/mascot/types";
 import { getTheme } from "@/lib/theme";
 
+/** Khung máy chủ cho mọi trang ngoài: bản dịch + bộ chọn giao diện/ngôn ngữ. */
 export async function AuthShell({
   children,
-  login = false,
   wide = false,
-  mascot = login ? "welcome" : undefined,
+  bare = false,
+  fit = false,
+  mascot,
+  notice,
 }: {
   children: React.ReactNode;
-  login?: boolean;
-  /** Thẻ rộng cho trang đọc dài (chính sách bảo mật). */
+  /** Cột rộng cho trang đọc dài (chính sách bảo mật, đơn đăng ký). */
   wide?: boolean;
-  /** Pinky trang trí đầu thẻ; mặc định chào (welcome) ở trang đăng nhập. */
+  /** Không bọc thẻ: nội dung tự dùng `.entry-card`. */
+  bare?: boolean;
+  /** Vừa một màn hình, không thanh cuộn (trang đăng nhập). */
+  fit?: boolean;
+  /** Pinky trên dải màu điện thoại; mặc định chào (welcome). */
   mascot?: MascotState;
+  /** Ghi chú dưới thẻ, chỉ hiện trên điện thoại. */
+  notice?: React.ReactNode;
 }) {
   const [t, theme] = await Promise.all([getTranslations(), getTheme()]);
 
   return (
-    <div
-      className={`auth-shell${login ? " auth-shell-login" : ""}${wide ? " auth-shell-wide" : ""}`}
+    <EntryLayout
+      labels={{
+        brand: t("brand"),
+        welcome: t("loginWelcome"),
+        slogan: t("loginSlogan"),
+        tagline: t("note"),
+        privacy: t("privacyFooterLink"),
+      }}
+      prefs={<Preferences initialTheme={theme} />}
+      mascot={mascot}
+      notice={notice}
+      wide={wide}
+      bare={bare}
+      fit={fit}
     >
-      <header className="auth-header">
-        <div className="auth-header-inner">
-          <Brand label={t("brand")} />
-          <Preferences initialTheme={theme} />
-        </div>
-      </header>
-      <main className="auth-main">
-        <section
-          className="auth-card"
-          data-mascot-area={mascot ? "" : undefined}
-        >
-          {mascot ? (
-            <div className="auth-mascot">
-              <Mascot state={mascot} size="md" interactive />
-            </div>
-          ) : null}
-          {children}
-        </section>
-        <footer className="auth-footer">
-          <p>{t("note")}</p>
-          <Link href="/chinh-sach-bao-mat" className="auth-footer-link">
-            {t("privacyFooterLink")}
-          </Link>
-        </footer>
-      </main>
-    </div>
+      {children}
+    </EntryLayout>
   );
 }
