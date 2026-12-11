@@ -442,6 +442,7 @@ function PlanEditor({
               >
                 <Textarea
                   id={`${ids}-student`}
+                  aria-describedby={`${ids}-student-hint`}
                   value={plan.studentNotes}
                   maxLength={L.studentNotesMax}
                   rows={4}
@@ -469,6 +470,7 @@ function PlanEditor({
               >
                 <Textarea
                   id={`${ids}-private`}
+                  aria-describedby={`${ids}-private-hint`}
                   value={plan.teacherNote}
                   maxLength={L.teacherNoteMax}
                   rows={3}
@@ -635,19 +637,23 @@ function Field({
   return (
     <div className="grid gap-1.5">
       <div className="flex items-end justify-between gap-2">
-        <label htmlFor={id} className="grid gap-0.5">
-          <span className="flex items-center gap-1.5 text-sm font-medium">
+        {/* Gợi ý nằm ngoài label (`aria-describedby`): tên ô chỉ là nhãn. */}
+        <div className="grid gap-0.5">
+          <label
+            htmlFor={id}
+            className="flex items-center gap-1.5 text-sm font-medium"
+          >
             {Icon ? (
               <Icon aria-hidden className="size-4 text-muted-foreground" />
             ) : null}
             {label}
-          </span>
+          </label>
           {hint ? (
-            <span className="text-xs font-normal text-muted-foreground">
+            <span id={`${id}-hint`} className="text-xs text-muted-foreground">
               {hint}
             </span>
           ) : null}
-        </label>
+        </div>
         {near ? (
           <span
             className={cn(
