@@ -917,7 +917,7 @@ function DayHeading({
         {label}
       </span>
       {isToday ? (
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+        <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-medium text-accent-foreground">
           {t("m03ScheduleToday")}
         </span>
       ) : null}

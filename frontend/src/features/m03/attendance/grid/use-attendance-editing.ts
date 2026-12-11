@@ -47,11 +47,6 @@ export function useAttendanceEditing(refetch: () => unknown) {
   useEffect(() => {
     latest.current = local;
   });
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
-  }, []);
-
   const draftFor = useCallback(
     (lesson: GridLesson): Record<string, Entry> => {
       const mine = local[lesson.id];
@@ -77,7 +72,12 @@ export function useAttendanceEditing(refetch: () => unknown) {
           },
         },
       );
-      if (!result.ok) toast.error(errorText(result.code));
+      if (!result.ok) {
+        // Giữ cờ "đang dở": nháp chưa lên server, không để làm mới ngầm ghi
+        // đè; lần sửa tiếp theo sẽ gửi lại.
+        toast.error(errorText(result.code));
+        return;
+      }
       // Chỉ bỏ cờ "đang dở" khi không có thay đổi mới trong lúc gửi.
       if (latest.current[lessonId] === draft)
         setDirty((prev) => {
@@ -88,6 +88,22 @@ export function useAttendanceEditing(refetch: () => unknown) {
     },
     [errorText],
   );
+
+  // Đổi tab/buổi (unmount): gửi ngay nháp còn trong debounce thay vì bỏ
+  // timer làm mất thay đổi âm thầm.
+  const persistRef = useRef(persist);
+  useEffect(() => {
+    persistRef.current = persist;
+  }, [persist]);
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      const ids = [...pending.keys()];
+      pending.forEach((timer) => clearTimeout(timer));
+      pending.clear();
+      ids.forEach((id) => void persistRef.current(id));
+    };
+  }, []);
 
   /** Đặt/bỏ dấu nháp của một học viên trong một buổi. */
   const setMark = useCallback(

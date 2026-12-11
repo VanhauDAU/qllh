@@ -92,7 +92,14 @@ export const m04Feedback = {
     m04FbCancel: "Hủy",
     m04FbSentToast: "Đã gửi {count} nhận xét.",
     m04FbStaleToast:
-      "Nhận xét vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
+      "Nhận xét vừa được sửa ở nơi khác. Bản bạn đang soạn vẫn được giữ.",
+    m04FbConflictTitle: "Nhận xét này vừa được lưu ở nơi khác",
+    m04FbConflictBody:
+      "Bản bạn đang soạn vẫn còn bên dưới, chưa ghi đè lên bản đã lưu. Bản đã lưu hiện tại:",
+    m04FbConflictEmpty: "(chưa có lời nhận xét)",
+    m04FbKeepMine: "Giữ bản của tôi",
+    m04FbUseServer: "Dùng bản đã lưu",
+    m04FbConflictBadge: "Chưa lưu — có bản mới hơn",
     m04FbNoLessons: "Chưa có buổi học nào diễn ra",
     m04FbNoLessonsHint:
       "Nhận xét mở khi buổi học bắt đầu. Xem các buổi sắp tới ở tab Lịch học.",
@@ -235,7 +242,14 @@ export const m04Feedback = {
     m04FbCancel: "Cancel",
     m04FbSentToast: "Sent {count} feedback.",
     m04FbStaleToast:
-      "This feedback was just changed elsewhere. Reloaded the latest version.",
+      "This feedback was just changed elsewhere. Your draft has been kept.",
+    m04FbConflictTitle: "This feedback was just saved elsewhere",
+    m04FbConflictBody:
+      "Your draft is still below and has not overwritten the saved version. Currently saved:",
+    m04FbConflictEmpty: "(no message yet)",
+    m04FbKeepMine: "Keep my version",
+    m04FbUseServer: "Use saved version",
+    m04FbConflictBadge: "Not saved — newer version exists",
     m04FbNoLessons: "No lessons have started yet",
     m04FbNoLessonsHint:
       "Feedback opens when a lesson starts. See upcoming lessons in the Schedule tab.",
@@ -371,7 +385,13 @@ export const m04Feedback = {
     m04FbConfirmSend: "发送评语",
     m04FbCancel: "取消",
     m04FbSentToast: "已发送 {count} 条评语。",
-    m04FbStaleToast: "该评语刚在别处被修改，已重新加载最新版本。",
+    m04FbStaleToast: "该评语刚在别处被修改，您正在编辑的草稿已保留。",
+    m04FbConflictTitle: "该评语刚在别处被保存",
+    m04FbConflictBody: "您的草稿仍在下方，未覆盖已保存的版本。当前已保存：",
+    m04FbConflictEmpty: "（暂无评语）",
+    m04FbKeepMine: "保留我的版本",
+    m04FbUseServer: "使用已保存版本",
+    m04FbConflictBadge: "未保存 — 有更新的版本",
     m04FbNoLessons: "还没有已开始的课次",
     m04FbNoLessonsHint:
       "课次开始后即可点评。可在“课程表”标签查看即将开始的课次。",

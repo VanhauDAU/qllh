@@ -60,7 +60,15 @@ async function audit(page: Page) {
   expect(
     report.violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
+      .map((v) => ({
+        id: v.id,
+        // Kèm HTML và lý do để log CI đủ chẩn đoán, không cần trace.
+        nodes: v.nodes.map((n) => ({
+          target: n.target,
+          html: n.html,
+          why: n.failureSummary,
+        })),
+      })),
   ).toEqual([]);
   expect(
     await page.evaluate(

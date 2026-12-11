@@ -2,10 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Search, Users } from "lucide-react";
+import { AlertTriangle, RotateCw, Search, Users } from "lucide-react";
 import { M02_LIMITS, toSearchText } from "@qllh/domain/client";
+import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
+import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 
 export type ExistingStudent = {
@@ -19,31 +21,42 @@ const MAX = M02_LIMITS.bulkInviteMax;
 
 /**
  * Tải học viên có sẵn của workspace chưa ở trong lớp `classId`. Cache theo
- * lớp: mở lại hộp thoại mời hiện danh sách ngay rồi làm mới ngầm. Lỗi coi như
- * danh sách rỗng; `null` khi đang tải.
+ * lớp: mở lại hộp thoại mời hiện danh sách ngay rồi làm mới ngầm.
+ * `students = null` khi đang tải hoặc lỗi; `error` là mã lỗi API khi chưa có
+ * dữ liệu nào để hiện. Lỗi tải KHÔNG được coi là danh sách rỗng, để không
+ * đẩy giáo viên sang tạo tài khoản trùng cho người đã có.
  */
 export function useExistingStudents(classId: string, enabled: boolean) {
   const query = useApiQuery<ExistingStudent[]>(
     classId ? `/api/m02/classes/${encodeURIComponent(classId)}/members` : null,
     { enabled },
   );
-  return query.data ?? (query.isError ? [] : null);
+  const students = query.data ?? null;
+  return {
+    students,
+    error: students === null && query.isError ? query.error.code : null,
+    retry: () => void query.refetch(),
+    retrying: query.isFetching,
+  };
 }
+
+export type ExistingStudentsState = ReturnType<typeof useExistingStudents>;
 
 /**
  * Danh sách chọn học viên đã có (tìm theo tên, mã, email). Chọn tối đa 20 người
  * mỗi lần, giống giới hạn của lời mời hàng loạt.
  */
 export function ExistingStudentPicker({
-  students,
+  state: { students, error, retry, retrying },
   selected,
   onChange,
 }: {
-  students: ExistingStudent[] | null;
+  state: ExistingStudentsState;
   selected: string[];
   onChange: (ids: string[]) => void;
 }) {
   const t = useTranslations();
+  const errorText = useErrorText();
   const [query, setQuery] = useState("");
   const visible = useMemo(() => {
     const needle = toSearchText(query.trim());
@@ -62,6 +75,29 @@ export function ExistingStudentPicker({
           : selected,
     );
 
+  if (error)
+    return (
+      <div
+        role="alert"
+        className="grid justify-items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-6 text-center"
+      >
+        <AlertTriangle aria-hidden className="size-6 text-destructive" />
+        <p className="text-sm font-medium">{errorText(error)}</p>
+        <p className="max-w-sm text-xs text-muted-foreground">
+          {t("m02AdmissionsExistingLoadError")}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={retrying}
+          onClick={retry}
+        >
+          <RotateCw aria-hidden className={retrying ? "animate-spin" : ""} />
+          {t("retry")}
+        </Button>
+      </div>
+    );
   if (students === null)
     return (
       <div className="grid gap-2" role="status" aria-busy>

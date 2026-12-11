@@ -110,6 +110,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "Tải lại",
     m02ClassroomsNext: "Trang tiếp",
     m02ClassroomsSaved: "Đã lưu khóa học.",
+    m02ClassroomsPartialSaved:
+      "Một phần thay đổi đã được lưu. Phần chưa lưu vẫn còn trong form — sửa rồi bấm Lưu để thử lại.",
     m02ClassroomsViewLabel: "Kiểu hiển thị",
     m02ClassroomsViewGrid: "Dạng thẻ",
     m02ClassroomsViewList: "Dạng danh sách",
@@ -478,6 +480,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "Reload",
     m02ClassroomsNext: "Next page",
     m02ClassroomsSaved: "Course saved.",
+    m02ClassroomsPartialSaved:
+      "Some changes were saved. The unsaved ones are still in the form — fix them and press Save to retry.",
     m02ClassroomsViewLabel: "View",
     m02ClassroomsViewGrid: "Cards",
     m02ClassroomsViewList: "List",
@@ -850,6 +854,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "重新加载",
     m02ClassroomsNext: "下一页",
     m02ClassroomsSaved: "课程已保存。",
+    m02ClassroomsPartialSaved:
+      "部分更改已保存。未保存的内容仍在表单中——修改后点击保存重试。",
     m02ClassroomsViewLabel: "显示方式",
     m02ClassroomsViewGrid: "卡片",
     m02ClassroomsViewList: "列表",

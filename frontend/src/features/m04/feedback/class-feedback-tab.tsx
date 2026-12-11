@@ -330,6 +330,8 @@ function LessonFeedback({
                     : null
                 }
                 onChange={(patch) => drafts.update(selected, patch)}
+                onRetry={() => drafts.retry(selected)}
+                onResolve={(choice) => drafts.resolve(selected, choice)}
                 onSend={() =>
                   setConfirm({ ids: [selected.membershipId], count: 1 })
                 }

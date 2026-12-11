@@ -431,12 +431,13 @@ export async function processClassImageAsset(
             readyAt: new Date(),
           },
         });
+        // Không tăng `version`: ảnh được gắn bất đồng bộ (worker quét xong),
+        // không phải trường giáo viên sửa theo expectedVersion. Tăng version ở
+        // đây làm thao tác ngay sau đó (lưu cài đặt, kết thúc/lưu trữ lớp)
+        // bị STALE_VERSION giả dù giáo viên đã thấy dữ liệu mới nhất.
         const updated = await tx.classroom.update({
           where: { id: classId },
-          data: {
-            imageAssetId: assetId,
-            version: { increment: 1 },
-          },
+          data: { imageAssetId: assetId },
         });
         const released = await tx.$queryRaw<Array<{ bytes: bigint }>>`
           UPDATE "UploadReservation" SET status = 'SETTLED', "settledAt" = clock_timestamp(), "updatedAt" = clock_timestamp()
@@ -483,7 +484,9 @@ export async function processClassImageAsset(
         });
         await writeOutbox(tx, {
           type: M02_EVENTS.classUpdated,
-          dedupeKey: `${M02_EVENTS.classUpdated}:${classId}:${updated.version}`,
+          // Version không đổi nên khóa theo ảnh, tránh trùng sự kiện cập nhật
+          // khác cùng version.
+          dedupeKey: `${M02_EVENTS.classUpdated}:${classId}:image:${assetId}`,
           payload: { workspaceId, classId, version: updated.version },
         });
       },

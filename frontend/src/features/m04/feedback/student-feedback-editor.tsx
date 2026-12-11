@@ -4,7 +4,9 @@ import Link from "next/link";
 import {
   Check,
   CloudAlert,
+  GitCompareArrows,
   LoaderCircle,
+  RotateCw,
   Send,
   SlidersHorizontal,
   X,
@@ -64,10 +66,16 @@ export function StudentFeedbackEditor({
   attendance,
   onChange,
   onSend,
+  onRetry,
+  onResolve,
 }: {
   classId: string;
   student: BoardStudent;
   content: FeedbackContent & { status: SaveStatus | null };
+  /** Lưu lại bản nháp bị lỗi mạng/máy chủ. */
+  onRetry?: () => void;
+  /** Xung đột phiên bản: giữ bản đang soạn hay dùng bản đã lưu. */
+  onResolve?: (choice: "mine" | "server") => void;
   editable: boolean;
   attendance: {
     lesson: GridLesson;
@@ -108,12 +116,15 @@ export function StudentFeedbackEditor({
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <SaveIndicator status={content.status} />
+          <SaveIndicator status={content.status} onRetry={onRetry} />
           <FeedbackStateBadge state={state} />
         </div>
       </header>
 
       <div className="space-y-6 p-4 sm:p-5">
+        {content.status === "conflict" ? (
+          <ConflictNotice saved={student.feedback} onResolve={onResolve} />
+        ) : null}
         {attendance ? (
           <AttendanceRow
             classId={classId}
@@ -212,14 +223,42 @@ export function StudentFeedbackEditor({
   );
 }
 
-function SaveIndicator({ status }: { status: SaveStatus | null }) {
+function SaveIndicator({
+  status,
+  onRetry,
+}: {
+  status: SaveStatus | null;
+  onRetry?: () => void;
+}) {
   const t = useTranslations();
   if (!status) return null;
+  if (status === "conflict")
+    return (
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-200">
+        <GitCompareArrows aria-hidden className="size-3.5" />
+        {t("m04FbConflictBadge")}
+      </span>
+    );
   if (status === "error")
     return (
-      <span className="inline-flex items-center gap-1 text-xs text-destructive">
+      <span
+        role="alert"
+        className="inline-flex items-center gap-1 text-xs text-destructive"
+      >
         <CloudAlert aria-hidden className="size-3.5" />
         {t("m04FbSaveFailed")}
+        {onRetry ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-destructive"
+            onClick={onRetry}
+          >
+            <RotateCw aria-hidden />
+            {t("m04FbRetry")}
+          </Button>
+        ) : null}
       </span>
     );
   const saving = status === "pending" || status === "saving";
@@ -235,6 +274,47 @@ function SaveIndicator({ status }: { status: SaveStatus | null }) {
       )}
       {saving ? t("m04FbSaving") : t("m04FbSaved")}
     </span>
+  );
+}
+
+/**
+ * Bản nhận xét vừa được lưu ở tab/thiết bị khác: hiện bản đã lưu để so với bản
+ * đang soạn (vẫn ở các ô bên dưới) và để giáo viên chọn. Không tự ghi đè.
+ */
+function ConflictNotice({
+  saved,
+  onResolve,
+}: {
+  saved: FeedbackContent;
+  onResolve?: (choice: "mine" | "server") => void;
+}) {
+  const t = useTranslations();
+  return (
+    <div
+      role="alert"
+      className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100"
+    >
+      <p className="font-semibold">{t("m04FbConflictTitle")}</p>
+      <p>{t("m04FbConflictBody")}</p>
+      <blockquote className="max-h-32 overflow-y-auto rounded-lg border bg-card p-2 whitespace-pre-wrap text-card-foreground">
+        {saved.message.trim() || t("m04FbConflictEmpty")}
+      </blockquote>
+      {onResolve ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => onResolve("mine")}>
+            {t("m04FbKeepMine")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => onResolve("server")}
+          >
+            {t("m04FbUseServer")}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
