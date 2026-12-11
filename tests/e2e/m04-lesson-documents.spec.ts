@@ -167,7 +167,9 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
 
   // Thêm từ kho → tài liệu chưa chia sẻ cho lớp → hỏi xác nhận.
   await dialog.getByRole("button", { name: "Thêm tài liệu" }).click();
+  await page.getByRole("menuitem", { name: "Chọn từ kho tài liệu" }).click();
   const picker = page.getByRole("dialog").filter({ hasText: docName });
+  await expect(picker).toBeVisible({ timeout: 15_000 });
   await picker.getByRole("button", { name: new RegExp(docName) }).click();
   await picker.getByRole("button", { name: "Chọn 1 tài liệu" }).click();
   const confirm = page

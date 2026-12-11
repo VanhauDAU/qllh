@@ -156,9 +156,7 @@ test("mở thư mục từ Tất cả tài liệu", async ({ page }, info) => {
   await page.getByRole("menuitem", { name: "Thư mục mới" }).click();
   await page.getByLabel("Tên thư mục").fill(name);
   await page.getByRole("button", { name: "Tạo thư mục" }).click();
-  const tile = page
-    .getByRole("list", { name: "Thư mục con" })
-    .getByRole("link", { name });
+  const tile = page.getByRole("main").getByRole("link", { name }).last();
   await expect(tile).toBeVisible();
   await tile.click();
   await expect(page).toHaveURL(/\/giaovien\/tai-lieu\?folder=/);

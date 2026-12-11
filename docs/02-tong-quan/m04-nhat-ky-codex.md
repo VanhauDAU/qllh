@@ -44,8 +44,21 @@ PR #65 đã định dạng 27 file M02/M03 tồn tại trên `dev`; nhánh Nhậ
   Codex mở route `POST /api/m04/journals/{id}/schedule` và UI hẹn giờ (mục 9.2 bước 7 của
   phân công).
 
+## 11/12/2026 — Nghiệm thu cuối trên `chore/m04-acceptance-final`
+
+- B1 `784a64a`: manifest backup object/byte, phiên bản migration, trạng thái MATCH/MISMATCH. RustFS local cho MISMATCH vì dữ liệu đã có object ngoài tổng MediaAsset.
+- B2 `48dcfc6`: sao chép ảnh nhật ký server-side, dự trữ quota trước, rollback không để nhật ký dở; integration test cả nguồn ORPHANED.
+- B4 `b3a9c4c`: ảnh lớp chuyển sang dự trữ có hạn; sửa race sweeper xóa object trước khi claim trạng thái; integration test dọn song song hoàn tất.
+- B3 `56ccf3a`: placeholder/progress/lỗi/thử lại/bỏ trong editor, ngoài JSON. E2E desktop/mobile qua ảnh thật.
+- Lỗi thật `88fb914`: nhật ký học viên bỏ sót Tài liệu buổi khi danh sách `member_lessons` không có buổi cũ; DTO bổ sung `lessonIds` từ projection được phép. Xem trước giáo viên cũng đã hiện Tài liệu buổi.
+- Lỗi thật `870527b`, `6035214`: MIME khai báo sai từng được chấp nhận; giờ chặn ngay khi xin URL, suy MIME từ đuôi khi client không gửi trường này.
+- Lỗi giao diện: chip lọc Tài liệu học viên thiếu tương phản 4,5:1; đã dùng màu foreground theo token.
+- Cổng gần nhất: lint/typecheck/format/unit/build PASS; integration 240/240; E2E Nhật ký 10/10 ở lượt đầu, Kho/Tài liệu buổi 6/6 khi chạy lại sau sửa. Xem bảng AT ở `m04-trang-thai-trien-khai.md`.
+
+### Đề xuất UI
+
+- Không có đề xuất đổi bố cục trong lượt này. Ảnh trước/sau ở `tests/e2e/screenshots/m04-acceptance-*`.
+
 ## Chưa làm, lý do
 
-- UI/API nhận lịch hẹn chờ phần worker vào `dev` và giải quyết auto-review ở yêu cầu 2. Hàm xử lý lịch đã hoàn thành nhưng chưa có đường nhận lịch mới qua HTTP.
-- Chọn tài liệu thật và tải ảnh thật chờ `feat/m04-library` và `feat/m04-storage` vào `dev` theo phân công.
-- Ảnh chèn, audio từ vựng, xem/tải đính kèm học viên và sao chép nhật ký có ảnh chờ các nhánh storage/library vào `dev`; hiện `DocumentPicker` vẫn là stub của nền.
+- Chưa thể đề xuất đánh dấu M04 hoàn thành: AT-019–023, AT-004/005/035/036 và 11 race mục 15.2 chưa có đủ ca nghiệm thu riêng; bảng trạng thái ghi FAIL thay vì PASS. Chưa chứng nhận R2 production (cổng E5).

@@ -32,12 +32,38 @@ E2E hiện có kiểm giao diện Việt/Anh/Trung giản thể, Sáng/Tối/The
 | AT-035/036 (M04) | Storage test bỏ EXIF; kiểm mã không thấy `dangerouslySetInnerHTML` dưới `frontend/src/features/m04`                           | Ca CSV/tên tệp escape và bộ ca XSS/renderer đầy đủ ở API/E2E                                                                                                        |
 | Race 15.2        | Một số race được thử trong test hiện có                                                                                       | Chưa có bộ 11 race độc lập, chạy đồng thời thật và lặp theo phân công nghiệm thu                                                                                    |
 
+## Lượt nghiệm thu `chore/m04-acceptance-final` — 11/12/2026
+
+Nhánh tạo từ `origin/dev` tại `7b069c0`. Bảng dưới là kết quả **trên nhánh này**, không thay kết luận cổng production. Các ca E2E chạy trên web 3100, PostgreSQL và RustFS local; 10/16 PASS ở lượt đầu, sáu ca còn lại PASS khi chạy lại riêng desktop/mobile sau khi sửa test theo UI hiện tại và tương phản màu. Chưa có một lượt 16/16 duy nhất sau các sửa cuối.
+
+| Cổng                    | Kết quả           | Bằng chứng                                                                                                                 |
+| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`             | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
+| `pnpm typecheck`        | PASS              | 7 package                                                                                                                  |
+| `pnpm format:check`     | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
+| `pnpm test`             | PASS              | 309/309                                                                                                                    |
+| `pnpm build`            | PASS              | Build production sau sửa giao diện                                                                                         |
+| `pnpm test:integration` | PASS              | 240/240, 29 file; commit `6035214` và các sửa UI/E2E kế tiếp                                                               |
+| E2E M04                 | PASS theo từng ca | 10/16 lượt đầu; sáu ca desktop/mobile của Kho và Tài liệu buổi chạy lại 6/6. Ảnh `tests/e2e/screenshots/m04-acceptance-*`. |
+
+| Mã                 | Trạng thái | File test / lý do chưa PASS toàn bộ                                                                                                                                                          |
+| ------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AT-019             | FAIL       | `m04-acceptance-at019.test.ts` (8 ca: MIME, giới hạn byte, Office cũ, dự trữ race 20 vòng) và `m04-storage.test.ts`; còn thiếu race chốt/dự trữ 20 vòng trong file nghiệm thu.               |
+| AT-020             | FAIL       | `m04-acceptance-access.test.ts`, `m04-storage.test.ts`; chưa có ca URL ký hết hạn 60 giây, object thiếu/đối soát, multipart hết hạn, lỗi S3 khi xóa/thử lại, manifest MATCH từ fixture sạch. |
+| AT-021             | FAIL       | `m04-library.test.ts`; thiếu V2 bị từ chối mà V1 vẫn mở, copy hết quota, race di chuyển chéo 20 vòng.                                                                                        |
+| AT-022             | FAIL       | `m04-library.test.ts`; thiếu ma trận di chuyển/gỡ/khôi phục và race chia sẻ/thu hồi trong file nghiệm thu.                                                                                   |
+| AT-023             | FAIL       | `m04-journal.test.ts` có B2 và luồng cũ, E2E Nhật ký PASS; thiếu đầy đủ XSS, DTO whitelist và race 7/8/10 20 vòng, hẹn giờ thất bại.                                                         |
+| AT-004 (M04)       | FAIL       | `m04-foundation.test.ts`; thiếu ma trận 404 và không lộ metadata cho mọi route/ID.                                                                                                           |
+| AT-005 (M04)       | FAIL       | `m04-foundation.test.ts`; thiếu quét mọi route ghi M04 và job khi workspace khóa.                                                                                                            |
+| AT-035/036 (M04)   | FAIL       | `m04-storage.test.ts`, `m04-rich-text-view.test.tsx`; thiếu bộ ca CSV/tên tệp/XSS đầy đủ.                                                                                                    |
+| Race 15.2 (11 mục) | FAIL       | Mới có một số ca rời rạc và race dự trữ 20 vòng; chưa có 11 ca độc lập, mỗi ca 20 vòng.                                                                                                      |
+
 ## Thiếu chức năng hoặc bằng chứng vận hành
 
-- `scripts/backup.sh` chưa tạo manifest đếm object/byte, dù thiết kế mục 2.2 và AT-020 yêu cầu. `BackupRunSummary.manifestStatus` hiện được ghi `NULL`. Không thể chứng nhận backup M04 hoặc diễn tập khôi phục trên R2 từ lượt kiểm local này.
-- `createJournal` còn chặn sao chép nhật ký có ảnh bằng `IMAGE_COPY_REQUIRES_STORAGE` vì thiếu hợp đồng sao chép object kèm dự trữ quota; xem [nhật ký Codex](m04-nhat-ky-codex.md).
-- Editor chung chưa có placeholder ảnh và tiến độ tại vị trí chèn; xem [nhật ký Codex](m04-nhat-ky-codex.md).
-- Chuyển ảnh lớp M02 sang dự trữ có hạn được hoãn; xem [nhật ký Claude](m04-nhat-ky-claude.md).
+- B1: `scripts/backup.sh` đã ghi manifest vào archive và `BackupRunSummary.manifestStatus`; thử với RustFS local cho `MISMATCH` (30 object/3.608.952 byte so với 18 MediaAsset/3.636.020 byte trên dữ liệu local hiện có). Chưa có fixture sạch để chứng minh `MATCH` hoặc diễn tập R2.
+- B2: `createJournal` đã sao chép ảnh server-side và dự trữ quota trước; `m04-journal.test.ts` kiểm thành công, hết quota và nguồn `ORPHANED`.
+- B3: Editor đã có khung ảnh tạm tại con trỏ, tiến độ, thử lại/bỏ; node tạm nằm ngoài JSON. E2E Nhật ký kiểm lỗi, tiến độ, tự lưu và ảnh thật trên desktop/mobile.
+- B4: ảnh lớp M02 có `UploadReservation` 24 giờ; `m02-classrooms-media.test.ts` kiểm dọn song song hoàn tất và giải phóng đúng một lần.
 - Chưa chứng nhận R2 production. Cổng production E5 là bước riêng, không được suy ra từ test RustFS local.
 
 **Kết luận:** chưa đánh dấu M04 hoàn thành. Bổ sung các ca còn thiếu, sửa các lệch chức năng/backup ở trên, chạy lại toàn bộ cổng và mở PR nghiệm thu vào `dev` để chủ dự án duyệt/merge theo [phân công M04](m04-phan-cong.md#8-quy-trình-vận-hành-mỗi-pr).
