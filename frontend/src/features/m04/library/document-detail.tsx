@@ -98,15 +98,6 @@ export type DetailView = DocumentRowView & {
       shareId: string | null;
       pending: boolean;
     }>;
-    journals: Array<{
-      journalId: string;
-      journalCode: string;
-      classId: string;
-      className: string;
-      lessonCode: string;
-      versionId: string;
-      where: "PUBLISHED" | "DRAFT";
-    }>;
   };
   note: { body: string; version: number } | null;
   todos: Array<

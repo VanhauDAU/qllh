@@ -76,6 +76,7 @@ enum MediaPurpose {
   // M04 (thiết kế M04 mục 5.1)
   DOCUMENT_FILE
   DOCUMENT_THUMB
+  /// Ngừng dùng từ ADR 0013 (nhật ký đã xóa); ảnh cũ được dọn bởi job mồ côi.
   JOURNAL_IMAGE
   // Khai báo sẵn, chưa mở API: M05 bài tập/bài nộp, M06 biên lai học phí.
   ASSIGNMENT_FILE
@@ -404,7 +405,7 @@ model Workspace {
 
   // M04
   folders          Folder[]
-  journalTemplates JournalTemplate[]
+  lessonFeedback   LessonFeedback[]
 
   // Tích hợp (ADR 0008)
   integrations       WorkspaceIntegration[]
@@ -466,8 +467,6 @@ model WorkspaceUsage {
   mediaBytes      BigInt    @default(0)
   documentBytes   BigInt    @default(0)
   submissionBytes BigInt    @default(0)
-  /// M04: byte ảnh nhật ký (JOURNAL_IMAGE).
-  journalBytes    BigInt    @default(0)
   version         Int       @default(1)
   reconciledAt    DateTime? @db.Timestamptz
   updatedAt       DateTime  @updatedAt @db.Timestamptz
@@ -628,7 +627,6 @@ model MediaAsset {
   derived          MediaAsset[]        @relation("MediaDerived")
   reservation      UploadReservation?
   documentVersions DocumentVersion[]
-  journalImages    JournalImage[]
 
   @@unique([workspaceId, id])
   @@index([ownerUserId, purpose, status])
@@ -944,8 +942,6 @@ model Classroom {
   nextLessonSeq        Int             @default(1)
   /// M03: ngưỡng gợi ý đi muộn (phút); null = cấu hình Admin (Q12).
   lateThresholdMinutes Int?
-  /// M04: số thứ tự mã nhật ký kế tiếp (NK001…), cấp dưới khóa lớp, không tái dùng.
-  nextJournalSeq       Int             @default(1)
   createdById          String
   version              Int             @default(0)
   createdAt            DateTime        @default(now()) @db.Timestamptz
@@ -967,7 +963,6 @@ model Classroom {
   lessons             Lesson[]
   // M04
   documentShares      DocumentShare[]
-  journals            Journal[]
   completionMaterials CompletionMaterial[]
 
   @@unique([workspaceId, id])
@@ -1249,6 +1244,7 @@ model Membership {
   joinEvents LessonJoinEvent[]
   rosters    AttendanceRoster[]
   absences   AbsenceRequest[]
+  feedback   LessonFeedback[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, invitationId])
@@ -1649,7 +1645,7 @@ model Lesson {
   absences        AbsenceRequest[]
   // M04
   lessonDocuments LessonDocument[]
-  journal         Journal?
+  feedback        LessonFeedback[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, classId, code])
@@ -1946,31 +1942,9 @@ enum ExternalProvider {
   OTHER
 }
 
-enum JournalStatus {
-  DRAFT
-  PUBLISHED
-  UNPUBLISHED
-}
-
-enum JournalUnpublishReason {
-  MANUAL
-  LESSON_CANCELLED
-}
-
-enum JournalAttachmentKind {
-  DOCUMENT
-  VOCAB_AUDIO
-}
-
-enum JournalObjectiveStatus {
-  NOT_ASSESSED
-  DONE
-  PARTIAL
-  NOT_DONE
-}
-
 enum CompletionMaterialKind {
   DOCUMENT
+  /// Ngừng dùng từ ADR 0013 (nhật ký đã xóa); giữ giá trị để không phải đổi kiểu enum.
   JOURNAL
 }
 
@@ -2088,7 +2062,6 @@ model DocumentVersion {
   currentOf          Document?           @relation("CurrentVersion")
   shares             DocumentShare[]
   lessonDocuments    LessonDocument[]
-  journalAttachments JournalAttachment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, documentId, number])
@@ -2117,7 +2090,6 @@ model DocumentShare {
   docVersion          DocumentVersion      @relation(fields: [workspaceId, versionId], references: [workspaceId, id], onDelete: Restrict)
   classroom           Classroom            @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
   lessonDocuments     LessonDocument[]
-  journalAttachments  JournalAttachment[]
   completionMaterials CompletionMaterial[]
 
   @@unique([workspaceId, id])
@@ -2146,177 +2118,7 @@ model LessonDocument {
   @@index([workspaceId, versionId])
 }
 
-model Journal {
-  id                       String                  @id @default(cuid())
-  workspaceId              String
-  lessonId                 String                  @unique
-  classId                  String
-  code                     String                  @db.VarChar(20)
-  status                   JournalStatus           @default(DRAFT)
-  draftRevisionId          String?
-  publishedRevisionId      String?
-  scheduledPublishAt       DateTime?               @db.Timestamptz
-  scheduledById            String?
-  /// Tập phiên bản đã xác nhận tạo chia sẻ khi hẹn giờ (thiết kế 8.11).
-  scheduledShareVersionIds String[]                @default([])
-  notifyOnPublish          Boolean                 @default(true)
-  lastPublishedAt          DateTime?               @db.Timestamptz
-  unpublishedAt            DateTime?               @db.Timestamptz
-  unpublishReason          JournalUnpublishReason?
-  unpublishNote            String?                 @db.VarChar(1000)
-  everPublished            Boolean                 @default(false)
-  createdById              String
-  version                  Int                     @default(0)
-  createdAt                DateTime                @default(now()) @db.Timestamptz
-  updatedAt                DateTime                @updatedAt @db.Timestamptz
-
-  lesson            Lesson              @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
-  classroom         Classroom           @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
-  draftRevision     JournalRevision?    @relation("JournalDraft", fields: [workspaceId, draftRevisionId], references: [workspaceId, id], onDelete: Restrict)
-  publishedRevision JournalRevision?    @relation("JournalPublished", fields: [workspaceId, publishedRevisionId], references: [workspaceId, id], onDelete: Restrict)
-  revisions         JournalRevision[]   @relation("JournalRevisions")
-  images            JournalImage[]
-  privateNote       JournalPrivateNote?
-
-  @@unique([workspaceId, id])
-  @@unique([workspaceId, lessonId])
-  @@unique([workspaceId, classId, code])
-  @@unique([workspaceId, draftRevisionId])
-  @@unique([workspaceId, publishedRevisionId])
-  @@index([workspaceId, classId, status])
-  @@index([status, scheduledPublishAt])
-}
-
-/// Một bản nội dung nhật ký. Khi `publishedAt` khác null thì nội dung bất biến (trigger).
-model JournalRevision {
-  id               String    @id @default(cuid())
-  workspaceId      String
-  journalId        String
-  number           Int
-  title            String    @db.VarChar(150)
-  summary          String?   @db.VarChar(1000)
-  objectives       String?   @db.VarChar(3000)
-  /// Tài liệu ProseMirror theo allowlist (backend/domain/src/m04-journal.ts), không HTML.
-  body             Json
-  keyPoints        String?   @db.VarChar(5000)
-  review           String?   @db.VarChar(5000)
-  vocabulary       Json      @default("[]")
-  grammar          Json      @default("[]")
-  searchText       String
-  schemaVersion    Int       @default(1)
-  changeNote       String?   @db.VarChar(1000)
-  /// Lý do bắt buộc khi sửa sai nhật ký của lớp đã kết thúc (JOURNAL-053).
-  correctionReason String?   @db.VarChar(1000)
-  publishedAt      DateTime? @db.Timestamptz
-  publishedById    String?
-  createdById      String
-  version          Int       @default(0)
-  createdAt        DateTime  @default(now()) @db.Timestamptz
-  updatedAt        DateTime  @updatedAt @db.Timestamptz
-
-  journal             Journal                @relation("JournalRevisions", fields: [workspaceId, journalId], references: [workspaceId, id], onDelete: Cascade)
-  draftOf             Journal?               @relation("JournalDraft")
-  publishedOf         Journal?               @relation("JournalPublished")
-  attachments         JournalAttachment[]
-  images              JournalRevisionImage[]
-  completionMaterials CompletionMaterial[]
-
-  @@unique([workspaceId, id])
-  @@unique([workspaceId, journalId, number])
-}
-
-model JournalAttachment {
-  id          String                @id @default(cuid())
-  workspaceId String
-  revisionId  String
-  kind        JournalAttachmentKind
-  versionId   String
-  shareId     String?
-  caption     String?               @db.VarChar(200)
-  position    Int                   @default(0)
-  vocabKey    String?               @db.VarChar(40)
-
-  revision   JournalRevision @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Cascade)
-  docVersion DocumentVersion @relation(fields: [workspaceId, versionId], references: [workspaceId, id], onDelete: Restrict)
-  share      DocumentShare?  @relation(fields: [workspaceId, shareId], references: [workspaceId, id], onDelete: Restrict)
-
-  @@unique([workspaceId, id])
-  @@index([workspaceId, revisionId])
-  @@index([workspaceId, versionId])
-}
-
-/// Ảnh chèn trong nội dung nhật ký (M04-D11): thuộc nhật ký, không vào kho.
-model JournalImage {
-  id          String   @id @default(cuid())
-  workspaceId String
-  journalId   String
-  assetId     String
-  altText     String?  @db.VarChar(200)
-  caption     String?  @db.VarChar(200)
-  createdById String
-  createdAt   DateTime @default(now()) @db.Timestamptz
-
-  journal   Journal                @relation(fields: [workspaceId, journalId], references: [workspaceId, id], onDelete: Cascade)
-  asset     MediaAsset             @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
-  revisions JournalRevisionImage[]
-
-  @@unique([workspaceId, id])
-  @@unique([workspaceId, assetId])
-  @@index([workspaceId, journalId])
-}
-
-/// Tập ảnh mà một bản nhật ký đang dùng (ghi mỗi lần lưu); worker dùng để tìm ảnh mồ côi.
-model JournalRevisionImage {
-  workspaceId String
-  revisionId  String
-  imageId     String
-
-  revision JournalRevision @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Cascade)
-  image    JournalImage    @relation(fields: [workspaceId, imageId], references: [workspaceId, id], onDelete: Cascade)
-
-  @@id([revisionId, imageId])
-  @@index([workspaceId, imageId])
-}
-
-/// Ghi chú riêng của giáo viên (JOURNAL-032/048) — bảng riêng, policy chỉ giáo viên.
-model JournalPrivateNote {
-  journalId       String                 @id
-  workspaceId     String
-  evaluation      String?                @db.VarChar(5000)
-  uncovered       String?                @db.VarChar(5000)
-  difficulty      String?                @db.VarChar(5000)
-  improvement     String?                @db.VarChar(5000)
-  nextPlan        String?                @db.VarChar(5000)
-  other           String?                @db.VarChar(10000)
-  objectiveStatus JournalObjectiveStatus @default(NOT_ASSESSED)
-  updatedById     String
-  version         Int                    @default(0)
-  updatedAt       DateTime               @updatedAt @db.Timestamptz
-
-  journal Journal @relation(fields: [workspaceId, journalId], references: [workspaceId, id], onDelete: Cascade)
-
-  @@unique([workspaceId, journalId])
-}
-
-model JournalTemplate {
-  id             String   @id @default(cuid())
-  workspaceId    String
-  name           String   @db.VarChar(100)
-  normalizedName String   @db.VarChar(100)
-  /// Nội dung lớp như một bản nhật ký (không đính kèm, ảnh, ghi chú riêng).
-  content        Json
-  createdById    String
-  version        Int      @default(0)
-  createdAt      DateTime @default(now()) @db.Timestamptz
-  updatedAt      DateTime @updatedAt @db.Timestamptz
-
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-
-  @@unique([workspaceId, id])
-  @@index([workspaceId, normalizedName])
-}
-
-/// Tài liệu/nhật ký giữ lại cho học viên COMPLETED (MATERIALS_AND_RESULTS, M04-D12). Chỉ ghi thêm.
+/// Tài liệu giữ lại cho học viên COMPLETED (MATERIALS_AND_RESULTS, M04-D12). Chỉ ghi thêm.
 model CompletionMaterial {
   id          String                 @id @default(cuid())
   workspaceId String
@@ -2325,13 +2127,10 @@ model CompletionMaterial {
   kind        CompletionMaterialKind
   shareId     String?
   versionId   String?
-  journalId   String?
-  revisionId  String?
   createdAt   DateTime               @default(now()) @db.Timestamptz
 
-  classroom Classroom        @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
-  share     DocumentShare?   @relation(fields: [workspaceId, shareId], references: [workspaceId, id], onDelete: Restrict)
-  revision  JournalRevision? @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Restrict)
+  classroom Classroom      @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  share     DocumentShare? @relation(fields: [workspaceId, shareId], references: [workspaceId, id], onDelete: Restrict)
 
   @@unique([workspaceId, id])
   @@index([workspaceId, classId, completedAt])
@@ -2428,4 +2227,51 @@ model OAuthConnectState {
 
   @@index([expiresAt])
   @@index([userId])
+}
+
+// --- Nhận xét theo buổi (ADR 0013, m04-nhan-xet-chuong-trinh-thiet-ke.md mục 3) ---
+
+/// Thang 4 mức, quy điểm 1–4 (Q02).
+enum FeedbackRating {
+  NEEDS_EFFORT
+  OK
+  GREAT
+  EXCELLENT
+}
+
+/// Một nhận xét cho mỗi (buổi, học viên). Cột thường là bản nháp của giáo viên;
+/// cột `sent*` là ảnh chụp lúc gửi — học viên chỉ đọc phần này qua
+/// `member_lesson_feedback()` (Q01).
+model LessonFeedback {
+  id             String          @id @default(cuid())
+  workspaceId    String
+  lessonId       String
+  membershipId   String
+  rating         FeedbackRating?
+  /// Mã thẻ nhanh cố định theo mức (FEEDBACK_TAGS).
+  tags           String[]        @default([])
+  /// Thẻ tự do: tối đa 5, mỗi thẻ ≤ 40 ký tự.
+  customTags     String[]        @default([])
+  message        String          @default("") @db.VarChar(2000)
+  sentRating     FeedbackRating?
+  sentTags       String[]        @default([])
+  sentCustomTags String[]        @default([])
+  sentMessage    String?         @db.VarChar(2000)
+  sentAt         DateTime?       @db.Timestamptz
+  sentById       String?
+  sendCount      Int             @default(0)
+  /// Buổi bị hủy: ẩn với học viên (lesson hook `m04.feedback`).
+  hiddenAt       DateTime?       @db.Timestamptz
+  createdById    String
+  version        Int             @default(0)
+  createdAt      DateTime        @default(now()) @db.Timestamptz
+  updatedAt      DateTime        @updatedAt @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson     Lesson     @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, lessonId, membershipId])
+  @@index([workspaceId, membershipId])
 }

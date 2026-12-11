@@ -35,7 +35,7 @@ describe("realtime notification catalog", () => {
       "request_rejected_withdraw",
       "absence_submitted",
       "dispute_resolved_changed",
-      "journal_schedule_failed",
+      "lesson_feedback_sent",
       "quota_100",
       "google_reconnect_required",
     ])

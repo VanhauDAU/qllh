@@ -1,6 +1,6 @@
 /**
  * Quyền và chia sẻ dùng chung (hợp đồng mục 4 của m04-phan-cong.md). Kho tài
- * liệu (library) và nhật ký (journal) đều tạo chia sẻ qua đây — không ghi thẳng
+ * liệu (library) tạo chia sẻ qua đây — không ghi thẳng
  * `DocumentShare` ở chỗ khác. Gọi TRONG transaction giáo viên/worker đã gắn
  * workspace; kiểm tra lớp/workspace ACTIVE là việc của lệnh gọi.
  */

@@ -21,8 +21,8 @@ for (const queueName of [
   "m04-object-process",
   "m04-storage-sweep",
   "m04-storage-daily",
-  // M04 worker: đăng nhật ký hẹn giờ + báo chia sẻ vừa bắt đầu (mỗi phút).
-  "m04-journal-publish",
+  // M04 worker: báo chia sẻ vừa bắt đầu (mỗi phút).
+  "m04-share-starts",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,

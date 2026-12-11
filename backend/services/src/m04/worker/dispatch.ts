@@ -4,14 +4,14 @@
  * | Sự kiện                                   | Web                    | Email   |
  * | ----------------------------------------- | ---------------------- | ------- |
  * | Chia sẻ tài liệu (gộp lớp + lần thao tác) | Học viên đọc được      | Không   |
- * | Đăng / đăng lại nhật ký có chọn thông báo | Học viên đọc được      | Không   |
- * | Thu hồi nhật ký                           | Học viên (bắt buộc)    | Không   |
+ * | Gửi / gửi lại nhận xét buổi (ADR 0013)    | Học viên được nhận xét | Có (*)  |
  * | Tệp bị từ chối / xử lý lỗi                | Người tải lên          | Không   |
- * | Hẹn đăng nhật ký thất bại                 | Giáo viên              | Không   |
  * | Quota 80/90/100%                          | Giáo viên              | 90/100% |
  *
+ * (*) Email nhận xét không thiết yếu: chỉ gửi khi `EMAIL_POLICY=all` (Q05).
+ *
  * Mọi người nhận và trạng thái đọc lại lúc gửi (recheck): chia sẻ đã thu hồi,
- * nhật ký đã gỡ, workspace bị khóa thì không báo. Thông báo chỉ là con trỏ
+ * nhận xét đã ẩn (buổi hủy), workspace bị khóa thì không báo. Thông báo chỉ là con trỏ
  * (NOTIFY-005), không chứa tên tệp nội bộ, ghi chú hay URL ký.
  */
 import type { Prisma } from "@qllh/database";
@@ -41,11 +41,8 @@ const TECHNICAL_REJECTIONS = new Set(["PROCESSING_FAILED"]);
 /** Loại thông báo M04 — chuỗi giao diện `m04Notify_{kind}`. */
 export const M04_NOTIFICATION_KINDS = [
   "document_shared",
-  "journal_published",
-  "journal_republished",
-  "journal_unpublished",
-  "journal_hidden_lesson_cancelled",
-  "journal_schedule_failed",
+  "lesson_feedback_sent",
+  "lesson_feedback_updated",
   "object_rejected",
   "object_failed",
   "quota_80",
@@ -60,9 +57,9 @@ async function notify(
   input: {
     eventId: string;
     workspaceId: string;
-    category: "DOCUMENT" | "JOURNAL" | "STORAGE";
+    category: "DOCUMENT" | "FEEDBACK" | "STORAGE";
     kind: M04NotificationKind;
-    targetType: "Classroom" | "Journal" | "MediaAsset" | "WorkspaceStorage";
+    targetType: "Classroom" | "Membership" | "MediaAsset" | "WorkspaceStorage";
     targetId: string;
     userIds: readonly string[];
     params: Record<string, unknown>;
@@ -145,22 +142,6 @@ async function readableShares(
   });
 }
 
-/** Lần chia sẻ là một phần của lượt đăng nhật ký (`actionId = journalId:version`). */
-async function partOfJournalPublish(
-  tx: Tx,
-  workspaceId: string,
-  actionId: string,
-) {
-  const [journalId, version] = actionId.split(":");
-  if (!journalId || !version || !/^\d+$/.test(version)) return false;
-  return Boolean(
-    await tx.journal.findFirst({
-      where: { id: journalId, workspaceId },
-      select: { id: true },
-    }),
-  );
-}
-
 async function documentSharedNotifications(
   event: OutboxLike,
   workspaceId: string,
@@ -171,8 +152,6 @@ async function documentSharedNotifications(
   const actionId = str(payload.actionId);
   if (!classId) return 0;
   return system(workspaceId, requestId, async (tx) => {
-    // Đăng nhật ký đã báo học viên (kèm đính kèm): không báo chia sẻ thêm lần nữa.
-    if (await partOfJournalPublish(tx, workspaceId, actionId)) return 0;
     const shares = await readableShares(
       tx,
       workspaceId,
@@ -196,126 +175,119 @@ async function documentSharedNotifications(
 }
 
 // ---------------------------------------------------------------------------
-// Nhật ký
+// Nhận xét theo buổi (ADR 0013)
 // ---------------------------------------------------------------------------
 
-async function journalFacts(tx: Tx, workspaceId: string, journalId: string) {
-  return tx.journal.findFirst({
-    where: { id: journalId, workspaceId },
+/**
+ * Nhận xét đã gửi của sự kiện mà học viên vẫn đọc được: bản đã gửi chưa ẩn,
+ * buổi không bị hủy, membership còn xem được kết quả, tài khoản hoạt động.
+ */
+async function sentFeedback(tx: Tx, workspaceId: string, event: OutboxLike) {
+  const payload = payloadOf(event);
+  const ids = strings(payload.feedbackIds);
+  if (!ids.length || !(await workspaceIsActive(tx, workspaceId))) return [];
+  const rows = await tx.lessonFeedback.findMany({
+    where: {
+      workspaceId,
+      id: { in: ids },
+      sentAt: { not: null },
+      hiddenAt: null,
+      lesson: { status: { in: ["SCHEDULED", "COMPLETED"] } },
+      membership: { status: { in: ["ACTIVE", "PAUSED", "COMPLETED"] } },
+    },
     select: {
       id: true,
-      code: true,
-      classId: true,
-      status: true,
-      publishedRevisionId: true,
-      scheduledPublishAt: true,
-      lesson: { select: { code: true, startsAt: true, status: true } },
+      lessonId: true,
+      membershipId: true,
+      sentRating: true,
+      sentMessage: true,
+      lesson: {
+        select: {
+          code: true,
+          classId: true,
+          classroom: { select: { name: true } },
+        },
+      },
+      membership: {
+        select: {
+          student: {
+            select: {
+              user: { select: { id: true, email: true, status: true } },
+            },
+          },
+        },
+      },
     },
   });
+  return rows.filter((row) => row.membership.student.user?.status === "ACTIVE");
 }
 
-async function journalPublishedNotifications(
+async function feedbackNotifications(
   event: OutboxLike,
   workspaceId: string,
   requestId: string,
 ) {
-  const payload = payloadOf(event);
-  // Q09: giáo viên tắt "Thông báo cho học viên" (mặc định khi đăng lại).
-  if (payload.notify !== true) return 0;
-  const revisionId = str(payload.revisionId);
+  const kind =
+    event.type === M04_EVENTS.feedbackUpdated
+      ? "lesson_feedback_updated"
+      : "lesson_feedback_sent";
   return system(workspaceId, requestId, async (tx) => {
-    const journal = await journalFacts(tx, workspaceId, str(payload.journalId));
-    // Recheck: vẫn là đúng bản đăng của sự kiện và buổi chưa bị hủy.
-    if (
-      !journal ||
-      journal.status !== "PUBLISHED" ||
-      journal.publishedRevisionId !== revisionId ||
-      journal.lesson.status === "CANCELLED" ||
-      journal.lesson.status === "DRAFT"
-    )
-      return 0;
-    const earlier = await tx.journalRevision.count({
-      where: {
+    let created = 0;
+    for (const row of await sentFeedback(tx, workspaceId, event))
+      created += await notify(tx, {
+        eventId: event.id,
         workspaceId,
-        journalId: journal.id,
-        publishedAt: { not: null },
-        id: { not: revisionId },
-      },
-    });
-    const students = await liveStudents(tx, workspaceId, journal.classId);
-    return notify(tx, {
-      eventId: event.id,
-      workspaceId,
-      category: "JOURNAL",
-      kind: earlier ? "journal_republished" : "journal_published",
-      targetType: "Classroom",
-      targetId: journal.classId,
-      userIds: students.map((row) => row.userId),
-      params: {
-        classId: journal.classId,
-        code: journal.lesson.code,
-        startsAt: journal.lesson.startsAt.toISOString(),
-      },
-    });
+        category: "FEEDBACK",
+        kind,
+        targetType: "Membership",
+        targetId: row.membershipId,
+        userIds: [row.membership.student.user!.id],
+        params: {
+          classId: row.lesson.classId,
+          lessonId: row.lessonId,
+          code: row.lesson.code,
+          className: row.lesson.classroom.name,
+        },
+      });
+    return created;
   });
 }
 
-async function journalUnpublishedNotifications(
-  event: OutboxLike,
-  workspaceId: string,
-  requestId: string,
-) {
-  const payload = payloadOf(event);
-  return system(workspaceId, requestId, async (tx) => {
-    const journal = await journalFacts(tx, workspaceId, str(payload.journalId));
-    // Đã đăng lại trước khi gửi thì không còn gì để báo.
-    if (!journal || journal.status !== "UNPUBLISHED") return 0;
-    const students = await liveStudents(tx, workspaceId, journal.classId);
-    return notify(tx, {
-      eventId: event.id,
-      workspaceId,
-      category: "JOURNAL",
-      kind:
-        payload.reason === "LESSON_CANCELLED"
-          ? "journal_hidden_lesson_cancelled"
-          : "journal_unpublished",
-      targetType: "Classroom",
-      targetId: journal.classId,
-      userIds: students.map((row) => row.userId),
-      params: {
-        classId: journal.classId,
-        code: journal.lesson.code,
-        startsAt: journal.lesson.startsAt.toISOString(),
-      },
-    });
-  });
-}
+const RATING_TEXT: Record<string, { vi: string; zh: string }> = {
+  NEEDS_EFFORT: { vi: "Cần cố gắng", zh: "需要努力" },
+  OK: { vi: "Ổn", zh: "还不错" },
+  GREAT: { vi: "Rất tốt", zh: "很好" },
+  EXCELLENT: { vi: "Xuất sắc", zh: "优秀" },
+};
 
-async function scheduleFailedNotifications(
+/** Email nhận xét: không thiết yếu (Q05), chỉ gửi khi `EMAIL_POLICY=all`. */
+async function feedbackEmails(
   event: OutboxLike,
   workspaceId: string,
   requestId: string,
-) {
-  const payload = payloadOf(event);
+): Promise<M04Email[]> {
+  const updated = event.type === M04_EVENTS.feedbackUpdated;
   return system(workspaceId, requestId, async (tx) => {
-    const journal = await journalFacts(tx, workspaceId, str(payload.journalId));
-    // Giáo viên đã tự đăng trước khi gửi thì bỏ qua.
-    if (!journal || journal.status === "PUBLISHED") return 0;
-    const teacher = await owner(tx, workspaceId);
-    if (!teacher) return 0;
-    return notify(tx, {
-      eventId: event.id,
-      workspaceId,
-      category: "JOURNAL",
-      kind: "journal_schedule_failed",
-      targetType: "Journal",
-      targetId: journal.id,
-      userIds: [teacher.userId],
-      params: {
-        classId: journal.classId,
-        code: journal.lesson.code,
-        startsAt: journal.lesson.startsAt.toISOString(),
-      },
+    const rows = await sentFeedback(tx, workspaceId, event);
+    return rows.map((row) => {
+      const user = row.membership.student.user!;
+      const rating = RATING_TEXT[row.sentRating ?? ""] ?? { vi: "", zh: "" };
+      const link = `${appUrl()}/hocvien/lop-hoc/${encodeURIComponent(row.membershipId)}?tab=nhan-xet&buoi=${encodeURIComponent(row.lessonId)}`;
+      return {
+        to: user.email,
+        subject: updated
+          ? `QLLH · Nhận xét buổi ${row.lesson.code} đã được cập nhật / 课次 ${row.lesson.code} 的评语已更新`
+          : `QLLH · Nhận xét buổi ${row.lesson.code} / 课次 ${row.lesson.code} 的评语`,
+        text: [
+          `${updated ? "Giáo viên đã cập nhật nhận xét" : "Giáo viên đã gửi nhận xét"} buổi ${row.lesson.code} lớp ${row.lesson.classroom.name}. Đánh giá: ${rating.vi}.`,
+          `${updated ? "老师更新了" : "老师发送了"}班级 ${row.lesson.classroom.name} 课次 ${row.lesson.code} 的评语。评价：${rating.zh}。`,
+          row.sentMessage?.trim() ? row.sentMessage.trim() : null,
+          "Xem nhận xét / 查看评语:",
+          link,
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      };
     });
   });
 }
@@ -467,12 +439,9 @@ export async function m04NotificationsForOutbox(
   switch (event.type) {
     case M04_EVENTS.documentShared:
       return documentSharedNotifications(event, workspaceId, requestId);
-    case M04_EVENTS.journalPublished:
-      return journalPublishedNotifications(event, workspaceId, requestId);
-    case M04_EVENTS.journalUnpublished:
-      return journalUnpublishedNotifications(event, workspaceId, requestId);
-    case M04_EVENTS.journalScheduleFailed:
-      return scheduleFailedNotifications(event, workspaceId, requestId);
+    case M04_EVENTS.feedbackSent:
+    case M04_EVENTS.feedbackUpdated:
+      return feedbackNotifications(event, workspaceId, requestId);
     case M04_EVENTS.objectRejected:
       return objectRejectedNotifications(event, workspaceId, requestId);
     case M04_EVENTS.quotaThreshold:
@@ -482,12 +451,19 @@ export async function m04NotificationsForOutbox(
   }
 }
 
-/** Email của một sự kiện M04 (chỉ cảnh báo quota 90/100%, N22). */
+/** Email của một sự kiện M04: cảnh báo quota 90/100% (N22) và nhận xét (khi `EMAIL_POLICY=all`). */
 export async function m04EmailsForOutbox(
   event: OutboxLike,
 ): Promise<M04Email[]> {
-  if (event.type !== M04_EVENTS.quotaThreshold) return [];
   const workspaceId = str(payloadOf(event).workspaceId);
   if (!workspaceId) return [];
-  return quotaEmails(event, workspaceId, `outbox:${event.id}`);
+  const requestId = `outbox:${event.id}`;
+  if (event.type === M04_EVENTS.quotaThreshold)
+    return quotaEmails(event, workspaceId, requestId);
+  if (
+    event.type === M04_EVENTS.feedbackSent ||
+    event.type === M04_EVENTS.feedbackUpdated
+  )
+    return feedbackEmails(event, workspaceId, requestId);
+  return [];
 }

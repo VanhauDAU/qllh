@@ -10,7 +10,6 @@ import {
   detectKind,
   effectiveMaxBytes,
   fileExtension,
-  formatJournalCode,
   inspectOoxmlEntries,
   m04ErrorCodes,
   pdfHasEof,
@@ -37,13 +36,9 @@ describe("định dạng tải lên (thiết kế M04 mục 5.1, 8.3)", () => {
       extension: "pdf",
       group: "PDF",
     });
-    expect(checkExtension("anh.png", "JOURNAL_IMAGE")).toMatchObject({
+    expect(checkExtension("anh.png", "DOCUMENT_FILE")).toMatchObject({
       ok: true,
       group: "IMAGE",
-    });
-    expect(checkExtension("bai.pdf", "JOURNAL_IMAGE")).toEqual({
-      ok: false,
-      code: "FILE_TYPE_NOT_ALLOWED",
     });
     for (const name of [
       "a.doc",
@@ -76,8 +71,8 @@ describe("định dạng tải lên (thiết kế M04 mục 5.1, 8.3)", () => {
     expect(effectiveMaxBytes("PDF", "DOCUMENT_FILE", 999_000_000)).toBe(
       FORMAT_MAX_BYTES.PDF,
     );
-    expect(effectiveMaxBytes("GIF", "JOURNAL_IMAGE")).toBe(10_000_000);
-    expect(effectiveMaxBytes("IMAGE", "JOURNAL_IMAGE", 0)).toBe(20_000_000);
+    expect(effectiveMaxBytes("GIF", "DOCUMENT_FILE")).toBe(10_000_000);
+    expect(effectiveMaxBytes("IMAGE", "DOCUMENT_FILE", 0)).toBe(20_000_000);
   });
 
   it("chữ ký byte khớp đuôi; đổi đuôi thì không khớp", () => {
@@ -185,11 +180,6 @@ describe("cấu hình, mã và lỗi M04", () => {
       expect(M04_SETTING_DEFAULTS[key]).toBeGreaterThanOrEqual(min);
       expect(M04_SETTING_DEFAULTS[key]).toBeLessThanOrEqual(max);
     }
-  });
-
-  it("mã nhật ký NK001…", () => {
-    expect(formatJournalCode(1)).toBe("NK001");
-    expect(formatJournalCode(1234)).toBe("NK1234");
   });
 
   it("mọi mã lỗi M04 có bản dịch vi/en/zh-CN", () => {

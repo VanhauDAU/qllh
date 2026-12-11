@@ -1,14 +1,15 @@
 /**
  * Ghi `CompletionMaterial` khi kết thúc lớp ở chế độ MATERIALS_AND_RESULTS
- * (M04-D12). Hai hiệu ứng `m04.materials.documents` (kho) và
- * `m04.materials.journals` (nhật ký) gọi hàm này trong transaction kết thúc lớp
- * của M02; `completedAt` = `CompletionContext.now` (khớp CompletionSnapshot).
+ * (M04-D12). Hiệu ứng `m04.materials.documents` (kho) gọi hàm này trong
+ * transaction kết thúc lớp của M02; `completedAt` = `CompletionContext.now` (khớp CompletionSnapshot).
  */
 import type { Prisma } from "@qllh/database";
 
-export type CompletionMaterialInput =
-  | { kind: "DOCUMENT"; shareId: string; versionId: string }
-  | { kind: "JOURNAL"; journalId: string; revisionId: string };
+export type CompletionMaterialInput = {
+  kind: "DOCUMENT";
+  shareId: string;
+  versionId: string;
+};
 
 export async function recordCompletionMaterial(
   tx: Prisma.TransactionClient,

@@ -8,7 +8,7 @@ import {
   FolderOpen,
   LayoutDashboard,
   LifeBuoy,
-  NotebookPen,
+  MessageSquareHeart,
   Settings,
   UserRoundPlus,
   Users,
@@ -79,7 +79,11 @@ export const teacherNavigation: PortalNavigation = {
       label: "navSectionTeaching",
       items: [
         { label: "navCourses", icon: BookOpen, href: "/giaovien/khoa-hoc" },
-        { label: "navJournal", icon: NotebookPen, href: "/giaovien/nhat-ky" },
+        {
+          label: "navLessonFeedback",
+          icon: MessageSquareHeart,
+          href: "/giaovien/nhan-xet",
+        },
         {
           label: "navDocuments",
           icon: FolderOpen,

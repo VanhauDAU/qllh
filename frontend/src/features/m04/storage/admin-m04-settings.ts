@@ -29,8 +29,6 @@ const ORDER: Array<{ key: M04SettingKey; unit: Unit }> = [
   { key: "library.max_folders", unit: "count" },
   { key: "library.max_documents", unit: "count" },
   { key: "library.max_depth", unit: "count" },
-  { key: "journal.autosave_seconds", unit: "seconds" },
-  { key: "journal.max_templates", unit: "count" },
 ];
 
 /** Hàng cấu hình M04 (thiết kế 5.5) cho bảng cấu hình Admin. */

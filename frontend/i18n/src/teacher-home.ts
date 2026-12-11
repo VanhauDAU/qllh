@@ -47,13 +47,12 @@ export const teacherHome = {
     teacherHomeOldest: "Buổi sớm nhất: {date}",
     teacherHomeUnmarked:
       "{count, plural, other {# buổi chưa hoàn tất điểm danh}}",
-    teacherHomeMissingJournals:
-      "{count, plural, other {# buổi chưa viết nhật ký}}",
+    teacherHomeAwaitingFeedback: "{count, plural, other {# buổi chờ nhận xét}}",
     teacherHomeAbsences: "{count, plural, other {# đơn báo vắng chờ duyệt}}",
     teacherHomeDisputes:
       "{count, plural, other {# yêu cầu đối soát điểm danh}}",
     teacherHomeActionAttendance: "Điểm danh",
-    teacherHomeActionJournal: "Viết nhật ký",
+    teacherHomeActionFeedback: "Nhận xét",
     teacherHomeActionReview: "Duyệt",
     teacherHomeActionView: "Xem",
     teacherHomeQuickTitle: "Bạn muốn làm gì?",
@@ -127,14 +126,14 @@ export const teacherHome = {
     teacherHomeOldest: "Earliest: {date}",
     teacherHomeUnmarked:
       "{count, plural, one {# lesson with attendance not taken} other {# lessons with attendance not taken}}",
-    teacherHomeMissingJournals:
-      "{count, plural, one {# lesson without a journal} other {# lessons without a journal}}",
+    teacherHomeAwaitingFeedback:
+      "{count, plural, one {# lesson waiting for feedback} other {# lessons waiting for feedback}}",
     teacherHomeAbsences:
       "{count, plural, one {# absence request to review} other {# absence requests to review}}",
     teacherHomeDisputes:
       "{count, plural, one {# attendance dispute} other {# attendance disputes}}",
     teacherHomeActionAttendance: "Take attendance",
-    teacherHomeActionJournal: "Write journal",
+    teacherHomeActionFeedback: "Give feedback",
     teacherHomeActionReview: "Review",
     teacherHomeActionView: "View",
     teacherHomeQuickTitle: "What would you like to do?",
@@ -205,11 +204,11 @@ export const teacherHome = {
     teacherHomeOpenClasses: "班级",
     teacherHomeOldest: "最早：{date}",
     teacherHomeUnmarked: "{count, plural, other {# 节课未完成点名}}",
-    teacherHomeMissingJournals: "{count, plural, other {# 节课未写课堂日志}}",
+    teacherHomeAwaitingFeedback: "{count, plural, other {# 节课待点评}}",
     teacherHomeAbsences: "{count, plural, other {# 份请假申请待审核}}",
     teacherHomeDisputes: "{count, plural, other {# 条考勤申诉}}",
     teacherHomeActionAttendance: "点名",
-    teacherHomeActionJournal: "写日志",
+    teacherHomeActionFeedback: "去点评",
     teacherHomeActionReview: "审核",
     teacherHomeActionView: "查看",
     teacherHomeQuickTitle: "您想做什么？",

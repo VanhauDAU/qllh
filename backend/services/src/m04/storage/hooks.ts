@@ -20,7 +20,7 @@ export type ReservedContext = ObjectHookContext & {
   name: string;
   extension: string;
   bytes: number;
-  context: { folderId?: string; documentId?: string; journalId?: string };
+  context: { folderId?: string; documentId?: string };
 };
 
 export type ObjectHooks = {

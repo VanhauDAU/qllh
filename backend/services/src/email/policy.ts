@@ -1,5 +1,6 @@
 import { M02_EVENTS } from "../m02/shared/events";
 import { M03_EVENTS } from "../m03/shared/events";
+import { M04_EVENTS } from "@qllh/domain";
 
 /**
  * Chính sách gửi email (ADR 0010). Giai đoạn đầu gửi qua Resend gói miễn phí
@@ -27,6 +28,9 @@ const OPTIONAL_EVENTS = new Set<string>([
   M02_EVENTS.waitlistSeatAvailable,
   // Thư báo hủy đơn/lời mời còn treo khi lớp kết thúc.
   M02_EVENTS.classCompleted,
+  // Nhận xét buổi học (ADR 0013, Q05): học viên đã có thông báo trong ứng dụng.
+  M04_EVENTS.feedbackSent,
+  M04_EVENTS.feedbackUpdated,
 ]);
 
 /**

@@ -51,7 +51,8 @@ describe("M04 lưu trữ — quota (thiết kế 8.5)", () => {
   it("nhóm byte theo mục đích", () => {
     expect(usageBucket("DOCUMENT_FILE")).toBe("documentBytes");
     expect(usageBucket("DOCUMENT_THUMB")).toBe("documentBytes");
-    expect(usageBucket("JOURNAL_IMAGE")).toBe("journalBytes");
+    // Ảnh nhật ký cũ (ngừng dùng, ADR 0013) tính vào media cho tới khi bị dọn.
+    expect(usageBucket("JOURNAL_IMAGE")).toBe("mediaBytes");
     expect(usageBucket("CLASS_IMAGE")).toBe("mediaBytes");
   });
 

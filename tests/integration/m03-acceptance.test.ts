@@ -339,7 +339,7 @@ describe("AT-005 (phần M03) khóa workspace", () => {
 });
 
 describe("AT-018 nhắc giáo viên điểm danh 30 phút / 24 giờ", () => {
-  it("nhắc một lần buổi chưa lưu điểm danh, mở thẳng màn điểm danh", async () => {
+  it("nhắc một lần buổi chưa lưu điểm danh, mở thẳng tab điểm danh của buổi", async () => {
     const t = await provision("m03at-due");
     const other = await provision("m03at-due2");
     const { klass } = await classWithStudent(t, "due");
@@ -430,7 +430,10 @@ describe("AT-018 nhắc giáo viên điểm danh 30 phút / 24 giờ", () => {
     });
     expect(
       (await readNotifications(teacherActor(t), { id: note.id })).href,
-    ).toBe(`/giaovien/diem-danh/${due30.id}`);
+    ).toBe(
+      // Một lối vào điểm danh (ADR 0013, luồng chuẩn): tab Điểm danh của lớp.
+      `/giaovien/lop-hoc/${due30.classId}?tab=diem-danh&buoi=${due30.id}`,
+    );
 
     // Giáo viên lưu điểm danh trước lúc phát: nhắc 24 giờ không còn gửi.
     const event24 = await eventOf(due24h.id);

@@ -52,10 +52,10 @@ export const m02Classrooms = {
     m02ClassroomsTabSettings: "Cài đặt lớp",
     m02ClassroomsTabSchedule: "Lịch học",
     m02ClassroomsTabAttendance: "Điểm danh",
-    m02ClassroomsTabJournal: "Nhật ký",
+    m02ClassroomsTabFeedback: "Nhận xét",
+    m02ClassroomsTabProgress: "Tiến độ",
     m02ClassroomsTabMaterials: "Tài liệu",
     m02ClassroomsTabAssignments: "Bài tập",
-    m02ClassroomsTabGrades: "Bảng điểm",
     m02ClassroomsTabTuition: "Học phí",
     m02ClassroomsComing: "Sắp có",
     m02ClassroomsOccupied: "Đã chiếm",
@@ -292,11 +292,10 @@ export const m02Classrooms = {
       "Xếp lịch từng buổi học từ lịch dự kiến, đổi giờ và học bù.",
     m02ClassroomsComingAttendance:
       "Điểm danh từng buổi và theo dõi chuyên cần của học viên.",
-    m02ClassroomsComingJournal:
-      "Ghi nội dung đã dạy và bài về nhà cho từng buổi.",
+    m02ClassroomsComingProgress:
+      "Bảng xếp hạng và biểu đồ đánh giá của học viên qua các buổi.",
     m02ClassroomsComingMaterials: "Chia sẻ tài liệu học cho cả lớp.",
     m02ClassroomsComingAssignments: "Giao bài tập, nhận bài nộp và chấm điểm.",
-    m02ClassroomsComingGrades: "Tổng hợp điểm và kết quả học tập của lớp.",
     m02ClassroomsComingTuition: "Theo dõi học phí phải thu và đã thu của lớp.",
     m02ClassroomsPlannedScheduleHint:
       "Dùng cho trang tuyển sinh và làm mẫu khi tạo lịch lặp.",
@@ -422,10 +421,10 @@ export const m02Classrooms = {
     m02ClassroomsTabSettings: "Class settings",
     m02ClassroomsTabSchedule: "Schedule",
     m02ClassroomsTabAttendance: "Attendance",
-    m02ClassroomsTabJournal: "Journal",
+    m02ClassroomsTabFeedback: "Feedback",
+    m02ClassroomsTabProgress: "Progress",
     m02ClassroomsTabMaterials: "Materials",
     m02ClassroomsTabAssignments: "Assignments",
-    m02ClassroomsTabGrades: "Grades",
     m02ClassroomsTabTuition: "Tuition",
     m02ClassroomsComing: "Coming soon",
     m02ClassroomsOccupied: "Occupied",
@@ -665,13 +664,11 @@ export const m02Classrooms = {
       "Schedule each session from the planned schedule, reschedule and add make-up sessions.",
     m02ClassroomsComingAttendance:
       "Take attendance per session and track student attendance.",
-    m02ClassroomsComingJournal:
-      "Log what was taught and homework for each session.",
+    m02ClassroomsComingProgress:
+      "Student rankings and rating charts across lessons.",
     m02ClassroomsComingMaterials: "Share learning materials with the class.",
     m02ClassroomsComingAssignments:
       "Assign work, collect submissions and grade them.",
-    m02ClassroomsComingGrades:
-      "Summarise grades and learning results for the class.",
     m02ClassroomsComingTuition:
       "Track tuition due and collected for the class.",
     m02ClassroomsPlannedScheduleHint:
@@ -797,10 +794,10 @@ export const m02Classrooms = {
     m02ClassroomsTabSettings: "班级设置",
     m02ClassroomsTabSchedule: "课表",
     m02ClassroomsTabAttendance: "考勤",
-    m02ClassroomsTabJournal: "日志",
+    m02ClassroomsTabFeedback: "评语",
+    m02ClassroomsTabProgress: "进度",
     m02ClassroomsTabMaterials: "资料",
     m02ClassroomsTabAssignments: "作业",
-    m02ClassroomsTabGrades: "成绩",
     m02ClassroomsTabTuition: "学费",
     m02ClassroomsComing: "即将推出",
     m02ClassroomsOccupied: "已占用",
@@ -1021,10 +1018,9 @@ export const m02Classrooms = {
     m02ClassroomsComingTitle: "功能开发中",
     m02ClassroomsComingSchedule: "根据计划课表排每一节课，可调课和补课。",
     m02ClassroomsComingAttendance: "按课次点名并跟踪学员出勤。",
-    m02ClassroomsComingJournal: "记录每节课的教学内容和作业。",
+    m02ClassroomsComingProgress: "学员排名和各课次评价走势。",
     m02ClassroomsComingMaterials: "向全班分享学习资料。",
     m02ClassroomsComingAssignments: "布置作业、收取提交并评分。",
-    m02ClassroomsComingGrades: "汇总班级成绩和学习结果。",
     m02ClassroomsComingTuition: "跟踪班级应收和已收学费。",
     m02ClassroomsPlannedScheduleHint:
       "用于招生页面，并作为创建循环课表的模板。",

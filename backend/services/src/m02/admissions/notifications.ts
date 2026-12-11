@@ -163,13 +163,14 @@ function memberTab(kind: string) {
   if (kind.startsWith("absence_")) return "?tab=bao-vang";
   if (kind.startsWith("attendance_") || kind.startsWith("dispute_"))
     return "?tab=chuyen-can";
+  // ADR 0013: nhận xét theo buổi.
+  if (kind.startsWith("lesson_feedback_")) return "?tab=nhan-xet";
   return "";
 }
 
-/** M04: thông báo học viên về lớp mở đúng tab Tài liệu/Nhật ký. */
+/** M04: thông báo học viên về lớp mở đúng tab Tài liệu. */
 function m04MemberTab(kind: string) {
   if (kind === "document_shared") return "?tab=tai-lieu";
-  if (kind.startsWith("journal_")) return "?tab=nhat-ky";
   return null;
 }
 
@@ -225,14 +226,16 @@ async function resolveTarget(
               ? `/giaovien/lop-hoc/${encodeURIComponent(lesson.classId)}?tab=lich-hoc`
               : null;
           }
-          // Nhắc điểm danh → mở thẳng màn điểm danh của buổi.
-          case "LessonAttendance":
-            return (await tx.lesson.findFirst({
+          // Nhắc điểm danh → chế độ "Buổi" của tab Điểm danh (ADR 0013, luồng chuẩn).
+          case "LessonAttendance": {
+            const lesson = await tx.lesson.findFirst({
               where: { id, workspaceId },
-              select: { id: true },
-            }))
-              ? `/giaovien/diem-danh/${encodeURIComponent(id)}`
+              select: { classId: true },
+            });
+            return lesson
+              ? `/giaovien/lop-hoc/${encodeURIComponent(lesson.classId)}?tab=diem-danh&buoi=${encodeURIComponent(id)}`
               : null;
+          }
           case "Membership": {
             const membership = await tx.membership.findFirst({
               where: { id, workspaceId },
@@ -264,15 +267,7 @@ async function resolveTarget(
             }))
               ? "/giaovien/diem-danh?tab=doi-soat"
               : null;
-          // M04: hẹn đăng thất bại → trang soạn nhật ký.
-          case "Journal":
-            return (await tx.journal.findFirst({
-              where: { id, workspaceId },
-              select: { id: true },
-            }))
-              ? `/giaovien/nhat-ky/${encodeURIComponent(id)}`
-              : null;
-          // M04: tệp bị từ chối → tài liệu (hoặc nhật ký) chứa tệp đó.
+          // M04: tệp bị từ chối → tài liệu chứa tệp đó.
           case "MediaAsset": {
             const version = await tx.documentVersion.findFirst({
               where: { workspaceId, assetId: id },
@@ -285,13 +280,7 @@ async function resolveTarget(
             const document = version?.document;
             if (document && !document.trashedAt && !document.purgedAt)
               return `/giaovien/tai-lieu/${encodeURIComponent(document.id)}`;
-            const image = await tx.journalImage.findFirst({
-              where: { workspaceId, assetId: id },
-              select: { journalId: true },
-            });
-            return image
-              ? `/giaovien/nhat-ky/${encodeURIComponent(image.journalId)}`
-              : "/giaovien/tai-lieu";
+            return "/giaovien/tai-lieu";
           }
           // M04: cảnh báo dung lượng → Kho tài liệu.
           case "WorkspaceStorage":
