@@ -12,10 +12,10 @@ import {
   ChevronRight,
   Copy,
   Download,
-  Eye,
   FolderInput,
   History,
   LayoutGrid,
+  Maximize2,
   MoreHorizontal,
   NotebookPen,
   RotateCcw,
@@ -45,6 +45,7 @@ import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { formatBytes, formatDate } from "@/lib/format";
 import { useDocumentActions } from "./document-actions";
+import { DocumentPreviewPanel } from "./document-preview-panel";
 import { DocumentShares } from "./document-shares";
 import { DocumentVersions } from "./document-versions";
 import {
@@ -271,8 +272,8 @@ export function DocumentDetail({
                   detail.current && preview.open(detail.name, detail.current)
                 }
               >
-                <Eye />
-                {t("m04LibraryPreview")}
+                <Maximize2 />
+                {t("m04LibraryPreviewFullscreen")}
               </DropdownMenuItem>
               {detail.current && detail.kind === "FILE" ? (
                 <DropdownMenuItem
@@ -338,6 +339,7 @@ export function DocumentDetail({
       {active === "tong-quan" ? (
         <Overview
           detail={detail}
+          timeZone={timeZone}
           editable={editable}
           onShare={share}
           onUpload={() => actions.open.newVersion(detail)}
@@ -494,18 +496,21 @@ function Hero({
 
 function Overview({
   detail,
+  timeZone,
   editable,
   onShare,
   onUpload,
   onPreview,
 }: {
   detail: DetailView;
+  timeZone: string;
   editable: boolean;
   onShare: () => void;
   onUpload: () => void;
   onPreview: () => void;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const errorText = useErrorText();
   const tabHref = (id: string) => `?tab=${id}`;
   const todo = (item: DetailView["todos"][number], index: number) => {
@@ -578,53 +583,68 @@ function Overview({
         );
     }
   };
+  const where = detail.path.at(-1);
+  const info = [
+    { label: t("m04LibraryInfoCode"), value: detail.code, mono: true },
+    {
+      label: t("m04LibraryInfoFolder"),
+      value: where ? (where.isRoot ? t("m04LibraryAll") : where.name) : "—",
+    },
+    {
+      label: t("m04LibraryInfoCreated"),
+      value: formatDate(detail.createdAt, locale, timeZone),
+    },
+  ];
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="grid content-start gap-4">
+    // Xem trước chiếm ~70% chiều ngang, cột phải là việc cần làm và thông tin.
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+      <DocumentPreviewPanel
+        item={detail}
+        version={detail.current}
+        onFullscreen={onPreview}
+      />
+      <div className="grid min-w-0 content-start gap-4">
         <DataPanel title={t("m04LibraryNextSteps")}>
           {detail.todos.length ? (
             <ul className="divide-y">{detail.todos.map(todo)}</ul>
           ) : (
             <p className="flex items-center gap-2 px-4 py-4 text-sm text-muted-foreground">
-              <CheckCircle2 aria-hidden className="size-4 text-emerald-600" />
+              <CheckCircle2 aria-hidden className="size-4 text-primary" />
               {t("m04LibraryAllDone")}
             </p>
           )}
         </DataPanel>
+        <DataPanel title={t("m04LibraryInfoTitle")}>
+          <div className="grid gap-3 p-4">
+            {detail.description ? (
+              <p className="text-sm whitespace-pre-line">
+                {detail.description}
+              </p>
+            ) : null}
+            <dl className="grid gap-2 text-sm">
+              {info.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-baseline justify-between gap-3"
+                >
+                  <dt className="shrink-0 text-muted-foreground">
+                    {row.label}
+                  </dt>
+                  <dd
+                    className={cn(
+                      "min-w-0 truncate text-right",
+                      row.mono && "font-mono text-xs",
+                    )}
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </DataPanel>
         <NoteCard detail={detail} editable={editable} />
       </div>
-      <DataPanel title={t("m04LibraryPreview")}>
-        <div className="grid gap-3 p-4">
-          {detail.current?.thumbAssetId ? (
-            <img
-              src={`/api/m04/files/${detail.current.thumbAssetId}`}
-              alt=""
-              className="aspect-[4/3] w-full rounded-lg border object-cover"
-            />
-          ) : (
-            <div className="flex aspect-[4/3] items-center justify-center rounded-lg border bg-muted">
-              <FormatTile
-                group={detail.current?.group ?? null}
-                className="size-16 bg-background [&_svg]:size-8"
-              />
-            </div>
-          )}
-          {detail.description ? (
-            <p className="text-sm whitespace-pre-line">{detail.description}</p>
-          ) : null}
-          <Button
-            variant="outline"
-            className="min-h-11"
-            disabled={!detail.current}
-            onClick={onPreview}
-          >
-            <Eye aria-hidden />
-            {detail.kind === "LINK"
-              ? t("m04LibraryOpenLink")
-              : t("m04LibraryOpenPreview")}
-          </Button>
-        </div>
-      </DataPanel>
     </div>
   );
 }

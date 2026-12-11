@@ -3,6 +3,7 @@ import type { Prisma } from "@qllh/database";
 import { teacherTransaction, type M02Actor } from "../../m02/shared/context";
 import { feeTermsView } from "../../m02/shared/fees";
 import { m03Error } from "../shared/errors";
+import { attendanceSummaries } from "./attendance-summary";
 
 const studentInclude = {
   user: {
@@ -140,8 +141,17 @@ export async function listStudents(actor: M02Actor, rawQuery: unknown) {
         ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
         include: studentInclude,
       });
+      const page = rows.slice(0, query.limit);
+      const attendance = await attendanceSummaries(
+        tx,
+        workspaceId,
+        page.flatMap((row) => row.memberships),
+      );
       return {
-        items: rows.slice(0, query.limit).map(summary),
+        items: page.map((row) => ({
+          ...summary(row),
+          attendance: attendance.student.get(row.id) ?? null,
+        })),
         nextCursor:
           rows.length > query.limit ? rows[query.limit - 1]!.id : null,
       };
@@ -170,7 +180,38 @@ export async function getStudent(actor: M02Actor, studentId: string) {
         },
       });
       if (!row) throw m03Error("STUDENT_NOT_FOUND");
-      return { ...summary(row), notes: row.notes };
+      const [attendance, requests] = await Promise.all([
+        attendanceSummaries(tx, workspaceId, row.memberships),
+        tx.membershipRequest.findMany({
+          where: {
+            workspaceId,
+            status: "PENDING",
+            membershipId: { in: row.memberships.map((m) => m.id) },
+          },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            membershipId: true,
+            kind: true,
+            version: true,
+            reason: true,
+            requestedStart: true,
+            expectedReturn: true,
+            createdAt: true,
+          },
+        }),
+      ]);
+      const base = summary(row);
+      return {
+        ...base,
+        memberships: base.memberships.map((m) => ({
+          ...m,
+          attendance: attendance.membership.get(m.id) ?? null,
+        })),
+        attendance: attendance.student.get(row.id) ?? null,
+        requests,
+        notes: row.notes,
+      };
     },
   );
 }

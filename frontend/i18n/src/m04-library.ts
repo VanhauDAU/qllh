@@ -413,6 +413,36 @@ export const m04Library = {
     m04StudentDocsLessonEmpty: "Buổi này chưa có tài liệu",
     m04StudentDocsLessonEmptyHint:
       "Giáo viên chưa gắn tài liệu nào cho buổi này. Xem các tài liệu khác của lớp.",
+    m04LibraryPreviewOpenYoutube: "Xem trên YouTube",
+    m04LibraryPreviewFullscreen: "Toàn màn hình",
+    m04LibraryPreviewProcessing: "Đang xử lý tệp",
+    m04LibraryPreviewProcessingHint:
+      "Bản xem trước sẽ hiện ở đây khi tệp xử lý xong. Tải lại trang sau ít phút.",
+    m04LibraryPreviewUnavailable: "Chưa có bản để xem trước",
+    m04LibraryPreviewUnavailableHint:
+      "Tệp tải lên chưa dùng được. Hãy tải lên lại hoặc thêm phiên bản mới.",
+    m04LibraryPreviewExternalNote:
+      "Nội dung nằm ở dịch vụ bên ngoài: quyền xem do dịch vụ đó quyết định.",
+    m04LibraryInfoTitle: "Thông tin",
+    m04LibraryInfoCode: "Mã",
+    m04LibraryInfoFolder: "Thư mục",
+    m04LibraryInfoCreated: "Tạo lúc",
+    m04LibraryLayout: "Chế độ xem",
+    m04LibraryLayoutList: "Danh sách",
+    m04LibraryLayoutGrid: "Thẻ",
+    m04LibraryFiles: "Tài liệu",
+    m04LibraryDndHint: "Thả vào một thư mục để di chuyển",
+    m04LibraryDndMoving: "Đang di chuyển…",
+    m04LibraryDndMovedOne: "Đã chuyển “{name}” vào {target}",
+    m04LibraryDndMovedMany: "Đã chuyển {count} tài liệu vào {target}",
+    m04LibraryDndPartial:
+      "Đã chuyển {ok}, còn {failed} mục không chuyển được: {reason}",
+    m04LibraryDndUndo: "Hoàn tác",
+    m04LibraryDndUndone: "Đã hoàn tác di chuyển",
+    m04LibraryDndCount: "{count} tài liệu",
+    m04LibraryDndConfirmTitle: "Chuyển {count} tài liệu vào “{target}”?",
+    m04LibraryDndConfirmHint:
+      "Chia sẻ cho lớp và nơi đang dùng giữ nguyên. Bạn có thể hoàn tác ngay sau khi chuyển.",
   },
   en: {
     m04LibraryFolderCreated: "Folder created",
@@ -827,6 +857,37 @@ export const m04Library = {
     m04StudentDocsLessonEmpty: "No materials for this lesson yet",
     m04StudentDocsLessonEmptyHint:
       "Your teacher hasn't attached anything to this lesson. See the class's other materials.",
+    m04LibraryPreviewOpenYoutube: "Watch on YouTube",
+    m04LibraryPreviewFullscreen: "Full screen",
+    m04LibraryPreviewProcessing: "Processing the file",
+    m04LibraryPreviewProcessingHint:
+      "The preview appears here once the file is processed. Reload the page in a few minutes.",
+    m04LibraryPreviewUnavailable: "Nothing to preview yet",
+    m04LibraryPreviewUnavailableHint:
+      "The uploaded file can't be used. Upload it again or add a new version.",
+    m04LibraryPreviewExternalNote:
+      "This content lives on an external service, which decides who can view it.",
+    m04LibraryInfoTitle: "Details",
+    m04LibraryInfoCode: "Code",
+    m04LibraryInfoFolder: "Folder",
+    m04LibraryInfoCreated: "Created",
+    m04LibraryLayout: "View",
+    m04LibraryLayoutList: "List",
+    m04LibraryLayoutGrid: "Cards",
+    m04LibraryFiles: "Documents",
+    m04LibraryDndHint: "Drop on a folder to move",
+    m04LibraryDndMoving: "Moving…",
+    m04LibraryDndMovedOne: "Moved “{name}” to {target}",
+    m04LibraryDndMovedMany:
+      "{count, plural, one {Moved # document} other {Moved # documents}} to {target}",
+    m04LibraryDndPartial: "Moved {ok}, {failed} couldn't be moved: {reason}",
+    m04LibraryDndUndo: "Undo",
+    m04LibraryDndUndone: "Move undone",
+    m04LibraryDndCount: "{count, plural, one {# document} other {# documents}}",
+    m04LibraryDndConfirmTitle:
+      "{count, plural, one {Move # document} other {Move # documents}} to “{target}”?",
+    m04LibraryDndConfirmHint:
+      "Class shares and places in use stay the same. You can undo right after moving.",
   },
   "zh-CN": {
     m04LibraryFolderCreated: "文件夹已创建",
@@ -1213,5 +1274,33 @@ export const m04Library = {
     m04StudentDocsLessonEmpty: "这节课还没有资料",
     m04StudentDocsLessonEmptyHint:
       "老师还没有为这节课添加资料。可以查看班级的其他资料。",
+    m04LibraryPreviewOpenYoutube: "在 YouTube 观看",
+    m04LibraryPreviewFullscreen: "全屏",
+    m04LibraryPreviewProcessing: "正在处理文件",
+    m04LibraryPreviewProcessingHint:
+      "文件处理完成后，预览会显示在这里。请几分钟后刷新页面。",
+    m04LibraryPreviewUnavailable: "暂无可预览的内容",
+    m04LibraryPreviewUnavailableHint:
+      "上传的文件暂不可用。请重新上传或添加新版本。",
+    m04LibraryPreviewExternalNote: "内容位于外部服务，查看权限由该服务决定。",
+    m04LibraryInfoTitle: "信息",
+    m04LibraryInfoCode: "编号",
+    m04LibraryInfoFolder: "文件夹",
+    m04LibraryInfoCreated: "创建时间",
+    m04LibraryLayout: "视图",
+    m04LibraryLayoutList: "列表",
+    m04LibraryLayoutGrid: "卡片",
+    m04LibraryFiles: "资料",
+    m04LibraryDndHint: "拖到文件夹上即可移动",
+    m04LibraryDndMoving: "正在移动…",
+    m04LibraryDndMovedOne: "已将“{name}”移到{target}",
+    m04LibraryDndMovedMany: "已将 {count} 份资料移到{target}",
+    m04LibraryDndPartial: "已移动 {ok} 项，{failed} 项未能移动：{reason}",
+    m04LibraryDndUndo: "撤销",
+    m04LibraryDndUndone: "已撤销移动",
+    m04LibraryDndCount: "{count} 份资料",
+    m04LibraryDndConfirmTitle: "将 {count} 份资料移到“{target}”？",
+    m04LibraryDndConfirmHint:
+      "班级共享和使用位置保持不变。移动后可以立即撤销。",
   },
 } as const;

@@ -17,6 +17,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { cn } from "@qllh/ui/lib/utils";
 import { FolderActionsMenu } from "./folder-tree";
+import { useLibraryDnd } from "./library-dnd";
 import { LIBRARY_BASE } from "./paths";
 import type { FolderView } from "./types";
 
@@ -43,6 +44,7 @@ export function LibraryToolbar({
   search,
   chips,
   clearHref,
+  end,
 }: {
   search: {
     label: string;
@@ -53,6 +55,8 @@ export function LibraryToolbar({
   chips: FilterChip[];
   /** Có khi đang lọc/tìm: link xóa hết, giữ thư mục đang mở. */
   clearHref?: string;
+  /** Phần tử ở cuối thanh (nút chuyển Thẻ/Danh sách). */
+  end?: React.ReactNode;
 }) {
   const t = useTranslations();
   return (
@@ -104,6 +108,7 @@ export function LibraryToolbar({
           </Button>
         ) : null}
       </div>
+      {end ? <div className="ml-auto">{end}</div> : null}
     </div>
   );
 }
@@ -195,10 +200,22 @@ export function FolderBreadcrumb({
   readOnly: boolean;
 }) {
   const current = trail.at(-1);
+  const dnd = useLibraryDnd();
+  const rootId = folders.find((folder) => folder.isRoot)?.id;
+  // Mục trên đường dẫn cũng là chỗ thả khi kéo tài liệu/thư mục (như Drive).
+  const drop = (id: string | undefined) =>
+    id
+      ? {
+          ...dnd.dropProps(id),
+          "data-drop-over": dnd.overId === id || undefined,
+        }
+      : {};
+  const dropTone =
+    "rounded-full data-drop-over:bg-primary/10 data-drop-over:outline-2 data-drop-over:outline-primary dark:data-drop-over:bg-primary/20";
   return (
     <nav aria-label={label} className="min-w-0">
       <ol className="flex min-h-10 flex-wrap items-center gap-0.5 text-lg">
-        <li className="flex items-center">
+        <li {...drop(rootId)} className={cn("flex items-center", dropTone)}>
           {current ? (
             <Link
               href={LIBRARY_BASE}
@@ -242,7 +259,11 @@ export function FolderBreadcrumb({
             ) : (
               <Link
                 href={`${LIBRARY_BASE}?folder=${encodeURIComponent(folder.id)}`}
-                className="truncate rounded-full px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                {...drop(folder.id)}
+                className={cn(
+                  "truncate rounded-full px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  dropTone,
+                )}
               >
                 {folder.name}
               </Link>
