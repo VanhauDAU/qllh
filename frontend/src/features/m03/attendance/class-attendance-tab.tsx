@@ -22,6 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@qllh/ui/components/alert-dialog";
+import { classAllows } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import {
   DropdownMenu,
@@ -132,9 +133,7 @@ function AttendanceTable({ classId, readOnly }: ClassTabProps) {
     <Grid
       classId={classId}
       data={data}
-      readOnly={
-        readOnly || !["ACTIVE", "COMPLETED"].includes(data.classroom.status)
-      }
+      readOnly={readOnly || !classAllows("attendance", data.classroom.status)}
       editing={editing}
       onReload={reload}
     />
@@ -321,7 +320,12 @@ function Grid({
     setSavingAll(true);
     let saved = 0;
     for (const { lesson, index } of ready)
-      if (await editing.saveLesson(lesson, rows, index, { silent: true }))
+      if (
+        await editing.saveLesson(lesson, rows, index, {
+          silent: true,
+          classStatus: data.classroom.status,
+        })
+      )
         saved++;
     setSavingAll(false);
     setConfirm(false);
@@ -624,7 +628,9 @@ function Grid({
                       readOnly={readOnly}
                       saving={editing.savingLessons.has(lesson.id)}
                       onSave={() =>
-                        void editing.saveLesson(lesson, rows, index)
+                        void editing.saveLesson(lesson, rows, index, {
+                          classStatus: data.classroom.status,
+                        })
                       }
                     />
                   </td>

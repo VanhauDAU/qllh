@@ -4,6 +4,7 @@ import { db } from "@qllh/database";
 import {
   attendanceMatrix,
   correctAttendance,
+  listAttendanceRevisions,
   provisionTeacher,
   saveAttendanceDraft,
   saveLessonAttendance,
@@ -221,5 +222,63 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
     expect(matrix.rows[0]?.streak).toBe(2);
     // Học viên 2: buổi gần nhất vắng không phép → chuỗi 0.
     expect(matrix.rows[1]?.streak).toBe(0);
+  });
+
+  it("lịch sử sửa một ô: mới nhất trước, có lý do và trạng thái trước/sau", async () => {
+    const matrix = await attendanceMatrix(actor(), classId);
+    const index = matrix.lessons.findIndex((l) => l.id === openLesson);
+    const cell = matrix.rows[1]!.cells[index]!;
+    const history = await listAttendanceRevisions(actor(), cell.attendanceId!);
+    expect(history.map((item) => item.kind)).toEqual(["CORRECTED", "CREATED"]);
+    expect(history[0]).toMatchObject({
+      reason: "Điểm danh nhầm",
+      byMe: true,
+      before: { status: "PRESENT" },
+      after: { status: "UNEXCUSED_ABSENCE" },
+    });
+    expect(history[1]).toMatchObject({ reason: null, before: null });
+    await expect(
+      listAttendanceRevisions(actor(), "khong-ton-tai"),
+    ).rejects.toMatchObject({ code: "ATTENDANCE_NOT_OPEN" });
+  });
+
+  it("lớp đã kết thúc: lưu buổi cần lý do; lớp lưu trữ không nhận nháp", async () => {
+    const late = (
+      await m03Lesson(owner, {
+        workspaceId: teacher.workspaceId,
+        classId,
+        teacherId: teacher.userId,
+        startsAt: new Date(Date.now() - 2 * 86_400_000),
+      })
+    ).id;
+    await owner.classroom.update({
+      where: { id: classId },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+    const entries = members.map((m) => ({
+      membershipId: m.id,
+      status: "PRESENT",
+    }));
+    await expect(
+      saveLessonAttendance(actor(), late, {
+        expectedAttendanceVersion: 0,
+        entries,
+      }),
+    ).rejects.toMatchObject({ code: "CORRECTION_REASON_REQUIRED" });
+    await saveLessonAttendance(actor(), late, {
+      expectedAttendanceVersion: 0,
+      entries,
+      reason: "Giáo viên ghi điểm danh sau khi lớp kết thúc",
+    });
+    await owner.classroom.update({
+      where: { id: classId },
+      data: { status: "ARCHIVED" },
+    });
+    await expect(
+      saveAttendanceDraft(actor(), openLesson, {
+        basedOnVersion: 0,
+        entries: [{ membershipId: members[0]!.id, status: "LATE" }],
+      }),
+    ).rejects.toMatchObject({ code: "ATTENDANCE_NOT_OPEN" });
   });
 });

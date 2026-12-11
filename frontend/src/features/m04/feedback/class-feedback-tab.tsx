@@ -37,9 +37,11 @@ import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import type { ClassTabProps } from "@/features/m03/shared/coming";
 import {
   columnSummary,
+  effectiveMark,
   type GridLesson,
   type GridMatrix,
 } from "@/features/m03/attendance/grid/grid-logic";
+import { MARK_STYLE, MARKS, type Mark } from "@/features/m03/attendance/status";
 import { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
 import { attendanceHref } from "@/features/m03/attendance/links";
 import {
@@ -211,6 +213,22 @@ function LessonFeedback({
   const draft = editing.draftFor(lesson);
   const column = columnSummary(lesson, matrix.rows, lessonIndex, draft);
   const attendanceUnsaved = lesson.attendanceVersion === 0;
+  /**
+   * Điểm danh SẼ được lưu cùng lúc gửi (buổi chưa lưu): đếm theo trạng thái
+   * đang hiệu lực của mỗi ô (đã đổi → nháp, chưa đổi → mặc định) để hộp xác
+   * nhận nói rõ giáo viên đang xác nhận điều gì.
+   */
+  const attendanceToSave = (() => {
+    const counts = new Map<Mark, number>();
+    if (!attendanceUnsaved || lessonIndex < 0) return counts;
+    for (const row of matrix.rows) {
+      const cell = row.cells[lessonIndex];
+      if (!cell?.eligible || cell.status) continue;
+      const { mark } = effectiveMark(cell, draft[row.membershipId]);
+      counts.set(mark, (counts.get(mark) ?? 0) + 1);
+    }
+    return counts;
+  })();
 
   const select = (membershipId: string | null) =>
     navigate(feedbackHref(classId, lesson.id, membershipId ?? undefined), {
@@ -234,6 +252,7 @@ function LessonFeedback({
       if (attendanceUnsaved) {
         const ok = await editing.saveLesson(lesson, matrix.rows, lessonIndex, {
           silent: true,
+          classStatus: matrix.classroom.status,
         });
         if (!ok) return;
       }
@@ -242,7 +261,14 @@ function LessonFeedback({
         { body: ids ? { membershipIds: ids } : { all: true } },
       );
       if (!result.ok) {
-        toast.error(errorText(result.code));
+        // Hai bước riêng: điểm danh có thể đã lưu dù nhận xét chưa gửi được —
+        // nói rõ để giáo viên không lưu lại lần nữa mà chỉ cần gửi lại.
+        toast.error(errorText(result.code), {
+          description: attendanceUnsaved
+            ? t("m04FbSendFailedAttendanceSaved")
+            : undefined,
+        });
+        if (attendanceUnsaved) await reloadMatrix();
         return;
       }
       const count = result.data.sent + result.data.updated;
@@ -362,6 +388,7 @@ function LessonFeedback({
                             lesson,
                             matrix.rows,
                             lessonIndex,
+                            { classStatus: matrix.classroom.status },
                           ),
                       }
                     : null
@@ -423,8 +450,32 @@ function LessonFeedback({
                 {data?.emailEnabled ? ` ${t("m04FbConfirmEmail")}` : ""}
               </span>
               {attendanceUnsaved ? (
-                <span className="block rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
-                  {t("m04FbConfirmAttendance")}
+                <span className="block space-y-1.5 rounded-lg bg-amber-500/10 px-3 py-2 text-amber-900 dark:text-amber-200">
+                  <span className="block">{t("m04FbConfirmAttendance")}</span>
+                  {attendanceToSave.size ? (
+                    <span className="flex flex-wrap gap-1.5">
+                      {MARKS.filter((mark) => attendanceToSave.get(mark)).map(
+                        (mark) => (
+                          <span
+                            key={mark}
+                            className={cn(
+                              "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+                              MARK_STYLE[mark].color,
+                            )}
+                          >
+                            {t(MARK_STYLE[mark].key)} ·{" "}
+                            {attendanceToSave.get(mark)}
+                          </span>
+                        ),
+                      )}
+                    </span>
+                  ) : null}
+                  <Link
+                    href={attendanceHref(classId, lesson.id)}
+                    className="inline-block text-xs font-medium underline underline-offset-2"
+                  >
+                    {t("m04FbConfirmReviewAttendance")}
+                  </Link>
                 </span>
               ) : null}
             </AlertDialogDescription>
@@ -440,7 +491,9 @@ function LessonFeedback({
                 void send(confirm?.ids ?? null);
               }}
             >
-              {t("m04FbConfirmSend")}
+              {attendanceUnsaved
+                ? t("m04FbConfirmSaveAndSend")
+                : t("m04FbConfirmSend")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -23,7 +23,7 @@ vi.mock("@/lib/api-client", () => ({
 }));
 
 const { AUTOSAVE_IDLE_MS } =
-  await import("../../frontend/src/features/m04/shared/autosave-timing");
+  await import("../../frontend/src/lib/autosave/timing");
 const { useFeedbackDrafts } =
   await import("../../frontend/src/features/m04/feedback/use-feedback-drafts");
 
@@ -62,6 +62,8 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
     vi.useFakeTimers();
     calls.length = 0;
     respond = () => ({ ok: true, data: { version: 1 } });
+    // Bản sao nháp trên máy không được rò sang test sau.
+    localStorage.clear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -173,5 +175,40 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
       status: "saved",
     });
     expect(result.current.hasUnsynced).toBe(false);
+  });
+
+  it("restores an unsent draft from the device after navigating away offline", async () => {
+    respond = () => ({ ok: false, code: "NETWORK_ERROR" });
+    const first = renderHook(() => useFeedbackDrafts("lesson-A", vi.fn()), {
+      wrapper,
+    });
+    act(() => first.result.current.update(student(), { message: "Mất mạng" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS);
+    });
+    // Chuyển trang trong app (không có beforeunload), lượt gửi cuối cũng lỗi.
+    first.unmount();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+
+    // Có mạng lại, mở lại buổi: bản nháp được khôi phục và gửi lên.
+    respond = () => ({ ok: true, data: { version: 1 } });
+    calls.length = 0;
+    const second = renderHook(() => useFeedbackDrafts("lesson-A", vi.fn()), {
+      wrapper,
+    });
+    expect(second.result.current.contentFor(student())).toMatchObject({
+      message: "Mất mạng",
+    });
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(calls.at(-1)!.body).toMatchObject({
+      message: "Mất mạng",
+      expectedVersion: 0,
+    });
+    expect(second.result.current.hasUnsynced).toBe(false);
+    expect(localStorage.length).toBe(0);
   });
 });

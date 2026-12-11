@@ -5,3 +5,4 @@ export * from "./constants";
 export * from "./m02-tuition";
 export * from "./m04-feedback-rules";
 export * from "./m04-lesson-plan-rules";
+export * from "./class-access-rules";

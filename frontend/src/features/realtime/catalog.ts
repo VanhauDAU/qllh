@@ -22,7 +22,9 @@ export type RealtimeTopic =
   | "documents"
   | "feedback"
   | "classes"
-  | "integration";
+  | "integration"
+  /** Chương trình lớp: giáo án, tổng quan lớp (tín hiệu đồng bộ, không thông báo). */
+  | "program";
 
 export const REALTIME_TOPICS: readonly RealtimeTopic[] = [
   "notifications",
@@ -35,6 +37,7 @@ export const REALTIME_TOPICS: readonly RealtimeTopic[] = [
   "feedback",
   "classes",
   "integration",
+  "program",
 ];
 
 /** Tiền tố khóa i18n của từng nhóm (giữ nguyên khóa đã có từ M02–M04). */
@@ -134,6 +137,25 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, KindSpec>> = {
   lesson_link_updated: spec("integration", "info", "schedule"),
   google_reconnect_required: spec("integration", "negative", "integration"),
 };
+
+/**
+ * Tín hiệu ĐỒNG BỘ dữ liệu (category `SYNC`, backend
+ * `services/src/m04/shared/live-sync.ts`): không có dòng thông báo — không
+ * vào chuông, không toast/âm báo; chỉ làm mới màn hình đang mở theo chủ đề.
+ */
+export const SYNC_CATEGORY = "SYNC";
+export const SYNC_KINDS: Readonly<Record<string, readonly RealtimeTopic[]>> = {
+  program_changed: ["program"],
+};
+
+export function isSyncSignal(signal: { category: string }) {
+  return signal.category === SYNC_CATEGORY;
+}
+
+/** Chủ đề cần làm mới cho một tín hiệu đồng bộ (loại lạ: không gì cả). */
+export function topicsForSync(kind: string): RealtimeTopic[] {
+  return Object.hasOwn(SYNC_KINDS, kind) ? [...SYNC_KINDS[kind]!] : [];
+}
 
 /** Loại lạ (backend mới hơn frontend): chữ chung, mức thường, chỉ làm mới chuông. */
 const UNKNOWN: KindSpec = { group: "m02", tone: "info", topics: [] };

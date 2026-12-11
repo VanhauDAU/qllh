@@ -111,6 +111,9 @@ export const m02Classrooms = {
     m02ClassroomsSaved: "Đã lưu khóa học.",
     m02ClassroomsPartialSaved:
       "Một phần thay đổi đã được lưu. Phần chưa lưu vẫn còn trong form — sửa rồi bấm Lưu để thử lại.",
+    m02ClassroomsSettingsConflict:
+      "Lớp vừa được sửa ở nơi khác. Đã cập nhật bản mới nhất; {count, plural, other {# mục}} bạn đang sửa trùng với thay đổi đó vẫn giữ giá trị của bạn — xem lại trước khi lưu.",
+    m02ClassroomsSettingsKept: "Đã khôi phục các thay đổi chưa lưu của bạn.",
     m02ClassroomsViewLabel: "Kiểu hiển thị",
     m02ClassroomsViewGrid: "Dạng thẻ",
     m02ClassroomsViewList: "Dạng danh sách",
@@ -482,6 +485,9 @@ export const m02Classrooms = {
     m02ClassroomsSaved: "Course saved.",
     m02ClassroomsPartialSaved:
       "Some changes were saved. The unsaved ones are still in the form — fix them and press Save to retry.",
+    m02ClassroomsSettingsConflict:
+      "This class was just changed elsewhere. The latest version is loaded; {count, plural, one {# field} other {# fields}} you were also editing keep your value — review before saving.",
+    m02ClassroomsSettingsKept: "Your unsaved changes were restored.",
     m02ClassroomsViewLabel: "View",
     m02ClassroomsViewGrid: "Cards",
     m02ClassroomsViewList: "List",
@@ -857,6 +863,9 @@ export const m02Classrooms = {
     m02ClassroomsSaved: "课程已保存。",
     m02ClassroomsPartialSaved:
       "部分更改已保存。未保存的内容仍在表单中——修改后点击保存重试。",
+    m02ClassroomsSettingsConflict:
+      "该班级刚在别处被修改，已加载最新版本；您同时在改的 {count} 项仍保留您的内容——请检查后再保存。",
+    m02ClassroomsSettingsKept: "已恢复您尚未保存的更改。",
     m02ClassroomsViewLabel: "显示方式",
     m02ClassroomsViewGrid: "卡片",
     m02ClassroomsViewList: "列表",

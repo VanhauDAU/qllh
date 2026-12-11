@@ -114,11 +114,38 @@ const FIELD_SECTION: Record<string, SettingsSectionId> = {
 
 /**
  * Bản nháp chưa lưu xong, giữ qua lần remount (tab remount theo version sau
- * khi tải lại). Lưu gồm nhiều lệnh tuần tự (đổi khóa, thông tin, sĩ số, ghi
- * chú); một lệnh lỗi giữa chừng thì phần trước đã lưu, phần sau phải còn
- * nguyên trong form để sửa và thử lại (audit BUG-07).
+ * khi tải lại, hoặc giáo viên chuyển sang tab khác rồi quay lại). Lưu gồm nhiều
+ * lệnh tuần tự (đổi khóa, thông tin, sĩ số, ghi chú); một lệnh lỗi giữa chừng
+ * thì phần trước đã lưu, phần sau phải còn nguyên trong form (audit BUG-07).
+ *
+ * Giữ kèm `base` (bản server lúc bắt đầu sửa) để khi mở lại chỉ áp những trường
+ * giáo viên THỰC SỰ đã sửa lên bản server mới nhất — trường người khác vừa đổi
+ * mà giáo viên không đụng tới thì lấy bản mới, không âm thầm ghi đè.
  */
-const keptDrafts = new Map<string, Draft>();
+const keptDrafts = new Map<string, { base: Draft; draft: Draft }>();
+
+const sameValue = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Áp các thay đổi của giáo viên (`draft` so với `base`) lên bản server mới
+ * (`latest`). `conflicts`: trường cả hai bên cùng đổi và khác nhau — giữ giá trị
+ * của giáo viên, báo để xem lại.
+ */
+export function rebaseClassDraft(base: Draft, draft: Draft, latest: Draft) {
+  const next = { ...latest };
+  let conflicts = 0;
+  for (const key of Object.keys(draft) as (keyof Draft)[]) {
+    if (sameValue(draft[key], base[key])) continue;
+    (next as Record<keyof Draft, unknown>)[key] = draft[key];
+    if (
+      !sameValue(latest[key], base[key]) &&
+      !sameValue(latest[key], draft[key])
+    )
+      conflicts += 1;
+  }
+  return { draft: next, conflicts };
+}
 
 /**
  * Cài đặt lớp chia mục (mục lục bên trái) với một thanh "Lưu thay đổi" chung,
@@ -141,13 +168,14 @@ export function SettingsTab({
     SECTIONS.find((item) => item.id === section)?.id ?? "thong-tin";
   const errorText = useErrorText();
   const initial = useMemo(() => fromDetail(detail), [detail]);
-  const [draft, setDraft] = useState<Draft>(() => {
-    // Lần lưu trước lỗi giữa chừng: khôi phục phần đang nhập. So với `initial`
-    // mới, phần đã lưu không còn là thay đổi; chỉ phần chưa lưu được gửi lại.
+  // Lần trước còn thay đổi chưa lưu (lưu lỗi, xung đột, rời tab): khôi phục
+  // lên bản server mới nhất. Phần đã lưu không còn là thay đổi.
+  const [restore] = useState(() => {
     const kept = keptDrafts.get(detail.id);
     keptDrafts.delete(detail.id);
-    return kept ?? initial;
+    return kept ? rebaseClassDraft(kept.base, kept.draft, initial) : null;
   });
+  const [draft, setDraft] = useState<Draft>(restore?.draft ?? initial);
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -155,8 +183,7 @@ export function SettingsTab({
 
   const errors = validateClassDraft(draft);
   const show = (field: string) => submitted || touched.has(field);
-  const same = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
+  const same = sameValue;
   const infoDirty = INFO_FIELDS.some(
     (field) => !same(draft[field], initial[field]),
   );
@@ -177,6 +204,41 @@ export function SettingsTab({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  // Báo một lần khi vừa khôi phục bản đang sửa.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (announced.current || !restore) return;
+    announced.current = true;
+    if (restore.conflicts)
+      toast.warning(
+        t("m02ClassroomsSettingsConflict", { count: restore.conflicts }),
+      );
+    else if (!sameValue(restore.draft, initial))
+      toast.info(t("m02ClassroomsSettingsKept"));
+  }, [initial, restore, t]);
+
+  // Rời tab cài đặt (điều hướng trong app không có beforeunload) hoặc remount
+  // sau khi tải lại: giữ phần chưa lưu cho lần mở sau thay vì bỏ.
+  const pendingRef = useRef({ initial, draft, dirty, saving });
+  /** Vừa lưu xong toàn bộ: lần remount sau không còn gì để giữ. */
+  const committedAll = useRef(false);
+  useEffect(() => {
+    pendingRef.current = { initial, draft, dirty, saving };
+  });
+  useEffect(() => {
+    const id = detail.id;
+    return () => {
+      const pending = pendingRef.current;
+      if (
+        pending.dirty &&
+        !pending.saving &&
+        !committedAll.current &&
+        !keptDrafts.has(id)
+      )
+        keptDrafts.set(id, { base: pending.initial, draft: pending.draft });
+    };
+  }, [detail.id]);
 
   async function save(event?: React.FormEvent) {
     event?.preventDefault();
@@ -257,10 +319,14 @@ export function SettingsTab({
         expectedVersion: detail.note?.version ?? 0,
       }));
     setSaving(false);
-    if (ok) toast.success(t("m02ClassroomsSaved"));
+    if (ok) {
+      committedAll.current = true;
+      toast.success(t("m02ClassroomsSaved"));
+    }
     // Lỗi: giữ form để thử lại. Tải lại (để lấy version mới / dữ liệu người
-    // khác vừa sửa) sẽ remount tab, nên gửi bản nháp sang lần mount sau.
-    else keptDrafts.set(detail.id, draft);
+    // khác vừa sửa) sẽ remount tab, nên gửi bản nháp — kèm bản gốc để chỉ áp
+    // đúng phần giáo viên đã sửa — sang lần mount sau.
+    else keptDrafts.set(detail.id, { base: initial, draft });
     onSaved();
   }
 
@@ -517,6 +583,7 @@ export function SettingsTab({
                   variant="ghost"
                   disabled={saving}
                   onClick={() => {
+                    keptDrafts.delete(detail.id);
                     setDraft(initial);
                     setTouched(new Set());
                     setSubmitted(false);

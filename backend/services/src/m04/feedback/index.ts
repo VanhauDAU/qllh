@@ -9,6 +9,8 @@
  */
 import type { Prisma } from "@qllh/database";
 import {
+  classAllows,
+  lessonOpenForRecords,
   DomainError,
   feedbackDraftSchema,
   feedbackRatings,
@@ -65,13 +67,14 @@ async function lessonFor(tx: Tx, workspaceId: string, lessonId: string) {
 }
 type LessonFacts = Awaited<ReturnType<typeof lessonFor>>;
 
-/** Cùng điều kiện "buổi đang mở" của điểm danh M03 (Q04). */
+/**
+ * Cùng điều kiện "buổi đang mở" của điểm danh M03 (Q04) — quy tắc chung ở
+ * `@qllh/domain` (`class-access-rules.ts`).
+ */
 function lessonOpen(lesson: LessonFacts, now: Date) {
   return (
-    (lesson.status === "COMPLETED" ||
-      (lesson.status === "SCHEDULED" && now >= lesson.startsAt)) &&
-    (lesson.classroom.status === "ACTIVE" ||
-      lesson.classroom.status === "COMPLETED")
+    lessonOpenForRecords(lesson, now) &&
+    classAllows("feedback", lesson.classroom.status)
   );
 }
 
