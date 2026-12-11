@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { getM01Actor } from "@qllh/backend/m01";
 import type { MessageKey } from "@qllh/i18n";
-import { AuthShell } from "@/components/auth-shell";
 import { portalPathForRole } from "@/features/portals/paths";
 import { LeaveStaleShell } from "@/features/portals/layout/shell-context";
+import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "@/features/portals/shared/login-form";
 import { titleFrom } from "@/lib/page-metadata";
 
@@ -37,16 +37,16 @@ export default async function LoginPage({
     : undefined;
 
   return (
-    <AuthShell login>
+    <AuthShell fit notice={t("loginStudentNote")}>
       <LeaveStaleShell />
       <LoginForm
         initialError={googleError}
         labels={{
           heading: t("loginTitle"),
-          description: t("loginDesc"),
           email: t("email"),
           emailPlaceholder: t("emailPlaceholder"),
           password: t("password"),
+          passwordPlaceholder: t("passwordPlaceholder"),
           login: t("login"),
           remember: t("rememberMe"),
           orContinueWith: t("orContinueWith"),

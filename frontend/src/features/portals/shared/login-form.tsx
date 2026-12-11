@@ -16,10 +16,10 @@ import { signInWithGoogle } from "./google-sign-in";
 
 export type LoginLabels = {
   heading: string;
-  description: string;
   email: string;
   emailPlaceholder: string;
   password: string;
+  passwordPlaceholder: string;
   login: string;
   remember: string;
   orContinueWith: string;
@@ -153,24 +153,16 @@ export function LoginForm({
 
   return (
     <div className="login-panel">
-      <div className="auth-card-header login-heading">
-        <div>
-          <h1>{labels.heading}</h1>
-          <p>{labels.description}</p>
-        </div>
-        <span className="lesson-seal" aria-hidden="true">
-          学
-        </span>
-      </div>
+      <h1 className="login-title">{labels.heading}</h1>
 
-      <form className="form login-form" onSubmit={submitForm(submit)}>
+      <form className="login-form" onSubmit={submitForm(submit)}>
         {googleError ? (
           <p className="alert alert-error" role="alert">
             {googleError}
           </p>
         ) : null}
 
-        <label className="field">
+        <label className="login-field">
           <span>{labels.email}</span>
           <Input
             name="email"
@@ -181,27 +173,28 @@ export function LoginForm({
           />
         </label>
 
-        <div className="field">
-          <span className="field-label-row">
-            <label htmlFor="login-password">{labels.password}</label>
-            <Link className="text-link text-sm" href="/forgot-password">
-              {labels.forgotPassword}
-            </Link>
-          </span>
+        <div className="login-field">
+          <label htmlFor="login-password">{labels.password}</label>
           <PasswordInput
             id="login-password"
             name="password"
             autoComplete="current-password"
+            placeholder={labels.passwordPlaceholder}
             minLength={12}
             maxLength={24}
             required
           />
         </div>
 
-        <label className="check-field">
-          <input name="remember" type="checkbox" defaultChecked />
-          <span>{labels.remember}</span>
-        </label>
+        <div className="login-options">
+          <label className="login-remember">
+            <input name="remember" type="checkbox" defaultChecked />
+            <span>{labels.remember}</span>
+          </label>
+          <Link className="login-forgot" href="/forgot-password">
+            {labels.forgotPassword}
+          </Link>
+        </div>
 
         {sessions.length > 0 ? (
           <div className="device-list">
@@ -228,15 +221,15 @@ export function LoginForm({
           </div>
         ) : null}
 
-        <Button disabled={pending} type="submit">
+        <button className="login-submit" disabled={pending} type="submit">
           {labels.login}
-        </Button>
+        </button>
 
-        <div className="divider">{labels.orContinueWith}</div>
-        <Button
+        <div className="login-divider">{labels.orContinueWith}</div>
+        <button
+          className="login-google"
           disabled={pending}
           type="button"
-          variant="secondary"
           onClick={(event) => {
             const email = event.currentTarget.form?.elements.namedItem("email");
             void google(email instanceof HTMLInputElement ? email.value : "");
@@ -244,17 +237,13 @@ export function LoginForm({
         >
           <GoogleLogo />
           {labels.google}
-        </Button>
+        </button>
       </form>
 
-      <div className="auth-links">
-        <div className="auth-link-row">
-          <span>{labels.footerPrompt}</span>
-          <Link className="text-link" href="/giaovien/activate">
-            {labels.footerLinkText}
-          </Link>
-        </div>
-      </div>
+      <p className="login-switch">
+        {labels.footerPrompt}{" "}
+        <Link href="/giaovien/activate">{labels.footerLinkText}</Link>
+      </p>
     </div>
   );
 }

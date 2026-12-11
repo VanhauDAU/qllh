@@ -708,12 +708,7 @@
 .mascot-error {
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
 }
-/* Vị trí tích hợp: đầu thẻ đăng nhập/404/lỗi, tiêu đề dashboard. */
-.auth-mascot {
-  display: flex;
-  justify-content: center;
-  margin: -8px 0 12px;
-}
+/* Vị trí tích hợp: tiêu đề dashboard. */
 .portal-heading-mascot {
   display: flex;
   align-items: center;
