@@ -57,7 +57,8 @@ const statusTone: Record<LessonStatus, string> = {
   CANCELLED: "bg-destructive/10 text-destructive [&>span]:bg-destructive",
 };
 
-const statusLabel = {
+/** Khóa dịch nhãn trạng thái buổi. */
+export const LESSON_STATUS_LABEL = {
   DRAFT: "m03LessonDraft",
   SCHEDULED: "m03LessonScheduled",
   COMPLETED: "m03LessonCompleted",
@@ -75,7 +76,7 @@ export function LessonStatusBadge({ status }: { status: LessonStatus }) {
       )}
     >
       <span aria-hidden className="size-1.5 rounded-full" />
-      {t(statusLabel[status])}
+      {t(LESSON_STATUS_LABEL[status])}
     </Badge>
   );
 }
@@ -96,12 +97,18 @@ export function HolidayBadge({ name }: { name: string }) {
   );
 }
 
+/** Khóa dịch nhãn loại buổi (buổi thường không có nhãn). */
+export const LESSON_KIND_LABEL = {
+  MAKEUP: "m03ScheduleKindMakeup",
+  EXTRA: "m03ScheduleKindExtra",
+} as const;
+
 export function LessonKindBadge({ kind }: { kind: LessonKind }) {
   const t = useTranslations();
   if (kind === "REGULAR") return null;
   return (
     <Badge variant="outline" className="font-normal">
-      {t(kind === "MAKEUP" ? "m03ScheduleKindMakeup" : "m03ScheduleKindExtra")}
+      {t(LESSON_KIND_LABEL[kind])}
     </Badge>
   );
 }

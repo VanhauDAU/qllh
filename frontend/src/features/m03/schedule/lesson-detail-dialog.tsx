@@ -168,7 +168,7 @@ export function LessonDetailDialog({
                 makeup: lesson.kind === "MAKEUP",
                 mode: lesson.mode,
               })
-            ].card,
+            ].bar,
           )}
         >
           <div className="flex flex-wrap items-center gap-2 pr-8 text-xs">
