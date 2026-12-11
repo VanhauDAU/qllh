@@ -168,9 +168,12 @@ function memberTab(kind: string) {
   return "";
 }
 
-/** M04: thông báo học viên về lớp mở đúng tab Tài liệu. */
+/**
+ * M04: thông báo tài liệu mở tab Chương trình của lớp (ADR 0013 Q09: tab Tài
+ * liệu gộp vào Chương trình; link cũ `?tab=tai-lieu` vẫn chuyển hướng).
+ */
 function m04MemberTab(kind: string) {
-  if (kind === "document_shared") return "?tab=tai-lieu";
+  if (kind === "document_shared") return "?tab=chuong-trinh";
   return null;
 }
 

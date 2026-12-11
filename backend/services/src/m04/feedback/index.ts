@@ -34,6 +34,7 @@ import {
   teacherTransaction,
 } from "../shared";
 import { emailPolicy } from "../../email/policy";
+import { lessonPlanBrief } from "../lesson-plan";
 import { awaitingFeedbackLessons } from "./awaiting";
 
 export * from "./awaiting";
@@ -50,7 +51,6 @@ async function lessonFor(tx: Tx, workspaceId: string, lessonId: string) {
       id: true,
       code: true,
       title: true,
-      plan: true,
       classId: true,
       startsAt: true,
       endsAt: true,
@@ -171,7 +171,7 @@ export async function getLessonFeedbackBoard(
         (row) => row.eligible,
       );
       const ids = roster.map((row) => row.membershipId);
-      const [rows, recent] = await Promise.all([
+      const [rows, recent, plan] = await Promise.all([
         tx.lessonFeedback.findMany({
           where: { workspaceId, lessonId: lesson.id },
         }),
@@ -196,6 +196,8 @@ export async function getLessonFeedbackBoard(
           },
           orderBy: { lesson: { startsAt: "desc" } },
         }),
+        // Thẻ "Giáo án": đọc từ LessonPlan (Q07); soạn ở tab Chương trình.
+        lessonPlanBrief(tx, workspaceId, lesson.id),
       ]);
       const byMember = new Map(rows.map((row) => [row.membershipId, row]));
       const recentBy = new Map<string, typeof recent>();
@@ -246,7 +248,7 @@ export async function getLessonFeedbackBoard(
           id: lesson.id,
           code: lesson.code,
           title: lesson.title,
-          plan: lesson.plan,
+          plan,
           classId: lesson.classId,
           className: lesson.classroom.name,
           startsAt: lesson.startsAt,

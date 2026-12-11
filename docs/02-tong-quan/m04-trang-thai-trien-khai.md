@@ -11,6 +11,10 @@ Nhật ký buổi học đã được **xóa hẳn** và thay bằng Nhận xét
 - AT-019: ca “ảnh nhật ký 20 MB” không còn vì `JOURNAL_IMAGE` không còn là mục đích tải lên; ca nghiệm thu dùng `DOCUMENT_FILE`.
 - AT-035/036: phần rich text nhật ký không còn; nhận xét là văn bản thường.
 
+## Chương trình thay tab Tài liệu của lớp (ADR 0013 đợt 3, 12/12/2026)
+
+Tab **Tài liệu** trong chi tiết lớp (giáo viên và học viên) được thay bằng tab **Chương trình**; `?tab=tai-lieu` tự chuyển sang `chuong-trinh`. Tài liệu chia sẻ cho cả lớp nằm ở mục “Tổng quát”, tài liệu buổi nằm trong từng buổi (vẫn dùng `LessonDocumentsSection`/`MemberDocumentsList`, không đổi quy tắc chia sẻ M04). Trường “Kế hoạch buổi” cũ (`Lesson.plan`) đã được migration chép sang `LessonPlan.content` rồi xóa. Bằng chứng: `tests/integration/m04-lesson-plan.test.ts`, `tests/unit/m04-lesson-plan.test.ts`.
+
 ## Bằng chứng chạy trên `dev`
 
 Worktree nghiệm thu tạo từ `origin/dev` tại `1d1306d`, sau đó gộp `origin/dev` mới tại `7a1c8f0` (PR #81) , `8768474` (PR #82/#85) và `da87665` (PR #87). PostgreSQL và RustFS local đang chạy; lượt integration cuối đặt `VIRUS_SCANNER=none` theo ADR 0007. Không dùng dữ liệu thật. Đã chạy:

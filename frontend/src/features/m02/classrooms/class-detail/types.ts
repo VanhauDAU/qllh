@@ -3,9 +3,9 @@ import {
   BookOpenCheck,
   CalendarClock,
   ClipboardCheck,
-  FileText,
   LayoutDashboard,
   MessageSquareHeart,
+  NotebookPen,
   Settings2,
   TrendingUp,
   UserPlus,
@@ -81,14 +81,19 @@ export const CLASS_TABS = [
     icon: ClipboardCheck,
     label: "m02ClassroomsTabAttendance",
   },
-  // M04: nội dung tab do ClassFeedbackTab/ClassDocumentsTab (features/m04) đảm nhận.
+  // M04: nội dung tab do ClassFeedbackTab/ClassProgramTab (features/m04) đảm nhận.
   // ADR 0013: Nhận xét thay Nhật ký; `?tab=nhat-ky` cũ chuyển sang `nhan-xet`.
   {
     id: "nhan-xet",
     icon: MessageSquareHeart,
     label: "m02ClassroomsTabFeedback",
   },
-  { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
+  // ADR 0013 (Q09): Chương trình (giáo án + tài liệu) thay tab Tài liệu.
+  {
+    id: "chuong-trinh",
+    icon: NotebookPen,
+    label: "m02ClassroomsTabProgram",
+  },
   {
     id: "bai-tap",
     icon: BookOpenCheck,
@@ -115,6 +120,7 @@ export type ClassTabId = (typeof CLASS_TABS)[number]["id"];
 /** Tab cũ còn trong link/thông báo đã gửi → tab mới (ADR 0013). */
 export const LEGACY_CLASS_TABS: Record<string, ClassTabId> = {
   "nhat-ky": "nhan-xet",
+  "tai-lieu": "chuong-trinh",
   "bang-diem": "tien-do",
 };
 

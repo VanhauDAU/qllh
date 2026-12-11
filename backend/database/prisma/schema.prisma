@@ -404,8 +404,11 @@ model Workspace {
   attendanceDisputes     AttendanceDispute[]
 
   // M04
-  folders          Folder[]
-  lessonFeedback   LessonFeedback[]
+  folders             Folder[]
+  lessonFeedback      LessonFeedback[]
+  lessonPlans         LessonPlan[]
+  lessonPlanTemplates LessonPlanTemplate[]
+  classSyllabi        ClassSyllabus[]
 
   // Tích hợp (ADR 0008)
   integrations       WorkspaceIntegration[]
@@ -964,6 +967,7 @@ model Classroom {
   // M04
   documentShares      DocumentShare[]
   completionMaterials CompletionMaterial[]
+  syllabus            ClassSyllabus?
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, code])
@@ -1615,7 +1619,6 @@ model Lesson {
   meetingProvider    MeetingProvider @default(MANUAL)
   meetSpaceName      String?         @db.VarChar(200)
   meetOwnerEmail     String?         @db.VarChar(320)
-  plan               String?         @db.VarChar(5000)
   kind               LessonKind      @default(REGULAR)
   status             LessonStatus    @default(DRAFT)
   isSeriesException  Boolean         @default(false)
@@ -1646,6 +1649,7 @@ model Lesson {
   // M04
   lessonDocuments LessonDocument[]
   feedback        LessonFeedback[]
+  lessonPlan      LessonPlan?
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, classId, code])
@@ -2274,4 +2278,69 @@ model LessonFeedback {
   @@unique([workspaceId, id])
   @@unique([workspaceId, lessonId, membershipId])
   @@index([workspaceId, membershipId])
+}
+
+/// Giáo án của một buổi (ADR 0013, Q06/Q07): văn bản thường có cấu trúc, không
+/// rich text. Học viên đọc qua `member_lesson_plans()` — không có `teacherNote`.
+model LessonPlan {
+  lessonId     String   @id
+  workspaceId  String
+  title        String   @default("") @db.VarChar(150)
+  objectives   String   @default("") @db.VarChar(2000)
+  /// [{ title ≤ 150, minutes 0–600, note ≤ 1000 }] — tối đa 20 bước, kiểm bằng Zod.
+  steps        Json     @default("[]")
+  content      String   @default("") @db.VarChar(10000)
+  preparation  String   @default("") @db.VarChar(2000)
+  studentNotes String   @default("") @db.VarChar(5000)
+  /// Ghi chú riêng của giáo viên: không bao giờ trả cho học viên.
+  teacherNote  String   @default("") @db.VarChar(5000)
+  createdById  String
+  updatedById  String
+  version      Int      @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, lessonId])
+}
+
+/// Mẫu giáo án theo workspace (Q08, tối đa 30).
+model LessonPlanTemplate {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  name         String   @db.VarChar(100)
+  title        String   @default("") @db.VarChar(150)
+  objectives   String   @default("") @db.VarChar(2000)
+  steps        Json     @default("[]")
+  content      String   @default("") @db.VarChar(10000)
+  preparation  String   @default("") @db.VarChar(2000)
+  studentNotes String   @default("") @db.VarChar(5000)
+  teacherNote  String   @default("") @db.VarChar(5000)
+  createdById  String
+  version      Int      @default(0)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+  updatedAt    DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, updatedAt])
+}
+
+/// Tổng quan chương trình của lớp (mục "Tổng quát" của tab Chương trình).
+model ClassSyllabus {
+  classId     String   @id
+  workspaceId String
+  overview    String   @default("") @db.VarChar(10000)
+  updatedById String
+  version     Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, classId])
 }

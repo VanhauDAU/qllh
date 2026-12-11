@@ -208,7 +208,6 @@ describe("buildIcs (SCHEDULE-055)", () => {
       mode: "IN_PERSON",
       location: "Phòng 2, tầng 3",
       hasMeetingLink: false,
-      plan: null,
       kind: "REGULAR",
       status: "CANCELLED",
       cancelReason: null,

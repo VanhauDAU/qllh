@@ -13,7 +13,7 @@ import { feedbackRatings, type FeedbackRating } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
 import { FeedbackTags, RATING_STYLE, RatingBadge } from "./rating";
-import type { FeedbackContent, RecentFeedback } from "./types";
+import type { FeedbackContent, LessonPlanBrief, RecentFeedback } from "./types";
 
 const card = "rounded-xl border bg-card shadow-xs";
 
@@ -113,13 +113,16 @@ export function LessonOverview({
   stats,
   distribution,
   plan,
+  planHref,
   emailEnabled,
   attendance,
   onStart,
 }: {
   stats: { eligible: number; rated: number; sent: number; sendable: number };
   distribution: Record<FeedbackRating, number>;
-  plan: string | null;
+  plan: LessonPlanBrief | null;
+  /** Tab Chương trình của buổi (nơi duy nhất soạn giáo án). */
+  planHref: string;
   emailEnabled: boolean;
   attendance: {
     saved: number;
@@ -236,7 +239,7 @@ export function LessonOverview({
           </section>
         ) : null}
 
-        <section className={cn(card, "p-4")}>
+        <section className={cn(card, "flex flex-col p-4")}>
           <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
             <NotebookText
               aria-hidden
@@ -244,13 +247,48 @@ export function LessonOverview({
             />
             {t("m04FbPlan")}
           </h3>
-          {plan?.trim() ? (
-            <p className="line-clamp-6 text-sm whitespace-pre-line">{plan}</p>
+          {plan ? (
+            <div className="flex-1 space-y-1.5 text-sm">
+              {plan.title ? (
+                <p className="font-medium break-words">{plan.title}</p>
+              ) : null}
+              {plan.objectives ? (
+                <p className="line-clamp-3 break-words whitespace-pre-line text-muted-foreground">
+                  {plan.objectives}
+                </p>
+              ) : null}
+              {plan.steps.length ? (
+                <ol className="list-inside list-decimal space-y-0.5">
+                  {plan.steps.slice(0, 5).map((step, index) => (
+                    <li key={index} className="truncate">
+                      {step.title}
+                      {step.minutes ? (
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {" "}
+                          · {t("m04ProgramMinutes", { count: step.minutes })}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              ) : !plan.objectives && plan.content ? (
+                <p className="line-clamp-4 break-words whitespace-pre-line">
+                  {plan.content}
+                </p>
+              ) : null}
+            </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="flex-1 text-sm text-muted-foreground">
               {t("m04FbPlanEmpty")}
             </p>
           )}
+          <Link
+            href={planHref}
+            className="mt-3 inline-flex h-9 w-fit items-center gap-1 rounded-lg px-2.5 text-sm text-primary hover:bg-muted"
+          >
+            {plan ? t("m04FbOpenPlan") : t("m04ProgramWritePlan")}
+            <ArrowRight aria-hidden className="size-3.5" />
+          </Link>
         </section>
 
         <section className={cn(card, "space-y-3 p-4")}>

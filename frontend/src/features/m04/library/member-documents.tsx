@@ -117,13 +117,19 @@ function useNow() {
  * học (`?lessonId=`, dùng chung với huy hiệu ở tab Lịch học) chọn phạm vi;
  * mục "Tất cả" gợi ý buổi sắp tới và buổi vừa học. Không có thư mục, ghi chú
  * nội bộ hay lịch sử phiên bản.
+ *
+ * `fixedScope` (tab Chương trình): phạm vi do nơi nhúng chọn — "" là mọi tài
+ * liệu của lớp, còn lại là id buổi. Khi đó không có menu buổi, tiêu đề và gợi ý
+ * (tab Chương trình đã có cột buổi riêng).
  */
 export function MemberDocumentsList({
   membershipId,
   showClassFilter,
+  fixedScope,
 }: {
   membershipId?: string;
   showClassFilter: boolean;
+  fixedScope?: string;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -147,7 +153,8 @@ export function MemberDocumentsList({
   useLiveRefresh(["documents"], () => list.refetch());
   const [open, setOpen] = useState<MemberDocument | null>(null);
   const [layout, setLayout] = useStoredLayout("qllh-student-docs-layout");
-  const selected = searchParams.get("lessonId") ?? "";
+  const embedded = fixedScope !== undefined;
+  const selected = fixedScope ?? searchParams.get("lessonId") ?? "";
   const data = list.data;
 
   const select = (value: string) => {
@@ -642,7 +649,7 @@ export function MemberDocumentsList({
     </button>
   );
   const suggestions =
-    !selected && !query
+    !selected && !query && !embedded
       ? [
           upcoming
             ? suggestion(
@@ -662,7 +669,7 @@ export function MemberDocumentsList({
       : [];
 
   // ---- Tiêu đề vùng nội dung ---------------------------------------------
-  const heading = current ? (
+  const heading = embedded ? null : current ? (
     <div className="grid gap-0.5">
       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
         {lessonName(current.lesson)}
@@ -753,6 +760,12 @@ export function MemberDocumentsList({
         <Skeleton className="h-40 rounded-xl" />
       </div>
     );
+  else if (embedded && selected && !current && !searching)
+    content = (
+      <p className="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
+        {t("m04StudentDocsLessonEmpty")}
+      </p>
+    );
   else if (selected && !current && selected !== SHARED && !searching)
     content = (
       <MascotNotice
@@ -770,6 +783,12 @@ export function MemberDocumentsList({
           </Button>
         }
       />
+    );
+  else if (embedded && !visible.length && !searching)
+    content = (
+      <p className="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
+        {t("m04LibraryStudentEmpty")}
+      </p>
     );
   else if (!visible.length)
     content = (
@@ -805,7 +824,8 @@ export function MemberDocumentsList({
       </div>
     );
 
-  const hasMenu = Boolean(data && (lessons.length || shared.length));
+  const hasMenu =
+    !embedded && Boolean(data && (lessons.length || shared.length));
 
   return (
     <div className="grid gap-4">
@@ -825,7 +845,13 @@ export function MemberDocumentsList({
       >
         {hasMenu ? menu : null}
         <div className="grid min-w-0 gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Nhúng trong tab Chương trình mà phạm vi rỗng: chỉ còn dòng báo trống. */}
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              embedded && data && !scope.length && !query && "hidden",
+            )}
+          >
             <div className="relative min-w-48 flex-1">
               <label htmlFor={ids.q} className="sr-only">
                 {t("m04LibrarySearch")}
