@@ -29,3 +29,28 @@
     transform: rotate(-14deg);
   }
 }
+
+/* Chuông lắc của hộp nhắc điểm danh lúc vào học (M03). */
+@keyframes qllh-bell-ring {
+  0%,
+  55%,
+  100% {
+    transform: rotate(0);
+  }
+  5%,
+  15%,
+  25% {
+    transform: rotate(14deg);
+  }
+  10%,
+  20%,
+  30% {
+    transform: rotate(-14deg);
+  }
+  40% {
+    transform: rotate(6deg);
+  }
+  45% {
+    transform: rotate(-6deg);
+  }
+}

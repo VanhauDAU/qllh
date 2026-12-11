@@ -75,6 +75,13 @@ Test tích hợp nằm ở `tests/integration/`, E2E ở `tests/e2e/`.
 - **Dọn nháp điểm danh:** thêm migration `202612110501_m03_draft_cleanup` gồm hai policy hẹp, chỉ cho worker (SYSTEM gắn workspace) ĐỌC và XÓA `AttendanceDraft` trong workspace đang xử lý.
 - **Lỗi a11y tìm thấy khi nghiệm thu:** trên điện thoại, nút chuyển Tuần/Danh sách của lịch chỉ còn biểu tượng nên không có tên cho trình đọc màn hình. Đã thêm `aria-label` (`schedule-week.tsx`).
 
+### Làm lại trang Điểm danh của giáo viên (11/12/2026)
+
+- Trang `/giaovien/diem-danh`: 4 ô tổng quan (cần điểm danh/trễ hạn, đang diễn ra, đã điểm danh 30 ngày, chuyên cần 30 ngày), bảng nhiều cột (giờ, lớp · khóa, buổi, hình thức, sĩ số, kết quả theo 4 trạng thái, trạng thái, thao tác) nhóm theo ngày; vùng hẹp chuyển sang thẻ. Bộ lọc trạng thái/khóa/lớp/khoảng thời gian/hình thức/sắp xếp nằm trên URL. Buổi chưa điểm danh kết thúc quá 24 giờ gắn nhãn “Trễ hạn”.
+- `attendanceTasks` trả thêm `title`, `mode`, `location`, `kind`, `activeStudents` và chi tiết `summary` (`late`, `excused`, `unexcused`; `present` vẫn là có mặt + muộn). Chỉ đọc, không đổi quyền.
+- Nhắc lúc vào học: API `GET /api/m03/attendance/alerts` (`attendanceAlerts`, buổi `SCHEDULED` chưa điểm danh, chưa kết thúc, bắt đầu trong 12 giờ tới). `LessonStartAlert` gắn ở layout cổng giáo viên, hẹn giờ theo `startsAt` (bù lệch đồng hồ), hiện hộp nhắc, phát chuông tổng hợp bằng Web Audio và gửi thông báo hệ thống của trình duyệt (Notification API) khi tab đang ẩn và giáo viên đã cho phép. Mỗi buổi reo một lần trên một trình duyệt; đóng thì không hiện lại. Tùy chọn âm báo lưu theo thiết bị.
+- Giới hạn: chỉ nhắc khi cổng giáo viên đang mở trong một tab. Web Push khi đã đóng trình duyệt vẫn là `NOTIFY-001`, ngoài M03 (mục 2.3).
+
 ## Chưa kiểm thử hoặc còn để ngỏ
 
 - R2 Standard và Gmail bằng khóa thật: kiểm ở staging/production cùng cổng E5.
