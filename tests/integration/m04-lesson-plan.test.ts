@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { actorTransaction, db } from "@qllh/database";
+import { listenChannels, REALTIME_CHANNEL } from "@qllh/database/listen";
 import {
   applyPlanTemplate,
   copyLessonPlan,
@@ -280,6 +281,52 @@ describe("M04 giáo án — tự lưu", () => {
     expect(filled[0]!.plan).toMatchObject({ stepCount: expect.any(Number) });
     // Tóm tắt không mang ghi chú riêng.
     expect(JSON.stringify(program)).not.toContain("BÍ MẬT");
+  });
+});
+
+describe("M04 chương trình — đồng bộ realtime", () => {
+  it("lưu giáo án/tổng quan lớp báo giáo viên và học viên của lớp (không tạo thông báo)", async () => {
+    const payloads: Array<{ u: string; id: string; k: string; c: string }> = [];
+    const listener = listenChannels({
+      channels: [REALTIME_CHANNEL],
+      onNotify: (_channel, payload) => payloads.push(JSON.parse(payload)),
+    });
+    try {
+      const started = Date.now();
+      while (!listener.connected()) {
+        if (Date.now() - started > 5000) throw new Error("LISTEN timeout");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const notifications = await owner.notification.count({
+        where: { userId: person.user.id },
+      });
+      const target = await lesson();
+      await saveLessonPlan(actor(), target.id, { ...plan, expectedVersion: 0 });
+      const wait = Date.now();
+      const mine = () =>
+        payloads.filter(
+          (row) => row.k === "program_changed" && row.id === classId,
+        );
+      while (mine().length < 2 && Date.now() - wait < 5000)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(new Set(mine().map((row) => row.u))).toEqual(
+        new Set([teacher.userId, person.user.id]),
+      );
+      expect(mine().every((row) => row.c === "SYNC")).toBe(true);
+      // Tín hiệu đồng bộ không phải thông báo: chuông không có dòng mới.
+      expect(
+        await owner.notification.count({ where: { userId: person.user.id } }),
+      ).toBe(notifications);
+      // Lệnh lỗi (lệch phiên bản) bị rollback: không phát gì.
+      payloads.length = 0;
+      await rejects(() =>
+        saveLessonPlan(actor(), target.id, { ...plan, expectedVersion: 0 }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(mine()).toHaveLength(0);
+    } finally {
+      await listener.close();
+    }
   });
 });
 

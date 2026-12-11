@@ -97,6 +97,10 @@ export const m04Feedback = {
     m04FbConfirmAttendance:
       "Điểm danh buổi này chưa lưu. Hệ thống sẽ lưu điểm danh trước (mặc định Có mặt, kèm các thay đổi của bạn) rồi mới gửi nhận xét.",
     m04FbConfirmSend: "Gửi nhận xét",
+    m04FbConfirmSaveAndSend: "Lưu điểm danh và gửi",
+    m04FbConfirmReviewAttendance: "Xem lại điểm danh trước khi gửi",
+    m04FbSendFailedAttendanceSaved:
+      "Điểm danh đã được lưu. Chỉ cần gửi lại nhận xét.",
     m04FbCancel: "Hủy",
     m04FbSentToast: "Đã gửi {count} nhận xét.",
     m04FbStaleToast:
@@ -255,6 +259,10 @@ export const m04Feedback = {
     m04FbConfirmAttendance:
       "Attendance for this lesson is not saved. It will be saved first (Present by default, plus your changes), then the feedback is sent.",
     m04FbConfirmSend: "Send feedback",
+    m04FbConfirmSaveAndSend: "Save attendance and send",
+    m04FbConfirmReviewAttendance: "Review attendance before sending",
+    m04FbSendFailedAttendanceSaved:
+      "Attendance has been saved. Just send the feedback again.",
     m04FbCancel: "Cancel",
     m04FbSentToast: "Sent {count} feedback.",
     m04FbStaleToast:
@@ -406,6 +414,9 @@ export const m04Feedback = {
     m04FbConfirmAttendance:
       "本课次考勤尚未保存。系统会先保存考勤（默认出勤，并包含您的修改），然后发送评语。",
     m04FbConfirmSend: "发送评语",
+    m04FbConfirmSaveAndSend: "保存点名并发送",
+    m04FbConfirmReviewAttendance: "发送前检查点名",
+    m04FbSendFailedAttendanceSaved: "点名已保存，只需重新发送评语。",
     m04FbCancel: "取消",
     m04FbSentToast: "已发送 {count} 条评语。",
     m04FbStaleToast: "该评语刚在别处被修改，您正在编辑的草稿已保留。",

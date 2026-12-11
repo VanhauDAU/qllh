@@ -19,6 +19,7 @@ import { MascotNotice } from "@/features/mascot";
 import { useQueryNavigate } from "@/features/portals/shared/query-link";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import type { ClassTabProps } from "@/features/m03/shared/coming";
 import { ClassDocumentsTab } from "../library/class-documents-tab";
 import { LessonPlanPanel, SaveIndicator } from "./lesson-plan-editor";
@@ -26,7 +27,8 @@ import { programHref } from "./links";
 import { card } from "./plan-view";
 import { OVERVIEW, ProgramNav } from "./program-nav";
 import type { Program } from "./types";
-import { useAutosave } from "./use-autosave";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 
 /**
  * Tab Chương trình của lớp (ADR 0013 đợt 3) — nơi DUY NHẤT soạn giáo án.
@@ -42,6 +44,9 @@ export function ClassProgramTab({ classId, readOnly }: ClassTabProps) {
   const program = useApiQuery<Program>(
     `/api/m04/classes/${encodeURIComponent(classId)}/program`,
   );
+  // Giáo án/tổng quan lớp vừa đổi ở nơi khác: làm mới danh sách buổi và tổng
+  // quan (form đang soạn dở không bị ghi đè — xem `useVersionedAutosave`).
+  useLiveRefresh(["program"], () => program.refetch());
   const data = program.data ?? null;
   if (!data && program.error)
     return (
@@ -110,6 +115,7 @@ export function ClassProgramTab({ classId, readOnly }: ClassTabProps) {
             key={selected}
             lessonId={selected}
             lessons={data.lessons}
+            readOnly={readOnly}
             onChanged={() => program.refetch()}
             onStep={{
               prev: prev ? () => select(prev.id) : null,
@@ -243,20 +249,14 @@ function SyllabusEditor({
 }) {
   const t = useTranslations();
   const id = useId();
-  const [epoch, setEpoch] = useState(0);
   return (
     <SyllabusForm
-      key={epoch}
       id={id}
       classId={classId}
       overview={program.syllabus.overview}
       version={program.syllabus.version}
       readOnly={readOnly}
       onSaved={() => void reload()}
-      onStale={async () => {
-        await reload();
-        setEpoch((value) => value + 1);
-      }}
       label={t("m04ProgramSyllabus")}
     />
   );
@@ -269,7 +269,6 @@ function SyllabusForm({
   version,
   readOnly,
   onSaved,
-  onStale,
   label,
 }: {
   id: string;
@@ -278,11 +277,10 @@ function SyllabusForm({
   version: number;
   readOnly: boolean;
   onSaved: () => void;
-  onStale: () => Promise<void>;
   label: string;
 }) {
   const t = useTranslations();
-  const autosave = useAutosave<string>({
+  const autosave = useVersionedAutosave<string>({
     initial: overview,
     version,
     save: (value, expectedVersion) =>
@@ -291,9 +289,21 @@ function SyllabusForm({
         { method: "PUT", body: { overview: value, expectedVersion } },
       ),
     staleCode: "SYLLABUS_STALE",
-    staleText: t("m04ProgramStaleToast"),
-    onStale,
+    // Xung đột: giữ bản đang soạn, lấy bản server mới nhất để giáo viên chọn.
+    fetchLatest: async () => {
+      const latest = await apiRequest<Program>(
+        `/api/m04/classes/${encodeURIComponent(classId)}/program`,
+      );
+      return latest.ok
+        ? {
+            value: latest.data.syllabus.overview,
+            version: latest.data.syllabus.version,
+          }
+        : null;
+    },
+    backupKey: readOnly ? undefined : `syllabus:${classId}`,
     onSaved,
+    remote: { value: overview, version },
   });
   const value = autosave.value;
   return (
@@ -309,9 +319,12 @@ function SyllabusForm({
         {readOnly ? (
           <Lock aria-hidden className="size-4 text-muted-foreground" />
         ) : (
-          <SaveIndicator status={autosave.status} />
+          <SaveIndicator status={autosave.status} onRetry={autosave.retry} />
         )}
       </div>
+      {!readOnly && autosave.conflict ? (
+        <AutosaveConflictNotice onResolve={autosave.resolve} />
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {t("m04ProgramSyllabusHint")}
       </p>

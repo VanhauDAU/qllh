@@ -94,6 +94,7 @@ Không thêm bảng. API ma trận (`GET /api/m03/classes/[classId]/attendance/m
 | Lưu buổi                                  | `POST /api/m03/lessons/[id]/attendance`, gửi **đủ roster** (ô chưa đổi lấy mặc định)                                        | `ROSTER_MISMATCH`, `ATTENDANCE_STALE`, `ATTENDANCE_NOT_OPEN`                                                                                                              |
 | Sửa ô **đã lưu**                          | `POST /api/m03/attendance/[attendanceId]/correct` gồm `{status, lateMinutes?, studentNote?, reason, historicalAdjustment?}` | Bắt buộc lý do; quá hạn sửa thì phải bật `historicalAdjustment`; tăng `attendanceVersion`; revision `CORRECTED` hoặc `HISTORY_ADJUSTED`; thông báo `attendance_corrected` |
 | Hủy kết quả                               | route `void` sẵn có                                                                                                         | Như M03                                                                                                                                                                   |
+| Xem lịch sử một ô (12/12/2026)            | `GET /api/m03/attendance/[attendanceId]/revisions`                                                                          | Chỉ giáo viên; đọc `AttendanceRevision` (mới nhất trước, tối đa 50): loại, trạng thái trước/sau, lý do, của mình hay người khác                                           |
 
 Service mới là `correctAttendance(actor, attendanceId, raw)`. Nó mở `teacherTransaction` (ghi) rồi gọi `correctAttendanceRow` sẵn có. Nếu kết quả ngoài hạn sửa mà thiếu `historicalAdjustment`, service trả `CORRECTION_REASON_REQUIRED` với `details.historical = true`.
 
@@ -224,6 +225,16 @@ Mô tả đầy đủ ở kế hoạch đợt 2. Tóm tắt:
 - Migration chép `Lesson.plan` vào `LessonPlan.content`.
 - Projection `member_lesson_plans()` bỏ `teacherNote`, chỉ trả buổi đã công bố và chưa hủy.
 
+### 4.1 Tự lưu và bảo vệ bản nháp (12/12/2026)
+
+Cơ chế dùng chung ở `frontend/src/lib/autosave/`: nhịp lưu (`timing.ts`), bản sao trên máy (`draft-backup.ts`), hook `useVersionedAutosave` (giáo án, tổng quan lớp). Nhận xét (`use-feedback-drafts.ts`) và nháp điểm danh (`use-attendance-editing.ts`) dùng cùng nhịp và cùng bản sao trên máy.
+
+- **Xung đột phiên bản** (`*_STALE`): giữ bản đang soạn, trạng thái “Chưa lưu — có bản mới hơn”, hộp chọn “Giữ bản của tôi” (ghi lên phiên bản mới nhất) / “Dùng bản đã lưu”. Không còn tải lại đè mất phần đang gõ.
+- **`flush()`** chỉ trả `true` khi mọi thay đổi đã trên server; còn lỗi hoặc xung đột thì `false` (dùng mẫu, sao chép, gửi nhận xét dừng lại).
+- **Mất mạng rồi chuyển trang**: thay đổi chưa lên server được sao vào `localStorage` (`qllh:draft:*`, hết hạn sau 7 ngày). Mở lại: cùng phiên bản gốc thì lưu tiếp; server đã đổi thì vào trạng thái xung đột. Lỗi không gửi lại được (hết quyền, đã khóa) thì bỏ bản sao. Đăng xuất xóa mọi bản sao.
+- **Điểm danh**: lưu buổi lỗi (không phải lệch phiên bản) vẫn giữ cờ “đang dở” và gửi lại nháp; realtime không ghi đè.
+- **Cài đặt lớp**: phần chưa lưu được giữ khi rời tab hoặc lưu lỗi; khi mở lại chỉ áp các trường giáo viên đã sửa lên bản server mới nhất, trường cả hai bên cùng sửa thì giữ giá trị của giáo viên và báo để xem lại.
+
 ## 5. Tiến độ (đợt 4)
 
 Chỉ tính nhận xét đã gửi.
@@ -247,6 +258,19 @@ Migration `202612200001_m04_lesson_feedback` (một migration cho cả xóa nh�
 Worker: bỏ hàng đợi `m04-journal-publish`; lượt mỗi phút đổi tên thành `m04-share-starts` (chỉ còn báo chia sẻ hẹn giờ tới giờ bắt đầu).
 
 ## 7. Quyền
+
+### 7.1 Theo trạng thái lớp và buổi (12/12/2026)
+
+Một nguồn cho service và giao diện: `backend/domain/src/class-access-rules.ts` (`classAllows`, `lessonOpenForRecords`, `lessonPlanWritable`, `attendanceNeedsReason`). Tab nào cũng hỏi cùng hàm, không tự viết điều kiện.
+
+| Việc                                 | Lớp được ghi      | Buổi được ghi                        |
+| ------------------------------------ | ----------------- | ------------------------------------ |
+| Giáo án, tổng quan lớp               | DRAFT, ACTIVE     | khác CANCELLED (soạn trước được)     |
+| Điểm danh (lưu, nháp, sửa), nhận xét | ACTIVE, COMPLETED | COMPLETED, hoặc SCHEDULED đã tới giờ |
+
+- Lớp COMPLETED: server bắt buộc lý do cho mọi lần ghi điểm danh (M03 mục 8.7). Giữ quyết định không hỏi lý do ở lưới: app gửi lý do chuẩn “Giáo viên ghi điểm danh sau khi lớp kết thúc”; sửa ô gửi lý do tự sinh mô tả thay đổi (“Có mặt → Muộn (10 phút)”).
+- Tab Điểm danh nay mở cho lớp COMPLETED giống tab Nhận xét (trước đây chỉ ACTIVE, gây lệch). Nháp điểm danh từ chối lớp không ghi được (trước đây không kiểm lớp).
+- Gửi nhận xét khi buổi chưa lưu điểm danh: hộp xác nhận liệt kê số học viên theo từng trạng thái sẽ được lưu, có liên kết xem lại, nút ghi rõ “Lưu điểm danh và gửi”. Điểm danh đã lưu mà gửi lỗi thì báo rõ chỉ cần gửi lại.
 
 | Vai trò                   | Điểm danh          | Nhận xét                | Chương trình          | Tiến độ                           |
 | ------------------------- | ------------------ | ----------------------- | --------------------- | --------------------------------- |

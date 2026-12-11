@@ -1,4 +1,5 @@
 import type { Locale } from "@qllh/domain";
+import { autosaveMessages } from "./autosave";
 import { centerSettings } from "./center-settings";
 import { integrationMessages } from "./integrations";
 import { legalMessages } from "./legal";
@@ -2489,6 +2490,7 @@ function compose<L extends Locale>(locale: L) {
     ...integrationMessages[locale],
     ...legalMessages[locale],
     ...realtimeMessages[locale],
+    ...autosaveMessages[locale],
   };
 }
 
@@ -2518,6 +2520,7 @@ export const messageParts = {
   integrations: integrationMessages,
   legal: legalMessages,
   realtime: realtimeMessages,
+  autosave: autosaveMessages,
 } as const;
 
 export const messages = {

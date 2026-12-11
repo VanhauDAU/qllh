@@ -22,7 +22,7 @@ import {
   AUTOSAVE_MAX_WAIT_MS,
   autosaveDelay,
   focusLeftContainer,
-} from "../../frontend/src/features/m04/shared/autosave-timing";
+} from "../../frontend/src/lib/autosave/timing";
 
 const step = (over: Record<string, unknown> = {}) => ({
   title: "Khởi động",

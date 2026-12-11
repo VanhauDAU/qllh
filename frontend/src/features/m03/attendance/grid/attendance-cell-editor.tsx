@@ -12,14 +12,16 @@ import {
   type GridCell,
   type GridLesson,
 } from "./grid-logic";
+import { AttendanceHistory, useMarkLabel } from "./attendance-history";
 import type { CorrectionInput } from "./use-attendance-editing";
 
 /**
  * Nội dung popover của một ô. Hai chế độ:
  * - nháp (ô chưa lưu): đổi trạng thái/phút muộn/ghi chú, áp dụng ngay vào nháp;
- * - sửa (ô đã lưu): không hỏi lý do — gửi lý do chuẩn (chủ dự án chốt
- *   12/12/2026, server M03 vẫn bắt buộc có lý do); xác nhận "sửa lịch sử"
- *   khi quá hạn.
+ * - sửa (ô đã lưu): không hỏi lý do (chủ dự án chốt 12/12/2026, server M03
+ *   vẫn bắt buộc có lý do) — tự sinh lý do mô tả đúng thay đổi ("Có mặt →
+ *   Muộn (10 phút)") để lịch sử đọc được; xác nhận "sửa lịch sử" khi quá
+ *   hạn; xem "Lịch sử sửa" của ô ngay trong hộp.
  * Gọn: 4 trạng thái lưới 2×2, ghi chú cho học viên chỉ mở khi cần.
  */
 export function AttendanceCellEditor({
@@ -47,6 +49,7 @@ export function AttendanceCellEditor({
 }) {
   const t = useTranslations();
   const format = useFormatter();
+  const markLabel = useMarkLabel();
   const saved = Boolean(cell.attendanceId && cell.status);
   const initialStatus: Mark =
     preset ?? cell.status ?? draft?.status ?? suggestedMark(cell);
@@ -75,6 +78,24 @@ export function AttendanceCellEditor({
     (status !== "LATE" || lateMinutes === cell.lateMinutes) &&
     (note.trim() || null) === (cell.studentNote ?? null);
 
+  /** Lý do tự sinh: nói rõ đổi gì (lịch sử/đối soát đọc được), không hỏi. */
+  const autoReason = () => {
+    const from = {
+      status: cell.status,
+      lateMinutes: cell.status === "LATE" ? cell.lateMinutes : null,
+    };
+    const to = {
+      status,
+      lateMinutes: status === "LATE" ? lateMinutes : null,
+    };
+    if (from.status === to.status && from.lateMinutes === to.lateMinutes)
+      return t("m03GridAutoReasonNote");
+    return t("m03GridAutoReason", {
+      from: markLabel(from),
+      to: markLabel(to),
+    });
+  };
+
   async function submitCorrection() {
     if (!cell.attendanceId) return;
     setBusy(true);
@@ -84,7 +105,7 @@ export function AttendanceCellEditor({
       status,
       lateMinutes,
       studentNote: note,
-      reason: t("m03GridDefaultReason"),
+      reason: autoReason(),
       historicalAdjustment: historical,
     });
     setBusy(false);
@@ -154,6 +175,9 @@ export function AttendanceCellEditor({
           {t("m03GridAddNote")}
         </button>
       )}
+      {saved && cell.attendanceId ? (
+        <AttendanceHistory attendanceId={cell.attendanceId} />
+      ) : null}
       {changed && needsHistorical && (
         <label className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
           <input

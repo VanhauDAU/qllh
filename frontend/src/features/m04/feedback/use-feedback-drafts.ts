@@ -9,7 +9,13 @@ import {
 import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
-import { autosaveDelay, focusLeftContainer } from "../shared/autosave-timing";
+import {
+  clearDraftBackup,
+  isTransientSaveError,
+  readDraftBackup,
+  writeDraftBackup,
+} from "@/lib/autosave/draft-backup";
+import { autosaveDelay, focusLeftContainer } from "@/lib/autosave/timing";
 import type { BoardStudent, FeedbackContent } from "./types";
 
 /**
@@ -34,28 +40,58 @@ type Local = FeedbackContent & {
 
 /**
  * Tự lưu bản nháp nhận xét của từng học viên (một buổi) theo nhịp chung ở
- * `shared/autosave-timing.ts`. Không đổi quy tắc: service kiểm tra
+ * `@/lib/autosave/timing.ts`. Không đổi quy tắc: service kiểm tra
  * `expectedVersion`; lệch phiên bản → giữ bản đang soạn ở trạng thái
  * `conflict` và tải lại bản server để giáo viên chọn (audit BUG-09).
  */
 export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [local, setLocal] = useState<Record<string, Local>>({});
+  const backupKey = `feedback:${lessonId}`;
+  /**
+   * Bản nháp chưa lên server từ lần mở trước (mất mạng rồi chuyển trang/đóng
+   * tab): khôi phục ở trạng thái chờ lưu, gửi lại với phiên bản cũ — server đã
+   * có bản mới hơn thì vào `conflict` như thường.
+   */
+  const [restored] = useState(() => {
+    const backup = readDraftBackup<Record<string, Local>>(backupKey);
+    if (!backup) return {} as Record<string, Local>;
+    return Object.fromEntries(
+      Object.entries(backup.value).map(([id, row]) => [
+        id,
+        { ...row, status: row.status === "conflict" ? "conflict" : "pending" },
+      ]),
+    ) as Record<string, Local>;
+  });
+  const [local, setLocal] = useState<Record<string, Local>>(restored);
   const latest = useRef(local);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const inflight = useRef(new Map<string, Promise<void>>());
   /** Có thay đổi chưa gửi lên server. */
-  const dirty = useRef(new Set<string>());
+  const dirty = useRef(
+    new Set(
+      Object.keys(restored).filter((id) => restored[id]!.status === "pending"),
+    ),
+  );
   /** Lúc bắt đầu có thay đổi chưa lưu, theo học viên (mốc tối đa khi gõ liên tục). */
   const dirtySince = useRef(new Map<string, number>());
   /** Nội dung đã lưu gần nhất, theo học viên — bỏ qua lần gửi không đổi gì. */
   const savedJson = useRef(new Map<string, string>());
 
-  const write = useCallback((next: Record<string, Local>) => {
-    latest.current = next;
-    setLocal(next);
-  }, []);
+  const write = useCallback(
+    (next: Record<string, Local>) => {
+      latest.current = next;
+      setLocal(next);
+      // Sao vào trình duyệt mọi bản chưa chắc nằm trên server.
+      const unsynced = Object.fromEntries(
+        Object.entries(next).filter(([, row]) => UNSYNCED.has(row.status)),
+      );
+      if (Object.keys(unsynced).length)
+        writeDraftBackup(backupKey, unsynced, 0);
+      else clearDraftBackup(backupKey);
+    },
+    [backupKey],
+  );
 
   const persist = useCallback(
     async (id: string): Promise<void> => {
@@ -119,6 +155,16 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
         dirty.current.add(id);
         if (!dirtySince.current.has(id)) dirtySince.current.set(id, Date.now());
         write({ ...latest.current, [id]: { ...current, status: "error" } });
+        // Lỗi không gửi lại được (hết quyền, buổi đã khóa…): không giữ bản sao
+        // để lần mở sau khỏi thử lại mãi; bản trong màn hình vẫn còn.
+        if (!isTransientSaveError(result.code)) {
+          const rest = {
+            ...readDraftBackup<Record<string, Local>>(backupKey)?.value,
+          };
+          delete rest[id];
+          if (Object.keys(rest).length) writeDraftBackup(backupKey, rest, 0);
+          else clearDraftBackup(backupKey);
+        }
         toast.error(errorText(result.code));
       })();
       inflight.current.set(id, task);
@@ -135,7 +181,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
       )
         await persist(id);
     },
-    [errorText, lessonId, refetch, t, write],
+    [backupKey, errorText, lessonId, refetch, t, write],
   );
 
   /** Nội dung đang hiệu lực: bản đang sửa trên máy, nếu không thì bản server. */
@@ -276,8 +322,22 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     [flush],
   );
 
+  // Nháp khôi phục từ máy: báo một lần rồi gửi lại ngay.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (announced.current || !Object.keys(restored).length) return;
+    announced.current = true;
+    toast.info(t("autosaveRestored"));
+    [...dirty.current].forEach((id) => void persist(id));
+  }, [persist, restored, t]);
+
   // Ẩn tab / chuyển app: lưu ngay. Rời màn (đổi tab lớp, đổi buổi): lưu nốt
   // phần đang chờ thay vì bỏ. Đóng trang lúc chưa lưu: trình duyệt cảnh báo.
+  // Đăng ký một lần (hàm đọc qua ref) để cleanup chỉ chạy khi rời màn thật.
+  const actions = useRef({ flush, persist });
+  useEffect(() => {
+    actions.current = { flush, persist };
+  });
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       const conflicted = Object.values(latest.current).some(
@@ -288,7 +348,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     };
     const hidden = () => {
       if (document.visibilityState === "hidden" && dirty.current.size)
-        void flush();
+        void actions.current.flush();
     };
     const pending = timers.current;
     window.addEventListener("beforeunload", warn);
@@ -299,9 +359,9 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
       const ids = [...pending.keys()];
       pending.forEach((timer) => clearTimeout(timer));
       pending.clear();
-      ids.forEach((id) => void persist(id));
+      ids.forEach((id) => void actions.current.persist(id));
     };
-  }, [flush, persist]);
+  }, []);
 
   /** Bỏ bản trên máy sau khi gửi (server đã có bản mới nhất). */
   const reset = useCallback(() => write({}), [write]);

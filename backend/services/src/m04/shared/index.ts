@@ -8,3 +8,4 @@ export * from "./library-root";
 export * from "./member-access";
 export * from "./purposes";
 export * from "./settings";
+export * from "./live-sync";

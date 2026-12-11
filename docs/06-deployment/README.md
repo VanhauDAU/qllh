@@ -64,7 +64,7 @@ Merge PR vào `main` là workflow [`deploy.yml`](../../.github/workflows/deploy.
 
 1. Build ba image `web`, `worker`, `migrate` trên máy GitHub có cache Docker, đẩy lên `ghcr.io/<owner>/qllh-*:<commit>` (package riêng tư; server đăng nhập bằng token ngắn hạn của chính lượt chạy, đăng xuất ngay sau khi kéo).
 2. Đồng bộ mã nguồn (compose, Caddyfile, scripts) vào `/srv/qllh`, giữ nguyên `backend/.env*`, `frontend/.env*`, `.deployed-commit`.
-3. [`scripts/deploy-server.sh`](../../scripts/deploy-server.sh) trên server: kéo image, gắn tag cũ `qllh-*:<commit trước>` để quay lại, gắn image mới thành `qllh-*:latest`, `up -d --no-build` (migrate → worker → web), chờ web healthy. Web không healthy sau 120 giây thì tự quay về bản trước (migration đã chạy không bị hoàn tác). Chỉ giữ bản đang chạy và một bản trước.
+3. [`scripts/deploy-server.sh`](../../scripts/deploy-server.sh) trên server: kéo image, gắn tag cũ `qllh-*:<commit trước>` để quay lại, gắn image mới thành `qllh-*:latest`, `up -d --no-build` (migrate → worker → web), chờ web healthy. Web không healthy sau 120 giây thì tự quay về bản trước (migration đã chạy không bị hoàn tác). Chỉ giữ bản đang chạy và một bản trước; việc dọn image cũ chạy ngầm sau khi web đã healthy (log ở `~/qllh-cleanup.log`) nên workflow kết thúc ngay. Image worker và migrate dùng chung mọi lớp (stage `backend-runtime` trong `Dockerfile`, chỉ thư viện của backend) nên server chỉ tải một lần.
 4. Gọi `https://<domain>/health/ready` từ ngoài.
 
 Image `worker`/`migrate` chạy TypeScript bằng `tsx` nên không chứa bản build Next.js; mỗi lần deploy server chỉ kéo phần thay đổi (mã nguồn và bản build web), lớp `node_modules` chỉ kéo lại khi `pnpm-lock.yaml` đổi.

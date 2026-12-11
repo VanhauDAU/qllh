@@ -13,6 +13,7 @@
  */
 import type { Prisma } from "@qllh/database";
 import {
+  classAllows,
   classSyllabusSaveSchema,
   DomainError,
   emptyLessonPlan,
@@ -22,6 +23,7 @@ import {
   lessonPlanMinutes,
   lessonPlanSaveSchema,
   lessonPlanStepsSchema,
+  lessonPlanWritable,
   lessonPlanTemplateCreateSchema,
   lessonPlanTemplateUpdateSchema,
   LESSON_PLAN_LIMITS,
@@ -35,6 +37,7 @@ import type { M01Actor } from "../../m01/shared";
 import type { M02Actor } from "../../m02/shared";
 import {
   m04Error,
+  signalProgramChanged,
   studentReadTransaction,
   teacherTransaction,
 } from "../shared";
@@ -42,8 +45,11 @@ import {
 type Tx = Prisma.TransactionClient;
 const idSchema = z.string().min(1).max(40);
 
-/** Lớp còn soạn được chương trình: nháp (chuẩn bị trước) hoặc đang mở. */
-const WRITABLE_CLASS = new Set(["DRAFT", "ACTIVE"]);
+/**
+ * Lớp còn soạn được chương trình: nháp (chuẩn bị trước) hoặc đang mở —
+ * quy tắc chung ở `@qllh/domain` (`class-access-rules.ts`).
+ */
+const classWritable = (status: string) => classAllows("program", status);
 
 // ---------------------------------------------------------------------------
 // Chuyển đổi
@@ -143,9 +149,7 @@ async function lessonFor(tx: Tx, workspaceId: string, lessonId: string) {
 type LessonFacts = Awaited<ReturnType<typeof lessonFor>>;
 
 function lessonWritable(lesson: LessonFacts) {
-  return (
-    WRITABLE_CLASS.has(lesson.classroom.status) && lesson.status !== "CANCELLED"
-  );
+  return lessonPlanWritable(lesson.classroom.status, lesson.status);
 }
 
 function assertLessonWritable(lesson: LessonFacts) {
@@ -171,6 +175,27 @@ function planDto(
 // ---------------------------------------------------------------------------
 
 async function writePlan(
+  tx: Tx,
+  actor: M02Actor,
+  workspaceId: string,
+  lesson: LessonFacts,
+  expectedVersion: number,
+  content: LessonPlanContent,
+) {
+  const row = await writePlanRow(
+    tx,
+    actor,
+    workspaceId,
+    lesson,
+    expectedVersion,
+    content,
+  );
+  // Đồng bộ realtime: tab/thiết bị khác và học viên đang mở Chương trình.
+  await signalProgramChanged(tx, workspaceId, lesson.classId, actor.id);
+  return row;
+}
+
+async function writePlanRow(
   tx: Tx,
   actor: M02Actor,
   workspaceId: string,
@@ -257,7 +282,7 @@ export async function getProgram(actor: M02Actor, classId: string) {
           name: klass.name,
           status: klass.status,
           timezone: klass.timezone,
-          writable: WRITABLE_CLASS.has(klass.status),
+          writable: classWritable(klass.status),
         },
         syllabus: {
           overview: syllabus?.overview ?? "",
@@ -676,7 +701,7 @@ export async function getClassSyllabus(actor: M02Actor, classId: string) {
         overview: row?.overview ?? "",
         version: row?.version ?? 0,
         updatedAt: row?.updatedAt ?? null,
-        writable: WRITABLE_CLASS.has(klass.status),
+        writable: classWritable(klass.status),
       };
     },
   );
@@ -697,7 +722,7 @@ export async function saveClassSyllabus(
     { write: true },
     async ({ tx, workspaceId }) => {
       const klass = await classFor(tx, workspaceId, classId);
-      if (!WRITABLE_CLASS.has(klass.status))
+      if (!classWritable(klass.status))
         throw m04Error("LESSON_PLAN_LOCKED", { classStatus: klass.status });
       const existing = await tx.classSyllabus.findFirst({
         where: { workspaceId, classId: klass.id },
@@ -706,8 +731,8 @@ export async function saveClassSyllabus(
       if (!existing) {
         if (input.expectedVersion !== 0)
           throw m04Error("SYLLABUS_STALE", { current: 0 }, 409);
-        try {
-          const row = await tx.classSyllabus.create({
+        const row = await tx.classSyllabus
+          .create({
             data: {
               workspaceId,
               classId: klass.id,
@@ -715,11 +740,12 @@ export async function saveClassSyllabus(
               updatedById: actor.id,
               version: 1,
             },
+          })
+          .catch(() => {
+            throw m04Error("SYLLABUS_STALE", undefined, 409);
           });
-          return { version: row.version, updatedAt: row.updatedAt };
-        } catch {
-          throw m04Error("SYLLABUS_STALE", undefined, 409);
-        }
+        await signalProgramChanged(tx, workspaceId, klass.id, actor.id);
+        return { version: row.version, updatedAt: row.updatedAt };
       }
       const updated = await tx.classSyllabus.updateMany({
         where: {
@@ -738,6 +764,7 @@ export async function saveClassSyllabus(
       const row = await tx.classSyllabus.findUniqueOrThrow({
         where: { classId: klass.id },
       });
+      await signalProgramChanged(tx, workspaceId, klass.id, actor.id);
       return { version: row.version, updatedAt: row.updatedAt };
     },
   );

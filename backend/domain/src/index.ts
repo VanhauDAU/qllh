@@ -9,6 +9,7 @@ export * from "./m04";
 export * from "./m04-feedback";
 export * from "./m04-lesson-plan";
 export * from "./integrations";
+export * from "./class-access-rules";
 import { locales, type Locale, type Theme } from "./constants";
 export { locales, type Locale, type Role, type Theme } from "./constants";
 export const localeSchema = z.enum(locales);

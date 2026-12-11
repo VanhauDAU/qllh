@@ -61,7 +61,9 @@ Nguồn duy nhất: `frontend/src/features/realtime/catalog.ts` — khóa chữ 
 | info      | oh, mhm                      | còn lại (lịch được công bố, tài liệu chia sẻ, nhật ký đăng, kết quả điểm danh…)                                                                                                                                                                  |
 | silent    | —                            | `application_stale`, `waitlist_stale`, `lesson_reminder` (24 giờ): chỉ hiện trong chuông                                                                                                                                                         |
 
-Chủ đề: `notifications` (mọi loại), `admissions`, `absences`, `attendance`, `schedule`, `membership`, `documents`, `journal`, `classes`, `integration`. Loại lạ (backend mới hơn frontend): chữ chung, mức `info`, chỉ làm mới chuông.
+Chủ đề: `notifications` (mọi loại), `admissions`, `absences`, `attendance`, `schedule`, `membership`, `documents`, `feedback`, `classes`, `integration`, `program`. Loại lạ (backend mới hơn frontend): chữ chung, mức `info`, chỉ làm mới chuông.
+
+**Tín hiệu đồng bộ (category `SYNC`, 12/12/2026).** Có dữ liệu cần màn hình đang mở tự cập nhật nhưng KHÔNG đáng thành thông báo (ví dụ giáo viên tự lưu giáo án mỗi vài giây). Service gọi `signalSync(tx, kind, targetId, userIds)` (`backend/services/src/m04/shared/live-sync.ts`) — `pg_notify` thẳng lên kênh `qllh_realtime`, không tạo dòng `Notification`, chỉ giao khi transaction commit. Payload cùng dạng `{u, id, k, c: "SYNC"}`, chỉ có định danh. Frontend (`SYNC_KINDS` trong `catalog.ts`): không vào chuông, không toast/âm báo, chỉ làm mới chủ đề tương ứng. Loại hiện có: `program_changed` → chủ đề `program` (lưu giáo án, dùng mẫu, sao chép, lưu tổng quan lớp; người nhận: giáo viên và học viên ACTIVE/PAUSED/COMPLETED của lớp).
 
 ## 6. Trình bày
 
@@ -84,19 +86,23 @@ Giao diện: menu "Âm thanh và thông báo" ở thanh đầu cổng (thay nút
 
 ## 8. Màn hình tự làm mới
 
-| Màn hình                                                 | Chủ đề                                              |
-| -------------------------------------------------------- | --------------------------------------------------- |
-| GV: Tuyển sinh, tab tuyển sinh của lớp                   | admissions                                          |
-| GV: Điểm danh (buổi, báo vắng, đối soát)                 | attendance, absences, schedule                      |
-| GV: Học viên (yêu cầu tạm nghỉ/quay lại/thôi học)        | membership                                          |
-| GV: Lịch dạy                                             | schedule                                            |
-| GV: Kho tài liệu; nhật ký lớp                            | documents; journal                                  |
-| GV/HV: trang chủ                                         | các chủ đề tương ứng của cổng                       |
-| HV: Lịch học, lớp của tôi, tab buổi học/kết quả/báo vắng | schedule, classes, membership, attendance, absences |
-| HV: Tài liệu, nhật ký lớp                                | documents, journal                                  |
-| Kết nối Google (trạng thái)                              | integration                                         |
+| Màn hình                                                  | Chủ đề                                              |
+| --------------------------------------------------------- | --------------------------------------------------- |
+| GV: Tuyển sinh, tab tuyển sinh của lớp                    | admissions                                          |
+| GV: Điểm danh (buổi, báo vắng, đối soát)                  | attendance, absences, schedule                      |
+| GV: Học viên (yêu cầu tạm nghỉ/quay lại/thôi học)         | membership                                          |
+| GV: Lịch dạy                                              | schedule                                            |
+| GV: Kho tài liệu; nhật ký lớp                             | documents; journal                                  |
+| GV/HV: trang chủ                                          | các chủ đề tương ứng của cổng                       |
+| HV: Lịch học, lớp của tôi, tab buổi học/kết quả/báo vắng  | schedule, classes, membership, attendance, absences |
+| HV: Tài liệu, nhật ký lớp                                 | documents, journal                                  |
+| GV: tab Chương trình (danh sách buổi, tổng quan, giáo án) | program                                             |
+| HV: tab Chương trình (chờ 3 giây để gộp nhịp tự lưu)      | documents, program                                  |
+| Kết nối Google (trạng thái)                               | integration                                         |
 
 Không gắn: điểm danh một buổi (`lesson-attendance-screen`), soạn nhật ký (`journal-editor-screen`).
+
+Ô soạn giáo án/tổng quan lớp vẫn nghe `program` (Q06 giữ nguyên ý): bản server mới chỉ được áp khi ô KHÔNG còn gì chưa lưu (`useVersionedAutosave`, tham số `remote`); đang soạn dở thì bỏ qua, lần lưu sau gặp xung đột và giáo viên chọn bản.
 
 ## 9. Bảo mật và vận hành
 
