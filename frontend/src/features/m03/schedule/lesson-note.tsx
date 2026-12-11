@@ -57,6 +57,8 @@ export function LessonNoteSection({
 
   const dirty = saved !== null && draft.trim() !== saved.body;
   const tooLong = draft.length > NOTE_MAX;
+  // Bộ đếm chỉ hiện khi sắp chạm giới hạn, đỡ rối mắt lúc ghi chú ngắn.
+  const nearLimit = draft.length >= NOTE_MAX * 0.8;
 
   async function save() {
     if (!saved) return;
@@ -93,7 +95,7 @@ export function LessonNoteSection({
       >
         <StickyNote aria-hidden className="size-3.5" />
         {t("m03ScheduleNote")}
-        <Lock aria-hidden className="ml-auto size-3" />
+        <Lock aria-hidden className="size-3" />
       </label>
       {editable ? (
         <>
@@ -106,25 +108,27 @@ export function LessonNoteSection({
             aria-describedby={`${id}-hint`}
             aria-invalid={tooLong || undefined}
             rows={3}
-            className="min-h-20 resize-y text-sm"
+            className="min-h-20 resize-y text-sm lg:min-h-24"
           />
           <div className="flex flex-wrap items-center gap-2">
             <p
               id={`${id}-hint`}
               className="min-w-0 flex-1 text-xs text-muted-foreground"
             >
-              {t("m03ScheduleNoteHint")}{" "}
-              <span
-                className={cn(
-                  "tabular-nums",
-                  tooLong && "font-medium text-destructive",
-                )}
-              >
-                {t("m03ScheduleNoteCount", {
-                  count: draft.length,
-                  max: NOTE_MAX,
-                })}
-              </span>
+              {t("m03ScheduleNoteHint")}
+              {nearLimit ? (
+                <span
+                  className={cn(
+                    "ml-1 tabular-nums",
+                    tooLong && "font-medium text-destructive",
+                  )}
+                >
+                  {t("m03ScheduleNoteCount", {
+                    count: draft.length,
+                    max: NOTE_MAX,
+                  })}
+                </span>
+              ) : null}
             </p>
             {dirty ? (
               <Button
