@@ -2,6 +2,7 @@
 import { systemTransaction, type Prisma } from "@qllh/database";
 import {
   EMPTY_JOURNAL_DOC,
+  type JournalDoc,
   type JournalDraft,
   type M04Event,
   journalCreateSchema,
@@ -15,6 +16,7 @@ import {
 import { z } from "zod";
 import {
   withIdempotency,
+  createId,
   writeAudit,
   writeOutbox,
   type IdempotencyOptions,
@@ -53,6 +55,13 @@ import {
 } from "../shared";
 import { registerObjectHooks } from "../storage/hooks";
 import { serveMemberObject, type ServeMode } from "../storage/serve";
+import { reserveBytes, settleBytes } from "../storage/quota";
+import {
+  copyObject,
+  deleteObject,
+  uploadKey,
+  verifiedKey,
+} from "../storage/s3";
 
 type Tx = Prisma.TransactionClient;
 const json = (value: unknown) => value as Prisma.InputJsonValue;
@@ -66,6 +75,33 @@ const emptyDraft: JournalDraft = {
   vocabulary: [],
   grammar: [],
 };
+
+function replaceJournalImageIds(
+  body: JournalDoc,
+  ids: Map<string, string>,
+): JournalDoc {
+  const replace = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(replace);
+    if (!value || typeof value !== "object") return value;
+    const node = value as Record<string, unknown>;
+    const attrs = node.attrs as Record<string, unknown> | undefined;
+    return {
+      ...node,
+      ...(node.type === "image" && attrs && typeof attrs.imageId === "string"
+        ? {
+            attrs: {
+              ...attrs,
+              imageId: ids.get(attrs.imageId) ?? attrs.imageId,
+            },
+          }
+        : {}),
+      ...(Array.isArray(node.content)
+        ? { content: node.content.map(replace) }
+        : {}),
+    };
+  };
+  return replace(body) as JournalDoc;
+}
 
 function parseDraft(raw: unknown) {
   const parsed = parseJournalDraft(raw);
@@ -128,6 +164,7 @@ export async function createJournal(
 ) {
   journalIdSchema.parse(lessonId);
   const input = journalCreateSchema.parse(raw);
+  const copiedObjectKeys: string[] = [];
   try {
     return await withIdempotency(
       {
@@ -163,6 +200,9 @@ export async function createJournal(
               position: number;
               vocabKey: string | null;
             }> = [];
+            let sourceImages: Prisma.JournalImageGetPayload<{
+              include: { asset: true };
+            }>[] = [];
             if (input.templateId) {
               const template = await tx.journalTemplate.findFirst({
                 where: { id: input.templateId, workspaceId },
@@ -180,12 +220,38 @@ export async function createJournal(
               });
               const revision =
                 source?.publishedRevision ?? source?.draftRevision;
-              if (!revision) throw m04Error("JOURNAL_NOT_FOUND");
+              if (!source || !revision) throw m04Error("JOURNAL_NOT_FOUND");
               content = revisionToDraft(revision);
-              if (collectImageIds(content.body).length)
-                throw m04Error("JOURNAL_CONTENT_INVALID", {
-                  reason: "IMAGE_COPY_REQUIRES_STORAGE",
+              const imageIds = collectImageIds(content.body);
+              if (imageIds.length) {
+                sourceImages = await tx.journalImage.findMany({
+                  where: {
+                    workspaceId,
+                    journalId: source.id,
+                    id: { in: imageIds },
+                  },
+                  include: { asset: true },
                 });
+                if (
+                  sourceImages.length !== imageIds.length ||
+                  sourceImages.some(
+                    (image) =>
+                      !["READY", "ORPHANED"].includes(image.asset.status) ||
+                      !image.asset.derivedObjectKey ||
+                      !image.asset.bytes ||
+                      !image.asset.detectedMime,
+                  )
+                )
+                  throw m04Error("OBJECT_NOT_READY", { imageIds });
+                await reserveBytes(
+                  tx,
+                  workspaceId,
+                  sourceImages.reduce(
+                    (sum, image) => sum + (image.asset.bytes ?? 0n),
+                    0n,
+                  ),
+                );
+              }
               copiedAttachments = revision.attachments.map((item) => ({
                 kind: item.kind,
                 versionId: item.versionId,
@@ -208,6 +274,73 @@ export async function createJournal(
                 createdById: actor.id,
               },
             });
+            if (sourceImages.length) {
+              const mapped = new Map<string, string>();
+              const now = await dbNow(tx);
+              for (const image of sourceImages) {
+                const source = image.asset;
+                const assetId = createId();
+                const target = verifiedKey(workspaceId, assetId);
+                await copyObject(
+                  source.derivedObjectKey!,
+                  target,
+                  source.detectedMime!,
+                );
+                copiedObjectKeys.push(target);
+                await tx.mediaAsset.create({
+                  data: {
+                    id: assetId,
+                    workspaceId,
+                    purpose: "JOURNAL_IMAGE",
+                    status: "READY",
+                    objectKey: uploadKey(workspaceId, assetId),
+                    derivedObjectKey: target,
+                    originalName: source.originalName,
+                    extension: source.extension,
+                    declaredMime: source.declaredMime,
+                    detectedMime: source.detectedMime,
+                    expectedBytes: source.bytes,
+                    bytes: source.bytes,
+                    checksumSha256: source.checksumSha256,
+                    width: source.width,
+                    height: source.height,
+                    scanResult: source.scanResult,
+                    formatGroup: source.formatGroup,
+                    readyAt: now,
+                    createdById: actor.id,
+                  },
+                });
+                await tx.uploadReservation.create({
+                  data: {
+                    workspaceId,
+                    assetId,
+                    bytes: source.bytes!,
+                    expiresAt: new Date(now.getTime() + 3_600_000),
+                  },
+                });
+                await settleBytes(tx, {
+                  workspaceId,
+                  assetId,
+                  purpose: "JOURNAL_IMAGE",
+                  bytes: source.bytes!,
+                });
+                const copied = await tx.journalImage.create({
+                  data: {
+                    workspaceId,
+                    journalId: row.id,
+                    assetId,
+                    createdById: actor.id,
+                    altText: image.altText,
+                    caption: image.caption,
+                  },
+                });
+                mapped.set(image.id, copied.id);
+              }
+              content = {
+                ...content,
+                body: replaceJournalImageIds(content.body, mapped),
+              };
+            }
             const revision = await tx.journalRevision.create({
               data: {
                 workspaceId,
@@ -225,6 +358,13 @@ export async function createJournal(
                 searchText: extractSearchText(content),
               },
             });
+            if (sourceImages.length)
+              await syncRevisionImages(tx, {
+                workspaceId,
+                journalId: row.id,
+                revisionId: revision.id,
+                body: content.body,
+              });
             await tx.journal.update({
               where: { id: row.id },
               data: { draftRevisionId: revision.id },
@@ -265,6 +405,9 @@ export async function createJournal(
         ),
     );
   } catch (error) {
+    await Promise.all(
+      copiedObjectKeys.map((key) => deleteObject(key).catch(() => undefined)),
+    );
     throw mapM04UniqueViolation(error) ?? error;
   }
 }
