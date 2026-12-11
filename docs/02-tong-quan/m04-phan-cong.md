@@ -32,6 +32,8 @@ Hai phần ghép nhau qua hợp đồng ở mục 4, không sửa file của nha
 | Nghiệm thu nhật ký      | **Codex** | `chore/m04-acceptance-journal` | M04-08         | AT-023 + phần nhật ký của AT-004/005/036; race 15.2 mục 7, 8, 10.                                                                                                                                                                                                                                                                                                    |
 | Nghiệm thu chung        | Claude    | `chore/m04-acceptance`         | M04-08         | AT-019–022 + phần còn lại của AT-004/005/035/036; race 15.2 mục 1–6, 9, 11; E2E chéo; cập nhật trạng thái triển khai M04.                                                                                                                                                                                                                                            |
 
+**Đổi phân công ngày 11/12/2026:** phần nghiệm thu còn lại (cả hai dòng nghiệm thu ở bảng trên) và 4 khoảng hở chức năng trong [trạng thái triển khai](m04-trang-thai-trien-khai.md) giao cho **Codex** ở nhánh `chore/m04-acceptance-final` (mục 9.4). Claude chuyển sang viết thiết kế M05.
+
 Hai nhánh nghiệm thu dùng `chore/` theo [quy ước Git](../05-huong-dan/quy-uoc-git.md) và workflow kiểm tên nhánh; `test/` không được CI chấp nhận.
 
 Thứ tự:
@@ -348,6 +350,103 @@ trong file thuộc phần Nhật ký. Lỗi ở file của Claude → ghi "Yêu 
 
 Xong khi: mọi ca trên PASS (hoặc ghi rõ lỗi đã tìm + PR sửa), pnpm lint/typecheck/format:check/
 test/build/test:integration PASS; cập nhật m04-nhat-ky-codex.md; mở PR vào dev. Không tự merge.
+```
+
+### 9.4 `chore/m04-acceptance-final` (đổi phân công 11/12/2026)
+
+Chủ dự án giao **toàn bộ phần nghiệm thu còn lại của M04** cho Codex, kể cả phần trước đây thuộc Claude (dòng "Nghiệm thu chung" ở mục 1), để Claude viết thiết kế M05. Riêng nhánh này, Codex được sửa file của nền/storage/library/worker khi cần để sửa lỗi thật hoặc lấp các khoảng hở liệt kê dưới đây; vẫn không đổi hợp đồng mục 4 nếu chưa ghi "Yêu cầu" và được chủ dự án đồng ý.
+
+```text
+Bạn làm NGHIỆM THU CUỐI của M04 (repo QLLH), nhánh chore/m04-acceptance-final. Mục tiêu: đủ bằng
+chứng để chủ dự án đánh dấu M04 hoàn thành. Đây là việc kiểm thử + sửa lỗi thật + lấp 4 khoảng hở đã
+biết; KHÔNG thêm nghiệp vụ mới, KHÔNG đụng M05 (bài tập/điểm).
+
+ĐỌC TRƯỚC (bắt buộc):
+- AGENTS.md; docs/01-phan-tich/quy-tac-luu-tru-v1.md
+- docs/02-tong-quan/m04-trang-thai-trien-khai.md  ← danh sách việc còn thiếu, làm theo bảng "Đối chiếu tiêu chí"
+- docs/02-tong-quan/m04-thiet-ke-chi-tiet.md mục 8, 12, 13, 15 (15.1, 15.2), 18
+- docs/02-tong-quan/m04-phan-cong.md mục 2, 4, 5, 5.1, 6, 8
+- docs/02-tong-quan/m04-nhat-ky-claude.md, m04-nhat-ky-codex.md
+
+WORKTREE (không sửa thư mục QLLH gốc):
+  git fetch origin && git worktree add ../QLLH-m04-acceptance-final -b chore/m04-acceptance-final origin/dev
+  Sao chép backend/.env, frontend/.env từ thư mục gốc (không commit). VIRUS_SCANNER=none.
+  Web cổng 3100 (E2E_PORT=3100). Không prisma migrate reset, không xóa dữ liệu ngoài fixture của test.
+
+PHẦN A — BỘ TEST NGHIỆM THU (tests/integration/m04-acceptance-*.test.ts, tests/e2e/m04-acceptance-*.spec.ts)
+Mỗi ý là một ca test riêng, tên ca ghi mã AT. Chạy trên PostgreSQL + RustFS thật, không mock S3.
+- AT-019: MIME khai báo giả; GIF > 10 MB và MP4 > 200 MB → FILE_TOO_LARGE ngay lúc xin URL; ảnh nhật
+  ký > 20 MB (giới hạn thấp nhất); DOC/XLS/PPT → FILE_TYPE_BLOCKED; race chốt/dự trữ lặp ≥ 20 lần.
+- AT-020: URL ký tải xuống (> 20 MB) hết hạn sau signed_url_seconds; object bị xóa ngoài hệ thống →
+  đối soát cảnh báo, hàng chuyển FAILED; multipart bỏ dở → dọn sau hạn, reservedBytes giải phóng đúng
+  MỘT lần; xóa vĩnh viễn khi S3 lỗi → quota giữ, thử lại thì trừ đúng một lần (race 15.2 mục 11);
+  manifest backup (phần B1) khớp số object/byte trong DB.
+- AT-021: V2 bị từ chối thì V1 vẫn là hiện tại và mở được; sao chép khi hết quota → QUOTA_EXCEEDED và
+  bộ đếm không đổi; hai lệnh di chuyển thư mục chéo nhau (race 15.2 mục 5) lặp ≥ 20 lần.
+- AT-022: di chuyển tài liệu giữ nguyên quyền; gỡ khỏi buổi không thu hồi chia sẻ; khôi phục từ thùng
+  rác không tự chia sẻ lại; hai lệnh chia sẻ trùng cùng (phiên bản, lớp) → một hàng hiệu lực; thu hồi
+  đồng thời → một lần thu hồi.
+- AT-023: ghi chú riêng không tới học viên (API + whitelist khóa DTO); dán <script>, <img onerror>,
+  javascript:, SVG, style → bị loại; bản đăng cũ giữ tới khi đăng lại; hủy buổi → ẩn; khôi phục buổi →
+  không tự đăng lại; race 15.2 mục 7, 8, 10 lặp ≥ 20 lần; hẹn giờ end-to-end gồm các ca thất bại
+  (tệp bị xóa, buổi hủy, lớp kết thúc, workspace khóa).
+- AT-004 (M04): ma trận học viên lớp khác / giáo viên workspace khác gọi ID tài liệu, phiên bản, chia
+  sẻ, nhật ký, ảnh nhật ký, đính kèm, file route → 404 và body không lộ metadata.
+- AT-005 (M04): workspace LOCKED → học viên không đọc gì M04; giáo viên chỉ đọc; MỌI lệnh ghi M04
+  (liệt kê route từ frontend/src/app/api/m04/**, test tự quét để không sót) → WORKSPACE_LOCKED; job
+  hẹn đăng, dọn, đối soát bỏ qua workspace khóa.
+- AT-035/036 (M04): ảnh trong kho không còn EXIF/GPS; tên tệp và ô CSV chứa <script>/="=cmd" hiển thị
+  như chữ thường; test quét mã: không dangerouslySetInnerHTML dưới frontend/src/features/m04 và
+  frontend/ui/src/components/rich-text.
+- Race 15.2 đủ 11 mục, mỗi mục một ca độc lập, chạy song song thật (Promise.all, transaction riêng),
+  lặp ≥ 20 lần, kiểm bất biến cuối (bộ đếm quota, số hàng hiệu lực, số outbox).
+
+PHẦN B — LẤP 4 KHOẢNG HỞ CHỨC NĂNG (mỗi mục một commit riêng)
+B1. scripts/backup.sh: ghi manifest (số object, tổng byte theo prefix ws/, thời điểm, phiên bản
+    migration) và so với tổng từ MediaAsset; ghi BackupRunSummary.manifestStatus = MATCH | MISMATCH.
+    Không đổi nơi lưu backup, không thêm dependency. Test bằng RustFS local.
+B2. createJournal sao chép nhật ký có ảnh: bỏ chặn IMAGE_COPY_REQUIRES_STORAGE; sao chép object ảnh
+    server-side qua pipeline storage CÓ dự trữ quota trước (hết quota → QUOTA_EXCEEDED, không tạo nhật
+    ký dở). Ảnh mới là JOURNAL_IMAGE của nhật ký mới. Test: sao chép thành công, hết quota, ảnh nguồn
+    đã ORPHANED.
+B3. Editor: khi chèn ảnh, hiện khung giữ chỗ ngay tại vị trí con trỏ với tiến độ tải lên; lỗi thì
+    khung đổi thành "Tải ảnh lỗi — Thử lại / Bỏ"; xong thì thay bằng ảnh. Không lưu khung giữ chỗ vào
+    JSON nội dung (tự lưu bỏ qua node tạm). Không thêm extension Tiptap ngoài gói đã có.
+B4. Ảnh lớp M02 chuyển sang UploadReservation có hạn (F-01): tải dở quá hạn thì giải phóng
+    reservedBytes đúng một lần. Test race giải phóng ∥ hoàn tất.
+
+PHẦN C — GIAO DIỆN VÀ TRẢI NGHIỆM (quan trọng nhất với chủ dự án; làm ẩu sẽ bị làm lại)
+Nghiệm thu không chỉ là test xanh: phải tự mở trình duyệt đi hết các màn M04 như người dùng thật và
+sửa chỗ rối. Áp dụng đủ mục 5.1 của phân công M04. Cụ thể:
+- Đi lại các luồng: giáo viên tải lên nhiều tệp (có tệp > 20 MB, tệp bị từ chối), trùng tên, chia sẻ
+  cho 2 lớp, đổi phiên bản, thu hồi, thùng rác; soạn nhật ký → chèn ảnh (B3) → xem trước → đăng → sửa →
+  đăng lại; học viên mở Tài liệu, Nhật ký, xem PDF/Word/video (tua), tải xuống.
+- Mỗi màn có đủ: đang tải (skeleton/MascotLoader), rỗng (hướng dẫn bước tiếp + nút), lỗi (câu dễ hiểu
+  + "Thử lại"). Lỗi từ máy chủ hiện bằng chữ tiếng Việt đời thường, không lộ mã (READY, 409, revision).
+- Nút mang tên hành động; hộp thoại nguy hiểm ghi rõ hậu quả (ai mất quyền xem gì, hoàn tác được
+  không); không đặt hai nút dễ nhầm cạnh nhau; thao tác tại chỗ, không bắt chuyển trang rồi tìm lại.
+- Dùng đúng component sẵn có (PageHeader, SectionTabs variant="pills", DataPanel/EmptyState,
+  FilterBar, ActionDialog, StatusBadge, FileUploader, FilePreview, QuotaMeter, MascotNotice); màu chỉ
+  dùng primary cho điểm nhấn.
+- Kiểm ở desktop và 390 px (không tràn ngang, vùng chạm ≥ 44 px, thanh hành động dính dưới), Sáng/Tối/
+  Theo thiết bị, vi/en/zh-CN (không sót khóa, chữ Trung không vỡ dòng xấu).
+- Chạy axe ở mọi màn M04: 0 lỗi serious/critical.
+- Chụp màn hình trước/sau cho mọi chỗ đã sửa: tests/e2e/screenshots/m04-acceptance-*; đính vào PR.
+Sửa UI chỉ để làm đúng thiết kế 12.x và mục 5.1; không tự thiết kế lại bố cục. Chỗ nào thấy cần thiết
+kế lại thì ghi vào nhật ký mục "Đề xuất UI" kèm ảnh, không tự làm.
+
+PHẦN D — CẬP NHẬT TÀI LIỆU
+- docs/02-tong-quan/m04-trang-thai-trien-khai.md: bảng cổng chạy lại (commit, số ca), bảng đối chiếu
+  từng AT ghi PASS/FAIL/BLOCKED + tên file test; mục "Thiếu chức năng" cập nhật theo B1–B4. Không ghi
+  PASS khi chưa có test. R2 production vẫn ghi "chưa chứng nhận" (cổng E5, không thuộc nhánh này).
+- docs/02-tong-quan/m04-nhat-ky-codex.md: việc đã làm, lỗi thật tìm thấy + commit sửa, "Chưa làm, lý do".
+- Chỉ khi mọi AT PASS mới đề xuất trong PR sửa AGENTS.md, docs/HUONG-DAN-AI.md, docs/02-tong-quan/
+  README.md thành "M04 đã hoàn thành"; chủ dự án quyết định khi merge.
+
+XONG KHI: pnpm lint, typecheck, format:check, test, build, test:integration (toàn bộ), E2E M04 desktop
++ mobile PASS; ghi rõ ca nào chưa chạy và vì sao. Merge dev vào nhánh trước khi mở PR (không rebase,
+không force-push). Mở PR vào dev, mô tả: phạm vi, mã AT, lỗi tìm thấy, test đã/chưa chạy, ảnh chụp.
+Không tự merge. Câu hỏi nghiệp vụ chưa có trong thiết kế: dừng phần đó, ghi nhật ký, làm phần khác.
 ```
 
 ## 10. Ghi chú
