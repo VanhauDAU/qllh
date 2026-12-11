@@ -100,7 +100,6 @@ export function shareState(
 export const M04_LIMITS = {
   fileNameMax: 200,
   folderNameMax: 100,
-  folderDescriptionMax: 1000,
   documentNameMax: 200,
   documentDescriptionMax: 5000,
   documentNoteMax: 5000,

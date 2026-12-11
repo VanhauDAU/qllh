@@ -31,23 +31,11 @@ const createSchema = z.object({
   parentId: libraryIdSchema.optional(),
   name: folderName,
   color: z.enum(folderColors).nullable().optional(),
-  description: z
-    .string()
-    .trim()
-    .max(M04_LIMITS.folderDescriptionMax)
-    .nullable()
-    .optional(),
 });
 const updateSchema = z.object({
   expectedVersion: z.number().int().min(0),
   name: folderName.optional(),
   color: z.enum(folderColors).nullable().optional(),
-  description: z
-    .string()
-    .trim()
-    .max(M04_LIMITS.folderDescriptionMax)
-    .nullable()
-    .optional(),
   favorite: z.boolean().optional(),
 });
 const moveSchema = z.object({
@@ -61,7 +49,6 @@ export type FolderNode = {
   isRoot: boolean;
   name: string;
   color: string | null;
-  description: string | null;
   favorite: boolean;
   depth: number;
   documentCount: number;
@@ -109,7 +96,6 @@ export async function listFolderTree(actor: M02Actor) {
           isRoot: folder.isRoot,
           name: folder.name,
           color: folder.color,
-          description: folder.description,
           favorite: folder.favorite,
           depth: folder.depth,
           documentCount: byFolder.get(folder.id) ?? 0,
@@ -167,7 +153,6 @@ export async function createFolder(actor: M02Actor, rawInput: unknown) {
           name: input.name,
           normalizedName: normalizeName(input.name),
           color: input.color ?? null,
-          description: input.description || null,
           depth: parent.depth + 1,
           createdById: actor.id,
         },
@@ -202,8 +187,6 @@ export async function updateFolder(
         data.normalizedName = normalizeName(input.name);
       }
       if (input.color !== undefined) data.color = input.color;
-      if (input.description !== undefined)
-        data.description = input.description || null;
       if (input.favorite !== undefined) data.favorite = input.favorite;
       const updated = await tx.folder.update({
         where: { id: folder.id },
