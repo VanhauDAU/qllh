@@ -17,6 +17,7 @@ import { useUploads } from "../shared/upload-tray";
 import { folderOptions } from "./folder-tree";
 import { LinkDialog } from "./library-actions";
 import { ShareDialog, type ShareSource } from "./share-dialog";
+import { TrashDialog } from "./trash-dialog";
 import type { DocumentRowView, FolderView } from "./types";
 
 type UsageDetails = {
@@ -265,22 +266,7 @@ export function useDocumentActions({
         </ActionDialog>
       ) : null}
       {dialog?.kind === "trash" ? (
-        <ActionDialog
-          open
-          onOpenChange={close}
-          title={t("m04LibraryTrashTitle", { count: dialog.rows.length })}
-          successText={t("m04LibraryTrashDone", { count: dialog.rows.length })}
-          description={t("m04LibraryTrashHint")}
-          submitLabel={t("m04LibraryTrashSubmit")}
-          destructive
-          reason={false}
-          onSubmit={() =>
-            bulk({
-              action: "trash",
-              documentIds: dialog.rows.map((row) => row.id),
-            })
-          }
-        />
+        <TrashDialog rows={dialog.rows} onOpenChange={close} onDone={refresh} />
       ) : null}
       {dialog?.kind === "link" ? (
         <LinkDialog open onOpenChange={close} documentId={dialog.row.id} />

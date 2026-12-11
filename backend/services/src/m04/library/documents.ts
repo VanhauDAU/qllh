@@ -12,6 +12,7 @@ import {
   formatGroupSchema,
   M04_EVENTS,
   M04_LIMITS,
+  m04ReasonSchema,
   toSearchText,
   sanitizeFileName,
 } from "@qllh/domain";
@@ -627,14 +628,112 @@ async function documentAssetIds(
   return versions;
 }
 
+/**
+ * "Gỡ rồi xóa" trong hộp thoại vào thùng rác (8.6): giáo viên tick những nơi
+ * đang dùng cần gỡ — thu hồi chia sẻ của lớp, gỡ khỏi buổi — và tài liệu vào
+ * thùng rác trong cùng transaction. Còn nơi chặn (kể cả nhật ký đã đăng, phải
+ * sửa ở nhật ký) thì `DOCUMENT_IN_USE` và không có gì thay đổi.
+ */
+const releaseSchema = z
+  .object({
+    shareIds: z.array(libraryIdSchema).max(200).default([]),
+    lessonDocumentIds: z.array(libraryIdSchema).max(200).default([]),
+    reason: m04ReasonSchema.optional(),
+  })
+  .refine((value) => !value.shareIds.length || value.reason, {
+    path: ["reason"],
+    message: "REASON_REQUIRED",
+  });
+const trashSchema = z.object({ release: releaseSchema.optional() });
+type Release = z.infer<typeof releaseSchema>;
+
+/** Thu hồi chia sẻ và gỡ khỏi buổi đã chọn, chỉ những mục thuộc tài liệu này. */
+async function releaseUsage(
+  scope: Scope,
+  actor: M02Actor,
+  versionIds: readonly string[],
+  release: Release,
+) {
+  const { tx, workspaceId } = scope;
+  const now = await dbNow(tx);
+  const shares = release.shareIds.length
+    ? await tx.documentShare.findMany({
+        where: {
+          workspaceId,
+          id: { in: release.shareIds },
+          versionId: { in: [...versionIds] },
+          revokedAt: null,
+        },
+        select: { id: true, classId: true, versionId: true },
+      })
+    : [];
+  for (const share of shares) {
+    await tx.documentShare.update({
+      where: { id: share.id },
+      data: {
+        revokedAt: now,
+        revokeReason: release.reason!,
+        revokedById: actor.id,
+        version: { increment: 1 },
+      },
+    });
+    await libraryEvent(tx, {
+      actor,
+      workspaceId,
+      event: M04_EVENTS.shareRevoked,
+      targetType: "DocumentShare",
+      targetId: share.id,
+      payload: { classId: share.classId, versionId: share.versionId },
+      reason: release.reason,
+    });
+  }
+  const lessons = release.lessonDocumentIds.length
+    ? await tx.lessonDocument.findMany({
+        where: {
+          workspaceId,
+          id: { in: release.lessonDocumentIds },
+          versionId: { in: [...versionIds] },
+          removedAt: null,
+        },
+        select: {
+          id: true,
+          lessonId: true,
+          lesson: { select: { classId: true } },
+        },
+      })
+    : [];
+  for (const row of lessons) {
+    await tx.lessonDocument.update({
+      where: { id: row.id },
+      data: { removedAt: now, removedById: actor.id },
+    });
+    await libraryEvent(tx, {
+      actor,
+      workspaceId,
+      event: M04_EVENTS.lessonDocumentRemoved,
+      targetType: "Lesson",
+      targetId: row.lessonId,
+      payload: { classId: row.lesson.classId, lessonDocumentId: row.id },
+    });
+  }
+}
+
 async function trashDocumentIn(
   scope: Scope,
   actor: M02Actor,
   documentId: string,
+  release?: Release,
 ) {
   const { tx, workspaceId } = scope;
   const document = await loadDocument(scope, documentId, { trashed: false });
   const versions = await documentAssetIds(scope, document.id);
+  if (release)
+    await releaseUsage(
+      scope,
+      actor,
+      versions.map((row) => row.id),
+      release,
+    );
   const usage = blockingUsage(
     await versionUsage(
       scope,
@@ -668,9 +767,14 @@ async function trashDocumentIn(
   return { id: document.id };
 }
 
-export async function trashDocument(actor: M02Actor, documentId: string) {
+export async function trashDocument(
+  actor: M02Actor,
+  documentId: string,
+  rawInput: unknown = {},
+) {
+  const input = trashSchema.parse(rawInput ?? {});
   return teacherTransaction(actor, { write: true }, (scope) =>
-    trashDocumentIn(scope, actor, documentId),
+    trashDocumentIn(scope, actor, documentId, input.release),
   );
 }
 

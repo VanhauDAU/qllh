@@ -3,7 +3,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { ChevronDown, FolderPlus, Link2, Upload } from "lucide-react";
+import { FolderPlus, Link2, Plus, Upload } from "lucide-react";
 import { fileExtension } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -17,7 +17,10 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
@@ -207,7 +210,10 @@ export function useLibraryUpload(folderId: string) {
   return { add, dialog };
 }
 
-/** Nút chính "Tải lên" + menu thêm (Thêm liên kết, Thư mục mới) ở đầu trang Kho. */
+/**
+ * Nút "Mới" kiểu Google Drive ở đầu trang Kho: một nút duy nhất mở menu tạo
+ * mới vào thư mục đang mở — Thư mục mới, Tải tệp lên, Thêm liên kết.
+ */
 export function LibraryActions({
   folderId,
   folders,
@@ -222,6 +228,25 @@ export function LibraryActions({
   const upload = useLibraryUpload(folderId);
   const [linkOpen, setLinkOpen] = useState(false);
   const [folderOpen, setFolderOpen] = useState(false);
+  const here = folders.find((folder) => folder.id === folderId);
+  const hereName = !here || here.isRoot ? t("m04LibraryAll") : here.name;
+  const item = (
+    icon: React.ReactNode,
+    label: string,
+    hint: string,
+    onClick: () => void,
+  ) => (
+    <DropdownMenuItem
+      onClick={onClick}
+      className="min-h-11 gap-3 [&_svg:not([class*='size-'])]:size-5"
+    >
+      {icon}
+      <span className="grid min-w-0">
+        <span>{label}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </DropdownMenuItem>
+  );
   return (
     <div className="flex flex-wrap gap-2">
       <input
@@ -236,31 +261,44 @@ export function LibraryActions({
           event.target.value = "";
         }}
       />
-      <Button
-        className="min-h-11"
-        disabled={readOnly}
-        onClick={() => input.current?.click()}
-      >
-        <Upload aria-hidden />
-        {t("m04LibraryUpload")}
-      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger
           disabled={readOnly}
-          render={<Button variant="outline" className="min-h-11" />}
+          render={
+            <Button
+              variant="outline"
+              className="h-12 gap-3 rounded-2xl bg-card pr-5 pl-4 text-sm font-medium shadow-sm hover:bg-muted hover:shadow-md data-popup-open:bg-muted dark:bg-card dark:hover:bg-muted"
+            />
+          }
         >
-          {t("m04LibraryAddMore")}
-          <ChevronDown aria-hidden />
+          <Plus aria-hidden className="size-5" />
+          {t("m04LibraryNew")}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
-          <DropdownMenuItem onClick={() => setLinkOpen(true)}>
-            <Link2 />
-            {t("m04LibraryAddLink")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setFolderOpen(true)}>
-            <FolderPlus />
-            {t("m04LibraryNewFolder")}
-          </DropdownMenuItem>
+        <DropdownMenuContent align="start" className="w-80">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="truncate font-normal">
+              {t("m04LibraryNewInto", { name: hereName })}
+            </DropdownMenuLabel>
+            {item(
+              <FolderPlus />,
+              t("m04LibraryNewFolder"),
+              t("m04LibraryNewFolderHint"),
+              () => setFolderOpen(true),
+            )}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          {item(
+            <Upload />,
+            t("m04LibraryUploadFiles"),
+            t("m04LibraryUploadFilesHint"),
+            () => input.current?.click(),
+          )}
+          {item(
+            <Link2 />,
+            t("m04LibraryAddLink"),
+            t("m04LibraryAddLinkHint"),
+            () => setLinkOpen(true),
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {upload.dialog}
