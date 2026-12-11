@@ -30,9 +30,25 @@ RUN pnpm db:generate
 FROM source AS build
 RUN pnpm --filter @qllh/web build
 
-# worker/migrate không chứa bản build Next.js: mỗi lần deploy chỉ đổi lớp mã
-# nguồn vài chục MB thay vì thêm ~500 MB.
-FROM source AS tools
+# Thư viện cho worker/migrate: chỉ dependencies (không devDependencies) của
+# backend và các gói nó dùng (database, domain, services); không có công cụ
+# test/lint, mã frontend hay gói gốc. Cài lại từ store đã có ở stage
+# dependencies nên không tải mạng. Prisma CLI là dependency của
+# @qllh/database vì migrate cần nó. Next.js vẫn có mặt vì là peer của
+# better-auth đã ghi trong lockfile.
+FROM dependencies AS backend-dependencies
+RUN find . -name node_modules -type d -prune -exec rm -rf {} + \
+  && pnpm install --frozen-lockfile --prefer-offline --prod --filter "@qllh/backend..."
+
+# worker và migrate dùng chung mọi lớp, server chỉ tải một lần. Lớp thư viện
+# chỉ đổi khi lockfile đổi; mỗi lần deploy thường chỉ đổi lớp mã backend.
+FROM base AS backend-runtime
+COPY --from=backend-dependencies /app ./
+COPY tsconfig.json ./
+COPY backend ./backend
+RUN pnpm db:generate
+
+FROM backend-runtime AS tools
 USER node
 CMD ["pnpm", "db:migrate"]
 
@@ -47,7 +63,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s CMD node -e "fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "frontend/server.js"]
 
-FROM source AS worker
+FROM backend-runtime AS worker
 ENV NODE_ENV=production
 USER node
 EXPOSE 3001
