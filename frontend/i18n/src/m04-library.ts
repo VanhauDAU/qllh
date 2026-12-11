@@ -446,6 +446,28 @@ export const m04Library = {
     m04StudentDocsColumnType: "Loại",
     m04StudentDocsColumnLesson: "Buổi học",
     m04StudentDocsColumnShared: "Ngày chia sẻ",
+    m04LibraryTrashHintFree:
+      "Tài liệu không còn trong kho nhưng khôi phục được trong thời gian lưu thùng rác.",
+    m04LibraryTrashReleaseHint:
+      "Tài liệu đang được dùng ở những nơi dưới đây. Các mục được chọn sẽ được gỡ rồi tài liệu chuyển vào thùng rác; khôi phục sau này không tự chia sẻ lại.",
+    m04LibraryTrashReleaseSubmit: "Gỡ và chuyển vào thùng rác",
+    m04LibraryTrashReleaseReason: "Chuyển tài liệu vào thùng rác",
+    m04LibraryTrashRevokeClass: "Thu hồi chia sẻ cho lớp {name}",
+    m04LibraryTrashRevokeClassHint:
+      "Học viên của lớp không xem được tài liệu này nữa",
+    m04LibraryTrashDetachLesson: "Gỡ khỏi buổi {name}",
+    m04LibraryTrashJournalHint:
+      "Nhật ký đã đăng — sửa nhật ký để bỏ tệp đính kèm",
+    m04LibraryTrashOpenJournal: "Mở nhật ký",
+    m04LibraryTrashKeptHint:
+      "{count, plural, =1 {Còn nơi chưa gỡ nên tài liệu này sẽ được giữ lại.} other {# tài liệu còn nơi chưa gỡ sẽ được giữ lại.}}",
+    m04LibraryNew: "Mới",
+    m04LibraryNewInto: "Thêm vào: {name}",
+    m04LibraryNewFolderHint: "Sắp xếp tài liệu theo khóa, lớp hoặc chủ đề",
+    m04LibraryUploadFiles: "Tải tệp lên",
+    m04LibraryUploadFilesHint:
+      "PDF, Word, PowerPoint, ảnh, âm thanh, video… hoặc kéo thả vào trang",
+    m04LibraryAddLinkHint: "YouTube, Google Drive hoặc trang web",
   },
   en: {
     m04LibraryFolderCreated: "Folder created",
@@ -894,6 +916,27 @@ export const m04Library = {
     m04StudentDocsColumnType: "Type",
     m04StudentDocsColumnLesson: "Lesson",
     m04StudentDocsColumnShared: "Shared on",
+    m04LibraryTrashHintFree:
+      "The document leaves the library but can be restored while it stays in the trash.",
+    m04LibraryTrashReleaseHint:
+      "The document is used in the places below. Ticked items are removed first, then the document moves to the trash; restoring it later does not share it again.",
+    m04LibraryTrashReleaseSubmit: "Remove and move to trash",
+    m04LibraryTrashReleaseReason: "Document moved to trash",
+    m04LibraryTrashRevokeClass: "Stop sharing with {name}",
+    m04LibraryTrashRevokeClassHint: "Students in this class lose access",
+    m04LibraryTrashDetachLesson: "Remove from lesson {name}",
+    m04LibraryTrashJournalHint:
+      "Published journal — edit it to remove the attachment",
+    m04LibraryTrashOpenJournal: "Open journal",
+    m04LibraryTrashKeptHint:
+      "{count, plural, =1 {Some places are not removed, so this document will be kept.} other {# documents with places not removed will be kept.}}",
+    m04LibraryNew: "New",
+    m04LibraryNewInto: "Add to: {name}",
+    m04LibraryNewFolderHint: "Organize by course, class or topic",
+    m04LibraryUploadFiles: "Upload files",
+    m04LibraryUploadFilesHint:
+      "PDF, Word, PowerPoint, images, audio, video… or drag onto the page",
+    m04LibraryAddLinkHint: "YouTube, Google Drive or a web page",
   },
   "zh-CN": {
     m04LibraryFolderCreated: "文件夹已创建",
@@ -1311,5 +1354,24 @@ export const m04Library = {
     m04StudentDocsColumnType: "类型",
     m04StudentDocsColumnLesson: "课次",
     m04StudentDocsColumnShared: "分享日期",
+    m04LibraryTrashHintFree: "资料将移出资料库，在回收站保留期内可以恢复。",
+    m04LibraryTrashReleaseHint:
+      "该资料正在以下位置使用。勾选的项目会先被移除，然后资料移入回收站；之后恢复不会自动重新共享。",
+    m04LibraryTrashReleaseSubmit: "移除并移入回收站",
+    m04LibraryTrashReleaseReason: "资料已移入回收站",
+    m04LibraryTrashRevokeClass: "取消与班级 {name} 的共享",
+    m04LibraryTrashRevokeClassHint: "该班学员将无法再查看此资料",
+    m04LibraryTrashDetachLesson: "从课次 {name} 移除",
+    m04LibraryTrashJournalHint: "已发布的日志 — 请编辑日志移除附件",
+    m04LibraryTrashOpenJournal: "打开日志",
+    m04LibraryTrashKeptHint:
+      "{count, plural, other {仍有未移除位置的 # 份资料将被保留。}}",
+    m04LibraryNew: "新建",
+    m04LibraryNewInto: "添加到：{name}",
+    m04LibraryNewFolderHint: "按课程、班级或主题整理",
+    m04LibraryUploadFiles: "上传文件",
+    m04LibraryUploadFilesHint:
+      "PDF、Word、PowerPoint、图片、音频、视频… 或拖放到页面",
+    m04LibraryAddLinkHint: "YouTube、Google 云端硬盘或网页",
   },
 } as const;
