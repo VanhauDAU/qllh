@@ -14,6 +14,7 @@
 @import "@qllh/ui/theme.css";
 @import "@qllh/ui/legacy.css" layer(components);
 @import "../features/mascot/animation/pinky.css";
+@import "../components/blob-avatar.css";
 @source "../../ui/src";
 
 /* Chuông lắc nhẹ khi có thông báo mới (ADR 0012); chỉ dùng với motion-safe. */

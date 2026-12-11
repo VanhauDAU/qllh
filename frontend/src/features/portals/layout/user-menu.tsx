@@ -25,6 +25,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@qllh/ui/components/sidebar";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { authClient } from "@/lib/auth-client";
 import type { PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
@@ -36,20 +37,12 @@ export type PortalUser = {
   image?: string | null;
 };
 
-function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return "?";
-  const letters =
-    words.length === 1 ? words[0].slice(0, 2) : words[0][0] + words.at(-1)![0];
-  return letters.toLocaleUpperCase();
-}
-
 function UserAvatar({ user, size }: { user: PortalUser; size?: "lg" }) {
   return (
     <Avatar size={size}>
       {user.image ? <AvatarImage src={user.image} alt="" /> : null}
-      <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
-        {initials(user.name)}
+      <AvatarFallback className="bg-transparent">
+        <BlobAvatar seed={user.name || user.email} className="size-full" />
       </AvatarFallback>
     </Avatar>
   );
