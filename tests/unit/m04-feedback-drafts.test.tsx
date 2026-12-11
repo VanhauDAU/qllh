@@ -22,6 +22,8 @@ vi.mock("@/lib/api-client", () => ({
   useErrorText: () => (code: string) => code,
 }));
 
+const { AUTOSAVE_IDLE_MS } =
+  await import("../../frontend/src/features/m04/shared/autosave-timing");
 const { useFeedbackDrafts } =
   await import("../../frontend/src/features/m04/feedback/use-feedback-drafts");
 
@@ -71,7 +73,7 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
       { wrapper },
     );
     act(() => result.current.update(student(), { message: "Chăm chỉ" }));
-    // Đổi buổi trong < 800 ms.
+    // Đổi buổi trước khi tới nhịp tự lưu.
     unmount();
     await act(async () => {
       await vi.runAllTimersAsync();
@@ -93,7 +95,7 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
     );
     act(() => result.current.update(student(), { message: "Bản của tôi" }));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS);
     });
     expect(refetch).toHaveBeenCalledTimes(1);
     // Server giờ có bản người khác (version 3) nhưng bản đang soạn vẫn giữ.
@@ -135,7 +137,7 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
     );
     act(() => result.current.update(student(), { message: "Bản của tôi" }));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS);
     });
     const server = student(3, "Bản tab khác");
     act(() => result.current.resolve(server, "server"));
@@ -154,7 +156,7 @@ describe("useFeedbackDrafts (audit BUG-08/09)", () => {
     );
     act(() => result.current.update(student(), { message: "Mất mạng" }));
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(800);
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS);
     });
     expect(result.current.contentFor(student())).toMatchObject({
       message: "Mất mạng",

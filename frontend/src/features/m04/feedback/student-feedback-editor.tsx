@@ -6,6 +6,7 @@ import {
   CloudAlert,
   GitCompareArrows,
   LoaderCircle,
+  PencilLine,
   RotateCw,
   Send,
   SlidersHorizontal,
@@ -249,18 +250,22 @@ function SaveIndicator({
         ) : null}
       </span>
     );
-  const saving = status === "pending" || status === "saving";
+  // Đang gõ: chưa gửi gì, chỉ báo sẽ tự lưu khi dừng tay.
+  const view = {
+    pending: { icon: PencilLine, text: t("m04FbEditing"), spin: false },
+    saving: { icon: LoaderCircle, text: t("m04FbSaving"), spin: true },
+    saved: { icon: Check, text: t("m04FbSaved"), spin: false },
+  }[status];
   return (
     <span
       aria-live="polite"
       className="inline-flex items-center gap-1 text-xs text-muted-foreground"
     >
-      {saving ? (
-        <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
-      ) : (
-        <Check aria-hidden className="size-3.5" />
-      )}
-      {saving ? t("m04FbSaving") : t("m04FbSaved")}
+      <view.icon
+        aria-hidden
+        className={view.spin ? "size-3.5 animate-spin" : "size-3.5"}
+      />
+      {view.text}
     </span>
   );
 }

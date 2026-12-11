@@ -1,14 +1,20 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "@qllh/ui/components/sonner";
 import { type ApiResult, useErrorText } from "@/lib/api-client";
-
-const AUTOSAVE_MS = 800;
+import { autosaveDelay, focusLeftContainer } from "../shared/autosave-timing";
 
 export type SaveStatus = "pending" | "saving" | "saved" | "error";
 
 /**
- * Tự lưu một bản ghi có phiên bản (giáo án, tổng quan lớp). Gõ xong 800 ms thì
+ * Tự lưu một bản ghi có phiên bản (giáo án, tổng quan lớp) theo nhịp chung ở
+ * `shared/autosave-timing.ts`:
  * gửi bản đầy đủ kèm `expectedVersion`; đang gửi mà gõ tiếp thì gửi lượt sau
  * với phiên bản mới. Lệch phiên bản (`staleCode`) → báo và gọi `onStale` để
  * nơi dùng tải lại bản server. Rời màn (đổi buổi) vẫn lưu nốt phần đang chờ.
@@ -38,6 +44,10 @@ export function useAutosave<T>({
   const [status, setStatus] = useState<SaveStatus | null>(null);
   const latest = useRef({ value: initial, version });
   const dirty = useRef(false);
+  /** Lúc bắt đầu có thay đổi chưa lưu (cho mốc tối đa khi gõ liên tục). */
+  const dirtySince = useRef<number | null>(null);
+  /** Bản đã lưu gần nhất, để bỏ qua lần gửi không đổi gì. */
+  const savedJson = useRef(JSON.stringify(initial));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflight = useRef<Promise<void> | null>(null);
   const failed = useRef(false);
@@ -51,13 +61,21 @@ export function useAutosave<T>({
     if (inflight.current) await inflight.current;
     if (!dirty.current) return;
     dirty.current = false;
+    dirtySince.current = null;
     failed.current = false;
+    const { value: body, version: base } = latest.current;
+    const json = JSON.stringify(body);
+    if (json === savedJson.current) {
+      // Gõ rồi xóa về đúng bản đã lưu: không cần gửi.
+      setStatus((current) => (current === null ? null : "saved"));
+      return;
+    }
     const task = (async () => {
       setStatus("saving");
-      const { value: body, version: base } = latest.current;
       const result = await callbacks.current.save(body, base);
       if (result.ok) {
         latest.current.version = result.data.version;
+        savedJson.current = json;
         setStatus(dirty.current ? "pending" : "saved");
         void callbacks.current.onSaved?.();
         return;
@@ -71,6 +89,7 @@ export function useAutosave<T>({
       }
       // Giữ thay đổi: lần sửa tiếp theo (hoặc flush) gửi lại, không tự lặp.
       dirty.current = true;
+      dirtySince.current ??= Date.now();
       failed.current = true;
       setStatus("error");
       toast.error(errorText(result.code));
@@ -87,9 +106,13 @@ export function useAutosave<T>({
       latest.current.value = next;
       setValue(next);
       dirty.current = true;
+      dirtySince.current ??= Date.now();
       setStatus("pending");
       if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => void persist(), AUTOSAVE_MS);
+      timer.current = setTimeout(
+        () => void persist(),
+        autosaveDelay(dirtySince.current, Date.now()),
+      );
     },
     [persist],
   );
@@ -103,25 +126,44 @@ export function useAutosave<T>({
     return !dirty.current;
   }, [persist]);
 
+  /**
+   * Gắn vào khung chứa các ô nhập: rời khung (bấm ra ngoài, chuyển sang phần
+   * khác) thì lưu ngay; chuyển giữa các ô trong cùng khung vẫn chờ nhịp gõ.
+   */
+  const onBlur = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      if (focusLeftContainer(event) && dirty.current) void flush();
+    },
+    [flush],
+  );
+
   // Rời màn: lưu nốt phần đang chờ; cảnh báo khi đóng trang lúc chưa lưu.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty.current || inflight.current) event.preventDefault();
     };
+    // Ẩn tab / khóa máy / chuyển app trên điện thoại: lưu ngay, vì trình duyệt
+    // có thể đóng trang mà không báo beforeunload.
+    const hidden = () => {
+      if (document.visibilityState === "hidden" && dirty.current) void flush();
+    };
     window.addEventListener("beforeunload", warn);
+    document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", hidden);
       if (timer.current) {
         clearTimeout(timer.current);
         void persist();
       }
     };
-  }, [persist]);
+  }, [persist, flush]);
 
   return {
     value,
     update,
     flush,
+    onBlur,
     status,
     /** Phiên bản server làm gốc cho lần ghi tiếp (sao chép, dùng mẫu). */
     version: () => latest.current.version,
