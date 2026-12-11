@@ -73,9 +73,16 @@ else
 fi
 
 # Chỉ giữ bản đang chạy và một bản trước để quay lại; dọn lớp không còn dùng.
-for s in "${SERVICES[@]}"; do
-  docker images --format '{{.Tag}}' "qllh-$s" | grep -vxE "latest|$SHORT|${PREV:-latest}" |
-    xargs -r -I{} docker rmi "qllh-$s:{}" >/dev/null || true
-done
-docker image prune -f >/dev/null
-log "DEPLOY_DONE"
+# Web đã chạy bản mới nên việc dọn (~1 phút) chạy ngầm, tách khỏi phiên SSH
+# để workflow kết thúc ngay. Log ở ~/qllh-cleanup.log.
+cleanup() {
+  for s in "${SERVICES[@]}"; do
+    docker images --format '{{.Tag}}' "qllh-$s" | grep -vxE "latest|$SHORT|${PREV:-latest}" |
+      xargs -r -I{} docker rmi "qllh-$s:{}" >/dev/null || true
+  done
+  docker image prune -f >/dev/null
+  log "Đã dọn image cũ"
+}
+(unset DOCKER_CONFIG; cleanup) </dev/null >>"$HOME/qllh-cleanup.log" 2>&1 &
+disown
+log "DEPLOY_DONE (đang dọn image cũ chạy ngầm)"
