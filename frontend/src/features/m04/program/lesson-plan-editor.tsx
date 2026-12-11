@@ -15,6 +15,7 @@ import {
   MoreHorizontal,
   NotebookText,
   PackageOpen,
+  PencilLine,
   Printer,
   Save,
   Target,
@@ -335,7 +336,10 @@ function PlanEditor({
       ) : null}
 
       {writable ? (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div
+          onBlur={autosave.onBlur}
+          className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+        >
           <section
             aria-labelledby={`${ids}-plan`}
             className={cn(card, "grid content-start gap-4 p-4")}
@@ -667,7 +671,8 @@ export function SaveIndicator({ status }: { status: SaveStatus | null }) {
   const t = useTranslations();
   if (!status) return null;
   const view = {
-    pending: { icon: Loader2, text: "m04ProgramSaving", spin: true },
+    // Đang gõ: chưa gửi gì, chỉ báo sẽ tự lưu khi dừng tay.
+    pending: { icon: PencilLine, text: "m04ProgramEditing", spin: false },
     saving: { icon: Loader2, text: "m04ProgramSaving", spin: true },
     saved: { icon: Check, text: "m04ProgramSaved", spin: false },
     error: { icon: AlertCircle, text: "m04ProgramSaveError", spin: false },
