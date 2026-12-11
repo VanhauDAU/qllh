@@ -252,12 +252,19 @@ export async function attendanceTasks(actor: M02Actor) {
             timezone: true,
             attendanceVersion: true,
             classId: true,
+            title: true,
+            mode: true,
+            location: true,
+            kind: true,
             classroom: {
               select: {
                 name: true,
                 code: true,
                 courseId: true,
                 course: { select: { name: true } },
+                _count: {
+                  select: { memberships: { where: { status: "ACTIVE" } } },
+                },
               },
             },
           },
@@ -289,23 +296,89 @@ export async function attendanceTasks(actor: M02Actor) {
             select: { status: true, roster: { select: { lessonId: true } } },
           })
         : [];
-      const tally = new Map<string, { present: number; total: number }>();
+      // `present` = có mặt + đi muộn (đã tham gia); kèm chi tiết từng trạng thái.
+      const tally = new Map<
+        string,
+        {
+          present: number;
+          total: number;
+          late: number;
+          excused: number;
+          unexcused: number;
+        }
+      >();
       for (const m of marks) {
-        const row = tally.get(m.roster.lessonId) ?? { present: 0, total: 0 };
+        const row = tally.get(m.roster.lessonId) ?? {
+          present: 0,
+          total: 0,
+          late: 0,
+          excused: 0,
+          unexcused: 0,
+        };
         row.total += 1;
         if (m.status === "PRESENT" || m.status === "LATE") row.present += 1;
+        if (m.status === "LATE") row.late += 1;
+        if (m.status === "EXCUSED_ABSENCE") row.excused += 1;
+        if (m.status === "UNEXCUSED_ABSENCE") row.unexcused += 1;
         tally.set(m.roster.lessonId, row);
       }
       return {
         now,
-        lessons: lessons.map((l) => ({
-          ...l,
-          summary: tally.get(l.id) ?? null,
-        })),
+        lessons: lessons.map(
+          ({ classroom: { _count, ...classroom }, ...l }) => ({
+            ...l,
+            classroom,
+            activeStudents: _count.memberships,
+            summary: tally.get(l.id) ?? null,
+          }),
+        ),
         pendingLessons,
         pendingAbsences: absences,
         openDisputes: disputes,
       };
+    },
+  );
+}
+
+/** Cửa sổ nhìn trước để trình duyệt hẹn giờ bật nhắc điểm danh đúng lúc vào học. */
+const ALERT_LOOKAHEAD_HOURS = 12;
+
+/**
+ * Buổi cần nhắc điểm danh ngay khi vào học: đã công bố, chưa điểm danh, chưa
+ * kết thúc và bắt đầu trong 12 giờ tới. Trình duyệt hẹn giờ theo `startsAt`
+ * (bù lệch đồng hồ bằng `now`) để hiện hộp nhắc kèm âm báo trong cổng giáo viên.
+ */
+export async function attendanceAlerts(actor: M02Actor) {
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const now = await dbNow(tx);
+      const until = new Date(now.getTime() + ALERT_LOOKAHEAD_HOURS * 3600_000);
+      const lessons = await tx.lesson.findMany({
+        where: {
+          workspaceId,
+          status: "SCHEDULED",
+          attendanceVersion: 0,
+          startsAt: { lte: until },
+          endsAt: { gt: now },
+          classroom: { status: "ACTIVE" },
+        },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          timezone: true,
+          classroom: {
+            select: { name: true, course: { select: { name: true } } },
+          },
+        },
+        orderBy: { startsAt: "asc" },
+        take: 50,
+      });
+      return { now, lessons };
     },
   );
 }

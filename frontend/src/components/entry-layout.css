@@ -1,0 +1,925 @@
+/*
+ * Khung trang ngoài (đăng nhập, kích hoạt, quên/đặt lại mật khẩu, 2FA, đơn
+ * đăng ký, 404, lỗi). CSS không nằm trong layer nên thắng kiểu cũ ở
+ * legacy.css (layer components); mọi bộ chọn đều bắt đầu bằng `.entry-page`.
+ * Ảnh nền đặt theo thư mục phiên bản (/login/v1/…): đổi ảnh thì tạo v2.
+ */
+.entry-page {
+  --lg-indigo: #3340d6;
+  --lg-indigo-deep: #262fa8;
+  --lg-pink: #e5307f;
+  --lg-ink: #1d2142;
+  --lg-muted: #5f6488;
+  --lg-line: #d3d6f0;
+  --lg-card: #ffffff;
+  --lg-input: #ffffff;
+  --lg-ring: rgba(255, 255, 255, 0.4);
+
+  /* Token chung (shadcn + legacy) theo tông xanh tím của trang ngoài, để
+     nút/ô nhập kiểu shadcn trong biểu mẫu tuyển sinh cũng đồng bộ. */
+  --background: #f2f3fd;
+  --foreground: #1d2142;
+  --card: #ffffff;
+  --card-foreground: #1d2142;
+  --primary: #3340d6;
+  --primary-foreground: #ffffff;
+  --primary-hover: #2a36c0;
+  --accent: #eceefe;
+  --muted: #f1f2fc;
+  --muted-foreground: #5f6488;
+  --border: #d3d6f0;
+  --border-strong: #b9bee8;
+  --input: #d3d6f0;
+  --ring: #5563f4;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  color: var(--lg-ink);
+  background: #aab6f4 url("/login/v1/background.webp") center / cover no-repeat;
+}
+
+:root.dark .entry-page {
+  --lg-indigo: #8f9bff;
+  --lg-indigo-deep: #3b44c4;
+  --lg-pink: #ff6fae;
+  --lg-ink: #eceefb;
+  --lg-muted: #a6abcf;
+  --lg-line: #343a66;
+  --lg-card: #161a33;
+  --lg-input: #0f1227;
+  --lg-ring: rgba(143, 155, 255, 0.16);
+
+  --background: #0d1024;
+  --foreground: #eceefb;
+  --card: #161a33;
+  --card-foreground: #eceefb;
+  --primary: #8f9bff;
+  --primary-foreground: #0d1130;
+  --primary-hover: #a9b2ff;
+  --accent: #232a5c;
+  --muted: #1d2142;
+  --muted-foreground: #a6abcf;
+  --border: #343a66;
+  --border-strong: #454c80;
+  --input: #343a66;
+  --ring: #8f9bff;
+
+  background:
+    linear-gradient(rgba(9, 11, 34, 0.7), rgba(9, 11, 34, 0.78)),
+    #1b2052 url("/login/v1/background.webp") center / cover no-repeat;
+}
+
+/* ---------- Thanh trên: logo (chỉ điện thoại) + giao diện/ngôn ngữ ---------- */
+.entry-page .entry-topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.entry-page .entry-logo {
+  display: none;
+}
+
+.entry-page .entry-prefs {
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 8px 24px -16px rgba(38, 47, 168, 0.6);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+:root.dark .entry-page .entry-prefs {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(22, 26, 51, 0.7);
+}
+
+.entry-page .entry-prefs .toolbar {
+  align-items: center;
+  gap: 4px;
+}
+
+.entry-page .entry-prefs .select-small {
+  border-color: transparent;
+  border-radius: 999px;
+  background-color: transparent;
+}
+
+/* ---------- Phần thân ---------- */
+.entry-page .entry-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 26px;
+  padding: 72px 16px 24px;
+}
+
+.entry-page .entry-hero {
+  text-align: center;
+}
+
+.entry-page .entry-hero-mascot,
+.entry-page .entry-notice {
+  display: none;
+}
+
+.entry-page .entry-welcome {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.entry-page .entry-welcome-pill {
+  padding: 7px 22px;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4350e6, var(--lg-indigo-deep));
+  box-shadow:
+    0 0 0 3px rgba(51, 64, 214, 0.35),
+    0 8px 18px -10px rgba(20, 26, 120, 0.8);
+  color: #fff;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.entry-page .entry-welcome-brand {
+  color: #fff;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  -webkit-text-stroke: 5px var(--lg-indigo-deep);
+  paint-order: stroke fill;
+}
+
+.entry-page .entry-slogan {
+  margin: 6px 0 0;
+  color: var(--lg-pink);
+  font-size: clamp(28px, 2.9vw, 42px);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.2;
+  -webkit-text-stroke: 7px #fff;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 4px 0 rgba(38, 47, 168, 0.28));
+}
+
+:root.dark .entry-page .entry-slogan {
+  -webkit-text-stroke-color: #241c4a;
+}
+
+.entry-page .entry-tagline {
+  margin: 8px 0 0;
+  color: #fff;
+  font-size: 19px;
+  font-style: italic;
+  font-weight: 700;
+  -webkit-text-stroke: 4px var(--lg-indigo-deep);
+  paint-order: stroke fill;
+}
+
+/* ---------- Cột nội dung + thẻ ---------- */
+.entry-page .entry-content {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 540px;
+}
+
+.entry-page.entry-page-wide .entry-content {
+  max-width: 780px;
+}
+
+.entry-page .entry-card {
+  min-width: 0;
+  padding: 30px 34px 26px;
+  border-radius: 26px;
+  background: var(--lg-card);
+  color: var(--lg-ink);
+  box-shadow:
+    0 0 0 9px var(--lg-ring),
+    0 28px 60px -24px rgba(31, 38, 140, 0.55);
+}
+
+.entry-page.entry-page-wide .entry-card {
+  padding: 34px 40px 30px;
+}
+
+/* Tiêu đề thẻ: `.login-title` (đăng nhập) và `.auth-card-header` (các trang khác). */
+.entry-page .login-title,
+.entry-page .entry-card .auth-card-header h1 {
+  margin: 0 0 18px;
+  color: var(--lg-indigo);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.entry-page .entry-card .auth-card-header {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.entry-page .entry-card .auth-card-header h1 {
+  margin-bottom: 6px;
+}
+
+.entry-page .entry-card .auth-card-header p {
+  margin: 0;
+  color: var(--lg-muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.entry-page .entry-card .auth-card-header .badge {
+  margin-bottom: 10px;
+  background: color-mix(in srgb, var(--lg-indigo) 12%, var(--lg-card));
+  color: var(--lg-indigo);
+}
+
+/* ---------- Ô nhập, nhãn, liên kết ---------- */
+.entry-page .login-form {
+  display: grid;
+  gap: 14px;
+}
+
+.entry-page .login-field {
+  display: grid;
+  gap: 6px;
+}
+
+.entry-page .entry-card .field,
+.entry-page .login-field > span,
+.entry-page .login-field > label {
+  color: var(--lg-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.entry-page .entry-card .field-hint {
+  color: var(--lg-muted);
+  font-weight: 400;
+}
+
+/* Chỉ đặt lề trái: lề phải để PasswordInput (pr-9) chừa chỗ cho nút mắt. */
+.entry-page .entry-card .input {
+  min-height: 46px;
+  padding-left: 14px;
+  border: 1px solid var(--lg-line);
+  border-radius: 12px;
+  background: var(--lg-input);
+  color: var(--lg-ink);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.entry-page .entry-card .input:hover {
+  border-color: color-mix(in srgb, var(--lg-indigo) 35%, var(--lg-line));
+}
+
+.entry-page .entry-card .input:focus,
+.entry-page .entry-card .input:focus-visible {
+  outline: none;
+  border-color: var(--lg-indigo);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lg-indigo) 22%, transparent);
+}
+
+/* Ô nhập kiểu shadcn (biểu mẫu tuyển sinh): cao và bo tròn như ô ở trên. */
+.entry-page .entry-card [data-slot="input"],
+.entry-page .entry-card [data-slot="native-select"] {
+  height: 42px;
+  border-radius: 12px;
+  background: var(--lg-input);
+}
+
+.entry-page .entry-card [data-slot="textarea"] {
+  border-radius: 12px;
+  background: var(--lg-input);
+}
+
+.entry-page .entry-card .check-field {
+  color: var(--lg-ink);
+}
+
+.entry-page .entry-card .check-field input[type="checkbox"] {
+  accent-color: var(--lg-indigo);
+}
+
+.entry-page .entry-card .text-link {
+  color: var(--lg-indigo);
+}
+
+.entry-page .entry-card .auth-links {
+  border-top-color: var(--lg-line);
+  color: var(--lg-muted);
+}
+
+.entry-page .login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: -2px;
+}
+
+.entry-page .login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--lg-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.entry-page .login-remember input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--lg-indigo);
+  cursor: pointer;
+}
+
+.entry-page .login-forgot {
+  margin-left: auto;
+  color: var(--lg-pink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.entry-page .login-forgot:hover,
+.entry-page .login-switch a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Nút ---------- */
+/* Nút chính: viên thuốc xanh có vệt sáng chéo bên trái như mẫu. */
+.entry-page .login-submit,
+.entry-page .entry-card .button-primary {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 54px;
+  padding-inline: 20px;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5563f4, #2f3bd6);
+  box-shadow:
+    0 0 0 1px rgba(51, 64, 214, 0.25),
+    inset 0 -4px 0 rgba(10, 14, 90, 0.25),
+    0 12px 24px -12px rgba(47, 59, 214, 0.9);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+  transition:
+    filter 0.15s ease,
+    transform 0.15s ease;
+}
+
+.entry-page .entry-card .button-primary {
+  min-height: 50px;
+  font-size: 16px;
+}
+
+:root.dark .entry-page .login-submit,
+:root.dark .entry-page .entry-card .button-primary {
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.entry-page .login-submit::before,
+.entry-page .entry-card .button-primary::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 78px;
+  background: rgba(255, 255, 255, 0.22);
+  clip-path: polygon(0 0, 100% 0, 62% 100%, 0 100%);
+}
+
+.entry-page .login-submit::after,
+.entry-page .entry-card .button-primary::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 16px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.entry-page .login-submit:hover:not(:disabled),
+.entry-page .entry-card .button-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #5563f4, #2f3bd6);
+  filter: brightness(1.07);
+}
+
+.entry-page .login-submit:active:not(:disabled),
+.entry-page .entry-card .button-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.entry-page .login-submit:disabled,
+.entry-page .login-google:disabled,
+.entry-page .entry-card .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.entry-page .login-submit:focus-visible,
+.entry-page .login-google:focus-visible,
+.entry-page .entry-card .button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--lg-indigo) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.entry-page .login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--lg-muted);
+  font-size: 12px;
+}
+
+.entry-page .login-divider::before,
+.entry-page .login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--lg-line);
+}
+
+.entry-page .login-google,
+.entry-page .entry-card .button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding-inline: 18px;
+  border: 1px solid var(--lg-line);
+  border-radius: 999px;
+  background: var(--lg-input);
+  color: var(--lg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.entry-page .login-google:hover:not(:disabled),
+.entry-page .entry-card .button-secondary:hover:not(:disabled) {
+  border-color: var(--lg-line);
+  background: color-mix(in srgb, var(--lg-indigo) 6%, var(--lg-input));
+}
+
+.entry-page .login-google svg {
+  width: 18px;
+  height: 18px;
+}
+
+.entry-page .entry-card .device-row .button {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.entry-page .login-switch {
+  margin: 16px 0 0;
+  color: var(--lg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.entry-page .login-switch a {
+  color: var(--lg-indigo);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Danh sách thiết bị khi chạm giới hạn phiên. */
+.entry-page .device-row {
+  background: color-mix(in srgb, var(--lg-indigo) 5%, var(--lg-card));
+  border-color: var(--lg-line);
+}
+
+/* ---------- Chân trang ---------- */
+.entry-page .entry-footer {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px 18px;
+  color: #3b3f86;
+  font-size: 12px;
+}
+
+:root.dark .entry-page .entry-footer {
+  color: var(--lg-muted);
+}
+
+.entry-page .entry-footer a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Điện thoại / máy tính bảng dọc ---------- */
+@media (max-width: 767px) {
+  .entry-page {
+    background: #f2f3fd;
+  }
+
+  :root.dark .entry-page {
+    background: #0d1024;
+  }
+
+  .entry-page .entry-main {
+    justify-content: flex-start;
+    gap: 0;
+    padding: 0 0 8px;
+  }
+
+  /* Dải màu trên cùng: ảnh nền phủ lớp xanh tím để chữ trắng đọc rõ. */
+  .entry-page .entry-hero {
+    display: grid;
+    grid-template-areas:
+      "top top"
+      "text mascot";
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 14px 8px;
+    width: 100%;
+    padding: 14px 16px 62px;
+    background:
+      linear-gradient(160deg, rgba(64, 76, 226, 0.94), rgba(108, 96, 228, 0.9)),
+      #4d5ae6 url("/login/v1/background.webp") left center / cover no-repeat;
+    text-align: left;
+  }
+
+  :root.dark .entry-page .entry-hero {
+    background:
+      linear-gradient(160deg, rgba(32, 38, 120, 0.95), rgba(58, 44, 128, 0.94)),
+      #232a7a url("/login/v1/background.webp") left center / cover no-repeat;
+  }
+
+  .entry-page .entry-topbar {
+    position: static;
+    grid-area: top;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    padding: 0;
+  }
+
+  /* Logo đặt thẳng trên dải màu (ảnh logo đã có viền trắng riêng). */
+  .entry-page .entry-logo {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .entry-page .entry-logo-image {
+    display: block;
+    width: 104px;
+    height: 42px;
+    filter: drop-shadow(0 4px 10px rgba(10, 14, 90, 0.35));
+  }
+
+  .entry-page .entry-prefs {
+    padding: 2px;
+  }
+
+  .entry-page .entry-prefs .select-small {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* Ô giao diện chỉ còn biểu tượng (◐ ☀ ☾) để logo và công cụ chung một hàng. */
+  .entry-page .entry-prefs .toolbar > label:first-child .select-small {
+    width: 34px;
+    padding: 0 10px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .entry-page .entry-prefs .toolbar > button {
+    width: 34px;
+    height: 34px;
+  }
+
+  .entry-page .entry-hero-text {
+    grid-area: text;
+    min-width: 0;
+  }
+
+  .entry-page .entry-welcome {
+    display: block;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .entry-page .entry-welcome-pill,
+  .entry-page .entry-welcome-brand {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    -webkit-text-stroke: 0;
+  }
+
+  .entry-page .entry-slogan {
+    margin-top: 6px;
+    color: #ffd25e;
+    font-size: 22px;
+    line-height: 1.25;
+    -webkit-text-stroke: 0;
+    filter: none;
+  }
+
+  :root.dark .entry-page .entry-slogan {
+    color: #ffd25e;
+  }
+
+  .entry-page .entry-tagline {
+    margin-top: 6px;
+    color: #dfe3ff;
+    font-size: 13px;
+    font-weight: 600;
+    -webkit-text-stroke: 0;
+  }
+
+  .entry-page .entry-hero-mascot {
+    display: block;
+    grid-area: mascot;
+    align-self: end;
+  }
+
+  .entry-page .entry-content,
+  .entry-page.entry-page-wide .entry-content {
+    align-self: stretch;
+    gap: 16px;
+    width: auto;
+    max-width: none;
+    margin: -44px 12px 0;
+  }
+
+  .entry-page .entry-card,
+  .entry-page.entry-page-wide .entry-card {
+    padding: 22px 18px 20px;
+    border-radius: 20px;
+    box-shadow: 0 18px 40px -22px rgba(31, 38, 140, 0.45);
+  }
+
+  .entry-page .login-title,
+  .entry-page .entry-card .auth-card-header h1 {
+    color: var(--lg-ink);
+    font-size: 24px;
+    text-align: left;
+  }
+
+  .entry-page .entry-card .auth-card-header {
+    text-align: left;
+  }
+
+  .entry-page .login-submit,
+  .entry-page .entry-card .button-primary {
+    min-height: 50px;
+    border-width: 0;
+    font-size: 16px;
+  }
+
+  .entry-page .entry-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #f3d98e;
+    border-radius: 14px;
+    background: #fff5d6;
+    color: #5d4500;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  :root.dark .entry-page .entry-notice {
+    border-color: #5c4a1c;
+    background: #2b2412;
+    color: #f2dca0;
+  }
+
+  .entry-page .entry-notice svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+  }
+
+  .entry-page .entry-footer {
+    padding-top: 28px;
+    color: var(--lg-muted);
+  }
+}
+
+/* ---------- Vừa một màn hình (trang đăng nhập: `fit`) ----------
+ * Co khoảng cách và cỡ chữ theo chiều cao màn hình để thẻ đăng nhập luôn
+ * nằm gọn, không hiện thanh cuộn. Màn hình quá thấp vẫn cuộn được bằng
+ * chuột/cảm ứng nhưng không vẽ thanh cuộn.
+ */
+html:has(.entry-page-fit) {
+  scrollbar-width: none;
+}
+
+html:has(.entry-page-fit)::-webkit-scrollbar {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .entry-page-fit .entry-main {
+    padding-top: 28px;
+  }
+}
+
+@media (min-width: 768px) and (max-height: 860px) {
+  .entry-page-fit .entry-main {
+    gap: 18px;
+    padding-bottom: 12px;
+  }
+
+  .entry-page-fit .entry-welcome {
+    gap: 6px;
+  }
+
+  .entry-page-fit .entry-welcome-pill {
+    padding: 5px 18px;
+    font-size: 13px;
+  }
+
+  .entry-page-fit .entry-welcome-brand {
+    font-size: 20px;
+  }
+
+  .entry-page-fit .entry-slogan {
+    margin-top: 2px;
+    font-size: clamp(26px, 2.5vw, 34px);
+  }
+
+  .entry-page-fit .entry-tagline {
+    margin-top: 4px;
+    font-size: 16px;
+  }
+
+  .entry-page-fit .entry-card {
+    padding: 22px 30px 20px;
+  }
+
+  .entry-page-fit .login-title {
+    margin-bottom: 12px;
+    font-size: 26px;
+  }
+
+  .entry-page-fit .login-form {
+    gap: 10px;
+  }
+
+  .entry-page-fit .entry-card .input {
+    min-height: 42px;
+  }
+
+  .entry-page-fit .login-submit {
+    min-height: 48px;
+    font-size: 17px;
+  }
+
+  .entry-page-fit .login-submit::after {
+    top: 8px;
+  }
+
+  .entry-page-fit .login-google {
+    min-height: 42px;
+  }
+
+  .entry-page-fit .login-switch {
+    margin-top: 10px;
+  }
+
+  .entry-page-fit .entry-footer {
+    padding: 4px 16px 10px;
+  }
+}
+
+/* Màn hình rất thấp: bỏ dòng tên thương hiệu và dòng mô tả dưới khẩu hiệu. */
+@media (min-width: 768px) and (max-height: 700px) {
+  .entry-page-fit .entry-welcome-brand,
+  .entry-page-fit .entry-tagline {
+    display: none;
+  }
+
+  .entry-page-fit .entry-main {
+    gap: 14px;
+  }
+
+  .entry-page-fit .entry-slogan {
+    font-size: 26px;
+  }
+
+  .entry-page-fit .login-title {
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+
+  .entry-page-fit .login-divider {
+    margin-block: -2px;
+  }
+}
+
+@media (max-width: 767px) {
+  .entry-page-fit .entry-hero {
+    gap: 10px 8px;
+    padding-bottom: 54px;
+  }
+
+  .entry-page-fit .entry-content {
+    gap: 12px;
+  }
+
+  .entry-page-fit .entry-card {
+    padding: 18px 16px 16px;
+  }
+
+  .entry-page-fit .login-title {
+    margin-bottom: 12px;
+  }
+
+  .entry-page-fit .login-form {
+    gap: 10px;
+  }
+
+  .entry-page-fit .entry-card .input {
+    min-height: 44px;
+  }
+
+  .entry-page-fit .login-switch {
+    margin-top: 10px;
+  }
+
+  .entry-page-fit .entry-notice {
+    padding: 10px 12px;
+  }
+
+  .entry-page-fit .entry-footer {
+    padding: 8px 16px 10px;
+  }
+}
+
+/* Điện thoại thấp (iPhone SE…): gọn dải màu, bỏ dòng mô tả và ghi chú. */
+@media (max-width: 767px) and (max-height: 760px) {
+  .entry-page-fit .entry-tagline,
+  .entry-page-fit .entry-notice {
+    display: none;
+  }
+
+  .entry-page-fit .entry-slogan {
+    font-size: 20px;
+  }
+
+  .entry-page-fit .entry-hero-mascot .pinky {
+    --mascot-size: 72px !important;
+  }
+
+  .entry-page-fit .entry-hero {
+    padding-bottom: 50px;
+  }
+
+  .entry-page-fit .login-title {
+    font-size: 22px;
+  }
+}

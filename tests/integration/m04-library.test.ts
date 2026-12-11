@@ -469,6 +469,7 @@ describe("M04 kho — chia sẻ theo phiên bản + lớp (AT-022)", () => {
         "externalUrl",
         "group",
         "kind",
+        "lessonIds",
         "lessons",
         "membershipId",
         "shareId",
@@ -599,6 +600,49 @@ describe("M04 kho — chia sẻ theo phiên bản + lớp (AT-022)", () => {
         where: { versionId: other.versionId, revokedAt: null },
       }),
     ).toBe(1);
+
+    // Vào thùng rác kèm gỡ nơi dùng đã chọn (8.6): còn nơi chưa chọn thì
+    // DOCUMENT_IN_USE và không đổi gì; chọn đủ thì thu hồi + gỡ + vào thùng rác.
+    await attachLessonDocuments(actor(), scheduled.id, {
+      versionIds: [other.versionId],
+    });
+    const { usage } = await getDocument(actor(), other.documentId);
+    const shareIds = usage.shares
+      .filter((row) => !row.revokedAt)
+      .map((row) => row.id);
+    const lessonDocumentIds = usage.lessons.map((row) => row.id);
+    expect([shareIds.length, lessonDocumentIds.length]).toEqual([1, 1]);
+    const partial = await rejects(() =>
+      trashDocument(actor(), other.documentId, {
+        release: { shareIds, lessonDocumentIds: [], reason: "Dọn kho" },
+      }),
+    );
+    expect(partial.code).toBe("DOCUMENT_IN_USE");
+    expect(
+      await owner.documentShare.count({
+        where: { versionId: other.versionId, revokedAt: null },
+      }),
+    ).toBe(1);
+    await trashDocument(actor(), other.documentId, {
+      release: { shareIds, lessonDocumentIds, reason: "Dọn kho" },
+    });
+    expect(
+      await owner.documentShare.count({
+        where: { versionId: other.versionId, revokedAt: null },
+      }),
+    ).toBe(0);
+    expect(
+      await owner.lessonDocument.count({
+        where: { versionId: other.versionId, removedAt: null },
+      }),
+    ).toBe(0);
+    expect(
+      (
+        await owner.document.findUniqueOrThrow({
+          where: { id: other.documentId },
+        })
+      ).trashedAt,
+    ).not.toBeNull();
   });
 });
 

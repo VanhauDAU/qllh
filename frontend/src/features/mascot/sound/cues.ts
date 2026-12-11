@@ -63,6 +63,16 @@ export const MASCOT_CUES = {
   relief: ["phew"],
   /** Đăng xuất. */
   goodbye: ["goodbye", "mwah"],
+  // Thông báo realtime (ADR 0012): chỉ tiếng cảm thán không lời để hợp mọi
+  // ngôn ngữ và không "nói" sai ngữ cảnh của thông báo.
+  /** Thông báo thường (tài liệu mới, nhật ký, lịch được công bố…). */
+  notifyInfo: ["oh", "mhm"],
+  /** Cần chú ý ngay (đơn mới, báo vắng mới, buổi học sắp bắt đầu, đổi/hủy lịch). */
+  notifyImportant: ["aha", "wow"],
+  /** Tin vui (được duyệt, nhận lời mời…). */
+  notifyPositive: ["yay", "woohoo", "yeah"],
+  /** Tin không vui hoặc lỗi (bị từ chối, tệp lỗi, sắp hết dung lượng…). */
+  notifyNegative: ["aww", "oops", "hmm"],
 } as const satisfies Record<string, readonly MascotClip[]>;
 
 export type MascotCue = keyof typeof MASCOT_CUES;

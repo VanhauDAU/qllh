@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import sharp from "../../backend/services/node_modules/sharp";
 import {
   DeleteObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
@@ -119,6 +120,119 @@ async function lesson() {
 }
 
 describe("M04 nhật ký", () => {
+  it("B2: sao chép ảnh qua RustFS, hết quota không tạo nhật ký; ảnh nguồn ORPHANED vẫn sao chép được", async () => {
+    const { classroom, row } = await lesson();
+    const source = await createJournal(actor(), row.id);
+    const png = await sharp({
+      create: {
+        width: 2,
+        height: 2,
+        channels: 3,
+        background: "#ffffff",
+      },
+    })
+      .png()
+      .toBuffer();
+    const asset = await m04Asset(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      purpose: "JOURNAL_IMAGE",
+      bytes: png.length,
+    });
+    await m04Storage.send(
+      new PutObjectCommand({
+        Bucket: m04Bucket(),
+        Key: asset.derivedObjectKey!,
+        Body: png,
+        ContentType: "image/png",
+      }),
+    );
+    const image = await owner.journalImage.create({
+      data: {
+        workspaceId: teacher.workspaceId,
+        journalId: source.id,
+        assetId: asset.id,
+        createdById: teacher.userId,
+      },
+    });
+    await saveJournalDraft(actor(), source.id, {
+      expectedVersion: 0,
+      draft: {
+        ...draft("Nguồn có ảnh"),
+        body: {
+          type: "doc",
+          content: [
+            { type: "paragraph", content: [{ type: "text", text: "你好" }] },
+            { type: "image", attrs: { imageId: image.id } },
+          ],
+        },
+      },
+    });
+    await owner.mediaAsset.update({
+      where: { id: asset.id },
+      data: { status: "ORPHANED" },
+    });
+    const target = await m03Lesson(owner, {
+      workspaceId: teacher.workspaceId,
+      classId: classroom.id,
+      teacherId: teacher.userId,
+      startsAt: new Date(Date.UTC(2026, 0, 1 + lessonDay++, 12)),
+      status: "SCHEDULED",
+    });
+    const usage = await owner.workspaceUsage.findUniqueOrThrow({
+      where: { workspaceId: teacher.workspaceId },
+    });
+    const limit = await owner.workspaceLimit.findUniqueOrThrow({
+      where: { workspaceId: teacher.workspaceId },
+    });
+    await owner.workspaceLimit.update({
+      where: { workspaceId: teacher.workspaceId },
+      data: { storageBytes: usage.readyBytes + usage.reservedBytes },
+    });
+    await expect(
+      createJournal(actor(), target.id, { sourceJournalId: source.id }),
+    ).rejects.toMatchObject({ code: "QUOTA_EXCEEDED" });
+    expect(await owner.journal.count({ where: { lessonId: target.id } })).toBe(
+      0,
+    );
+    expect(
+      (
+        await owner.workspaceUsage.findUniqueOrThrow({
+          where: { workspaceId: teacher.workspaceId },
+        })
+      ).reservedBytes,
+    ).toBe(usage.reservedBytes);
+    await owner.workspaceLimit.update({
+      where: { workspaceId: teacher.workspaceId },
+      data: { storageBytes: limit.storageBytes },
+    });
+    const copied = await createJournal(actor(), target.id, {
+      sourceJournalId: source.id,
+    });
+    const copiedImage = await owner.journalImage.findFirstOrThrow({
+      where: { journalId: copied.id },
+      include: { asset: true },
+    });
+    expect(copiedImage.id).not.toBe(image.id);
+    expect(copiedImage.asset.purpose).toBe("JOURNAL_IMAGE");
+    expect(copiedImage.asset.status).toBe("READY");
+    expect(
+      (
+        await m04Storage.send(
+          new HeadObjectCommand({
+            Bucket: m04Bucket(),
+            Key: copiedImage.asset.derivedObjectKey!,
+          }),
+        )
+      ).ContentLength,
+    ).toBe(png.length);
+    const detail = await getJournal(actor(), copied.id);
+    expect(JSON.stringify(detail.draftRevision?.body)).toContain(
+      copiedImage.id,
+    );
+    expect(JSON.stringify(detail.draftRevision?.body)).not.toContain(image.id);
+  });
+
   it("ảnh thật qua RustFS, giới hạn 20 ảnh và quyền tệp học viên", async () => {
     const { classroom, row } = await lesson();
     const { user, student } = await m03Student(owner, {

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
+  AlertTriangle,
   Ban,
   CalendarDays,
   CalendarOff,
@@ -292,11 +293,19 @@ export type CalendarItem = {
   subtitle: string;
   mode: "ONLINE" | "IN_PERSON";
   place: string;
+  /**
+   * Hiện dòng nơi học trên thẻ. Mặc định chỉ buổi trực tiếp (địa điểm); buổi
+   * trực tuyến bình thường đã thể hiện bằng màu vạch và biểu tượng.
+   */
+  showPlace?: boolean;
   cancelled: boolean;
   /** Buổi học bù (kind MAKEUP). */
   makeup: boolean;
   draft: boolean;
-  badge?: React.ReactNode;
+  /** Nhãn phụ gọn (trạng thái, loại buổi), hiện thành một dòng chữ nhỏ. */
+  tags?: string[];
+  /** Cảnh báo (trùng ngày nghỉ, trùng lịch): chữ màu hổ phách. */
+  warnings?: { text: string; title?: string }[];
   href?: string;
   /** Bấm thẻ để mở chi tiết tại chỗ (ưu tiên hơn `href`). */
   onSelect?: () => void;
@@ -304,8 +313,9 @@ export type CalendarItem = {
 };
 
 /**
- * Loại thẻ quyết định màu: đã hủy > học bù > trực tuyến/trực tiếp. Màu luôn
- * đi kèm biểu tượng/nhãn nên không chỉ dựa vào màu để phân biệt.
+ * Loại thẻ quyết định màu: đã hủy > học bù > trực tuyến/trực tiếp. Màu chỉ
+ * dùng cho vạch mảnh bên trái thẻ và chấm nhỏ; luôn đi kèm biểu tượng/nhãn
+ * nên không chỉ dựa vào màu để phân biệt.
  */
 export type LessonCategory = "online" | "inPerson" | "makeup" | "cancelled";
 export function lessonCategory(lesson: {
@@ -320,42 +330,32 @@ export function lessonCategory(lesson: {
 
 export const CATEGORY_STYLE = {
   online: {
-    card: "border-l-sky-500 bg-sky-50 dark:border-l-sky-400 dark:bg-sky-400/10",
-    chip: "bg-sky-100 text-sky-950 hover:bg-sky-200 dark:bg-sky-400/15 dark:text-sky-100 dark:hover:bg-sky-400/25",
+    bar: "border-l-sky-500 dark:border-l-sky-400",
     dot: "bg-sky-500 dark:bg-sky-400",
     icon: Video,
     label: "m03ScheduleLegendOnline",
   },
   inPerson: {
-    card: "border-l-emerald-500 bg-emerald-50 dark:border-l-emerald-400 dark:bg-emerald-400/10",
-    chip: "bg-emerald-100 text-emerald-950 hover:bg-emerald-200 dark:bg-emerald-400/15 dark:text-emerald-100 dark:hover:bg-emerald-400/25",
+    bar: "border-l-emerald-500 dark:border-l-emerald-400",
     dot: "bg-emerald-500 dark:bg-emerald-400",
     icon: MapPin,
     label: "m03ScheduleLegendInPerson",
   },
   makeup: {
-    card: "border-l-violet-500 bg-violet-50 dark:border-l-violet-400 dark:bg-violet-400/10",
-    chip: "bg-violet-100 text-violet-950 hover:bg-violet-200 dark:bg-violet-400/15 dark:text-violet-100 dark:hover:bg-violet-400/25",
+    bar: "border-l-violet-500 dark:border-l-violet-400",
     dot: "bg-violet-500 dark:bg-violet-400",
     icon: History,
     label: "m03ScheduleLegendMakeup",
   },
   cancelled: {
-    card: "border-l-red-500 bg-red-50 dark:border-l-red-400 dark:bg-red-400/10",
-    chip: "bg-red-100 text-red-950/80 line-through decoration-red-900/40 hover:bg-red-200 dark:bg-red-400/15 dark:text-red-100/80 dark:decoration-red-100/40 dark:hover:bg-red-400/25",
-    dot: "bg-red-500 dark:bg-red-400",
+    bar: "border-l-red-400 dark:border-l-red-400/80",
+    dot: "bg-red-400 dark:bg-red-400/80",
     icon: Ban,
     label: "m03ScheduleLegendCancelled",
   },
 } as const satisfies Record<
   LessonCategory,
-  {
-    card: string;
-    chip: string;
-    dot: string;
-    icon: typeof Video;
-    label: string;
-  }
+  { bar: string; dot: string; icon: typeof Video; label: string }
 >;
 const CATEGORIES = Object.keys(CATEGORY_STYLE) as LessonCategory[];
 
@@ -385,8 +385,9 @@ function periodOf(item: CalendarItem): PeriodId {
   const hour = Number.parseInt(item.timeLabel.slice(0, 2), 10);
   return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 }
-function startLabel(item: CalendarItem) {
-  return item.timeLabel.split("–")[0] ?? item.timeLabel;
+function timeParts(item: CalendarItem) {
+  const [start = item.timeLabel, end = ""] = item.timeLabel.split("–");
+  return { start, end };
 }
 
 function useNow() {
@@ -398,17 +399,66 @@ function useNow() {
   return now;
 }
 
+/** Độ rộng thật của khung lịch (đổi theo cửa sổ, thanh bên đóng/mở). */
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    setWidth(element.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+const REM = 16;
+/** Cột ngày trống: hẹp, nhường chỗ cho cột có buổi. */
+const EMPTY_MIN = 2.75;
+/** Lưới chỉ dùng khi khung đủ rộng; hẹp hơn thì chuyển sang danh sách. */
+const GRID_MIN_WIDTH = 640;
+
+/**
+ * Cột co giãn theo ngày có buổi: ngày trống chỉ chiếm ~0,3 phần (tối thiểu
+ * 2,75rem), ngày có buổi tối thiểu `busyMin` rem để thẻ không bị ép vỡ chữ.
+ * Tuần không có buổi nào: chia đều.
+ */
+function dayColumns(busy: boolean[], busyMin: number, header = 0) {
+  const any = busy.some(Boolean);
+  const tracks = busy.map((value) =>
+    !any
+      ? "minmax(0,1fr)"
+      : value
+        ? `minmax(${busyMin}rem,1fr)`
+        : `minmax(${EMPTY_MIN}rem,0.3fr)`,
+  );
+  const minRem =
+    header +
+    busy.reduce((sum, value) => sum + (any && value ? busyMin : EMPTY_MIN), 0);
+  return {
+    template: [header ? `${header}rem` : "", ...tracks]
+      .filter(Boolean)
+      .join(" "),
+    minWidth: Math.max(GRID_MIN_WIDTH, minRem * REM),
+  };
+}
+
 /** Ngày nghỉ hiển thị trên lịch: ngày địa phương "YYYY-MM-DD" và tên. */
 export type CalendarHoliday = { date: string; name: string };
 
 /**
  * Lịch Tuần/Tháng dùng chung cho cổng giáo viên và học viên.
- * - Tuần: màn rộng là lưới 7 cột × Sáng/Chiều/Tối; điện thoại là dải 7 ngày
- *   kèm chấm màu, bấm ngày để xem các buổi của ngày đó.
- * - Tháng: lưới tháng (màn rộng có thẻ giờ + tên lớp, điện thoại có chấm màu),
- *   chi tiết ngày đang chọn hiện bên dưới.
- * Màu thẻ theo loại buổi (trực tuyến/trực tiếp/học bù/đã hủy), có chú thích
- * cuối lịch. Ngày nghỉ được tô và ghi tên — chỉ hiển thị (Q08).
+ * - Tuần, khung rộng: lưới 7 cột × Sáng/Chiều/Tối; cột ngày trống hẹp lại.
+ *   Khung hẹp (điện thoại, màn nhỏ có thanh bên): danh sách theo ngày, các
+ *   ngày trống liền nhau gộp thành một dòng.
+ * - Tháng, khung rộng: lưới tháng (giờ + tên lớp); khung hẹp: lưới chấm màu.
+ *   Chi tiết ngày đang chọn hiện bên dưới.
+ * Màu chỉ ở vạch mảnh bên trái thẻ theo loại buổi, có chú thích cuối lịch.
+ * Ngày nghỉ ghi tên ở đầu cột/ngày — chỉ hiển thị (Q08).
  */
 export function ScheduleCalendar({
   calendar,
@@ -424,6 +474,7 @@ export function ScheduleCalendar({
   const t = useTranslations();
   const locale = useLocale();
   const now = useNow();
+  const [box, width] = useElementWidth<HTMLDivElement>();
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarItem[]>();
     const sorted = [...items].sort(
@@ -444,7 +495,11 @@ export function ScheduleCalendar({
   const format = useMemo(
     () => ({
       weekday: new Intl.DateTimeFormat(locale, { weekday: "short" }),
-      dayNum: new Intl.DateTimeFormat(locale, { day: "numeric" }),
+      shortDay: new Intl.DateTimeFormat(locale, {
+        weekday: "short",
+        day: "numeric",
+        month: "numeric",
+      }),
       longDay: new Intl.DateTimeFormat(locale, {
         weekday: "long",
         day: "numeric",
@@ -465,27 +520,19 @@ export function ScheduleCalendar({
     periodDays.find((day) => byDay.has(day.key))?.key ||
     periodDays[0]!.key;
   const selectedDay = days.find((day) => day.key === selectedKey)!;
-  const periodHolidays = periodDays.flatMap((day) => {
-    const name = holidayOf.get(day.key);
-    return name ? [{ day, name }] : [];
-  });
 
-  const strip = periodHolidays.length ? (
-    <ul className="flex flex-wrap gap-2 border-b bg-rose-50/60 px-4 py-2 text-sm dark:bg-rose-400/5">
-      {periodHolidays.map(({ day, name }) => (
-        <li
-          key={day.key}
-          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-background px-2.5 py-0.5 text-rose-700 dark:border-rose-400/30 dark:text-rose-300"
-        >
-          <CalendarOff aria-hidden className="size-3.5" />
-          <span className="font-medium first-letter:uppercase">
-            {format.longDay.format(day.date)}
-          </span>
-          <span>{t("m03ScheduleHolidayTag", { name })}</span>
-        </li>
-      ))}
-    </ul>
-  ) : null;
+  const weekCols = dayColumns(
+    days.map((day) => byDay.has(day.key)),
+    8,
+    3.5,
+  );
+  const monthCols = dayColumns(
+    Array.from({ length: 7 }, (_, column) =>
+      days.some((day, index) => index % 7 === column && byDay.has(day.key)),
+    ),
+    6,
+  );
+  const wide = width >= (view === "week" ? weekCols : monthCols).minWidth;
 
   const dayLabel = (day: CalendarDay) => {
     const count = (byDay.get(day.key) ?? []).length;
@@ -500,24 +547,12 @@ export function ScheduleCalendar({
       .join(" · ");
   };
 
-  const dayPanel = items.length ? (
-    <DayPanel
-      day={selectedDay}
-      label={format.longDay.format(selectedDay.date)}
-      isToday={selectedKey === today}
-      holiday={holidayOf.get(selectedKey)}
-      items={byDay.get(selectedKey) ?? []}
-      now={now}
-    />
-  ) : (
-    <div className="p-4">{empty}</div>
-  );
-
   const weekGrid = (
     <div
       role="table"
       aria-label={t("m03ScheduleViewWeek")}
-      className="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))]"
+      className="grid"
+      style={{ gridTemplateColumns: weekCols.template }}
     >
       <div role="row" className="contents">
         <div role="columnheader" className="border-b" />
@@ -529,15 +564,11 @@ export function ScheduleCalendar({
               key={day.key}
               role="columnheader"
               aria-label={dayLabel(day)}
-              className={cn(
-                "flex min-w-0 flex-col items-center gap-0.5 border-b border-l py-2",
-                isToday && "bg-primary/5",
-                holiday && "bg-rose-50 dark:bg-rose-400/10",
-              )}
+              className="flex min-w-0 flex-col items-center gap-0.5 border-b border-l px-1 py-2"
             >
               <span
                 className={cn(
-                  "text-xs font-medium text-muted-foreground uppercase",
+                  "text-[11px] font-medium whitespace-nowrap text-muted-foreground uppercase",
                   isToday && "text-primary",
                 )}
               >
@@ -545,16 +576,16 @@ export function ScheduleCalendar({
               </span>
               <span
                 className={cn(
-                  "grid size-8 place-items-center rounded-full text-base font-semibold tabular-nums",
+                  "grid size-7 place-items-center rounded-full text-sm font-semibold tabular-nums",
                   isToday && "bg-primary text-primary-foreground",
                 )}
               >
-                {format.dayNum.format(day.date)}
+                {day.date.getDate()}
               </span>
               {holiday ? (
                 <span
                   title={holiday}
-                  className="flex max-w-full items-center gap-1 truncate px-1 text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                  className="flex max-w-full items-center gap-1 text-[10px] text-rose-600 dark:text-rose-300"
                 >
                   <CalendarOff aria-hidden className="size-3 shrink-0" />
                   <span className="truncate">{holiday}</span>
@@ -572,19 +603,16 @@ export function ScheduleCalendar({
           <div key={period.id} role="row" className="contents">
             <div
               role="rowheader"
+              title={period.range}
               className={cn(
-                "flex items-center justify-center gap-1 px-1 text-center",
-                quiet ? "py-2" : "flex-col justify-start py-3",
+                "flex flex-col items-center gap-0.5 px-1 text-center text-muted-foreground",
+                quiet ? "justify-center py-1.5" : "py-2.5",
                 !last && "border-b",
               )}
             >
-              <Icon aria-hidden className="size-4 text-muted-foreground" />
-              <span className="text-xs font-semibold">{t(period.label)}</span>
-              {quiet ? null : (
-                <span className="text-[10px] text-muted-foreground tabular-nums">
-                  {period.range}
-                </span>
-              )}
+              <Icon aria-hidden className="size-3.5" />
+              <span className="text-[11px] font-medium">{t(period.label)}</span>
+              <span className="sr-only">{period.range}</span>
             </div>
             {days.map((day) => {
               const rows = (byDay.get(day.key) ?? []).filter(
@@ -595,16 +623,14 @@ export function ScheduleCalendar({
                   key={day.key}
                   role="cell"
                   className={cn(
-                    "grid min-w-0 content-start gap-2 border-l p-1.5",
-                    quiet ? "min-h-10" : "min-h-24",
+                    "grid min-w-0 content-start gap-1.5 border-l p-1.5",
+                    quiet ? "min-h-9" : "min-h-20",
                     !last && "border-b",
-                    day.key === today && "bg-primary/5",
-                    holidayOf.has(day.key) &&
-                      "bg-rose-50/50 dark:bg-rose-400/5",
+                    holidayOf.has(day.key) && "bg-muted/40",
                   )}
                 >
                   {rows.map((item) => (
-                    <LessonCard key={item.id} item={item} now={now} compact />
+                    <LessonCard key={item.id} item={item} now={now} />
                   ))}
                 </div>
               );
@@ -615,12 +641,73 @@ export function ScheduleCalendar({
     </div>
   );
 
-  const weekdayHeader = (
-    <div aria-hidden className="grid grid-cols-7 border-b bg-muted/30">
+  // Danh sách theo ngày (Tuần, khung hẹp): ngày có buổi, hôm nay và ngày nghỉ
+  // có dòng riêng; các ngày trống liền nhau gộp thành một dòng mờ.
+  type AgendaGroup =
+    { type: "day"; day: CalendarDay } | { type: "gap"; days: CalendarDay[] };
+  const agendaGroups: AgendaGroup[] = [];
+  for (const day of days) {
+    const own =
+      byDay.has(day.key) || day.key === today || holidayOf.has(day.key);
+    const previous = agendaGroups[agendaGroups.length - 1];
+    if (own) agendaGroups.push({ type: "day", day });
+    else if (previous?.type === "gap") previous.days.push(day);
+    else agendaGroups.push({ type: "gap", days: [day] });
+  }
+  const agenda = (
+    <ol aria-label={t("m03ScheduleViewWeek")} className="divide-y">
+      {agendaGroups.map((group) => {
+        if (group.type === "gap") {
+          const first = group.days[0]!;
+          const last = group.days[group.days.length - 1]!;
+          return (
+            <li
+              key={first.key}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground sm:px-4"
+            >
+              <span className="first-letter:uppercase">
+                {format.shortDay.format(first.date)}
+                {group.days.length > 1
+                  ? ` – ${format.shortDay.format(last.date)}`
+                  : ""}
+              </span>
+              <span aria-hidden>·</span>
+              {t("m03ScheduleDayLessons", { count: 0 })}
+            </li>
+          );
+        }
+        const rows = byDay.get(group.day.key) ?? [];
+        return (
+          <li key={group.day.key} className="grid gap-2 px-3 py-3 sm:px-4">
+            <DayHeading
+              label={format.longDay.format(group.day.date)}
+              isToday={group.day.key === today}
+              holiday={holidayOf.get(group.day.key)}
+              count={rows.length}
+            />
+            {rows.length ? (
+              <div className="grid gap-2">
+                {rows.map((item) => (
+                  <LessonCard key={item.id} item={item} now={now} row />
+                ))}
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  const weekdayHeader = (columns?: string) => (
+    <div
+      aria-hidden
+      className={cn("grid border-b", !columns && "grid-cols-7")}
+      style={columns ? { gridTemplateColumns: columns } : undefined}
+    >
       {days.slice(0, 7).map((day) => (
         <span
           key={day.key}
-          className="py-2 text-center text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+          className="truncate px-1 py-2 text-center text-[11px] font-medium text-muted-foreground uppercase"
         >
           {format.weekday.format(day.date)}
         </span>
@@ -628,79 +715,12 @@ export function ScheduleCalendar({
     </div>
   );
 
-  // Dải 7 ngày (kiểu Tuần) và lưới tháng thu gọn trên điện thoại dùng chung ô.
-  const compactCell = (day: CalendarDay, tall: boolean) => {
-    const rows = byDay.get(day.key) ?? [];
-    const isSelected = day.key === selectedKey;
-    const isToday = day.key === today;
-    const holiday = holidayOf.has(day.key);
-    return (
-      <button
-        key={day.key}
-        type="button"
-        aria-pressed={isSelected}
-        aria-label={dayLabel(day)}
-        onClick={() => calendar.select(day.key)}
-        className={cn(
-          "relative flex min-w-0 flex-col items-center gap-1 rounded-xl outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-          tall ? "py-2" : "py-1.5",
-          isSelected
-            ? "bg-primary/10 ring-1 ring-primary/50"
-            : holiday
-              ? "bg-rose-50 hover:bg-rose-100 dark:bg-rose-400/10 dark:hover:bg-rose-400/15"
-              : "hover:bg-muted",
-          !day.inPeriod && "opacity-40",
-        )}
-      >
-        {tall ? (
-          <span
-            className={cn(
-              "text-[11px] font-medium text-muted-foreground uppercase",
-              isToday && "text-primary",
-            )}
-          >
-            {format.weekday.format(day.date)}
-          </span>
-        ) : null}
-        <span
-          className={cn(
-            "grid size-7 place-items-center rounded-full text-sm font-semibold tabular-nums",
-            isToday && "bg-primary text-primary-foreground",
-          )}
-        >
-          {format.dayNum.format(day.date)}
-        </span>
-        <span aria-hidden className="flex h-1.5 items-center gap-0.5">
-          {rows.slice(0, 3).map((item) => (
-            <span
-              key={item.id}
-              className={cn(
-                "size-1.5 rounded-full",
-                CATEGORY_STYLE[lessonCategory(item)].dot,
-              )}
-            />
-          ))}
-          {rows.length > 3 ? (
-            <span className="text-[9px] leading-none font-bold text-muted-foreground">
-              +
-            </span>
-          ) : null}
-        </span>
-        {holiday ? (
-          <CalendarOff
-            aria-hidden
-            className="absolute top-1 right-1 size-2.5 text-rose-600 dark:text-rose-300"
-          />
-        ) : null}
-      </button>
-    );
-  };
-
   const monthGrid = (
     <div
       role="group"
       aria-label={t("m03ScheduleViewMonth")}
-      className="grid grid-cols-7"
+      className="grid"
+      style={{ gridTemplateColumns: monthCols.template }}
     >
       {days.map((day) => {
         const rows = byDay.get(day.key) ?? [];
@@ -712,11 +732,9 @@ export function ScheduleCalendar({
           <div
             key={day.key}
             className={cn(
-              "flex min-h-32 min-w-0 flex-col gap-1 border-b border-l p-1.5 [&:nth-child(7n+1)]:border-l-0",
-              !day.inPeriod && "bg-muted/40",
-              holiday && "bg-rose-50/70 dark:bg-rose-400/5",
-              isToday && "bg-primary/5",
-              isSelected && "ring-2 ring-primary/50 ring-inset",
+              "flex min-h-24 min-w-0 flex-col gap-0.5 border-b border-l p-1 [&:nth-child(7n+1)]:border-l-0",
+              holiday && "bg-muted/40",
+              isSelected && "ring-2 ring-primary/40 ring-inset",
             )}
           >
             <div className="flex min-w-0 items-center gap-1">
@@ -725,32 +743,34 @@ export function ScheduleCalendar({
                 aria-label={dayLabel(day)}
                 onClick={() => calendar.select(day.key)}
                 className={cn(
-                  "grid size-7 shrink-0 place-items-center rounded-full text-sm font-semibold tabular-nums outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                  !day.inPeriod && "text-muted-foreground",
+                  "grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  !day.inPeriod && "font-normal text-muted-foreground/70",
                   isToday &&
                     "bg-primary text-primary-foreground hover:bg-primary/90",
                 )}
               >
-                {format.dayNum.format(day.date)}
+                {day.date.getDate()}
               </button>
               {holiday ? (
                 <span
                   title={holiday}
-                  className="flex min-w-0 items-center gap-1 text-[10px] font-medium text-rose-700 dark:text-rose-300"
+                  className="flex min-w-0 items-center gap-1 text-[10px] text-rose-600 dark:text-rose-300"
                 >
                   <CalendarOff aria-hidden className="size-3 shrink-0" />
                   <span className="truncate">{holiday}</span>
                 </span>
               ) : null}
             </div>
-            {shown.map((item) => (
-              <LessonChip key={item.id} item={item} now={now} />
-            ))}
+            <div className={cn("grid gap-0.5", !day.inPeriod && "opacity-60")}>
+              {shown.map((item) => (
+                <LessonChip key={item.id} item={item} now={now} />
+              ))}
+            </div>
             {rows.length > shown.length ? (
               <button
                 type="button"
                 onClick={() => calendar.select(day.key)}
-                className="self-start rounded px-1.5 text-xs font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="self-start rounded px-1 text-[11px] font-medium text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 {t("m03ScheduleMore", { count: rows.length - shown.length })}
               </button>
@@ -761,188 +781,300 @@ export function ScheduleCalendar({
     </div>
   );
 
-  const legend = <CalendarLegend draft={items.some((item) => item.draft)} />;
-
-  if (view === "week")
-    return (
-      <>
-        {strip}
-        <div className="hidden xl:block">
-          {weekGrid}
-          {items.length ? null : <div className="border-t p-4">{empty}</div>}
-        </div>
-        <div className="xl:hidden">
-          <div className="grid grid-cols-7 gap-1 border-b p-2">
-            {days.map((day) => compactCell(day, true))}
-          </div>
-          {dayPanel}
-        </div>
-        {legend}
-      </>
-    );
-
-  return (
-    <>
-      {strip}
-      <div className="hidden lg:block">
-        {weekdayHeader}
-        {monthGrid}
-      </div>
-      <div className="lg:hidden">
-        {weekdayHeader}
-        <div className="grid grid-cols-7 gap-1 border-b p-2">
-          {days.map((day) => compactCell(day, false))}
-        </div>
-      </div>
-      {dayPanel}
-      {legend}
-    </>
+  // Lưới tháng thu gọn (khung hẹp): số ngày + chấm màu, bấm để xem ngày.
+  const compactMonth = (
+    <div className="grid grid-cols-7 gap-0.5 border-b p-1.5">
+      {days.map((day) => {
+        const rows = byDay.get(day.key) ?? [];
+        const isSelected = day.key === selectedKey;
+        const isToday = day.key === today;
+        return (
+          <button
+            key={day.key}
+            type="button"
+            aria-pressed={isSelected}
+            aria-label={dayLabel(day)}
+            onClick={() => calendar.select(day.key)}
+            className={cn(
+              "relative flex min-w-0 flex-col items-center gap-1 rounded-lg py-1.5 outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+              isSelected
+                ? "bg-primary/10 ring-1 ring-primary/40"
+                : "hover:bg-muted",
+              holidayOf.has(day.key) && !isSelected && "bg-muted/50",
+              !day.inPeriod && "opacity-40",
+            )}
+          >
+            <span
+              className={cn(
+                "grid size-7 place-items-center rounded-full text-sm font-medium tabular-nums",
+                isToday && "bg-primary font-semibold text-primary-foreground",
+              )}
+            >
+              {day.date.getDate()}
+            </span>
+            <span aria-hidden className="flex h-1.5 items-center gap-0.5">
+              {rows.slice(0, 3).map((item) => (
+                <span
+                  key={item.id}
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    CATEGORY_STYLE[lessonCategory(item)].dot,
+                  )}
+                />
+              ))}
+            </span>
+            {holidayOf.has(day.key) ? (
+              <CalendarOff
+                aria-hidden
+                className="absolute top-1 right-1 size-2.5 text-rose-500 dark:text-rose-300"
+              />
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
-}
 
-/** Các buổi của một ngày, nhóm theo Sáng/Chiều/Tối. */
-function DayPanel({
-  day,
-  label,
-  isToday,
-  holiday,
-  items,
-  now,
-}: {
-  day: CalendarDay;
-  label: string;
-  isToday: boolean;
-  holiday?: string;
-  items: CalendarItem[];
-  now: number;
-}) {
-  const t = useTranslations();
-  return (
+  const dayPanel = items.length ? (
     <section
-      aria-label={label}
-      className="grid gap-3 px-3 py-4 sm:px-4"
-      data-day={day.key}
+      aria-label={format.longDay.format(selectedDay.date)}
+      className="grid gap-2.5 px-3 py-3 sm:px-4"
+      data-day={selectedDay.key}
     >
-      <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-        <span className="first-letter:uppercase">{label}</span>
-        {isToday ? (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-            {t("m03ScheduleToday")}
-          </span>
-        ) : null}
-        {holiday ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-400/10 dark:text-rose-300">
-            <CalendarOff aria-hidden className="size-3 shrink-0" />
-            {t("m03ScheduleHolidayTag", { name: holiday })}
-          </span>
-        ) : null}
-        {items.length ? (
-          <span className="ml-auto text-xs font-normal text-muted-foreground">
-            {t("m03ScheduleDayLessons", { count: items.length })}
-          </span>
-        ) : null}
-      </h3>
-      {items.length ? (
-        PERIODS.map((period) => {
-          const rows = items.filter((item) => periodOf(item) === period.id);
-          if (!rows.length) return null;
-          const Icon = period.icon;
-          return (
-            <div key={period.id} className="grid gap-1.5">
-              <h4 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Icon aria-hidden className="size-3.5" />
-                {t(period.label)}
-              </h4>
-              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {rows.map((item) => (
-                  <LessonCard key={item.id} item={item} now={now} />
-                ))}
-              </div>
-            </div>
-          );
-        })
+      <DayHeading
+        label={format.longDay.format(selectedDay.date)}
+        isToday={selectedKey === today}
+        holiday={holidayOf.get(selectedKey)}
+        count={(byDay.get(selectedKey) ?? []).length}
+      />
+      {byDay.get(selectedKey)?.length ? (
+        <div
+          className={cn(
+            "grid gap-2",
+            width >= 720 && "grid-cols-2",
+            width >= 1100 && "grid-cols-3",
+          )}
+        >
+          {byDay.get(selectedKey)!.map((item) => (
+            <LessonCard key={item.id} item={item} now={now} row />
+          ))}
+        </div>
       ) : (
-        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border border-dashed px-4 py-4 text-center text-sm text-muted-foreground">
           {t("m03ScheduleDayEmpty")}
         </p>
       )}
     </section>
+  ) : (
+    <div className="p-4">{empty}</div>
+  );
+
+  const legend = items.length ? (
+    <CalendarLegend draft={items.some((item) => item.draft)} />
+  ) : null;
+
+  return (
+    <div ref={box} className="min-w-0">
+      {view === "week" ? (
+        wide ? (
+          <>
+            {weekGrid}
+            {items.length ? null : <div className="border-t p-4">{empty}</div>}
+          </>
+        ) : items.length ? (
+          agenda
+        ) : (
+          <div className="p-4">{empty}</div>
+        )
+      ) : (
+        <>
+          {weekdayHeader(wide ? monthCols.template : undefined)}
+          {wide ? monthGrid : compactMonth}
+          {dayPanel}
+        </>
+      )}
+      {legend}
+    </div>
   );
 }
 
-/** Thẻ buổi đầy đủ: giờ, lớp, nội dung, nơi học, huy hiệu, nút hành động. */
+/** Tiêu đề một ngày: thứ ngày tháng, Hôm nay, ngày nghỉ, số buổi. */
+function DayHeading({
+  label,
+  isToday,
+  holiday,
+  count,
+}: {
+  label: string;
+  isToday: boolean;
+  holiday?: string;
+  count: number;
+}) {
+  const t = useTranslations();
+  return (
+    <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+      <span className={cn("first-letter:uppercase", isToday && "text-primary")}>
+        {label}
+      </span>
+      {isToday ? (
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+          {t("m03ScheduleToday")}
+        </span>
+      ) : null}
+      {holiday ? (
+        <span className="inline-flex min-w-0 items-center gap-1 text-xs font-normal text-rose-600 dark:text-rose-300">
+          <CalendarOff aria-hidden className="size-3 shrink-0" />
+          {t("m03ScheduleHolidayTag", { name: holiday })}
+        </span>
+      ) : null}
+      <span className="ml-auto text-xs font-normal text-muted-foreground">
+        {t("m03ScheduleDayLessons", { count })}
+      </span>
+    </h3>
+  );
+}
+
+/** Dòng nhãn phụ: cảnh báo (hổ phách) rồi trạng thái/loại buổi (chữ mờ). */
+function LessonMeta({ item }: { item: CalendarItem }) {
+  const tags = item.tags ?? [];
+  const warnings = item.warnings ?? [];
+  if (!tags.length && !warnings.length) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[11px] leading-4 text-muted-foreground">
+      {warnings.map((warning) => (
+        <span
+          key={warning.text}
+          title={warning.title}
+          className="inline-flex min-w-0 items-center gap-1 text-amber-700 dark:text-amber-300"
+        >
+          <AlertTriangle aria-hidden className="size-3 shrink-0" />
+          {warning.text}
+          {warning.title ? (
+            <span className="sr-only">{` (${warning.title})`}</span>
+          ) : null}
+        </span>
+      ))}
+      {tags.map((tag, index) => (
+        <span key={tag} className="inline-flex gap-1 whitespace-nowrap">
+          {index > 0 || warnings.length ? <span aria-hidden>·</span> : null}
+          {tag}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/**
+ * Thẻ buổi: nền trung tính, vạch mảnh bên trái theo loại buổi.
+ * - Mặc định (ô lưới tuần): giờ + biểu tượng hình thức, tên lớp, dòng phụ.
+ * - `row` (danh sách ngày): cột giờ bên trái, nội dung bên phải.
+ */
 function LessonCard({
   item,
   now,
-  compact = false,
+  row = false,
 }: {
   item: CalendarItem;
   now: number;
-  compact?: boolean;
+  row?: boolean;
 }) {
   const t = useTranslations();
   const start = new Date(item.startsAt).getTime();
   const end = new Date(item.endsAt).getTime();
   const live = !item.cancelled && now >= start && now < end;
   const past = now >= end;
-  const category = lessonCategory(item);
-  const style = CATEGORY_STYLE[category];
-  const PlaceIcon = item.mode === "ONLINE" ? Video : MapPin;
-  const body = (
+  const style = CATEGORY_STYLE[lessonCategory(item)];
+  const ModeIcon = item.mode === "ONLINE" ? Video : MapPin;
+  const showPlace = item.showPlace ?? item.mode === "IN_PERSON";
+  const strike =
+    item.cancelled && "line-through decoration-muted-foreground/60";
+  const liveBadge = live ? (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-primary-foreground uppercase">
+      <span
+        aria-hidden
+        className="size-1.5 animate-pulse rounded-full bg-current"
+      />
+      {t("m03ScheduleLive")}
+    </span>
+  ) : null;
+  const time = timeParts(item);
+
+  const body = row ? (
+    <div className="flex gap-3">
+      <div className="w-11 shrink-0 leading-tight tabular-nums">
+        <div className={cn("text-sm font-semibold", strike)}>{time.start}</div>
+        <div className="text-xs text-muted-foreground">{time.end}</div>
+      </div>
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <div className="flex items-start gap-2">
+          <p
+            className={cn(
+              "min-w-0 flex-1 text-sm leading-snug font-medium break-words",
+              strike,
+            )}
+          >
+            {item.title}
+          </p>
+          {liveBadge}
+        </div>
+        <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          <ModeIcon aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">
+            {[item.subtitle, showPlace ? item.place : ""]
+              .filter(Boolean)
+              .join(" · ") || item.place}
+          </span>
+        </p>
+        <LessonMeta item={item} />
+      </div>
+    </div>
+  ) : (
     <>
-      {/* Cột hẹp: nhãn "Đang học" rơi xuống dòng riêng, không bẻ chữ. */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <span
           className={cn(
-            "text-sm font-semibold whitespace-nowrap tabular-nums",
-            item.cancelled && "line-through",
+            "text-[13px] font-semibold whitespace-nowrap tabular-nums",
+            strike,
           )}
         >
           {item.timeLabel}
         </span>
-        {live ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold whitespace-nowrap text-primary-foreground uppercase">
-            <span
-              aria-hidden
-              className="size-1.5 animate-pulse rounded-full bg-current"
-            />
-            {t("m03ScheduleLive")}
-          </span>
-        ) : null}
+        <ModeIcon
+          aria-hidden
+          className="size-3 shrink-0 text-muted-foreground"
+        />
+        {liveBadge}
       </div>
-      <p
-        className={cn(
-          "font-medium break-words",
-          compact ? "text-xs" : "text-sm",
-          item.cancelled && "line-through",
-        )}
-      >
+      <p className={cn("text-xs leading-snug font-medium break-words", strike)}>
         {item.title}
       </p>
       {item.subtitle ? (
-        <p className="truncate text-xs text-muted-foreground">
+        <p className="truncate text-[11px] leading-4 text-muted-foreground">
           {item.subtitle}
         </p>
       ) : null}
-      <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-        <PlaceIcon aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">{item.place}</span>
-      </p>
-      {item.badge ? (
-        <div className="flex flex-wrap gap-1">{item.badge}</div>
+      {showPlace ? (
+        <p
+          title={item.place}
+          className="truncate text-[11px] leading-4 text-muted-foreground"
+        >
+          {item.place}
+        </p>
       ) : null}
+      <LessonMeta item={item} />
     </>
   );
+  const inner = cn("grid min-w-0 text-left", row ? "gap-1" : "gap-0.5");
   return (
     <div
       className={cn(
-        "grid gap-1 rounded-lg border border-l-4 p-2.5 text-left transition-shadow",
-        style.card,
+        "grid min-w-0 gap-2 rounded-lg border border-l-[3px] bg-card transition-colors",
+        row ? "px-3 py-2.5" : "px-2 py-1.5",
+        style.bar,
         item.draft && "border-dashed",
-        item.cancelled ? "opacity-75" : past && "opacity-60",
-        live && "ring-2 ring-primary/60",
-        (item.href || item.onSelect) &&
-          "cursor-pointer hover:shadow-md hover:brightness-[0.98] dark:hover:brightness-110",
+        (item.cancelled || past) && !live && "opacity-60",
+        live && "ring-2 ring-primary/50",
+        (item.href || item.onSelect) && "hover:bg-muted/60",
       )}
     >
       <span className="sr-only">{t(style.label)}</span>
@@ -950,37 +1082,44 @@ function LessonCard({
         <button
           type="button"
           onClick={item.onSelect}
-          className="grid gap-1 rounded-sm text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={cn(
+            inner,
+            "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
         >
           {body}
         </button>
       ) : item.href ? (
-        <a href={item.href} className="grid gap-1 outline-none">
+        <a
+          href={item.href}
+          className={cn(
+            inner,
+            "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          )}
+        >
           {body}
         </a>
       ) : (
-        body
+        <div className={inner}>{body}</div>
       )}
       {item.action ? (
-        <div className={cn("pt-1", compact && "grid *:w-full")}>
-          {item.action}
-        </div>
+        <div className={cn(!row && "grid *:w-full")}>{item.action}</div>
       ) : null}
     </div>
   );
 }
 
-/** Thẻ gọn trong ô lịch tháng: giờ bắt đầu + tên lớp, màu theo loại buổi. */
+/** Thẻ gọn trong ô lịch tháng: chấm màu + giờ bắt đầu + tên lớp. */
 function LessonChip({ item, now }: { item: CalendarItem; now: number }) {
   const t = useTranslations();
-  const category = lessonCategory(item);
-  const style = CATEGORY_STYLE[category];
+  const style = CATEGORY_STYLE[lessonCategory(item)];
   const past = now >= new Date(item.endsAt).getTime();
   const className = cn(
-    "flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-xs outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-    style.chip,
-    item.draft && "outline-1 outline-current/40 outline-dashed",
-    past && !item.cancelled && "opacity-60",
+    "flex w-full min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left text-xs outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+    item.draft &&
+      "outline-1 -outline-offset-1 outline-muted-foreground/40 outline-dashed",
+    (past || item.cancelled) && "text-muted-foreground",
+    item.cancelled && "line-through decoration-muted-foreground/60",
   );
   const content = (
     <>
@@ -988,8 +1127,8 @@ function LessonChip({ item, now }: { item: CalendarItem; now: number }) {
         aria-hidden
         className={cn("size-1.5 shrink-0 rounded-full", style.dot)}
       />
-      <span className="shrink-0 font-semibold tabular-nums">
-        {startLabel(item)}
+      <span className="shrink-0 font-medium tabular-nums">
+        {timeParts(item).start}
       </span>
       <span className="truncate">{item.title}</span>
       <span className="sr-only">{` · ${t(style.label)} · ${item.timeLabel}`}</span>
@@ -1020,48 +1159,40 @@ function LessonChip({ item, now }: { item: CalendarItem; now: number }) {
   );
 }
 
-/** Chú thích màu dưới lịch. */
+/** Chú thích màu dưới lịch: một dòng chữ nhỏ, vạch màu mảnh. */
 function CalendarLegend({ draft }: { draft: boolean }) {
   const t = useTranslations();
-  const swatch = "h-3.5 w-6 shrink-0 rounded-[4px] border border-l-4";
   return (
-    <div className="flex flex-col gap-2 border-t bg-muted/30 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
-      <span className="text-xs font-semibold text-foreground">
-        {t("m03ScheduleLegend")}
-      </span>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground sm:flex sm:flex-wrap">
-        {CATEGORIES.map((category) => {
-          const style = CATEGORY_STYLE[category];
-          const Icon = style.icon;
-          return (
-            <li key={category} className="flex items-center gap-1.5">
-              <span aria-hidden className={cn(swatch, style.card)} />
-              <Icon aria-hidden className="size-3.5 shrink-0" />
-              {t(style.label)}
-            </li>
-          );
-        })}
-        <li className="flex items-center gap-1.5">
-          <span
-            aria-hidden
-            className="h-3.5 w-6 shrink-0 rounded-[4px] border border-rose-200 bg-rose-100 dark:border-rose-400/30 dark:bg-rose-400/15"
-          />
-          <CalendarOff aria-hidden className="size-3.5 shrink-0" />
-          {t("m03ScheduleLegendHoliday")}
-        </li>
-        {draft ? (
-          <li className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t px-3 py-2.5 text-[11px] text-muted-foreground sm:px-4">
+      <span className="font-medium">{t("m03ScheduleLegend")}</span>
+      {CATEGORIES.map((category) => {
+        const style = CATEGORY_STYLE[category];
+        return (
+          <span key={category} className="inline-flex items-center gap-1.5">
             <span
               aria-hidden
-              className={cn(
-                swatch,
-                "border-dashed border-l-muted-foreground bg-background",
-              )}
+              className={cn("h-3 w-[3px] shrink-0 rounded-full", style.dot)}
             />
-            {t("m03ScheduleLegendDraft")}
-          </li>
-        ) : null}
-      </ul>
+            {t(style.label)}
+          </span>
+        );
+      })}
+      <span className="inline-flex items-center gap-1.5">
+        <CalendarOff
+          aria-hidden
+          className="size-3 shrink-0 text-rose-500 dark:text-rose-300"
+        />
+        {t("m03ScheduleLegendHoliday")}
+      </span>
+      {draft ? (
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            aria-hidden
+            className="size-3 shrink-0 rounded-[3px] border border-dashed border-muted-foreground/60"
+          />
+          {t("m03ScheduleLegendDraft")}
+        </span>
+      ) : null}
     </div>
   );
 }

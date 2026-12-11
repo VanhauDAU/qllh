@@ -100,7 +100,6 @@ export function shareState(
 export const M04_LIMITS = {
   fileNameMax: 200,
   folderNameMax: 100,
-  folderDescriptionMax: 1000,
   documentNameMax: 200,
   documentDescriptionMax: 5000,
   documentNoteMax: 5000,
@@ -438,10 +437,29 @@ export function detectExternalProvider(value: string): {
     return { provider: "OTHER", embedUrl: null };
   }
   const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const isYoutube =
+    host === "youtube.com" ||
+    host === "m.youtube.com" ||
+    host === "music.youtube.com";
+  // Danh sách phát (`/playlist?list=`): nhúng cả danh sách. Danh sách Mix
+  // ("RD" + mã video) không nhúng được dạng `videoseries` nên nhúng video gốc.
+  const listId =
+    isYoutube && url.pathname === "/playlist"
+      ? url.searchParams.get("list")
+      : null;
+  if (listId && /^[\w-]{10,64}$/.test(listId)) {
+    const seed = /^RD([\w-]{11})$/.exec(listId)?.[1];
+    return {
+      provider: "YOUTUBE",
+      embedUrl: seed
+        ? `https://www.youtube-nocookie.com/embed/${seed}`
+        : `https://www.youtube-nocookie.com/embed/videoseries?list=${listId}`,
+    };
+  }
   const youtubeId =
     host === "youtu.be"
       ? url.pathname.slice(1).split("/")[0]
-      : host === "youtube.com" || host === "m.youtube.com"
+      : isYoutube
         ? url.pathname === "/watch"
           ? url.searchParams.get("v")
           : /^\/(embed|shorts|live)\//.test(url.pathname)

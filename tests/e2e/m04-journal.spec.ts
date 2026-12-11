@@ -428,6 +428,10 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
     startsAt: new Date("2026-01-05T12:00:00Z"),
     status: "COMPLETED",
   });
+  await owner.lesson.update({
+    where: { id: lesson.id },
+    data: { publishedAt: new Date("2026-01-05T12:00:00Z") },
+  });
   const mediaJournal = await createJournal(actor, lesson.id);
   await saveJournalDraft(actor, mediaJournal.id, {
     expectedVersion: 0,
@@ -509,9 +513,42 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
       },
     }),
   );
+  await page.locator('input[type="file"][accept*=".png"]').setInputFiles({
+    name: "qua-lon.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(20_000_001),
+  });
+  await expect(page.locator("[data-upload-placeholder]")).toContainText(
+    "Tải ảnh lỗi",
+  );
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-acceptance-editor-upload-error-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await page
+    .locator("[data-upload-placeholder]")
+    .getByRole("button", { name: "Bỏ" })
+    .click();
+  await expect(page.locator("[data-upload-placeholder]")).toHaveCount(0);
+  await page.route("**/api/m04/uploads", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await route.continue();
+  });
   await page
     .locator('input[type="file"][accept*=".png"]')
     .setInputFiles({ name: "anh-lop.png", mimeType: "image/png", buffer: png });
+  await expect(page.locator("[data-upload-placeholder]")).toContainText(
+    "Đang tải ảnh lên",
+  );
+  await page.screenshot({
+    path: `tests/e2e/screenshots/m04-acceptance-editor-upload-progress-${info.project.name}.png`,
+    fullPage: true,
+  });
+  expect(
+    await owner.journalRevisionImage.count({
+      where: { revision: { journalId: mediaJournal.id } },
+    }),
+  ).toBe(0);
   let assetId = "";
   await expect
     .poll(
@@ -550,7 +587,8 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
     )
     .toBe(1);
   await page.goto(`/giaovien/nhat-ky/${mediaJournal.id}?tab=tai-lieu`);
-  await page.getByRole("button", { name: "Chọn tài liệu" }).click();
+  await page.getByRole("button", { name: "Thêm tài liệu" }).click();
+  await page.getByRole("menuitem", { name: "Chọn từ kho tài liệu" }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /Tài liệu cho lớp/ })
@@ -562,10 +600,7 @@ test("soạn ảnh và tài liệu thật, xem trước, đăng và học viên 
   await expect(page.getByText("Tài liệu cho lớp.pdf").first()).toBeVisible();
   await expect
     .poll(
-      () =>
-        owner.journalAttachment.count({
-          where: { revision: { journalId: mediaJournal.id } },
-        }),
+      () => owner.lessonDocument.count({ where: { lessonId: lesson.id } }),
       { timeout: 15_000 },
     )
     .toBe(1);

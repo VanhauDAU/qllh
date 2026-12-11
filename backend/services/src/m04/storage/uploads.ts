@@ -78,6 +78,17 @@ export async function createUpload(
   const name = sanitizeFileName(input.name);
   const check = checkExtension(name, purpose);
   if (!check.ok) throw m04Error(check.code);
+  const declaredMime =
+    typeof rawInput === "object" &&
+    rawInput !== null &&
+    "declaredMime" in rawInput
+      ? input.declaredMime
+      : check.mime.split(";", 1)[0]!;
+  if (
+    declaredMime.split(";", 1)[0]!.trim().toLowerCase() !==
+    check.mime.split(";", 1)[0]!.toLowerCase()
+  )
+    throw m04Error("TYPE_MISMATCH", { reason: "DECLARED_MIME" });
   const bytes = BigInt(input.bytes);
 
   const reserved = await teacherTransaction(
@@ -119,7 +130,7 @@ export async function createUpload(
           objectKey: key,
           originalName: name,
           extension: check.extension,
-          declaredMime: input.declaredMime,
+          declaredMime,
           expectedBytes: bytes,
           formatGroup: check.group,
           createdById: actor.id,
@@ -169,14 +180,11 @@ export async function createUpload(
         url: await signSinglePut({
           key: reserved.key,
           bytes: input.bytes,
-          contentType: input.declaredMime,
+          contentType: declaredMime,
           expiresIn: reserved.urlTtl,
         }),
       };
-    const multipartUploadId = await createMultipart(
-      reserved.key,
-      input.declaredMime,
-    );
+    const multipartUploadId = await createMultipart(reserved.key, declaredMime);
     await teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
       tx.mediaAsset.updateMany({
         where: { id: reserved.id, workspaceId, status: "PENDING" },

@@ -226,6 +226,8 @@ async function markReady(input: {
             purpose: "DOCUMENT_THUMB",
             status: "READY",
             objectKey: verifiedKey(workspaceId, input.thumb.id),
+            // Key phục vụ (`serve.ts` chỉ đọc `derivedObjectKey`).
+            derivedObjectKey: verifiedKey(workspaceId, input.thumb.id),
             extension: "webp",
             declaredMime: THUMB_MIME,
             detectedMime: THUMB_MIME,

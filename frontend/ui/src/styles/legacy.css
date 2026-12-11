@@ -315,49 +315,7 @@ html[lang="zh-CN"] h3 {
   isolation: isolate;
 }
 
-/* Centered Auth Shell */
-.auth-shell {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-
-.auth-header {
-  width: 100%;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.auth-header-inner {
-  max-width: 960px;
-  margin: 0 auto;
-  min-height: 64px;
-  padding: 10px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.auth-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 16px 48px;
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 440px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
-  padding: 28px;
-}
-
+/* Đầu thẻ trên trang ngoài (khung ở src/components/entry-layout.css). */
 .auth-card-header {
   margin-bottom: 20px;
 }
@@ -372,39 +330,6 @@ html[lang="zh-CN"] h3 {
   font-size: 14px;
   color: var(--muted-foreground);
   margin-bottom: 0;
-}
-
-.auth-footer {
-  margin-top: 20px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.auth-footer p {
-  margin: 0;
-}
-
-.auth-footer-link {
-  display: inline-block;
-  margin-top: 6px;
-  color: var(--muted-foreground);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.auth-footer-link:hover {
-  color: var(--primary);
-}
-
-/* Trang đọc dài công khai (chính sách bảo mật): thẻ rộng, căn trên. */
-.auth-shell-wide .auth-main {
-  justify-content: flex-start;
-}
-
-.auth-shell-wide .auth-card {
-  max-width: 760px;
-  padding: 36px 40px;
 }
 
 .legal-doc {
@@ -458,142 +383,11 @@ html[lang="zh-CN"] h3 {
   color: var(--primary);
 }
 
-/* Login: a quiet study desk with a small Chinese character seal. */
-.auth-shell-login {
-  background:
-    radial-gradient(circle at 12% 82%, #e8eee5 0, transparent 32%),
-    radial-gradient(circle at 88% 16%, #f2e7d8 0, transparent 30%), #f8f6f0;
-}
-
-:root.dark .auth-shell-login {
-  background:
-    radial-gradient(circle at 12% 82%, #1d3028 0, transparent 34%),
-    radial-gradient(circle at 88% 16%, #302720 0, transparent 30%), #131a17;
-}
-
-/* Thanh header dạng kính mờ: tách khỏi nền gradient, dính khi cuộn. */
-.auth-shell-login .auth-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom-color: var(--border);
-  background: color-mix(in oklab, var(--surface) 80%, transparent);
-  box-shadow: 0 6px 24px -18px rgba(31, 50, 37, 0.35);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
-  backdrop-filter: saturate(1.4) blur(14px);
-}
-
-:root.dark .auth-shell-login .auth-header {
-  box-shadow: 0 6px 24px -18px rgba(0, 0, 0, 0.8);
-}
-
-.auth-shell-login .auth-main {
-  padding-top: 24px;
-}
-
-.auth-shell-login .auth-card {
-  position: relative;
-  max-width: 430px;
-  overflow: hidden;
-  padding: 34px;
-  border-color: var(--border-strong);
-  border-radius: 22px;
-  box-shadow: 0 18px 55px -25px rgba(31, 50, 37, 0.22);
-}
-
-:root.dark .auth-shell-login .auth-card {
-  box-shadow: 0 18px 55px -25px rgba(0, 0, 0, 0.68);
-}
-
-.auth-shell-login .auth-card::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 4px;
-  background: linear-gradient(90deg, #356c58 0 72%, #b96e57 72% 100%);
-}
-
-.login-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-
-.login-heading h1 {
-  font-size: 25px;
-  margin: 2px 0 8px;
-}
-
-.login-heading p {
-  max-width: 260px;
-  line-height: 1.55;
-}
-
-.lesson-seal {
-  display: grid;
-  place-items: center;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
-  border: 1px solid #d6a194;
-  border-radius: 13px;
-  background: #fbefea;
-  color: #954d3d;
-  font-family: "Noto Sans SC", serif;
-  font-size: 28px;
-  line-height: 1;
-  transform: rotate(5deg);
-}
-
-:root.dark .lesson-seal {
-  border-color: #946554;
-  background: #392b28;
-  color: #efb5a3;
-}
-
-.login-form {
-  gap: 12px;
-}
-
-.login-form .field {
-  gap: 7px;
-}
-
 .field-label-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-}
-
-.login-form .input {
-  min-height: 44px;
-  background: #fcfbf8;
-}
-
-:root.dark .login-form .input {
-  background: #1b2420;
-}
-
-.login-form .check-field {
-  min-height: 32px;
-}
-
-.login-form .button {
-  width: 100%;
-  min-height: 44px;
-}
-
-/* Link "Quên mật khẩu?" nằm cùng hàng nhãn, không chiếm thêm dòng. */
-.login-form .field-label-row .text-link {
-  min-height: 24px;
-  font-size: 13px;
-}
-
-.login-panel .auth-links {
-  margin-top: 16px;
 }
 
 /* Brand */
@@ -880,13 +674,6 @@ textarea.input {
   min-width: 0;
 }
 
-/* Nút trong form đăng nhập mặc định rộng 100%; nút thu hồi chỉ vừa nội dung. */
-.login-form .device-row .button {
-  flex: none;
-  width: auto;
-  min-height: 36px;
-}
-
 .device-row strong,
 .device-row small {
   display: block;
@@ -939,33 +726,8 @@ textarea.input {
     height: 42px;
   }
 
-  .auth-header-inner {
-    padding: 8px 14px;
-  }
-
-  .auth-main {
-    padding: 20px 14px 36px;
-    justify-content: flex-start;
-  }
-
-  .auth-card {
-    padding: 22px 18px;
-  }
-
-  .auth-shell-wide .auth-card {
-    padding: 24px 18px;
-  }
-
   .legal-doc h1 {
     font-size: 22px;
-  }
-
-  .auth-shell-login .auth-card {
-    padding: 28px 22px;
-  }
-
-  .login-heading h1 {
-    font-size: 23px;
   }
 
   .field-grid-2 {

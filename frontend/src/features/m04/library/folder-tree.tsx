@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+  Ban,
+  Check,
   ChevronRight,
   Folder,
   FolderInput,
@@ -39,11 +41,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@qllh/ui/components/sheet";
-import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { apiRequest } from "@/lib/api-client";
 import { QuotaMeter, type QuotaMeterProps } from "../shared/quota-meter";
+import { useLibraryDnd } from "./library-dnd";
 import { LIBRARY_BASE } from "./library-parts";
 import { ShareDialog } from "./share-dialog";
 import type { FolderView } from "./types";
@@ -60,6 +62,122 @@ export const FOLDER_DOT: Record<string, string> = {
   purple: "text-violet-500",
   pink: "text-pink-500",
 };
+
+/** Nền ô chọn màu (cùng sắc với `FOLDER_DOT`). */
+const FOLDER_SWATCH: Record<string, string> = {
+  gray: "bg-slate-500",
+  red: "bg-red-500",
+  orange: "bg-orange-500",
+  yellow: "bg-amber-500",
+  green: "bg-emerald-500",
+  teal: "bg-teal-500",
+  blue: "bg-sky-500",
+  purple: "bg-violet-500",
+  pink: "bg-pink-500",
+};
+
+const colorName = (color: string) =>
+  `m04Color${color[0]!.toUpperCase()}${color.slice(1)}`;
+
+/** Dấu * cho trường bắt buộc (ẩn với trình đọc màn hình; ô nhập đã `required`). */
+function Required() {
+  return (
+    <span aria-hidden className="text-destructive">
+      *
+    </span>
+  );
+}
+
+/**
+ * Nội dung hộp thoại tạo/sửa thư mục: thư mục xem trước theo màu đang chọn,
+ * tên (bắt buộc) và ô màu bấm chọn (radio). Không sửa mô tả ở đây nên mô tả
+ * cũ (nếu có) được giữ nguyên.
+ */
+function FolderFields({ folder }: { folder: FolderView | null }) {
+  const t = useTranslations();
+  const [color, setColor] = useState(folder?.color ?? "");
+  const [name, setName] = useState(folder?.name ?? "");
+  return (
+    <div className="grid gap-5">
+      <div className="flex items-end gap-3">
+        <span
+          aria-hidden
+          className="grid size-12 shrink-0 place-items-center rounded-xl border bg-muted/50"
+        >
+          <Folder
+            className={cn(
+              "size-7",
+              color ? FOLDER_DOT[color] : "text-muted-foreground",
+            )}
+            fill="currentColor"
+            fillOpacity={0.2}
+          />
+        </span>
+        <Field className="min-w-0 flex-1">
+          <FieldLabel htmlFor="folder-name">
+            {t("m04LibraryFolderName")} <Required />
+          </FieldLabel>
+          <Input
+            id="folder-name"
+            name="name"
+            required
+            maxLength={100}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t("m04LibraryFolderNamePlaceholder")}
+            autoFocus
+          />
+        </Field>
+      </div>
+      <fieldset className="grid gap-2.5">
+        <legend className="mb-2.5 text-sm font-medium">
+          {t("m04LibraryFolderColor")}
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {["", ...folderColors].map((value) => {
+            const label = value
+              ? t(colorName(value))
+              : t("m04LibraryFolderColorNone");
+            const active = color === value;
+            return (
+              <label key={value || "none"} title={label} className="relative">
+                <input
+                  type="radio"
+                  name="color"
+                  value={value}
+                  checked={active}
+                  onChange={() => setColor(value)}
+                  aria-label={label}
+                  className="peer sr-only"
+                />
+                <span
+                  className={cn(
+                    "grid size-8 cursor-pointer place-items-center rounded-full ring-offset-2 ring-offset-background transition-shadow peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 hover:ring-2 hover:ring-border",
+                    value
+                      ? cn(FOLDER_SWATCH[value], "text-white")
+                      : "border border-dashed bg-background text-muted-foreground",
+                    active && "ring-2 ring-foreground hover:ring-foreground",
+                  )}
+                >
+                  {active && value ? (
+                    <Check aria-hidden className="size-4" strokeWidth={3} />
+                  ) : !value ? (
+                    <Ban aria-hidden className="size-4" />
+                  ) : null}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t("m04LibraryFolderColorChosen", {
+            name: color ? t(colorName(color)) : t("m04LibraryFolderColorNone"),
+          })}
+        </p>
+      </fieldset>
+    </div>
+  );
+}
 
 type Tree = Map<string | null, FolderView[]>;
 
@@ -151,6 +269,9 @@ const ROW =
   "group/folder flex min-h-9 min-w-0 items-center gap-0.5 rounded-full pr-1 text-sm transition-colors";
 const ROW_ACTIVE = "bg-primary/10 font-medium text-primary dark:bg-primary/20";
 const ROW_IDLE = "text-foreground hover:bg-muted";
+/** Thư mục đang được rê tài liệu/thư mục lên để thả. */
+const ROW_DROP =
+  "bg-primary/10 outline-2 -outline-offset-2 outline-primary dark:bg-primary/20";
 /** Mỗi cấp lùi vào 1rem, đủ thấy rõ quan hệ cha – con. */
 const INDENT_REM = 1;
 
@@ -183,6 +304,17 @@ function TreePanel({
     setExpanded((prev) => new Set([...prev, ...ancestors]));
   }
   const [creating, setCreating] = useState<string | null>(null);
+  const dnd = useLibraryDnd();
+  // Rê vào thư mục đang thu gọn một lúc thì tự mở ra để thả sâu hơn (như Drive).
+  const hoverId = dnd.overId;
+  useEffect(() => {
+    if (!hoverId || expanded.has(hoverId) || !tree.get(hoverId)?.length) return;
+    const timer = setTimeout(
+      () => setExpanded((prev) => new Set([...prev, hoverId])),
+      700,
+    );
+    return () => clearTimeout(timer);
+  }, [hoverId, expanded, tree]);
   const rootActive = view === "folder" && (activeFolderId ?? rootId) === rootId;
   const rootOpen = expanded.has(rootId);
   const rootHasChildren = Boolean(tree.get(rootId)?.length);
@@ -235,7 +367,15 @@ function TreePanel({
               className="min-w-0"
             >
               <div
-                className={cn(ROW, active ? ROW_ACTIVE : ROW_IDLE)}
+                {...dnd.dragProps({ kind: "folder", folder })}
+                {...dnd.dropProps(folder.id)}
+                aria-busy={dnd.isMoving(folder.id) || undefined}
+                className={cn(
+                  ROW,
+                  active ? ROW_ACTIVE : ROW_IDLE,
+                  dnd.overId === folder.id && ROW_DROP,
+                  dnd.isMoving(folder.id) && "pointer-events-none opacity-50",
+                )}
                 style={{ paddingLeft: `${depth * INDENT_REM}rem` }}
               >
                 {chevron(folder.id, hasChildren, open)}
@@ -244,6 +384,7 @@ function TreePanel({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   title={folder.name}
+                  draggable={false}
                   className="flex min-w-0 flex-1 items-center gap-2 py-1.5 outline-none focus-visible:underline"
                 >
                   {active ? (
@@ -325,7 +466,14 @@ function TreePanel({
           aria-selected={rootActive}
           className="min-w-0"
         >
-          <div className={cn(ROW, rootActive ? ROW_ACTIVE : ROW_IDLE)}>
+          <div
+            {...dnd.dropProps(rootId)}
+            className={cn(
+              ROW,
+              rootActive ? ROW_ACTIVE : ROW_IDLE,
+              dnd.overId === rootId && ROW_DROP,
+            )}
+          >
             {chevron(rootId, rootHasChildren, rootOpen)}
             <Link
               href={LIBRARY_BASE}
@@ -553,7 +701,6 @@ export function FolderDialogs({
           const body = {
             name: String(form.get("name") ?? ""),
             color: String(form.get("color") ?? "") || null,
-            description: String(form.get("description") ?? "") || null,
           };
           return folder
             ? apiRequest(`/api/m04/folders/${folder.id}`, {
@@ -568,50 +715,7 @@ export function FolderDialogs({
               });
         }}
       >
-        <Field>
-          <FieldLabel htmlFor="folder-name">
-            {t("m04LibraryFolderName")}
-          </FieldLabel>
-          <Input
-            id="folder-name"
-            name="name"
-            required
-            maxLength={100}
-            defaultValue={folder?.name ?? ""}
-            autoFocus
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="folder-color">
-            {t("m04LibraryFolderColor")}
-          </FieldLabel>
-          <NativeSelect
-            id="folder-color"
-            name="color"
-            defaultValue={folder?.color ?? ""}
-          >
-            <NativeSelectOption value="">
-              {t("m04LibraryFolderColorNone")}
-            </NativeSelectOption>
-            {folderColors.map((color) => (
-              <NativeSelectOption key={color} value={color}>
-                {t(`m04Color${color[0]!.toUpperCase()}${color.slice(1)}`)}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="folder-description">
-            {t("m04LibraryDescription")}
-          </FieldLabel>
-          <Textarea
-            id="folder-description"
-            name="description"
-            rows={2}
-            maxLength={1000}
-            defaultValue={folder?.description ?? ""}
-          />
-        </Field>
+        <FolderFields folder={folder} />
       </ActionDialog>
     );
   }

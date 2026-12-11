@@ -22,6 +22,11 @@ import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { AdmissionBadge } from "@/features/m02/admissions/admission-badge";
+import {
+  AttendanceMeter,
+  StudentAvatar,
+  type AttendanceSummary,
+} from "./student-parts";
 
 export type StudentRow = {
   id: string;
@@ -33,10 +38,17 @@ export type StudentRow = {
   classes: { id: string; label: string; status: string }[];
   pastClasses: number;
   tags: string[];
+  attendance: AttendanceSummary | null;
 };
 
 /** Bảng học viên: chọn nhiều để gắn nhãn hoặc xuất CSV phần đã chọn. */
-export function StudentsTable({ rows }: { rows: StudentRow[] }) {
+export function StudentsTable({
+  rows,
+  locale,
+}: {
+  rows: StudentRow[];
+  locale: string;
+}) {
   const t = useTranslations();
   const router = useRouter();
   const errorText = useErrorText();
@@ -65,7 +77,7 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
   return (
     <>
       {selected.length ? (
-        <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2 text-sm">
+        <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-primary/[0.06] px-4 py-2 text-sm backdrop-blur">
           <span className="mr-auto font-medium">
             {t("m03StudentsSelectedCount", { count: selected.length })}
           </span>
@@ -93,7 +105,7 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
       ) : null}
       <Table>
         <TableHeader>
-          <TableRow>
+          <TableRow className="bg-muted/30 hover:bg-muted/30">
             <TableHead className="w-10 pl-4">
               <input
                 type="checkbox"
@@ -112,6 +124,9 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
               {t("m03StudentsCurrentClasses")}
             </TableHead>
             <TableHead className="hidden md:table-cell">
+              {t("m03AttendanceRateShort")}
+            </TableHead>
+            <TableHead className="hidden xl:table-cell">
               {t("m03StudentsTags")}
             </TableHead>
             <TableHead className="hidden pr-4 lg:table-cell">
@@ -123,9 +138,12 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
           {rows.map((row) => (
             <TableRow
               key={row.id}
-              className={cn(selected.includes(row.id) && "bg-muted/60")}
+              className={cn(
+                "align-top md:align-middle",
+                selected.includes(row.id) && "bg-primary/[0.05]",
+              )}
             >
-              <TableCell className="pl-4">
+              <TableCell className="pt-4 pl-4 md:pt-2">
                 <input
                   type="checkbox"
                   className="size-4 accent-primary"
@@ -140,72 +158,61 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
                   }
                 />
               </TableCell>
-              <TableCell className="max-w-0 whitespace-normal md:max-w-none">
-                <Link
-                  href={`/giaovien/hoc-vien/${row.id}`}
-                  className="font-medium hover:underline"
-                >
-                  {row.name}
-                  {row.chineseName ? (
-                    <span className="ml-1.5 font-normal text-muted-foreground">
-                      {row.chineseName}
-                    </span>
-                  ) : null}
-                </Link>
-                <div className="truncate text-xs text-muted-foreground">
-                  <span className="font-mono">{row.code}</span>
-                  {row.email ? ` · ${row.email}` : null}
+              <TableCell className="max-w-0 py-3 whitespace-normal md:max-w-none">
+                <div className="flex min-w-0 items-center gap-3">
+                  <StudentAvatar name={row.name} />
+                  <div className="min-w-0">
+                    <Link
+                      href={`/giaovien/hoc-vien/${row.id}`}
+                      className="font-medium break-words hover:text-primary hover:underline"
+                    >
+                      {row.name}
+                      {row.chineseName ? (
+                        <span className="ml-1.5 font-normal text-muted-foreground">
+                          {row.chineseName}
+                        </span>
+                      ) : null}
+                    </Link>
+                    <div className="truncate text-xs text-muted-foreground">
+                      <span className="font-mono">{row.code}</span>
+                      {row.email ? ` · ${row.email}` : null}
+                    </div>
+                  </div>
                 </div>
-                {/* Điện thoại: lớp đang học gộp vào dưới tên, không tràn ngang. */}
-                <p className="mt-1 text-xs text-muted-foreground md:hidden">
-                  {row.classes.length
-                    ? row.classes.map((item) => item.label).join(" · ")
-                    : row.pastClasses
-                      ? t("m03StudentsOnlyPast", { count: row.pastClasses })
-                      : t("m03StudentsNoClass")}
-                </p>
+                {/* Điện thoại: lớp và chuyên cần gộp dưới tên, không tràn ngang. */}
+                <div className="mt-2 grid gap-1.5 pl-12 md:hidden">
+                  <ClassChips row={row} />
+                  <AttendanceMeter
+                    summary={row.attendance}
+                    locale={locale}
+                    compact
+                  />
+                </div>
+              </TableCell>
+              <TableCell className="hidden whitespace-normal md:table-cell">
+                <ClassChips row={row} />
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {row.classes.length ? (
-                  <ul className="grid gap-1">
-                    {row.classes.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-center gap-2"
+                <AttendanceMeter summary={row.attendance} locale={locale} />
+              </TableCell>
+              <TableCell className="hidden whitespace-normal xl:table-cell">
+                {row.tags.length ? (
+                  <div className="flex max-w-56 flex-wrap gap-1">
+                    {row.tags.map((tag) => (
+                      <Badge
+                        key={tag}
+                        variant="outline"
+                        className="font-normal"
                       >
-                        <Link
-                          href={`/giaovien/lop-hoc/${item.id}`}
-                          className="text-sm hover:underline"
-                        >
-                          {item.label}
-                        </Link>
-                        {item.status !== "ACTIVE" ? (
-                          <AdmissionBadge
-                            kind="Membership"
-                            status={item.status}
-                          />
-                        ) : null}
-                      </li>
+                        {tag}
+                      </Badge>
                     ))}
-                  </ul>
+                  </div>
                 ) : (
-                  <span className="text-sm text-muted-foreground">
-                    {row.pastClasses
-                      ? t("m03StudentsOnlyPast", { count: row.pastClasses })
-                      : t("m03StudentsNoClass")}
-                  </span>
+                  <span className="text-muted-foreground">—</span>
                 )}
               </TableCell>
-              <TableCell className="hidden md:table-cell">
-                <div className="flex flex-wrap gap-1">
-                  {row.tags.map((tag) => (
-                    <Badge key={tag} variant="outline" className="font-normal">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              </TableCell>
-              <TableCell className="hidden pr-4 text-muted-foreground lg:table-cell">
+              <TableCell className="hidden pr-4 text-muted-foreground tabular-nums lg:table-cell">
                 {row.joinedAt}
               </TableCell>
             </TableRow>
@@ -247,5 +254,36 @@ export function StudentsTable({ rows }: { rows: StudentRow[] }) {
         </Field>
       </ActionDialog>
     </>
+  );
+}
+
+/** Lớp đang học dạng chip bấm được; lớp tạm nghỉ kèm nhãn trạng thái. */
+function ClassChips({ row }: { row: StudentRow }) {
+  const t = useTranslations();
+  if (!row.classes.length)
+    return (
+      <span className="text-sm text-muted-foreground">
+        {row.pastClasses
+          ? t("m03StudentsOnlyPast", { count: row.pastClasses })
+          : t("m03StudentsNoClass")}
+      </span>
+    );
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {row.classes.map((item) => (
+        <li key={item.id} className="flex min-w-0 items-center gap-1.5">
+          <Link
+            href={`/giaovien/lop-hoc/${item.id}`}
+            className="max-w-52 truncate rounded-md border bg-background px-2 py-0.5 text-xs font-medium hover:border-primary/50 hover:text-primary"
+            title={item.label}
+          >
+            {item.label}
+          </Link>
+          {item.status !== "ACTIVE" ? (
+            <AdmissionBadge kind="Membership" status={item.status} />
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

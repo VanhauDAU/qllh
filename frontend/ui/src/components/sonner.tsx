@@ -104,9 +104,19 @@ const NOTES: Record<ChimeKind, { freq: number[]; wave: OscillatorType }> = {
 };
 let audio: AudioContext | null = null;
 let lastChime = 0;
+let chimeEnabled = true;
+
+/**
+ * Bật/tắt tiếng toast. Frontend đồng bộ từ cài đặt âm thanh trên thiết bị
+ * (features/sound/prefs) — package UI không đọc storage trực tiếp.
+ */
+function setToastSoundEnabled(enabled: boolean) {
+  chimeEnabled = enabled;
+}
 
 function chime(kind: ChimeKind) {
-  if (typeof window === "undefined" || document.hidden) return;
+  if (!chimeEnabled || typeof window === "undefined" || document.hidden)
+    return;
   const now = performance.now();
   if (now - lastChime < 250) return;
   lastChime = now;
@@ -150,4 +160,10 @@ const toast = Object.assign(withChime("info", sonnerToast), sonnerToast, {
   info: withChime("info", sonnerToast.info),
 }) as typeof sonnerToast;
 
-export { Toaster, toast };
+/**
+ * Toast không kèm tiếng: dùng khi đã có âm báo riêng (thông báo realtime phát
+ * giọng Pinky — ADR 0012), tránh hai âm chồng nhau.
+ */
+const silentToast = sonnerToast;
+
+export { Toaster, toast, silentToast, setToastSoundEnabled };

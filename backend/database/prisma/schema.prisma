@@ -2002,7 +2002,6 @@ model Folder {
   name           String    @db.VarChar(100)
   normalizedName String    @db.VarChar(100)
   color          String?   @db.VarChar(20)
-  description    String?   @db.VarChar(1000)
   favorite       Boolean   @default(false)
   depth          Int       @default(0)
   trashedAt      DateTime? @db.Timestamptz

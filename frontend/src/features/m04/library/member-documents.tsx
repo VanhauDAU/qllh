@@ -26,10 +26,17 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { useQueryNavigate } from "@/features/portals/shared/query-link";
 import { MascotNotice } from "@/features/mascot";
 import { useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { formatBytes, formatDate } from "@/lib/format";
 import { FilePreview } from "../shared/file-preview";
-import { FormatTile, useGroupLabel } from "./library-parts";
+import { LayoutToggle, useStoredLayout } from "./library-layout";
+import {
+  CardCover,
+  FormatTile,
+  useGroupLabel,
+  youtubeCover,
+} from "./library-parts";
 import type { LibraryGroup } from "./types";
 
 type Lesson = {
@@ -136,7 +143,10 @@ export function MemberDocumentsList({
   const list = useApiQuery<MemberDocuments>(`/api/m04/me/documents?${params}`, {
     keepPrevious: true,
   });
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["documents"], () => list.refetch());
   const [open, setOpen] = useState<MemberDocument | null>(null);
+  const [layout, setLayout] = useStoredLayout("qllh-student-docs-layout");
   const selected = searchParams.get("lessonId") ?? "";
   const data = list.data;
 
@@ -281,7 +291,7 @@ export function MemberDocumentsList({
             "flex min-h-11 w-full items-center gap-2.5 rounded-full border px-3 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             "lg:min-h-12 lg:rounded-lg lg:border-transparent lg:px-2.5",
             active
-              ? "border-primary/30 bg-primary/10 font-medium text-primary"
+              ? "border-primary/30 bg-primary/10 font-medium text-foreground"
               : "bg-card hover:bg-muted lg:bg-transparent",
           )}
         >
@@ -386,18 +396,66 @@ export function MemberDocumentsList({
   );
 
   // ---- Một dòng tài liệu --------------------------------------------------
-  const row = (item: MemberDocument) => {
-    const external = opensExternally(item);
-    const where = !selected
+  const whereOf = (item: MemberDocument) =>
+    !selected
       ? item.lessons.length
         ? item.lessons.map(lessonName).join(", ")
         : t("studentDocumentsShared")
       : null;
-    const meta = [
+  const sizeOf = (item: MemberDocument) =>
+    item.kind === "FILE" && item.bytes !== null
+      ? formatBytes(item.bytes, locale)
+      : null;
+  const downloadLink = (item: MemberDocument, className: string) =>
+    item.kind === "FILE" && item.allowDownload ? (
+      <a
+        href={fileSrc(item, true)}
+        download
+        aria-label={t("m04StudentDocsDownload", { name: item.title })}
+        title={t("m04PreviewDownload")}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-lg" }),
+          className,
+        )}
+      >
+        <Download aria-hidden />
+      </a>
+    ) : null;
+
+  // Cột của dạng Danh sách (từ md): Tên · Loại · (Buổi học) · Ngày chia sẻ ·
+  // Dung lượng · Xem. Cột Buổi học chỉ có ở mục "Tất cả" (ở mục một buổi thì
+  // đã biết buổi). Điện thoại xếp dọc trong ô Tên.
+  const withWhere = !selected;
+  const cols = withWhere
+    ? "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem] lg:grid-cols-[minmax(12rem,2fr)_7rem_minmax(0,1fr)_6.5rem_4.5rem_4.5rem]"
+    : "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem]";
+  const listHeader = (
+    <div className="hidden items-center gap-1 border-b bg-muted/40 pr-2 text-xs font-medium text-muted-foreground md:flex">
+      <div className={cn("grid min-w-0 flex-1 gap-3 py-2 pl-4", cols)}>
+        <span>{t("m04LibraryColumnName")}</span>
+        <span>{t("m04StudentDocsColumnType")}</span>
+        {withWhere ? (
+          <span className="hidden lg:block">
+            {t("m04StudentDocsColumnLesson")}
+          </span>
+        ) : null}
+        <span>{t("m04StudentDocsColumnShared")}</span>
+        <span>{t("m04LibraryColumnSize")}</span>
+        <span>
+          <span className="sr-only">{t("m04LibraryColumnActions")}</span>
+        </span>
+      </div>
+      <span aria-hidden className="size-9 shrink-0" />
+    </div>
+  );
+
+  const row = (item: MemberDocument) => {
+    const external = opensExternally(item);
+    const where = whereOf(item);
+    // Dòng phụ trên điện thoại (các cột bị ẩn).
+    const mobileMeta = [
       kindLabel(item),
-      item.kind === "FILE" && item.bytes !== null
-        ? formatBytes(item.bytes, locale)
-        : null,
+      sizeOf(item),
       where,
       showClass && selected === SHARED ? item.className : null,
       t("m04LibraryStudentSharedOn", {
@@ -415,63 +473,142 @@ export function MemberDocumentsList({
         <button
           type="button"
           onClick={() => openRow(item)}
-          className="group/row flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2.5 pl-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:pl-4"
+          className={cn(
+            "group/row grid min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2.5 pl-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:pl-4",
+            cols,
+          )}
         >
-          <FormatTile
-            group={kindOf(item)}
-            className="bg-muted text-muted-foreground"
-          />
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-medium group-hover/row:text-primary">
-                {item.title}
+          <span className="flex min-w-0 items-center gap-3">
+            <FormatTile
+              group={kindOf(item)}
+              className="bg-muted text-muted-foreground"
+            />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate font-medium group-hover/row:text-primary">
+                  {item.title}
+                </span>
+                {isNew ? (
+                  <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary">
+                    {t("m04StudentDocsNew")}
+                  </span>
+                ) : null}
               </span>
-              {isNew ? (
-                <span className="shrink-0 text-xs font-medium text-primary">
-                  {t("m04StudentDocsNew")}
+              <span className="truncate text-xs text-muted-foreground md:hidden">
+                {mobileMeta}
+              </span>
+              {item.description ? (
+                <span className="line-clamp-1 text-xs text-muted-foreground">
+                  {item.description}
+                </span>
+              ) : null}
+              {item.expiresAt ? (
+                <span className="truncate text-xs text-muted-foreground">
+                  {t("m04StudentDocsUntil", {
+                    date: formatDate(item.expiresAt, locale),
+                  })}
                 </span>
               ) : null}
             </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {meta}
-            </span>
-            {item.description ? (
-              <span className="line-clamp-1 text-xs text-foreground/80">
-                {item.description}
-              </span>
-            ) : null}
           </span>
-          {item.expiresAt ? (
-            <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground sm:inline">
-              {t("m04StudentDocsUntil", {
-                date: formatDate(item.expiresAt, locale),
-              })}
+          <span className="hidden truncate text-sm md:block">
+            {kindLabel(item)}
+          </span>
+          {withWhere ? (
+            <span
+              className="hidden truncate text-sm text-muted-foreground lg:block"
+              title={where ?? undefined}
+            >
+              {where}
+              {showClass ? (
+                <span className="block truncate text-xs">{item.className}</span>
+              ) : null}
             </span>
           ) : null}
-          <span className="hidden shrink-0 items-center gap-1 rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground sm:inline-flex">
+          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+            {formatDate(item.sharedAt, locale)}
+          </span>
+          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+            {sizeOf(item) ?? "—"}
+          </span>
+          <span className="hidden w-fit items-center gap-1 justify-self-end rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground md:inline-flex">
             {external ? (
               <ExternalLink aria-hidden className="size-4" />
             ) : (
               <Eye aria-hidden className="size-4" />
             )}
-            {external ? t("m04StudentDocsOpen") : t("m04StudentDocsView")}
+            <span className="sr-only xl:not-sr-only">
+              {external ? t("m04StudentDocsOpen") : t("m04StudentDocsView")}
+            </span>
           </span>
         </button>
-        {item.kind === "FILE" && item.allowDownload ? (
-          <a
-            href={fileSrc(item, true)}
-            download
-            aria-label={t("m04StudentDocsDownload", { name: item.title })}
-            title={t("m04PreviewDownload")}
-            className={cn(
-              buttonVariants({ variant: "ghost", size: "icon-lg" }),
-              "size-11 shrink-0 text-muted-foreground hover:text-foreground sm:size-9",
-            )}
-          >
-            <Download aria-hidden />
-          </a>
-        ) : (
-          <span aria-hidden className="size-11 shrink-0 sm:size-9" />
+        {downloadLink(
+          item,
+          "size-11 shrink-0 text-muted-foreground hover:text-foreground sm:size-9",
+        ) ?? <span aria-hidden className="size-11 shrink-0 sm:size-9" />}
+      </li>
+    );
+  };
+
+  // ---- Một thẻ tài liệu (dạng Thẻ) ----------------------------------------
+  const card = (item: MemberDocument) => {
+    const youtube =
+      item.kind === "LINK" ? youtubeCover(item.externalUrl) : null;
+    // Ảnh hiện thẳng qua route tệp của chia sẻ (đã kiểm quyền học viên).
+    const image =
+      item.kind === "FILE" &&
+      item.canPreview &&
+      (item.group === "IMAGE" || item.group === "GIF")
+        ? fileSrc(item)
+        : null;
+    const isNew = now - Date.parse(item.sharedAt) < NEW_MS;
+    const where = whereOf(item);
+    return (
+      <li
+        key={item.shareId}
+        className="group/card relative flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs transition-shadow hover:shadow-md"
+      >
+        <button
+          type="button"
+          onClick={() => openRow(item)}
+          className="flex flex-1 flex-col rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden border-b bg-muted/50">
+            <CardCover
+              cover={youtube ?? image}
+              group={kindOf(item)}
+              play={Boolean(youtube)}
+            />
+            {isNew ? (
+              <span className="absolute top-2 left-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+                {t("m04StudentDocsNew")}
+              </span>
+            ) : null}
+          </span>
+          <span className="grid min-w-0 gap-0.5 p-3">
+            <span className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] group-hover/card:text-primary">
+              {item.title}
+            </span>
+            <span className="truncate text-xs text-muted-foreground">
+              {[kindLabel(item), sizeOf(item)].filter(Boolean).join(" · ")}
+            </span>
+            {where ? (
+              <span className="truncate text-xs text-muted-foreground">
+                {where}
+              </span>
+            ) : null}
+            {item.expiresAt ? (
+              <span className="truncate text-xs text-muted-foreground">
+                {t("m04StudentDocsUntil", {
+                  date: formatDate(item.expiresAt, locale),
+                })}
+              </span>
+            ) : null}
+          </span>
+        </button>
+        {downloadLink(
+          item,
+          "absolute top-2 right-2 size-10 rounded-full bg-background/90 text-foreground shadow-xs hover:bg-background sm:size-9",
         )}
       </li>
     );
@@ -585,7 +722,7 @@ export function MemberDocumentsList({
                 className={cn(
                   "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   active
-                    ? "border-primary/30 bg-primary/10 text-primary"
+                    ? "border-primary/30 bg-primary/10 text-foreground"
                     : "bg-card hover:bg-muted",
                 )}
               >
@@ -655,9 +792,16 @@ export function MemberDocumentsList({
           <div className="grid gap-2 sm:grid-cols-2">{suggestions}</div>
         ) : null}
         {kindChips}
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-xs">
-          {visible.map(row)}
-        </ul>
+        {layout === "grid" ? (
+          <ul className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]">
+            {visible.map(card)}
+          </ul>
+        ) : (
+          <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+            {listHeader}
+            <ul className="divide-y">{visible.map(row)}</ul>
+          </div>
+        )}
       </div>
     );
 
@@ -728,6 +872,7 @@ export function MemberDocumentsList({
                 </NativeSelect>
               </>
             ) : null}
+            <LayoutToggle value={layout} onChange={setLayout} />
           </div>
           {content}
         </div>

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { formatGroups } from "@qllh/domain";
 import {
@@ -14,10 +15,17 @@ import { getViewer } from "@/features/portals/shared/viewer";
 import { DocumentList, type SortDir, type SortKey } from "./document-list";
 import { FolderTree } from "./folder-tree";
 import { LibraryActions, LibraryDropZone } from "./library-actions";
+import { LibraryDndProvider } from "./library-dnd";
+import { LayoutToggle, LibraryLayoutProvider } from "./library-layout";
 import { FolderBreadcrumb, LibraryToolbar } from "./library-toolbar";
-import { LIBRARY_BASE } from "./paths";
+import {
+  LIBRARY_BASE,
+  LIBRARY_LAYOUT_COOKIE,
+  parseLibraryLayout,
+} from "./paths";
 import { TrashList } from "./trash-list";
 import { serializable, type FolderView } from "./types";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 const PAGE_SIZE = 20;
 const SORTS = ["updated", "name", "created", "bytes"] as const;
@@ -41,9 +49,14 @@ export async function LibraryScreen({ query }: { query: SearchParams }) {
   const folderId =
     query.folder && byId.has(query.folder) ? query.folder : tree.rootId;
   const readOnly = false;
+  const layout = parseLibraryLayout(
+    (await cookies()).get(LIBRARY_LAYOUT_COOKIE)?.value,
+  );
 
   return (
     <>
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["documents"]} />
       <PageHeader
         title={t("m04LibraryTitle")}
         description={t("m04LibraryDescriptionText")}
@@ -57,36 +70,40 @@ export async function LibraryScreen({ query }: { query: SearchParams }) {
           )
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <FolderTree
-          folders={folders}
-          rootId={tree.rootId}
-          activeFolderId={view === "folder" ? folderId : null}
-          view={view}
-          trashCount={stats.trashed}
-          usage={stats.usage}
-        />
-        <div className="grid min-w-0 content-start gap-3">
-          {view === "trash" ? (
-            <TrashView
+      <LibraryLayoutProvider initial={layout}>
+        <LibraryDndProvider folders={folders} disabled={readOnly}>
+          <div className="grid gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+            <FolderTree
               folders={folders}
-              timeZone={timeZone}
-              readOnly={readOnly}
-            />
-          ) : (
-            <DocumentsView
-              query={query}
-              view={view}
-              folderId={folderId}
               rootId={tree.rootId}
-              folders={folders}
-              timeZone={timeZone}
-              readOnly={readOnly}
-              empty={stats.documents === 0}
+              activeFolderId={view === "folder" ? folderId : null}
+              view={view}
+              trashCount={stats.trashed}
+              usage={stats.usage}
             />
-          )}
-        </div>
-      </div>
+            <div className="grid min-w-0 content-start gap-3">
+              {view === "trash" ? (
+                <TrashView
+                  folders={folders}
+                  timeZone={timeZone}
+                  readOnly={readOnly}
+                />
+              ) : (
+                <DocumentsView
+                  query={query}
+                  view={view}
+                  folderId={folderId}
+                  rootId={tree.rootId}
+                  folders={folders}
+                  timeZone={timeZone}
+                  readOnly={readOnly}
+                  empty={stats.documents === 0}
+                />
+              )}
+            </div>
+          </div>
+        </LibraryDndProvider>
+      </LibraryLayoutProvider>
     </>
   );
 }
@@ -347,6 +364,7 @@ async function DocumentsView({
                 },
               },
             ]}
+            end={<LayoutToggle />}
           />
           {q && view === "folder" ? (
             <p className="border-b px-4 py-2 text-xs text-muted-foreground">

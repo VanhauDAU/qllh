@@ -151,14 +151,12 @@ test("mở thư mục từ Tất cả tài liệu", async ({ page }, info) => {
   const name = `Thư mục mở ${suffix}`;
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Thêm", exact: true })
+    .getByRole("button", { name: "Mới", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Thư mục mới" }).click();
   await page.getByLabel("Tên thư mục").fill(name);
   await page.getByRole("button", { name: "Tạo thư mục" }).click();
-  const tile = page
-    .getByRole("list", { name: "Thư mục con" })
-    .getByRole("link", { name });
+  const tile = page.getByRole("main").getByRole("link", { name }).last();
   await expect(tile).toBeVisible();
   await tile.click();
   await expect(page).toHaveURL(/\/giaovien\/tai-lieu\?folder=/);
@@ -196,10 +194,10 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
   ).toBeVisible();
   await expect(page.getByRole("link", { name: sharedName })).toBeVisible();
 
-  // Thư mục mới (menu "Thêm").
+  // Thư mục mới (menu "Mới").
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Thêm", exact: true })
+    .getByRole("button", { name: "Mới", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Thư mục mới" }).click();
   await page.getByLabel("Tên thư mục").fill(`Thư mục ${tag}`);
@@ -209,7 +207,7 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
   // Liên kết ngoài.
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Thêm", exact: true })
+    .getByRole("button", { name: "Mới", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "Thêm liên kết" }).click();
   await page
@@ -228,8 +226,9 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
   const chooser = page.waitForEvent("filechooser");
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Tải lên", exact: true })
+    .getByRole("button", { name: "Mới", exact: true })
     .click();
+  await page.getByRole("menuitem", { name: "Tải tệp lên" }).click();
   await (
     await chooser
   ).setFiles({

@@ -2,9 +2,14 @@ import { portalPaths, type PortalKey } from "../paths";
 import { adminNavigation } from "./admin";
 import { studentNavigation } from "./student";
 import { teacherNavigation } from "./teacher";
-import type { NavEntry, NavGroup, NavLink, PortalNavigation } from "./types";
+import type { NavLink, NavSection, PortalNavigation } from "./types";
 
-export type { NavEntry, NavGroup, NavLink, PortalNavigation } from "./types";
+export type {
+  NavLink,
+  NavSection,
+  NavSubpage,
+  PortalNavigation,
+} from "./types";
 
 export const portalNavigation: Record<PortalKey, PortalNavigation> = {
   admin: adminNavigation,
@@ -23,36 +28,49 @@ export function isActiveHref(pathname: string, href: string | undefined) {
     : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function groupHasActive(group: NavGroup, pathname: string) {
-  return group.items.some((item) => isActiveHref(pathname, item.href));
+/** Mục sáng khi đang ở chính nó hoặc một trang con được gom vào nó. */
+export function isActiveLink(pathname: string, link: NavLink) {
+  return (
+    isActiveHref(pathname, link.href) ||
+    !!link.subpages?.some((page) => isActiveHref(pathname, page.href))
+  );
 }
 
-/** Nhóm và mục đang mở theo URL, dùng cho menu, tiêu đề và breadcrumb. */
+/** Mọi mục theo thứ tự hiển thị: menu chính, chân sidebar, menu tài khoản. */
+export function allLinks(navigation: PortalNavigation): NavLink[] {
+  return [
+    ...navigation.sections.flatMap((section) => section.items),
+    ...navigation.footer,
+    ...navigation.account,
+  ];
+}
+
+/**
+ * Nhóm, mục cha và trang đang mở theo URL, dùng cho tiêu đề và breadcrumb.
+ * `item` là thứ đang hiển thị; `parent` có khi đang ở trang con của một mục.
+ */
 export function findActiveTrail(
   navigation: PortalNavigation,
   pathname: string,
-): { group?: NavGroup; item?: NavLink } {
-  for (const entry of navigation.main) {
-    if (entry.type === "link") {
-      if (isActiveHref(pathname, entry.href)) return { item: entry };
-      continue;
-    }
-    const item = entry.items.find((child) =>
-      isActiveHref(pathname, child.href),
+): { section?: NavSection; parent?: NavLink; item?: NavLink } {
+  const sectionOf = (link: NavLink) =>
+    navigation.sections.find(
+      (section) => section.label && section.items.includes(link),
     );
-    if (item) return { group: entry, item };
+  for (const link of allLinks(navigation)) {
+    if (isActiveHref(pathname, link.href))
+      return { section: sectionOf(link), item: link };
+    const page = link.subpages?.find((sub) => isActiveHref(pathname, sub.href));
+    if (page)
+      return {
+        section: sectionOf(link),
+        parent: link,
+        item: { label: page.label, icon: link.icon, href: page.href },
+      };
   }
-  const item = navigation.secondary.find((link) =>
-    isActiveHref(pathname, link.href),
-  );
-  return item ? { item } : {};
+  return {};
 }
 
 export function mobileTabs(navigation: PortalNavigation): NavLink[] {
-  const links = navigation.main.flatMap((entry: NavEntry) =>
-    entry.type === "link" ? [entry] : entry.items,
-  );
-  return [...links, ...navigation.secondary].filter(
-    (link) => link.mobile && link.href,
-  );
+  return allLinks(navigation).filter((link) => link.mobile && link.href);
 }

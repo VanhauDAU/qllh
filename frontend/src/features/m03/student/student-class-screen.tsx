@@ -19,6 +19,7 @@ import { BackButton } from "@/features/portals/shared/back-navigation";
 import { getViewer } from "@/features/portals/shared/viewer";
 import { formatDate } from "@/lib/format";
 import { StudentClassTabs } from "./student-class-tabs";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 /**
  * Chi tiết lớp của học viên — cùng mẫu với trang chi tiết lớp của giáo viên:
@@ -81,6 +82,8 @@ export async function StudentClassScreen({
 
   return (
     <div>
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["classes", "membership"]} />
       <BackButton
         fallbackHref="/hocvien/lop-hoc"
         fallbackLabel={t("navMyClasses")}

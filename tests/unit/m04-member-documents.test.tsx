@@ -208,6 +208,30 @@ describe("Tab Tài liệu của học viên", () => {
     ).toBeNull();
   });
 
+  it("dạng Thẻ: nhớ lựa chọn, có ảnh bìa YouTube và nút tải", () => {
+    window.localStorage.removeItem("qllh-student-docs-layout");
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Thẻ" }));
+    expect(window.localStorage.getItem("qllh-student-docs-layout")).toBe(
+      "grid",
+    );
+    const covers = [...document.querySelectorAll("li img")].map((img) =>
+      img.getAttribute("src"),
+    );
+    expect(covers).toContain(
+      "https://i.ytimg.com/vi/MYfINgAA4Ss/hqdefault.jpg",
+    );
+    expect(
+      screen.getByRole("link", { name: "Tải xuống audio Xin chào" }),
+    ).toBeTruthy();
+    cleanup();
+    show();
+    expect(
+      screen.getByRole("button", { name: "Thẻ" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    window.localStorage.removeItem("qllh-student-docs-layout");
+  });
+
   it("bấm vào dòng mở hộp xem trước", async () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: /Bai_01_Chao_hoi/ }));

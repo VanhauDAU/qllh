@@ -1,21 +1,11 @@
-import { getTranslations } from "next-intl/server";
-import { Brand } from "@/components/brand";
-import { Preferences } from "@/components/preferences";
-import { getTheme } from "@/lib/theme";
+import { AuthShell } from "@/components/auth-shell";
 
-/** Khung trang công khai M02: cùng header (giao diện + ngôn ngữ) với trang xác thực. */
-export async function PublicShell({ children }: { children: React.ReactNode }) {
-  const [t, theme] = await Promise.all([getTranslations(), getTheme()]);
+/** Khung trang công khai M02: cùng giao diện với trang đăng nhập, cột rộng. */
+export function PublicShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="auth-shell">
-      <header className="auth-header">
-        <div className="auth-header-inner">
-          <Brand label={t("brand")} />
-          <Preferences initialTheme={theme} />
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-3xl px-4 py-8">{children}</main>
-    </div>
+    <AuthShell wide bare>
+      {children}
+    </AuthShell>
   );
 }
 
@@ -30,16 +20,14 @@ export function PublicCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:p-6">
-      {title ? (
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+    <section className="entry-card">
+      {title || description ? (
+        <div className="auth-card-header">
+          {title ? <h1>{title}</h1> : null}
+          {description ? <p>{description}</p> : null}
+        </div>
       ) : null}
-      {description ? (
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      ) : null}
-      <div className={title || description ? "mt-5" : undefined}>
-        {children}
-      </div>
+      {children}
     </section>
   );
 }

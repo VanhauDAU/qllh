@@ -15,6 +15,7 @@ import {
 } from "@qllh/ui/components/dialog";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -99,6 +100,8 @@ export function AbsenceReviewList({
   const query = useApiQuery<Absence[]>(
     `/api/m03/absences${classId ? `?classId=${encodeURIComponent(classId)}` : ""}`,
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["absences"], () => query.refetch());
   const rows = query.data ?? null;
   const error = !rows && query.error ? errorText(query.error.code) : null;
   const load = () => query.refetch();
@@ -306,6 +309,8 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
   const [busy, setBusy] = useState(false);
   // Cache: quay lại danh sách khiếu nại hiện ngay rồi làm mới ngầm.
   const query = useApiQuery<Dispute[]>("/api/m03/disputes");
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["absences", "attendance"], () => query.refetch());
   const rows = query.data ?? null;
   const error = !rows && query.error ? errorText(query.error.code) : null;
   const load = () => query.refetch();

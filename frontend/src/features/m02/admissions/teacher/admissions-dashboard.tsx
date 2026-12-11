@@ -38,6 +38,7 @@ import {
   resolveAdmissionsTab,
   type AdmissionsTab,
 } from "./routes";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 type ClassOption = { value: string; label: string };
 
@@ -82,6 +83,8 @@ export async function AdmissionsDashboard({ query }: { query: SearchParams }) {
     }));
   return (
     <>
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["admissions"]} />
       <PageHeader
         title={t("navAdmissions")}
         description={t("m02AdmissionsPageDescription")}

@@ -16,15 +16,15 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
-import { HolidayBadge } from "./schedule-parts";
 import { HolidaysEditor, holidayLookup, type Holiday } from "./holidays-editor";
 import {
-  LessonKindBadge,
-  LessonStatusBadge,
+  LESSON_KIND_LABEL,
+  LESSON_STATUS_LABEL,
   useLessonTime,
   type TeacherLesson,
 } from "./schedule-parts";
@@ -87,6 +87,8 @@ export function TeacherScheduleScreen() {
     })}`,
     { keepPrevious: true },
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["schedule"], () => calendar.refetch());
   const data = calendar.data ?? null;
   const error = !data && calendar.error ? errorText(calendar.error.code) : null;
   const load = () => calendar.refetch();
@@ -161,22 +163,23 @@ export function TeacherScheduleScreen() {
             ? t("m03ScheduleOnline")
             : t("m03ScheduleNoLink")
           : row.location || t("m03ScheduleInPerson"),
+      showPlace: row.mode === "IN_PERSON" || !row.meetingUrl,
       cancelled: row.status === "CANCELLED",
       makeup: row.kind === "MAKEUP",
       draft: row.status === "DRAFT",
       onSelect: () => setSelected(row),
-      badge:
-        row.status !== "SCHEDULED" || row.kind !== "REGULAR" || holiday ? (
-          <>
-            {holiday ? <HolidayBadge name={holiday} /> : null}
-            {row.status !== "SCHEDULED" ? (
-              <LessonStatusBadge status={row.status} />
-            ) : null}
-            {row.kind !== "REGULAR" ? (
-              <LessonKindBadge kind={row.kind} />
-            ) : null}
-          </>
-        ) : undefined,
+      tags: [
+        row.status !== "SCHEDULED" ? t(LESSON_STATUS_LABEL[row.status]) : "",
+        row.kind !== "REGULAR" ? t(LESSON_KIND_LABEL[row.kind]) : "",
+      ].filter(Boolean),
+      warnings: holiday
+        ? [
+            {
+              text: t("m03ScheduleOnHoliday"),
+              title: t("m03ScheduleOnHolidayTitle", { name: holiday }),
+            },
+          ]
+        : undefined,
     };
   };
 
@@ -247,7 +250,7 @@ export function TeacherScheduleScreen() {
               { value: "", label: t("m03ScheduleAllStatuses") },
               ...STATUSES.map((value) => ({
                 value,
-                label: `${t(statusKey[value])} (${count((row) => row.status === value)})`,
+                label: `${t(LESSON_STATUS_LABEL[value])} (${count((row) => row.status === value)})`,
               })),
             ]}
           />
@@ -347,13 +350,6 @@ export function TeacherScheduleScreen() {
     </>
   );
 }
-
-const statusKey = {
-  DRAFT: "m03LessonDraft",
-  SCHEDULED: "m03LessonScheduled",
-  COMPLETED: "m03LessonCompleted",
-  CANCELLED: "m03LessonCancelled",
-} as const;
 
 export function FilterSelect({
   id,

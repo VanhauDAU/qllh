@@ -1,4 +1,5 @@
 import type { Locale } from "@qllh/domain";
+import { centerSettings } from "./center-settings";
 import { integrationMessages } from "./integrations";
 import { legalMessages } from "./legal";
 import { m02Accounts } from "./m02-accounts";
@@ -15,6 +16,7 @@ import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
+import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
 import { teacherHome } from "./teacher-home";
 
@@ -159,7 +161,11 @@ export const coreMessages = {
     // Login
     login: "Đăng nhập",
     loginTitle: "Đăng nhập",
-    loginDesc: "Dùng email được cấp, hệ thống tự đưa bạn vào đúng cổng.",
+    loginWelcome: "Chào mừng bạn đến với",
+    loginSlogan: "Học tiếng Trung vui mỗi ngày",
+    loginStudentNote:
+      "Tài khoản học viên do giáo viên cấp. Nếu chưa có tài khoản, bạn hãy liên hệ giáo viên của mình.",
+    passwordPlaceholder: "Nhập mật khẩu",
     email: "Email",
     emailPlaceholder: "ban@example.com",
     password: "Mật khẩu",
@@ -990,8 +996,11 @@ export const coreMessages = {
     // Login
     login: "Sign in",
     loginTitle: "Sign in",
-    loginDesc:
-      "Use your issued email; you'll land in the right portal automatically.",
+    loginWelcome: "Welcome to",
+    loginSlogan: "Enjoy learning Chinese every day",
+    loginStudentNote:
+      "Student accounts are created by your teacher. If you don't have one yet, please contact your teacher.",
+    passwordPlaceholder: "Enter your password",
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
@@ -1825,7 +1834,10 @@ export const coreMessages = {
     // Login
     login: "登录",
     loginTitle: "登录",
-    loginDesc: "使用分配给您的邮箱登录，系统会自动进入对应的门户。",
+    loginWelcome: "欢迎来到",
+    loginSlogan: "每天快乐学中文",
+    loginStudentNote: "学员账号由老师开通。如果还没有账号，请联系你的老师。",
+    passwordPlaceholder: "请输入密码",
     email: "邮箱",
     emailPlaceholder: "you@example.com",
     password: "密码",
@@ -2465,10 +2477,12 @@ function compose<L extends Locale>(locale: L) {
     ...m04Storage[locale],
     ...m04Library[locale],
     ...teacherHome[locale],
+    ...centerSettings[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
     ...integrationMessages[locale],
     ...legalMessages[locale],
+    ...realtimeMessages[locale],
   };
 }
 
@@ -2489,10 +2503,12 @@ export const messageParts = {
   m04Storage,
   m04Library,
   teacherHome,
+  centerSettings,
   studentPortal,
   mascot: mascotMessages,
   integrations: integrationMessages,
   legal: legalMessages,
+  realtime: realtimeMessages,
 } as const;
 
 export const messages = {

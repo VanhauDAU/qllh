@@ -1,22 +1,15 @@
 import {
   Award,
   BookOpen,
-  Building2,
   CalendarDays,
   CircleUserRound,
   ClipboardCheck,
   FilePen,
   FolderOpen,
-  Globe,
-  IdCard,
   LayoutDashboard,
-  Library,
   LifeBuoy,
-  MessageSquareHeart,
   NotebookPen,
-  PanelsTopLeft,
-  School,
-  Settings2,
+  Settings,
   UserRoundPlus,
   Users,
   UsersRound,
@@ -24,135 +17,94 @@ import {
 } from "lucide-react";
 import type { PortalNavigation } from "./types";
 
+/** Đường dẫn trang Cài đặt trung tâm của giáo viên. */
+export const TEACHER_SETTINGS_PATH = "/giaovien/cai-dat";
+
 /**
- * Lịch dạy, Học viên, Học phí dùng hằng ngày nên để phẳng; các nghiệp vụ
- * nhiều bước (đào tạo, tuyển sinh, học liệu, trang giới thiệu) mới nhóm lại.
+ * Menu chính chỉ còn việc hằng ngày, chia theo nhóm: Vận hành (lớp, học viên,
+ * điểm danh, tuyển sinh, học phí) và Giảng dạy (khóa học, nhật ký, học liệu).
+ * Thiết lập ít dùng (workspace, trang công khai, giới thiệu giáo viên) gom về
+ * Cài đặt trung tâm ở chân sidebar.
  */
 export const teacherNavigation: PortalNavigation = {
-  main: [
+  sections: [
     {
-      type: "link",
-      label: "navOverview",
-      icon: LayoutDashboard,
-      href: "/giaovien",
-      mobile: true,
-    },
-    {
-      type: "link",
-      label: "navSchedule",
-      icon: CalendarDays,
-      href: "/giaovien/lich-day",
-      mobile: true,
-    },
-    {
-      type: "group",
-      id: "training",
-      label: "navTraining",
-      icon: School,
+      id: "home",
       items: [
         {
-          type: "link",
-          label: "navCourses",
-          icon: BookOpen,
-          href: "/giaovien/khoa-hoc",
+          label: "navOverview",
+          icon: LayoutDashboard,
+          href: "/giaovien",
+          mobile: true,
         },
         {
-          type: "link",
+          label: "navSchedule",
+          icon: CalendarDays,
+          href: "/giaovien/lich-day",
+          mobile: true,
+        },
+      ],
+    },
+    {
+      id: "operations",
+      label: "navSectionOperations",
+      items: [
+        {
           label: "navClasses",
           icon: Users,
           href: "/giaovien/lop-hoc",
           mobile: true,
         },
         {
-          type: "link",
+          label: "navStudents",
+          icon: UsersRound,
+          href: "/giaovien/hoc-vien",
+          mobile: true,
+        },
+        {
           label: "navAttendance",
           icon: ClipboardCheck,
           href: "/giaovien/diem-danh",
         },
         {
-          type: "link",
-          label: "navJournal",
-          icon: NotebookPen,
-          href: "/giaovien/nhat-ky",
+          label: "navAdmissions",
+          icon: UserRoundPlus,
+          href: "/giaovien/tuyen-sinh",
         },
+        { label: "navTuition", icon: Wallet },
       ],
     },
     {
-      type: "link",
-      label: "navAdmissions",
-      icon: UserRoundPlus,
-      href: "/giaovien/tuyen-sinh",
-    },
-    {
-      type: "link",
-      label: "navStudents",
-      icon: UsersRound,
-      href: "/giaovien/hoc-vien",
-      mobile: true,
-    },
-    {
-      type: "group",
-      id: "learning",
-      label: "navLearning",
-      icon: Library,
+      id: "teaching",
+      label: "navSectionTeaching",
       items: [
+        { label: "navCourses", icon: BookOpen, href: "/giaovien/khoa-hoc" },
+        { label: "navJournal", icon: NotebookPen, href: "/giaovien/nhat-ky" },
         {
-          type: "link",
           label: "navDocuments",
           icon: FolderOpen,
           href: "/giaovien/tai-lieu",
         },
-        { type: "link", label: "navAssignments", icon: FilePen },
-        { type: "link", label: "navGrading", icon: Award },
-      ],
-    },
-    { type: "link", label: "navTuition", icon: Wallet },
-    {
-      type: "group",
-      id: "site",
-      label: "navSite",
-      icon: Globe,
-      items: [
-        { type: "link", label: "navWebsite", icon: PanelsTopLeft },
-        {
-          type: "link",
-          label: "navPublicProfile",
-          icon: IdCard,
-          href: "/giaovien/public-profile",
-        },
-        { type: "link", label: "navFeedback", icon: MessageSquareHeart },
-      ],
-    },
-    {
-      type: "group",
-      id: "workspace",
-      label: "navWorkspaces",
-      icon: Building2,
-      items: [
-        {
-          type: "link",
-          label: "navWorkspace",
-          icon: Settings2,
-          href: "/giaovien/workspace",
-        },
-        {
-          type: "link",
-          label: "navReferTeacher",
-          icon: UserRoundPlus,
-          href: "/giaovien/referrals",
-        },
+        { label: "navAssignments", icon: FilePen },
+        { label: "navGrading", icon: Award },
       ],
     },
   ],
-  secondary: [
+  footer: [
+    { label: "navSupport", icon: LifeBuoy, href: "/giaovien/support" },
     {
-      type: "link",
-      label: "navSupport",
-      icon: LifeBuoy,
-      href: "/giaovien/support",
+      label: "navCenterSettings",
+      icon: Settings,
+      href: TEACHER_SETTINGS_PATH,
+      subpages: [
+        { href: "/giaovien/workspace", label: "navWorkspace" },
+        { href: "/giaovien/public-profile", label: "navPublicProfile" },
+        { href: "/giaovien/referrals", label: "navReferTeacher" },
+      ],
     },
+  ],
+  account: [
     {
-      type: "link",
       label: "navAccount",
       icon: CircleUserRound,
       href: "/giaovien/account",

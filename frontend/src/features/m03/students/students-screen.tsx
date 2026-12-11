@@ -3,9 +3,12 @@ import { getTranslations } from "next-intl/server";
 import {
   ChevronLeft,
   ChevronRight,
+  CirclePause,
   Download,
+  GraduationCap,
   Inbox,
   UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 import { studentListQuery } from "@qllh/domain";
 import {
@@ -16,6 +19,7 @@ import {
   studentStats,
 } from "@qllh/services";
 import { buttonVariants } from "@qllh/ui/components/button";
+import { cn } from "@qllh/ui/lib/utils";
 import type { SearchParams } from "@/features/portals/admin/types";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { FilterBar } from "@/features/portals/shared/filter-bar";
@@ -27,20 +31,23 @@ import { feeText } from "@/features/m02/admissions/admission-badge";
 import { AddStudentsDialog } from "@/features/m02/admissions/teacher/add-students-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
 import { StudentsTable, type StudentRow } from "./students-table";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 const BASE = "/giaovien/hoc-vien";
 const STATUSES = ["ACTIVE", "PAUSED", "WITHDRAWN", "COMPLETED"] as const;
 
 /**
- * Trang Học viên của giáo viên: một trang, hai tab cùng kiểu (Danh sách,
- * Yêu cầu). Lọc qua URL như trang Tuyển sinh; thao tác nằm trong hộp thoại.
+ * Trang Học viên của giáo viên: bốn thẻ số liệu (mỗi thẻ là một bộ lọc nhanh),
+ * hai tab cùng kiểu (Danh sách, Yêu cầu) dùng chung FilterBar. Lọc qua URL như
+ * trang Tuyển sinh; thao tác nằm trong hộp thoại.
  */
 export async function StudentsScreen({ query }: { query: SearchParams }) {
   const t = await getTranslations();
   const { actor, locale } = await getViewer();
-  const [classes, requests] = await Promise.all([
+  const [classes, requests, stats] = await Promise.all([
     listAdmissionClasses(actor),
     listMembershipRequests(actor),
+    studentStats(actor),
   ]);
   const pending = requests.filter((row) => row.status === "PENDING").length;
   const tabs = [
@@ -57,13 +64,59 @@ export async function StudentsScreen({ query }: { query: SearchParams }) {
     value: row.id,
     label: `${row.code} · ${row.name}`,
   }));
+  const listStatus = tab === "danh-sach" ? query.status : undefined;
+  const statItems: StatItem[] = [
+    {
+      key: "people",
+      icon: UsersRound,
+      label: t("m03StudentsStatPeople"),
+      hint: t("m03StudentsStatPeopleHint", {
+        count: stats.membershipTotal,
+      }),
+      value: stats.students,
+      href: BASE,
+      active: tab === "danh-sach" && !listStatus,
+    },
+    {
+      key: "active",
+      icon: GraduationCap,
+      label: t("m03StudentsStatActive"),
+      hint: t("m03StudentsStatActiveHint"),
+      value: stats.memberships.ACTIVE ?? 0,
+      href: `${BASE}?status=ACTIVE`,
+      active: listStatus === "ACTIVE",
+    },
+    {
+      key: "paused",
+      icon: CirclePause,
+      label: t("m03StudentsStatPaused"),
+      hint: t("m03StudentsStatPausedHint"),
+      value: stats.memberships.PAUSED ?? 0,
+      href: `${BASE}?status=PAUSED`,
+      active: listStatus === "PAUSED",
+    },
+    {
+      key: "requests",
+      icon: Inbox,
+      label: t("m03StudentsStatRequests"),
+      hint: pending
+        ? t("m03StudentsStatRequestsHint")
+        : t("m03StudentsStatRequestsNone"),
+      value: pending,
+      href: `${BASE}?tab=yeu-cau`,
+      active: tab === "yeu-cau",
+      attention: pending > 0,
+    },
+  ];
   return (
     <>
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["membership"]} />
       <PageHeader
         title={t("m03StudentsTitle")}
         description={t("m03StudentsDescription")}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             <a
               href="/api/m03/students/export.csv"
               className={buttonVariants({ variant: "outline" })}
@@ -82,9 +135,10 @@ export async function StudentsScreen({ query }: { query: SearchParams }) {
                   feePolicy: row.feePolicy,
                 }))}
             />
-          </div>
+          </>
         }
       />
+      <StatCards items={statItems} />
       <SectionTabs
         tabs={tabs}
         active={tab}
@@ -100,6 +154,67 @@ export async function StudentsScreen({ query }: { query: SearchParams }) {
   );
 }
 
+type StatItem = {
+  key: string;
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  value: number;
+  href: string;
+  active: boolean;
+  attention?: boolean;
+};
+
+/**
+ * Bốn thẻ số liệu, mỗi thẻ là một bộ lọc nhanh. `<dl>` chỉ chứa
+ * `<div>`/`<dt>`/`<dd>`: liên kết nằm trong `<dt>` và phủ cả thẻ bằng ::after.
+ */
+function StatCards({ items }: { items: StatItem[] }) {
+  return (
+    <dl className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {items.map(
+        ({ key, icon: Icon, label, hint, value, href, active, attention }) => (
+          <div
+            key={key}
+            className={cn(
+              "relative flex items-start gap-3 rounded-2xl border bg-card p-4 shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/[0.03] has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
+              active &&
+                "border-primary/60 bg-primary/[0.06] ring-1 ring-primary/30",
+            )}
+          >
+            <span
+              className={cn(
+                "grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary",
+                attention &&
+                  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+              )}
+            >
+              <Icon aria-hidden className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <dt className="text-sm font-medium text-muted-foreground">
+                <Link
+                  href={href}
+                  aria-current={active ? "true" : undefined}
+                  className="outline-none after:absolute after:inset-0 after:rounded-2xl"
+                >
+                  {label}
+                </Link>
+              </dt>
+              <dd className="text-2xl leading-tight font-semibold tabular-nums">
+                {value}
+              </dd>
+              <dd className="mt-0.5 hidden truncate text-xs text-muted-foreground sm:block">
+                {hint}
+              </dd>
+            </div>
+          </div>
+        ),
+      )}
+    </dl>
+  );
+}
+
 async function ListTab({
   query,
   classes,
@@ -111,9 +226,8 @@ async function ListTab({
   const { actor, locale, timeZone } = await getViewer();
   const parsed = studentListQuery.safeParse(query);
   const filters = parsed.success ? parsed.data : studentListQuery.parse({});
-  const [list, stats, tags] = await Promise.all([
+  const [list, tags] = await Promise.all([
     listStudents(actor, filters),
-    studentStats(actor),
     listStudentTags(actor),
   ]);
   const filtered = Boolean(
@@ -137,6 +251,7 @@ async function ListTab({
       (m) => m.status !== "ACTIVE" && m.status !== "PAUSED",
     ).length,
     tags: item.tags.map((tag) => tag.label),
+    attendance: item.attendance,
   }));
   const keep = Object.fromEntries(
     Object.entries({
@@ -146,51 +261,8 @@ async function ListTab({
       tagId: filters.tagId,
     }).filter((entry): entry is [string, string] => Boolean(entry[1])),
   );
-  const statItems = [
-    { label: t("m03StudentsStatPeople"), value: stats.students },
-    {
-      label: t("m03StudentsStatActive"),
-      value: stats.memberships.ACTIVE ?? 0,
-      href: `${BASE}?status=ACTIVE`,
-    },
-    {
-      label: t("m03StudentsStatPaused"),
-      value: stats.memberships.PAUSED ?? 0,
-      href: `${BASE}?status=PAUSED`,
-    },
-  ];
   return (
     <div className="grid gap-4">
-      {/* `<dl>` chỉ được chứa `<div>`/`<dt>`/`<dd>`: liên kết nằm trong `<dt>`
-          và phủ kín thẻ bằng ::after để vẫn bấm được cả ô. */}
-      <dl className="grid grid-cols-3 gap-3">
-        {statItems.map((item) => (
-          <div
-            key={item.label}
-            className={
-              item.href
-                ? "relative rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-muted has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50"
-                : "rounded-xl border bg-card px-4 py-3"
-            }
-          >
-            <dt className="text-xs text-muted-foreground">
-              {item.href ? (
-                <Link
-                  href={item.href}
-                  className="outline-none after:absolute after:inset-0 after:rounded-xl"
-                >
-                  {item.label}
-                </Link>
-              ) : (
-                item.label
-              )}
-            </dt>
-            <dd className="text-2xl font-semibold tabular-nums">
-              {item.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
       <DataPanel>
         <FilterBar
           basePath={BASE}
@@ -244,7 +316,7 @@ async function ListTab({
           ]}
         />
         {rows.length ? (
-          <StudentsTable rows={rows} />
+          <StudentsTable rows={rows} locale={locale} />
         ) : (
           <EmptyState
             mascot={filtered ? "thinking" : "empty"}

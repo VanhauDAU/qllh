@@ -49,6 +49,7 @@ import {
 } from "../shared/home-widgets";
 import { TodayTimeline } from "../shared/today-timeline";
 import { getViewer, getViewerStudentActor } from "../shared/viewer";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -242,6 +243,8 @@ export async function StudentHome() {
 
   return (
     <div className="grid gap-4">
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["schedule", "attendance", "absences", "journal", "documents", "classes"]} />
       <HomeHero
         date={dayLabel.format(now)}
         greeting={t(greetingKey, { name: profile?.name ?? "" })}

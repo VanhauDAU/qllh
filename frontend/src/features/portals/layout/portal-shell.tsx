@@ -17,7 +17,7 @@ import {
 } from "@qllh/ui/components/sidebar";
 import { TooltipProvider } from "@qllh/ui/components/tooltip";
 import { cn } from "@qllh/ui/lib/utils";
-import type { PortalKey } from "../paths";
+import { portalPaths, type PortalKey } from "../paths";
 import { HeaderClock } from "./header-clock";
 import { LocaleSwitcher } from "./locale-switcher";
 import { NotificationBell } from "./notification-bell";
@@ -25,7 +25,8 @@ import { PageTitle } from "./page-title";
 import { PortalShellContext } from "./shell-context";
 import { PortalSidebar } from "./portal-sidebar";
 import { PortalTabBar } from "./portal-tab-bar";
-import { MascotSoundToggle } from "@/features/mascot";
+import { RealtimeProvider } from "@/features/realtime";
+import { SoundMenu } from "@/features/sound/sound-settings";
 import { ThemeSwitcher } from "./theme-switcher";
 import { UserMenu, type PortalUser } from "./user-menu";
 
@@ -57,7 +58,7 @@ export function PortalShell({
 }) {
   const t = useTranslations();
 
-  return (
+  const shell = (
     <PortalShellContext value={true}>
       <TooltipProvider delay={300}>
         <SidebarProvider
@@ -67,7 +68,11 @@ export function PortalShell({
           <a className="skip-link" href="#portal-content">
             {t("shellSkipToContent")}
           </a>
-          <PortalSidebar portal={portal} workspaceName={workspaceName} />
+          <PortalSidebar
+            portal={portal}
+            user={user}
+            workspaceName={workspaceName}
+          />
           <SidebarInset className="min-w-0 bg-transparent">
             <header className="sticky top-0 z-20 px-2 pt-2 md:pl-0">
               <div className="flex h-14 items-center gap-2 rounded-xl border bg-card/90 px-2 shadow-xs backdrop-blur md:px-3">
@@ -80,12 +85,18 @@ export function PortalShell({
                   {portal === "admin" ? null : <NotificationBell />}
                   <LocaleSwitcher />
                   <ThemeSwitcher initialTheme={initialTheme} />
-                  <MascotSoundToggle />
+                  <SoundMenu
+                    notifications={portal !== "admin"}
+                    settingsHref={`${portalPaths[portal]}/account?tab=sound`}
+                  />
+                  {/* Máy tính: tài khoản nằm ở thẻ cuối sidebar; điện thoại mới cần nút này. */}
                   <Separator
                     orientation="vertical"
-                    className="mx-1 my-4 hidden sm:block"
+                    className="mx-1 my-4 hidden sm:block md:hidden"
                   />
-                  <UserMenu portal={portal} user={user} />
+                  <div className="md:hidden">
+                    <UserMenu portal={portal} user={user} />
+                  </div>
                 </div>
               </div>
             </header>
@@ -110,4 +121,6 @@ export function PortalShell({
       </TooltipProvider>
     </PortalShellContext>
   );
+  // Realtime (ADR 0012): chỉ giáo viên/học viên có thông báo; Admin không có chuông.
+  return portal === "admin" ? shell : <RealtimeProvider>{shell}</RealtimeProvider>;
 }
