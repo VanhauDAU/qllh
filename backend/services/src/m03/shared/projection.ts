@@ -22,7 +22,6 @@ export type MemberLessonRow = {
   mode: LessonMode;
   location: string | null;
   hasMeetingLink: boolean;
-  plan: string | null;
   kind: LessonKind;
   status: LessonStatus;
   cancelReason: string | null;

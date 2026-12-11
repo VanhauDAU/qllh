@@ -7,13 +7,14 @@ import {
   ClipboardCheck,
   Clock,
   ExternalLink,
-  FileText,
   MapPin,
   MessageSquareHeart,
+  NotebookPen,
   Video,
   XCircle,
 } from "lucide-react";
 import { feedbackHref } from "@/features/m04/feedback/links";
+import { programHref } from "@/features/m04/program/links";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -241,15 +242,6 @@ export function LessonDetailDialog({
                   </span>
                 </p>
               ) : null}
-              {lesson.plan ? (
-                <section className="grid gap-1">
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
-                    <FileText aria-hidden className="size-3.5" />
-                    {t("m03SchedulePlan")}
-                  </h3>
-                  <p className="text-sm whitespace-pre-wrap">{lesson.plan}</p>
-                </section>
-              ) : null}
               <div className="grid gap-2">
                 <div className="grid grid-cols-2 gap-2">
                   {roomOpen ? (
@@ -290,6 +282,14 @@ export function LessonDetailDialog({
                   >
                     <MessageSquareHeart aria-hidden />
                     {t("navLessonFeedback")}
+                  </Link>
+                  {/* Q07: giáo án soạn ở tab Chương trình (một nơi duy nhất). */}
+                  <Link
+                    href={programHref(lesson.classId, lesson.id)}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <NotebookPen aria-hidden />
+                    {t("m04ProgramWritePlan")}
                   </Link>
                 </div>
                 {attendanceLesson && !attendanceOpen ? (

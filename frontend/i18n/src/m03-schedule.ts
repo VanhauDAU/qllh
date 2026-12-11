@@ -235,7 +235,6 @@ export const m03Schedule = {
     m03ScheduleScopeAll: "Mọi buổi sắp tới của chuỗi",
     m03ScheduleDate: "Ngày",
     m03ScheduleTitle: "Tiêu đề buổi",
-    m03SchedulePlan: "Nội dung dự kiến",
     m03ScheduleImpact:
       "Sẽ thay đổi {count} buổi; bỏ qua {skipped} buổi đã sửa riêng; {absences} báo vắng liên quan.",
     m03ScheduleReviewChanges: "Xem tác động",
@@ -562,7 +561,6 @@ export const m03Schedule = {
     m03ScheduleScopeAll: "All upcoming lessons in the series",
     m03ScheduleDate: "Date",
     m03ScheduleTitle: "Lesson title",
-    m03SchedulePlan: "Planned content",
     m03ScheduleImpact:
       "{count} lessons will change; {skipped} individually edited lessons skipped; {absences} related absence notices.",
     m03ScheduleReviewChanges: "Review impact",
@@ -859,7 +857,6 @@ export const m03Schedule = {
     m03ScheduleScopeAll: "该系列所有未来课次",
     m03ScheduleDate: "日期",
     m03ScheduleTitle: "课次标题",
-    m03SchedulePlan: "计划内容",
     m03ScheduleImpact:
       "将修改 {count} 节课；跳过 {skipped} 节单独修改过的课；涉及 {absences} 条请假。",
     m03ScheduleReviewChanges: "查看影响",

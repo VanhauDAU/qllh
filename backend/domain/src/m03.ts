@@ -141,7 +141,6 @@ export const currentAbsenceStatuses = ["PENDING", "APPROVED"] as const;
 
 export const M03_LIMITS = {
   lessonTitleMax: 150,
-  lessonPlanMax: 5000,
   lessonNoteMax: 5000,
   lessonMinMinutes: 15,
   lessonMaxMinutes: 12 * 60,

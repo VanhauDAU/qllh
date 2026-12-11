@@ -26,7 +26,7 @@ import {
 } from "@/features/m02/accounts/shared";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ClassFeedbackTab } from "@/features/m04/feedback/class-feedback-tab";
-import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
+import { ClassProgramTab } from "@/features/m04/program/class-program-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -248,10 +248,10 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
           readOnly={detail.status !== "ACTIVE" && detail.status !== "COMPLETED"}
         />
       )}
-      {active === "tai-lieu" && (
-        <ClassDocumentsTab
+      {active === "chuong-trinh" && (
+        <ClassProgramTab
           classId={classId}
-          readOnly={detail.status !== "ACTIVE"}
+          readOnly={detail.status === "ARCHIVED"}
         />
       )}
       {active === "cai-dat" && (

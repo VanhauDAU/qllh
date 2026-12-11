@@ -222,7 +222,6 @@ export function revisionSnapshot(row: LessonRow) {
     hasMeetingLink: row.meetingUrlCipher !== null,
     provider: row.meetingProvider,
     title: row.title,
-    planLength: row.plan?.length ?? 0,
   } as Prisma.InputJsonObject;
 }
 

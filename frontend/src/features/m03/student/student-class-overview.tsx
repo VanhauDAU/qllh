@@ -7,10 +7,10 @@ import {
   CalendarDays,
   ChevronRight,
   ClipboardCheck,
-  FileText,
   MapPin,
   MessageSquareText,
   MessageSquareHeart,
+  NotebookPen,
   UserRoundX,
   Video,
   type LucideIcon,
@@ -135,7 +135,11 @@ export function StudentClassOverview({
           },
         ]
       : []),
-    { tab: "tai-lieu", icon: FileText, label: t("m02ClassroomsTabMaterials") },
+    {
+      tab: "chuong-trinh",
+      icon: NotebookPen,
+      label: t("m02ClassroomsTabProgram"),
+    },
     {
       tab: "nhan-xet",
       icon: MessageSquareHeart,

@@ -297,7 +297,7 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
         path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-library.png`,
         fullPage: true,
       });
-    await page.goto(`/giaovien/lop-hoc/${classId}?tab=tai-lieu`);
+    await page.goto(`/giaovien/lop-hoc/${classId}?tab=chuong-trinh`);
     await expect(page.getByRole("link", { name: sharedName })).toBeVisible();
     await audit(page);
     await page.screenshot({

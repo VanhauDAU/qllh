@@ -5,10 +5,10 @@ import { useTranslations } from "next-intl";
 import {
   CalendarDays,
   ClipboardCheck,
-  FileText,
   LayoutDashboard,
   MessageSquareText,
   MessageSquareHeart,
+  NotebookPen,
   UserRoundX,
 } from "lucide-react";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
@@ -19,7 +19,7 @@ import {
 import { MemberScheduleSection } from "../schedule/member-schedule-section";
 import { MemberRequestsSection } from "../students/member-requests-section";
 import { StudentFeedbackTab } from "@/features/m04/feedback/student-feedback-tab";
-import { StudentDocumentsTab } from "@/features/m04/library/student-documents-tab";
+import { StudentProgramTab } from "@/features/m04/program/student-program-tab";
 import { StudentClassOverview } from "./student-class-overview";
 
 const TABS = [
@@ -36,13 +36,20 @@ const TABS = [
     icon: MessageSquareHeart,
     label: "m02ClassroomsTabFeedback",
   },
-  { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
+  // ADR 0013 (Q09): tab Tài liệu gộp vào Chương trình; `?tab=tai-lieu` cũ chuyển sang đây.
+  { id: "chuong-trinh", icon: NotebookPen, label: "m02ClassroomsTabProgram" },
   {
     id: "yeu-cau",
     icon: MessageSquareText,
     label: "m03StudentClassTabRequests",
   },
 ] as const;
+
+/** Tab cũ còn trong link/thông báo đã gửi → tab mới (ADR 0013). */
+const LEGACY_TABS: Record<string, string> = {
+  "nhat-ky": "nhan-xet",
+  "tai-lieu": "chuong-trinh",
+};
 
 /**
  * Tab lớp học của học viên. Tab (`?tab=`) đọc từ URL phía client: đổi tab tức
@@ -61,8 +68,8 @@ export function StudentClassTabs({
   const t = useTranslations();
   const tabs = TABS.map((item) => ({ ...item, label: t(item.label) }));
   const raw = useSearchParams().get("tab") ?? undefined;
-  // ADR 0013: link cũ `?tab=nhat-ky` mở tab Nhận xét.
-  const active = pickTab(tabs, raw === "nhat-ky" ? "nhan-xet" : raw);
+  // ADR 0013: link cũ `?tab=nhat-ky` mở tab Nhận xét, `?tab=tai-lieu` mở Chương trình.
+  const active = pickTab(tabs, (raw && LEGACY_TABS[raw]) || raw);
   const props = { classId, membershipId };
   return (
     <>
@@ -86,8 +93,8 @@ export function StudentClassTabs({
       {active === "nhan-xet" && (
         <StudentFeedbackTab membershipId={membershipId} />
       )}
-      {active === "tai-lieu" && (
-        <StudentDocumentsTab membershipId={membershipId} />
+      {active === "chuong-trinh" && (
+        <StudentProgramTab membershipId={membershipId} />
       )}
     </>
   );
