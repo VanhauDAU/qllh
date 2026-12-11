@@ -429,20 +429,20 @@ export function MemberDocumentsList({
       </a>
     ) : null;
 
-  // Cột của dạng Danh sách (từ md): Tên · Loại · (Buổi học) · Ngày chia sẻ ·
+  // Cột của dạng Danh sách (khung từ @2xl): Tên · Loại · (Buổi học) · Ngày chia sẻ ·
   // Dung lượng · Xem. Cột Buổi học chỉ có ở mục "Tất cả" (ở mục một buổi thì
   // đã biết buổi). Điện thoại xếp dọc trong ô Tên.
   const withWhere = !selected;
   const cols = withWhere
-    ? "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem] lg:grid-cols-[minmax(12rem,2fr)_7rem_minmax(0,1fr)_6.5rem_4.5rem_4.5rem]"
-    : "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem]";
+    ? "@2xl:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem] @3xl:grid-cols-[minmax(12rem,2fr)_7rem_minmax(0,1fr)_6.5rem_4.5rem_4.5rem]"
+    : "@2xl:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem]";
   const listHeader = (
-    <div className="hidden items-center gap-1 border-b bg-muted/40 pr-2 text-xs font-medium text-muted-foreground md:flex">
+    <div className="hidden items-center gap-1 border-b bg-muted/40 pr-2 text-xs font-medium text-muted-foreground @2xl:flex">
       <div className={cn("grid min-w-0 flex-1 gap-3 py-2 pl-4", cols)}>
         <span>{t("m04LibraryColumnName")}</span>
         <span>{t("m04StudentDocsColumnType")}</span>
         {withWhere ? (
-          <span className="hidden lg:block">
+          <span className="hidden @3xl:block">
             {t("m04StudentDocsColumnLesson")}
           </span>
         ) : null}
@@ -501,7 +501,7 @@ export function MemberDocumentsList({
                   </span>
                 ) : null}
               </span>
-              <span className="truncate text-xs text-muted-foreground md:hidden">
+              <span className="truncate text-xs text-muted-foreground @2xl:hidden">
                 {mobileMeta}
               </span>
               {item.description ? (
@@ -518,12 +518,12 @@ export function MemberDocumentsList({
               ) : null}
             </span>
           </span>
-          <span className="hidden truncate text-sm md:block">
+          <span className="hidden truncate text-sm @2xl:block">
             {kindLabel(item)}
           </span>
           {withWhere ? (
             <span
-              className="hidden truncate text-sm text-muted-foreground lg:block"
+              className="hidden truncate text-sm text-muted-foreground @3xl:block"
               title={where ?? undefined}
             >
               {where}
@@ -532,19 +532,19 @@ export function MemberDocumentsList({
               ) : null}
             </span>
           ) : null}
-          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+          <span className="hidden text-sm text-muted-foreground tabular-nums @2xl:block">
             {formatDate(item.sharedAt, locale)}
           </span>
-          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+          <span className="hidden text-sm text-muted-foreground tabular-nums @2xl:block">
             {sizeOf(item) ?? "—"}
           </span>
-          <span className="hidden w-fit items-center gap-1 justify-self-end rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground md:inline-flex">
+          <span className="hidden w-fit items-center gap-1 justify-self-end rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground @2xl:inline-flex">
             {external ? (
               <ExternalLink aria-hidden className="size-4" />
             ) : (
               <Eye aria-hidden className="size-4" />
             )}
-            <span className="sr-only xl:not-sr-only">
+            <span className="sr-only @3xl:not-sr-only">
               {external ? t("m04StudentDocsOpen") : t("m04StudentDocsView")}
             </span>
           </span>
@@ -816,7 +816,9 @@ export function MemberDocumentsList({
             {visible.map(card)}
           </ul>
         ) : (
-          <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+          // Cột chia theo bề rộng khung (container query), không theo màn
+          // hình: danh sách có thể nằm trong một cột hẹp (tab Chương trình).
+          <div className="@container relative overflow-hidden rounded-xl border bg-card shadow-xs">
             {listHeader}
             <ul className="divide-y">{visible.map(row)}</ul>
           </div>

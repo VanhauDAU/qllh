@@ -1,8 +1,13 @@
 "use client";
 
-import { useCallback, type ComponentProps, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { useLinkStatus } from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { LoaderCircle } from "lucide-react";
 
 /** `?tab=…` (hoặc `?` = tab đầu) tính theo trang đang mở; đường dẫn khác giữ nguyên. */
@@ -27,6 +32,24 @@ export function useQueryNavigate() {
     },
     [pathname],
   );
+}
+
+/**
+ * `?tab=` cũ (link/thông báo đã gửi trước khi đổi tên tab) → thay URL bằng tab
+ * mới, giữ các tham số khác (`buoi`, `hv`…). Dùng `replaceState` để nút Quay
+ * lại không về link cũ. Màn hình vẫn tự ánh xạ tab cũ khi render lần đầu.
+ */
+export function useReplaceLegacyTab(legacy: Record<string, string>) {
+  const searchParams = useSearchParams();
+  const navigate = useQueryNavigate();
+  const raw = searchParams.get("tab");
+  const next = raw ? legacy[raw] : undefined;
+  useEffect(() => {
+    if (!next) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("tab", next);
+    navigate(`?${params}`, { replace: true });
+  }, [navigate, next, searchParams]);
 }
 
 /**

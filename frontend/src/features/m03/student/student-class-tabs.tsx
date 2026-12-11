@@ -1,6 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { useReplaceLegacyTab } from "@/features/portals/shared/query-link";
 import { useTranslations } from "next-intl";
 import {
   CalendarDays,
@@ -70,6 +71,7 @@ export function StudentClassTabs({
   const raw = useSearchParams().get("tab") ?? undefined;
   // ADR 0013: link cũ `?tab=nhat-ky` mở tab Nhận xét, `?tab=tai-lieu` mở Chương trình.
   const active = pickTab(tabs, (raw && LEGACY_TABS[raw]) || raw);
+  useReplaceLegacyTab(LEGACY_TABS);
   const props = { classId, membershipId };
   return (
     <>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReplaceLegacyTab } from "@/features/portals/shared/query-link";
 import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -74,6 +75,8 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab") ?? undefined;
   const tab = (rawTab && LEGACY_CLASS_TABS[rawTab]) || rawTab;
+  // Q09 (ADR 0013): `?tab=tai-lieu`, `?tab=nhat-ky` → đổi luôn URL sang tab mới.
+  useReplaceLegacyTab(LEGACY_CLASS_TABS);
   const section = searchParams.get("muc") ?? undefined;
   const [confirm, setConfirm] = useState<LifecycleAction | null>(null);
   const [preview, setPreview] = useState<CompletionPreview | null>(null);
