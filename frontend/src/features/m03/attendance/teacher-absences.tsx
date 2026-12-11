@@ -85,6 +85,7 @@ export function AbsenceReviewList({
   const [decision, setDecision] = useState<"APPROVED" | "REJECTED">("APPROVED");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
   // Cache: quay lại danh sách báo vắng hiện ngay rồi làm mới ngầm.
   const query = useApiQuery<Absence[]>(
     `/api/m03/absences${classId ? `?classId=${encodeURIComponent(classId)}` : ""}`,
@@ -141,8 +142,12 @@ export function AbsenceReviewList({
       />
     );
   if (!rows) return <MascotLoader active layout="block" />;
+  // Chờ duyệt, cộng báo vắng đã xử lý nhưng buổi vừa đổi giờ — chỉ khi buổi
+  // chưa bắt đầu (sau đó không đổi quyết định được nữa, thiết kế M03 8.6).
   const pending = rows.filter(
-    (r) => r.status === "PENDING" || r.needsReconfirm,
+    (r) =>
+      r.status === "PENDING" ||
+      (r.needsReconfirm && new Date(r.lesson.startsAt).getTime() > now),
   );
   const needReason =
     !!selected && (decision === "REJECTED" || selected.status !== "PENDING");
@@ -179,28 +184,36 @@ export function AbsenceReviewList({
                 {r.reason && <Quote>{r.reason}</Quote>}
                 {r.needsReconfirm && (
                   <p className="text-xs text-amber-700 dark:text-amber-300">
-                    {t("m03AttendanceReconfirm")}
+                    {t(
+                      r.status === "APPROVED"
+                        ? "m03AttendanceReconfirmApproved"
+                        : "m03AttendanceReconfirmTeacher",
+                    )}
                   </p>
                 )}
               </Person>
               <div className="flex shrink-0 gap-2 sm:pt-0.5">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={busy === r.id}
-                  onClick={() => open(r, "REJECTED")}
-                >
-                  <X aria-hidden />
-                  {t("m03AttendanceReject")}
-                </Button>
-                <Button
-                  size="sm"
-                  disabled={busy === r.id}
-                  onClick={() => open(r, "APPROVED")}
-                >
-                  <Check aria-hidden />
-                  {t("m03AttendanceApprove")}
-                </Button>
+                {r.status !== "REJECTED" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy === r.id}
+                    onClick={() => open(r, "REJECTED")}
+                  >
+                    <X aria-hidden />
+                    {t("m03AttendanceReject")}
+                  </Button>
+                )}
+                {r.status !== "APPROVED" && (
+                  <Button
+                    size="sm"
+                    disabled={busy === r.id}
+                    onClick={() => open(r, "APPROVED")}
+                  >
+                    <Check aria-hidden />
+                    {t("m03AttendanceApprove")}
+                  </Button>
+                )}
               </div>
             </li>
           ))}

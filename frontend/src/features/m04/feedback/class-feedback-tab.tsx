@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   CalendarDays,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
   Send,
 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   feedbackSendable,
   feedbackState,
@@ -27,12 +26,6 @@ import {
   AlertDialogTitle,
 } from "@qllh/ui/components/alert-dialog";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@qllh/ui/components/dropdown-menu";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
@@ -56,8 +49,10 @@ import {
 } from "./feedback-panels";
 import { programHref } from "../program/links";
 import { feedbackHref } from "./links";
+import { LessonPicker } from "./lesson-picker";
 import { FeedbackStateBadge, STATE_DOT } from "./rating";
-import { initials, StudentFeedbackEditor } from "./student-feedback-editor";
+import { StudentFeedbackEditor } from "./student-feedback-editor";
+import { BlobAvatar } from "@/components/blob-avatar";
 import type { ClassFeedbackSummary, FeedbackBoard } from "./types";
 import { useFeedbackDrafts } from "./use-feedback-drafts";
 
@@ -475,145 +470,6 @@ function SentProgress({ sent, total }: { sent: number; total: number }) {
   );
 }
 
-/** ‹ Buổi ▾ › — chấm màu cho biết buổi đã gửi đủ / còn dở / chưa nhận xét. */
-function LessonPicker({
-  classId,
-  matrix,
-  lesson,
-  summary,
-}: {
-  classId: string;
-  matrix: GridMatrix;
-  lesson: GridLesson;
-  summary: ClassFeedbackSummary | null;
-}) {
-  const t = useTranslations();
-  const format = useFormatter();
-  const navigate = useQueryNavigate();
-  const lessons = matrix.lessons;
-  const position = lessons.findIndex((item) => item.id === lesson.id);
-  const byLesson = new Map(summary?.lessons.map((row) => [row.lessonId, row]));
-  const status = (item: GridLesson, i: number) => {
-    if (item.state === "cancelled") return "cancelled" as const;
-    if (item.state === "upcoming") return "upcoming" as const;
-    const eligible = matrix.rows.filter((row) => row.cells[i]?.eligible).length;
-    const row = byLesson.get(item.id);
-    if (row && eligible && row.sent >= eligible && !row.sendable)
-      return "done" as const;
-    if (row && (row.rated || row.sent)) return "pending" as const;
-    return "none" as const;
-  };
-  const DOT = {
-    done: "bg-emerald-500",
-    pending: "bg-amber-500",
-    none: "border border-muted-foreground/50",
-    upcoming: "bg-muted-foreground/20",
-    cancelled: "bg-muted-foreground/20",
-  } as const;
-  const LABEL = {
-    done: "m04FbDotDone",
-    pending: "m04FbDotPending",
-    none: "m04FbDotNone",
-    upcoming: "m04FbDotUpcoming",
-    cancelled: "m04FbDotCancelled",
-  } as const;
-  const date = (iso: string) =>
-    format.dateTime(new Date(iso), {
-      weekday: "short",
-      day: "numeric",
-      month: "numeric",
-    });
-  const go = (target: GridLesson | undefined) => {
-    if (target && target.state === "open")
-      navigate(feedbackHref(classId, target.id), { replace: true });
-  };
-  const openBefore = lessons
-    .slice(0, position)
-    .reverse()
-    .find((item) => item.state === "open");
-  const openAfter = lessons
-    .slice(position + 1)
-    .find((item) => item.state === "open");
-  const current = status(lesson, position);
-  return (
-    <div className="flex min-w-0 items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        aria-label={t("m04FbPrevLesson")}
-        disabled={!openBefore}
-        onClick={() => go(openBefore)}
-      >
-        <ChevronLeft aria-hidden />
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label={t("m04FbLessonPicker")}
-              className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-            />
-          }
-        >
-          <span
-            aria-hidden
-            className={cn("size-2.5 shrink-0 rounded-full", DOT[current])}
-          />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">
-              {lesson.code}
-              {lesson.title ? ` · ${lesson.title}` : ""}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {date(lesson.startsAt)}
-            </span>
-          </span>
-          <ChevronDown
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-          />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="max-h-80 w-72">
-          {lessons
-            .map((item, i) => ({ item, i, s: status(item, i) }))
-            .reverse()
-            .map(({ item, s }) => (
-              <DropdownMenuItem
-                key={item.id}
-                disabled={item.state !== "open"}
-                onClick={() => go(item)}
-                className={cn(
-                  "min-h-10 gap-2",
-                  item.id === lesson.id && "bg-muted",
-                )}
-              >
-                <span
-                  aria-hidden
-                  className={cn("size-2.5 shrink-0 rounded-full", DOT[s])}
-                />
-                <span className="w-12 shrink-0 font-medium">{item.code}</span>
-                <span className="flex-1 truncate text-muted-foreground">
-                  {date(item.startsAt)}
-                </span>
-                <span className="sr-only">{t(LABEL[s])}</span>
-              </DropdownMenuItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button
-        variant="ghost"
-        size="icon-lg"
-        aria-label={t("m04FbNextLesson")}
-        disabled={!openAfter}
-        onClick={() => go(openAfter)}
-      >
-        <ChevronRight aria-hidden />
-      </Button>
-    </div>
-  );
-}
-
 /**
  * Danh sách học viên. Máy tính: cột dọc (phím ↑/↓). Điện thoại/máy tính bảng:
  * dải chip cuộn ngang, chạm để chọn.
@@ -687,8 +543,8 @@ function StudentNav({
                 active ? "border-primary bg-primary/10" : "bg-card",
               )}
             >
-              <span className="relative grid size-8 place-items-center rounded-full bg-muted text-xs font-semibold">
-                {initials(student.studentName)}
+              <span className="relative grid size-8 place-items-center">
+                <BlobAvatar seed={student.studentName} className="size-8" />
                 <span
                   aria-hidden
                   className={cn(
@@ -753,9 +609,10 @@ function StudentNav({
                   onClick={() => onSelect(student.membershipId)}
                   className={cn(item(active), "w-full px-2 py-1.5")}
                 >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold">
-                    {initials(student.studentName)}
-                  </span>
+                  <BlobAvatar
+                    seed={student.studentName}
+                    className="size-8 shrink-0"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">
                       {student.studentName}

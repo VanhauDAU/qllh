@@ -32,6 +32,7 @@ import {
 import { Popover, PopoverContent } from "@qllh/ui/components/popover";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { EmptyState } from "@/features/portals/shared/data-panel";
@@ -521,12 +522,10 @@ function Grid({
                     className="sticky left-0 z-10 bg-card p-3 text-left font-normal"
                   >
                     <div className="flex items-center gap-2.5">
-                      <span
-                        aria-hidden
-                        className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-                      >
-                        {initials(row.studentName)}
-                      </span>
+                      <BlobAvatar
+                        seed={row.studentName}
+                        className="size-8 shrink-0"
+                      />
                       <div className="min-w-0">
                         <Link
                           href={`/giaovien/hoc-vien/${encodeURIComponent(row.studentId)}`}
@@ -764,14 +763,6 @@ function Grid({
     </div>
   );
 }
-
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 
 function ColumnHeader({
   lesson,

@@ -23,6 +23,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Popover, PopoverContent } from "@qllh/ui/components/popover";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { AttendanceCellEditor } from "@/features/m03/attendance/grid/attendance-cell-editor";
 import {
   effectiveMark,
@@ -43,14 +44,6 @@ import type { SaveStatus } from "./use-feedback-drafts";
 import type { BoardStudent, FeedbackContent } from "./types";
 
 type Editing = ReturnType<typeof useAttendanceEditing>;
-
-export const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 
 /**
  * Khung nhận xét một học viên: điểm danh (bộ xử lý dùng chung với tab Điểm
@@ -86,12 +79,7 @@ export function StudentFeedbackEditor({
   return (
     <article className="overflow-hidden rounded-xl border bg-card shadow-xs">
       <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
-        >
-          {initials(student.studentName)}
-        </span>
+        <BlobAvatar seed={student.studentName} className="size-10 shrink-0" />
         {/* Màn hẹp: giữ tên đủ chỗ, chỉ báo lưu/trạng thái xuống hàng dưới. */}
         <div className="min-w-40 flex-1">
           <h2 className="truncate text-base font-semibold">

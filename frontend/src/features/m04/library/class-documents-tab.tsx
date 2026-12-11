@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowRightLeft,
   CalendarDays,
+  Download,
   Eye,
   FolderOpen,
   MoreHorizontal,
@@ -22,6 +23,15 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { Skeleton } from "@qllh/ui/components/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@qllh/ui/components/table";
+import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotNotice } from "@/features/mascot";
 import { useErrorText } from "@/lib/api-client";
@@ -80,8 +90,9 @@ type ClassShare = {
 };
 
 /**
- * Tab Tài liệu của lớp (thiết kế 12.3): tài liệu đang chia sẻ cho lớp, phiên
- * bản nào, buổi nào dùng; "Thêm từ kho" mở hộp chọn rồi hộp chia sẻ với lớp
+ * Tab Tài liệu của lớp (thiết kế 12.3): bảng chia cột — tài liệu, buổi dùng,
+ * phiên bản, quyền học viên, ngày chia sẻ, trạng thái (màn hẹp gộp vào cột
+ * tài liệu); "Thêm từ kho" mở hộp chọn rồi hộp chia sẻ với lớp
  * chọn sẵn. Bản cũ hơn bản hiện tại có nhắc "Đổi sang phiên bản mới".
  */
 export function ClassDocumentsTab({
@@ -164,125 +175,215 @@ export function ClassDocumentsTab({
           <Skeleton className="h-16" />
         </div>
       ) : rows.length ? (
-        <ul className="divide-y" aria-busy={list.isFetching}>
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex flex-wrap items-start gap-3 px-4 py-3"
-            >
-              <FormatTile group={row.version.group} />
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={documentHref(row.documentId)}
-                    className="truncate font-medium hover:underline"
-                  >
-                    {row.title || row.documentName}
-                  </Link>
-                  <ShareStateBadge state={row.state} />
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    versionLine(row.version),
-                    row.allowDownload
-                      ? t("m04LibraryShareCanDownload")
-                      : t("m04LibraryShareViewOnly"),
-                    t("m04LibraryStudentSharedOn", {
-                      date: formatDate(row.startsAt, locale),
-                    }),
-                  ].join(" · ")}
-                </p>
-                {row.lessons.length ? (
-                  <p className="mt-1.5 flex flex-wrap gap-1.5">
-                    {row.lessons.map((lesson) => (
-                      <span
-                        key={lesson.id}
-                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
-                      >
-                        <CalendarDays aria-hidden className="size-3" />
-                        {lesson.lessonTitle || lesson.lessonCode} ·{" "}
-                        {formatDate(lesson.lessonStartsAt, locale)}
+        <Table aria-busy={list.isFetching}>
+          <TableHeader>
+            <TableRow className="bg-muted/30 hover:bg-muted/30">
+              <TableHead className="pl-4">
+                {t("m04LibraryClassColDocument")}
+              </TableHead>
+              <TableHead className="hidden md:table-cell">
+                {t("m04StudentDocsColumnLesson")}
+              </TableHead>
+              <TableHead className="hidden lg:table-cell">
+                {t("m04LibraryClassColVersion")}
+              </TableHead>
+              <TableHead className="hidden lg:table-cell">
+                {t("m04LibraryClassColAccess")}
+              </TableHead>
+              <TableHead className="hidden xl:table-cell">
+                {t("m04StudentDocsColumnShared")}
+              </TableHead>
+              <TableHead className="hidden md:table-cell">
+                {t("m04LibraryClassColStatus")}
+              </TableHead>
+              <TableHead className="w-12 pr-4">
+                <span className="sr-only">{t("m04LibraryColumnActions")}</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => {
+              const name = row.title || row.documentName;
+              const canSwitch =
+                row.outdated &&
+                !!row.currentNumber &&
+                !!row.currentVersionId &&
+                !readOnly;
+              const lessons = row.lessons.length ? (
+                <span className="flex flex-wrap gap-1.5">
+                  {row.lessons.map((lesson) => (
+                    <span
+                      key={lesson.id}
+                      title={formatDate(lesson.lessonStartsAt, locale)}
+                      className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs"
+                    >
+                      <CalendarDays aria-hidden className="size-3 shrink-0" />
+                      <span className="truncate">
+                        {lesson.lessonTitle || lesson.lessonCode}
                       </span>
-                    ))}
-                  </p>
-                ) : null}
-                {row.outdated &&
-                row.currentNumber &&
-                row.currentVersionId &&
-                !readOnly ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                    <span className="flex-1">
-                      {t("m04LibraryShareOutdated", {
-                        number: row.currentNumber,
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        · {formatDate(lesson.lessonStartsAt, locale)}
+                      </span>
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  {t("m04LibraryClassWholeClass")}
+                </span>
+              );
+              return (
+                <TableRow
+                  key={row.id}
+                  className={cn(
+                    "align-top",
+                    (row.state === "REVOKED" || row.state === "EXPIRED") &&
+                      "opacity-60",
+                  )}
+                >
+                  {/* Màn hẹp: các cột phụ gộp vào ô này. */}
+                  <TableCell className="max-w-0 py-3 pl-4 whitespace-normal md:max-w-none">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <FormatTile group={row.version.group} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <Link
+                          href={documentHref(row.documentId)}
+                          className="line-clamp-2 font-medium break-words hover:text-primary hover:underline"
+                        >
+                          {name}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          {versionLine(row.version, { number: false })}
+                          <span className="lg:hidden">
+                            {" · "}
+                            {t("m04LibraryVersionNumber", {
+                              number: row.version.number,
+                            })}
+                            {" · "}
+                            {row.allowDownload
+                              ? t("m04LibraryShareCanDownload")
+                              : t("m04LibraryShareViewOnly")}
+                          </span>
+                        </p>
+                        <div className="space-y-1.5 md:hidden">
+                          <ShareStateBadge state={row.state} />
+                          {lessons}
+                        </div>
+                        {canSwitch ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDialog({
+                                kind: "switch",
+                                share: editable(row),
+                                versionId: row.currentVersionId!,
+                              })
+                            }
+                            className="inline-flex min-h-8 items-center gap-1.5 rounded-md bg-amber-50 px-2 text-xs font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-ring dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70"
+                          >
+                            <ArrowRightLeft aria-hidden className="size-3.5" />
+                            {t("m04LibraryClassSwitchTo", {
+                              number: row.currentNumber!,
+                            })}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="hidden max-w-64 py-3 whitespace-normal md:table-cell">
+                    {lessons}
+                  </TableCell>
+                  <TableCell className="hidden py-3 lg:table-cell">
+                    <span className="tabular-nums">
+                      {t("m04LibraryVersionNumber", {
+                        number: row.version.number,
                       })}
                     </span>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="min-h-9 bg-background"
-                      onClick={() =>
-                        setDialog({
-                          kind: "switch",
-                          share: editable(row),
-                          versionId: row.currentVersionId!,
-                        })
-                      }
-                    >
-                      <ArrowRightLeft aria-hidden />
-                      {t("m04LibraryShareSwitch")}
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  aria-label={t("m04LibraryDocumentActions", {
-                    name: row.title || row.documentName,
-                  })}
-                  render={
-                    <Button variant="ghost" size="icon" className="size-10" />
-                  }
-                >
-                  <MoreHorizontal />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem
-                    onClick={() =>
-                      preview.open(row.title || row.documentName, row.version)
-                    }
-                  >
-                    <Eye />
-                    {t("m04LibraryPreview")}
-                  </DropdownMenuItem>
-                  {!readOnly &&
-                  row.state !== "REVOKED" &&
-                  row.state !== "EXPIRED" ? (
-                    <>
-                      <DropdownMenuItem
-                        onClick={() =>
-                          setDialog({ kind: "edit", share: editable(row) })
+                    {row.outdated && row.currentNumber ? (
+                      <span className="mt-1 block text-xs text-amber-700 dark:text-amber-300">
+                        {t("m04LibraryClassNewer", {
+                          number: row.currentNumber,
+                        })}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="hidden py-3 lg:table-cell">
+                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                      {row.allowDownload ? (
+                        <Download aria-hidden className="size-3.5" />
+                      ) : (
+                        <Eye aria-hidden className="size-3.5" />
+                      )}
+                      {row.allowDownload
+                        ? t("m04LibraryShareCanDownload")
+                        : t("m04LibraryShareViewOnly")}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden py-3 text-muted-foreground tabular-nums xl:table-cell">
+                    {formatDate(row.startsAt, locale)}
+                  </TableCell>
+                  <TableCell className="hidden py-3 md:table-cell">
+                    <ShareStateBadge state={row.state} />
+                  </TableCell>
+                  <TableCell className="py-2 pr-4 text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        aria-label={t("m04LibraryDocumentActions", { name })}
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-10"
+                          />
                         }
                       >
-                        <Pencil />
-                        {t("m04LibraryShareEdit")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() =>
-                          setDialog({ kind: "revoke", share: editable(row) })
-                        }
-                      >
-                        <Undo2 />
-                        {t("m04LibraryShareRevoke")}
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </li>
-          ))}
-        </ul>
+                        <MoreHorizontal />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuItem
+                          onClick={() => preview.open(name, row.version)}
+                        >
+                          <Eye />
+                          {t("m04LibraryPreview")}
+                        </DropdownMenuItem>
+                        {!readOnly &&
+                        row.state !== "REVOKED" &&
+                        row.state !== "EXPIRED" ? (
+                          <>
+                            <DropdownMenuItem
+                              onClick={() =>
+                                setDialog({
+                                  kind: "edit",
+                                  share: editable(row),
+                                })
+                              }
+                            >
+                              <Pencil />
+                              {t("m04LibraryShareEdit")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() =>
+                                setDialog({
+                                  kind: "revoke",
+                                  share: editable(row),
+                                })
+                              }
+                            >
+                              <Undo2 />
+                              {t("m04LibraryShareRevoke")}
+                            </DropdownMenuItem>
+                          </>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       ) : (
         <div className="p-4">
           <MascotNotice
