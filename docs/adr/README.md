@@ -12,3 +12,4 @@
 | [0008](0008-google-meet-integration.md)         | Google Meet giai đoạn 1: kết nối Google theo workspace                     |
 | [0009](0009-student-account-provisioning.md)    | Giáo viên cấp tài khoản học viên (mật khẩu tạm), duyệt đơn là vào lớp      |
 | [0010](0010-email-policy-resend.md)             | Gửi email qua Resend, chỉ email thiết yếu (`EMAIL_POLICY`) giai đoạn đầu   |
+| [0011](0011-m05-assignments-grading.md)         | M05 (Proposed): bản đề bất biến, đối tượng giao, điểm chính thức đã trả    |
