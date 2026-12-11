@@ -1,5 +1,9 @@
 "use client";
-import { getSoundPref, setSoundPref, subscribeSoundPrefs } from "../../sound/prefs";
+import {
+  getSoundPref,
+  setSoundPref,
+  subscribeSoundPrefs,
+} from "../../sound/prefs";
 import {
   clipUrl,
   clipsForCue,

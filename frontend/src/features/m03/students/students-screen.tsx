@@ -177,37 +177,35 @@ function StatCards({ items }: { items: StatItem[] }) {
           <div
             key={key}
             className={cn(
-              "relative flex items-start gap-3 rounded-2xl border bg-card p-4 shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/[0.03] has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
+              "relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 rounded-2xl border bg-card p-4 shadow-xs transition-colors hover:border-primary/40 hover:bg-primary/[0.03] has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
               active &&
                 "border-primary/60 bg-primary/[0.06] ring-1 ring-primary/30",
             )}
           >
-            <span
-              className={cn(
-                "grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary",
-                attention &&
-                  "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-              )}
-            >
-              <Icon aria-hidden className="size-5" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <dt className="text-sm font-medium text-muted-foreground">
-                <Link
-                  href={href}
-                  aria-current={active ? "true" : undefined}
-                  className="outline-none after:absolute after:inset-0 after:rounded-2xl"
-                >
-                  {label}
-                </Link>
-              </dt>
-              <dd className="text-2xl leading-tight font-semibold tabular-nums">
-                {value}
-              </dd>
-              <dd className="mt-0.5 hidden truncate text-xs text-muted-foreground sm:block">
-                {hint}
-              </dd>
-            </div>
+            <dt className="col-span-2 flex items-center gap-3 text-sm font-medium text-muted-foreground">
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary",
+                  attention &&
+                    "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+                )}
+              >
+                <Icon aria-hidden className="size-5" />
+              </span>
+              <Link
+                href={href}
+                aria-current={active ? "true" : undefined}
+                className="min-w-0 truncate outline-none after:absolute after:inset-0 after:rounded-2xl"
+              >
+                {label}
+              </Link>
+            </dt>
+            <dd className="col-start-2 text-2xl leading-tight font-semibold tabular-nums">
+              {value}
+            </dd>
+            <dd className="col-start-2 mt-0.5 hidden truncate text-xs text-muted-foreground sm:block">
+              {hint}
+            </dd>
           </div>
         ),
       )}

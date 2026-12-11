@@ -1,6 +1,6 @@
 # Realtime — Thiết kế chi tiết (thông báo tức thì, âm báo Pinky, tự làm mới, thông báo màn hình máy)
 
-Trạng thái: **Accepted**, 11/12/2026. Kiến trúc ghi tại [ADR 0012](../adr/0012-realtime-sse-notifications.md). Đây là yêu cầu ngoài SRS V1, mở rộng chuông thông báo M02 (Q07) và các thông báo web của M03/M04/Meet; không thay đổi việc *ai* nhận thông báo nào (bảng N22 và các thiết kế M02–M04 giữ nguyên).
+Trạng thái: **Accepted**, 11/12/2026. Kiến trúc ghi tại [ADR 0012](../adr/0012-realtime-sse-notifications.md). Đây là yêu cầu ngoài SRS V1, mở rộng chuông thông báo M02 (Q07) và các thông báo web của M03/M04/Meet; không thay đổi việc _ai_ nhận thông báo nào (bảng N22 và các thiết kế M02–M04 giữ nguyên).
 
 ## 1. Mục tiêu
 
@@ -13,14 +13,14 @@ Ngoài phạm vi: Web Push (khi đã đóng trang), banner hệ thống/bảo tr
 
 ## 2. Quyết định của chủ dự án (11/12/2026)
 
-| #   | Câu hỏi                 | Quyết định                                                                                                       |
-| --- | ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Q01 | Tính năng realtime      | Thông báo tức thì + âm thanh; tự làm mới danh sách; thông báo trên màn hình máy. Không làm banner hệ thống.      |
-| Q02 | Kiểu âm thanh           | Giọng Pinky (clip MP3 sẵn có, đã chuẩn hóa độ to).                                                               |
-| Q03 | Nơi lưu cài đặt âm thanh | Theo thiết bị (localStorage). Xác nhận lại "làm như quyết định cũ" khi được hỏi về lưu theo tài khoản.           |
-| Q04 | Giao thức               | SSE + PostgreSQL LISTEN/NOTIFY (không Redis, không WebSocket, không thêm dependency).                            |
-| Q05 | Thông báo màn hình máy  | Notification API khi trang đang mở; mặc định tắt, xin quyền khi người dùng bấm bật.                              |
-| Q06 | Màn hình đang soạn      | Không tự làm mới màn hình điểm danh một buổi và soạn nhật ký (tránh ghi đè thay đổi chưa lưu).                  |
+| #   | Câu hỏi                  | Quyết định                                                                                                  |
+| --- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| Q01 | Tính năng realtime       | Thông báo tức thì + âm thanh; tự làm mới danh sách; thông báo trên màn hình máy. Không làm banner hệ thống. |
+| Q02 | Kiểu âm thanh            | Giọng Pinky (clip MP3 sẵn có, đã chuẩn hóa độ to).                                                          |
+| Q03 | Nơi lưu cài đặt âm thanh | Theo thiết bị (localStorage). Xác nhận lại "làm như quyết định cũ" khi được hỏi về lưu theo tài khoản.      |
+| Q04 | Giao thức                | SSE + PostgreSQL LISTEN/NOTIFY (không Redis, không WebSocket, không thêm dependency).                       |
+| Q05 | Thông báo màn hình máy   | Notification API khi trang đang mở; mặc định tắt, xin quyền khi người dùng bấm bật.                         |
+| Q06 | Màn hình đang soạn       | Không tự làm mới màn hình điểm danh một buổi và soạn nhật ký (tránh ghi đè thay đổi chưa lưu).              |
 
 ## 3. Luồng
 
@@ -33,14 +33,14 @@ tab leader (Web Locks) ──BroadcastChannel──► các tab khác
   → thông báo màn hình máy (tab đang dùng nhưng ẩn) → useLiveRefresh(chủ đề) ở màn hình đang mở
 ```
 
-| Thành phần          | Vị trí                                                                     |
-| ------------------- | -------------------------------------------------------------------------- |
-| Trigger             | `backend/database/prisma/migrations/202612190001_realtime_notify`          |
-| Kết nối LISTEN bền  | `backend/database/src/listen.ts` (`@qllh/database/listen`)                 |
-| Đánh thức outbox    | `backend/src/index.ts` (`wakeOutbox`)                                      |
-| Hub + SSE           | `backend/src/realtime/` (`@qllh/backend/realtime`), `frontend/src/app/api/realtime/route.ts` |
-| Client              | `frontend/src/features/realtime/` (catalog, bus, connection, notification-center, sound, desktop, use-live-refresh) |
-| Cài đặt âm thanh    | `frontend/src/features/sound/` (prefs, sound-settings)                     |
+| Thành phần         | Vị trí                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Trigger            | `backend/database/prisma/migrations/202612190001_realtime_notify`                                                   |
+| Kết nối LISTEN bền | `backend/database/src/listen.ts` (`@qllh/database/listen`)                                                          |
+| Đánh thức outbox   | `backend/src/index.ts` (`wakeOutbox`)                                                                               |
+| Hub + SSE          | `backend/src/realtime/` (`@qllh/backend/realtime`), `frontend/src/app/api/realtime/route.ts`                        |
+| Client             | `frontend/src/features/realtime/` (catalog, bus, connection, notification-center, sound, desktop, use-live-refresh) |
+| Cài đặt âm thanh   | `frontend/src/features/sound/` (prefs, sound-settings)                                                              |
 
 ## 4. Giao thức SSE
 
@@ -53,13 +53,13 @@ tab leader (Web Locks) ──BroadcastChannel──► các tab khác
 
 Nguồn duy nhất: `frontend/src/features/realtime/catalog.ts` — khóa chữ (giữ nguyên các khóa `m02AdmissionsNotify_*`, `m03ScheduleNotify_*`, `m03AttendanceNotify_*`, `m04Notify_*`, `integrationNotify_*`), mức âm và chủ đề.
 
-| Mức        | Tiếng Pinky (clip không lời) | Loại tiêu biểu                                                                                                                           |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| important  | aha, wow                     | `application_new`, `waitlist_seat_available`, `absence_submitted`, `absence_needs_reconfirm`, `dispute_opened`, `request_submitted_*`, `lesson_starting_soon`, `lesson_rescheduled`, `lesson_cancelled`, `lesson_link_missing`, `attendance_due` |
-| positive   | yay, woohoo, yeah            | `invitation_accepted`, `absence_approved`, `request_approved_*`, `dispute_resolved_changed`                                              |
-| negative   | aww, oops, hmm               | `invitation_declined/expired`, `absence_rejected`, `request_rejected_*`, `attendance_warning`, `object_rejected/failed`, `quota_90/100`, `journal_schedule_failed`, `google_reconnect_required` |
-| info       | oh, mhm                      | còn lại (lịch được công bố, tài liệu chia sẻ, nhật ký đăng, kết quả điểm danh…)                                                          |
-| silent     | —                            | `application_stale`, `waitlist_stale`, `lesson_reminder` (24 giờ): chỉ hiện trong chuông                                                 |
+| Mức       | Tiếng Pinky (clip không lời) | Loại tiêu biểu                                                                                                                                                                                                                                   |
+| --------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| important | aha, wow                     | `application_new`, `waitlist_seat_available`, `absence_submitted`, `absence_needs_reconfirm`, `dispute_opened`, `request_submitted_*`, `lesson_starting_soon`, `lesson_rescheduled`, `lesson_cancelled`, `lesson_link_missing`, `attendance_due` |
+| positive  | yay, woohoo, yeah            | `invitation_accepted`, `absence_approved`, `request_approved_*`, `dispute_resolved_changed`                                                                                                                                                      |
+| negative  | aww, oops, hmm               | `invitation_declined/expired`, `absence_rejected`, `request_rejected_*`, `attendance_warning`, `object_rejected/failed`, `quota_90/100`, `journal_schedule_failed`, `google_reconnect_required`                                                  |
+| info      | oh, mhm                      | còn lại (lịch được công bố, tài liệu chia sẻ, nhật ký đăng, kết quả điểm danh…)                                                                                                                                                                  |
+| silent    | —                            | `application_stale`, `waitlist_stale`, `lesson_reminder` (24 giờ): chỉ hiện trong chuông                                                                                                                                                         |
 
 Chủ đề: `notifications` (mọi loại), `admissions`, `absences`, `attendance`, `schedule`, `membership`, `documents`, `journal`, `classes`, `integration`. Loại lạ (backend mới hơn frontend): chữ chung, mức `info`, chỉ làm mới chuông.
 
@@ -73,28 +73,28 @@ Chủ đề: `notifications` (mọi loại), `admissions`, `absences`, `attendan
 
 ## 7. Cài đặt âm thanh (theo thiết bị)
 
-| Khóa localStorage           | Mặc định | Ý nghĩa                                  |
-| --------------------------- | -------- | ---------------------------------------- |
-| `qllh.sound.notifications`  | bật      | Pinky báo khi có thông báo mới           |
-| `qllh.mascot.sound`         | bật      | Giọng Pinky khi tương tác (khóa cũ)      |
-| `qllh.sound.toasts`         | bật      | Tiếng "ting" của toast                   |
-| `qllh.notify.desktop`       | tắt      | Thông báo màn hình máy (cần quyền)       |
+| Khóa localStorage          | Mặc định | Ý nghĩa                             |
+| -------------------------- | -------- | ----------------------------------- |
+| `qllh.sound.notifications` | bật      | Pinky báo khi có thông báo mới      |
+| `qllh.mascot.sound`        | bật      | Giọng Pinky khi tương tác (khóa cũ) |
+| `qllh.sound.toasts`        | bật      | Tiếng "ting" của toast              |
+| `qllh.notify.desktop`      | tắt      | Thông báo màn hình máy (cần quyền)  |
 
 Giao diện: menu "Âm thanh và thông báo" ở thanh đầu cổng (thay nút loa Pinky; Admin không có mục thông báo) và tab **Âm thanh** trong trang Tài khoản (`?tab=sound`) có nút nghe thử từng mức và hướng dẫn khi trình duyệt chặn quyền. Trang đăng nhập giữ nút loa Pinky.
 
 ## 8. Màn hình tự làm mới
 
-| Màn hình                                                     | Chủ đề                                     |
-| ------------------------------------------------------------ | ------------------------------------------ |
-| GV: Tuyển sinh, tab tuyển sinh của lớp                       | admissions                                 |
-| GV: Điểm danh (buổi, báo vắng, đối soát)                     | attendance, absences, schedule             |
-| GV: Học viên (yêu cầu tạm nghỉ/quay lại/thôi học)            | membership                                 |
-| GV: Lịch dạy                                                 | schedule                                   |
-| GV: Kho tài liệu; nhật ký lớp                                | documents; journal                         |
-| GV/HV: trang chủ                                             | các chủ đề tương ứng của cổng              |
-| HV: Lịch học, lớp của tôi, tab buổi học/kết quả/báo vắng     | schedule, classes, membership, attendance, absences |
-| HV: Tài liệu, nhật ký lớp                                    | documents, journal                         |
-| Kết nối Google (trạng thái)                                  | integration                                |
+| Màn hình                                                 | Chủ đề                                              |
+| -------------------------------------------------------- | --------------------------------------------------- |
+| GV: Tuyển sinh, tab tuyển sinh của lớp                   | admissions                                          |
+| GV: Điểm danh (buổi, báo vắng, đối soát)                 | attendance, absences, schedule                      |
+| GV: Học viên (yêu cầu tạm nghỉ/quay lại/thôi học)        | membership                                          |
+| GV: Lịch dạy                                             | schedule                                            |
+| GV: Kho tài liệu; nhật ký lớp                            | documents; journal                                  |
+| GV/HV: trang chủ                                         | các chủ đề tương ứng của cổng                       |
+| HV: Lịch học, lớp của tôi, tab buổi học/kết quả/báo vắng | schedule, classes, membership, attendance, absences |
+| HV: Tài liệu, nhật ký lớp                                | documents, journal                                  |
+| Kết nối Google (trạng thái)                              | integration                                         |
 
 Không gắn: điểm danh một buổi (`lesson-attendance-screen`), soạn nhật ký (`journal-editor-screen`).
 

@@ -1,6 +1,7 @@
 # ADR 0013 — Thay nhật ký buổi học bằng Nhận xét · Chương trình · Tiến độ; tab Điểm danh nhập trực tiếp
 
 Trạng thái: **Accepted**, 11/12/2026. Chủ dự án duyệt kế hoạch cùng [thiết kế chi tiết](../02-tong-quan/m04-nhan-xet-chuong-trinh-thiet-ke.md) và các quyết định Q01–Q11 của thiết kế. ADR này **thay thế phần nhật ký** của [ADR 0007](0007-m04-storage-library-journal.md):
+
 - quyết định 6, chỉ phần `member_journals`;
 - quyết định 7;
 - quyết định 8, phần ảnh nhật ký.
@@ -10,6 +11,7 @@ Pipeline tệp, kho tài liệu và chia sẻ theo phiên bản của ADR 0007 g
 ## Bối cảnh
 
 Nhật ký buổi học (M04) mỗi buổi có:
+
 - một tài liệu rich text (Tiptap);
 - các bản nháp, bản đăng bất biến và lịch đăng;
 - mẫu, ghi chú riêng có đánh giá mục tiêu;
@@ -21,6 +23,7 @@ Giáo viên thấy phần này rối, trùng ý với “Kế hoạch buổi” 
 Tab Điểm danh của lớp hiện chỉ là bảng xem. Muốn điểm danh phải mở trang riêng của từng buổi.
 
 Chủ dự án tham khảo một sản phẩm cùng ngành có 4 tab, rồi chọn ngày 11/12/2026:
+
 - làm cả 4 tab: Điểm danh dạng bảng nhập trực tiếp, Nhận xét theo buổi, Chương trình (giáo án) và Tiến độ;
 - nhận xét gửi cho học viên qua app và email;
 - **xóa hẳn** nhật ký;
@@ -49,6 +52,7 @@ Chủ dự án tham khảo một sản phẩm cùng ngành có 4 tab, rồi ch�
    - bỏ các dòng `CompletionMaterial` loại JOURNAL.
 
    Ảnh nhật ký chuyển sang `TRASHED` để job dọn rác có sẵn xóa khỏi bucket và trả quota. Giá trị enum `JOURNAL_IMAGE` được giữ (ngừng dùng), vì bỏ giá trị enum Postgres phải dựng lại kiểu. Gỡ Tiptap, dependency duy nhất M04 đã thêm.
+
 6. **Tab lớp mới:** Tổng quan · Tuyển sinh · Học viên · Lịch học · Điểm danh · Nhận xét · Chương trình · Bài tập (sắp có, M05) · Tiến độ · Học phí (sắp có) · Cài đặt.
    - Tab Tài liệu gộp vào Chương trình: mục “Tổng quát” chứa tài liệu của lớp, mỗi buổi chứa tài liệu của buổi.
    - Tab “Bảng điểm” thành “Tiến độ”.
@@ -59,5 +63,5 @@ Chủ dự án tham khảo một sản phẩm cùng ngành có 4 tab, rồi ch�
 - Ít bảng, ít mã và ít dependency hơn nhiều. Không còn nội dung rich text nên không còn bề mặt XSS ở nhật ký.
 - Mất khả năng soạn bài giảng có định dạng hoặc ảnh chèn trong nội dung. Tài liệu và ảnh vẫn đi kèm buổi qua kho (`LessonDocument`).
 - Dữ liệu nhật ký đã có bị xóa vĩnh viễn. Hệ thống mới chạy từ 10/12/2026, chủ dự án chấp nhận.
-- M05 (ADR 0011, đang *Proposed*): bài tập của buổi hiện trong tab Chương trình thay vì trong nhật ký. Câu Q03 của thiết kế M05 được sửa theo.
+- M05 (ADR 0011, đang _Proposed_): bài tập của buổi hiện trong tab Chương trình thay vì trong nhật ký. Câu Q03 của thiết kế M05 được sửa theo.
 - Lưu ở cấp ô của bảng điểm danh vẫn tôn trọng `attendanceVersion`. Khi hai giáo viên cùng mở, thao tác đến sau nhận `ATTENDANCE_STALE` và phải tải lại.

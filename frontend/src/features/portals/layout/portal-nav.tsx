@@ -56,7 +56,7 @@ function NavSectionBlock({
           <div className="px-2 pt-3 pb-1.5 group-data-[collapsible=icon]:hidden">
             <p
               id={labelId}
-              className="truncate text-[11px] leading-4 font-semibold tracking-[0.08em] text-sidebar-foreground/50 uppercase"
+              className="truncate text-[11px] leading-4 font-semibold tracking-[0.08em] text-sidebar-foreground/80 uppercase"
             >
               {t(section.label)}
             </p>
@@ -146,7 +146,7 @@ export function NavLinkItem({
 function PlannedBadge() {
   const t = useTranslations();
   return (
-    <span className="shrink-0 rounded-full border border-sidebar-border px-1.5 py-px text-[10px] leading-4 font-medium text-sidebar-foreground/50">
+    <span className="shrink-0 rounded-full border border-sidebar-border px-1.5 py-px text-[10px] leading-4 font-medium text-sidebar-foreground/80">
       {t("shellPlanned")}
     </span>
   );
