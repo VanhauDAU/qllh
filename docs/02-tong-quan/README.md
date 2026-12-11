@@ -18,7 +18,7 @@ Milestone lưu trữ, kho tài liệu và nhật ký buổi học: [thiết kế
 
 Thay nhật ký buổi học (11/12/2026): [thiết kế Điểm danh nhập trực tiếp · Nhận xét · Chương trình · Tiến độ](m04-nhan-xet-chuong-trinh-thiet-ke.md) cùng [ADR 0013](../adr/0013-thay-nhat-ky-bang-nhan-xet.md) — **Accepted** 11/12/2026, làm theo 4 đợt; phần nhật ký của thiết kế M04/ADR 0007 hết hiệu lực khi đợt 2 vào `dev`.
 
-Milestone bài tập, bài nộp và chấm điểm (SRS chương 16–17, AT-024–026): [thiết kế chi tiết M05](m05-thiet-ke-chi-tiet.md) cùng [ADR 0011](../adr/0011-m05-assignments-grading.md) — **Proposed** 11/12/2026, chờ chủ dự án duyệt và trả lời Q01–Q14 (mục 18). Chưa được code nghiệp vụ M05.
+Milestone bài tập, bài nộp và chấm điểm (SRS chương 16–17, AT-024–026): [thiết kế chi tiết M05](m05-thiet-ke-chi-tiet.md), [ADR 0011](../adr/0011-m05-assignments-grading.md) và [phân công M05](m05-phan-cong.md) — **Accepted** 12/12/2026 (chấp nhận toàn bộ Q01–Q15 ở mục 18). Chưa có mã nghiệp vụ; bắt đầu từ nhánh nền `feat/m05-foundation`.
 
 Yêu cầu ngoài SRS V1 — realtime (thông báo tức thì qua SSE + PostgreSQL LISTEN/NOTIFY, âm báo giọng Pinky, màn hình tự làm mới, thông báo màn hình máy khi trang đang mở): [thiết kế chi tiết](realtime-thiet-ke-chi-tiet.md) cùng [ADR 0012](../adr/0012-realtime-sse-notifications.md) — **Accepted** 11/12/2026. Không đổi ai nhận thông báo nào; cài đặt âm thanh lưu theo thiết bị.
 
