@@ -43,7 +43,6 @@ export type FolderView = {
   isRoot: boolean;
   name: string;
   color: string | null;
-  description: string | null;
   favorite: boolean;
   depth: number;
   documentCount: number;

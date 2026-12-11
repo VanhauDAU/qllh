@@ -468,6 +468,8 @@ export const m04Library = {
     m04LibraryUploadFilesHint:
       "PDF, Word, PowerPoint, ảnh, âm thanh, video… hoặc kéo thả vào trang",
     m04LibraryAddLinkHint: "YouTube, Google Drive hoặc trang web",
+    m04LibraryFolderNamePlaceholder: "Ví dụ: HSK1 – Tuần 1",
+    m04LibraryFolderColorChosen: "Đã chọn: {name}",
   },
   en: {
     m04LibraryFolderCreated: "Folder created",
@@ -937,6 +939,8 @@ export const m04Library = {
     m04LibraryUploadFilesHint:
       "PDF, Word, PowerPoint, images, audio, video… or drag onto the page",
     m04LibraryAddLinkHint: "YouTube, Google Drive or a web page",
+    m04LibraryFolderNamePlaceholder: "e.g. HSK1 – Week 1",
+    m04LibraryFolderColorChosen: "Selected: {name}",
   },
   "zh-CN": {
     m04LibraryFolderCreated: "文件夹已创建",
@@ -1373,5 +1377,7 @@ export const m04Library = {
     m04LibraryUploadFilesHint:
       "PDF、Word、PowerPoint、图片、音频、视频… 或拖放到页面",
     m04LibraryAddLinkHint: "YouTube、Google 云端硬盘或网页",
+    m04LibraryFolderNamePlaceholder: "例如：HSK1 – 第 1 周",
+    m04LibraryFolderColorChosen: "已选：{name}",
   },
 } as const;
