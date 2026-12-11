@@ -21,8 +21,8 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { MemberSectionProps } from "../shared/coming";
 import {
-  LessonKindBadge,
-  LessonStatusBadge,
+  LESSON_KIND_LABEL,
+  LESSON_STATUS_LABEL,
   localDateKey,
   useLessonTime,
   type LessonKind,
@@ -289,21 +289,13 @@ export function StudentScheduleScreen() {
     makeup: row.kind === "MAKEUP",
     draft: false,
     href: `/hocvien/lop-hoc/${row.membershipId}?tab=lich-hoc`,
-    badge:
-      row.status !== "SCHEDULED" || row.kind !== "REGULAR" || row.conflict ? (
-        <>
-          {row.status !== "SCHEDULED" ? (
-            <LessonStatusBadge status={row.status} />
-          ) : null}
-          <LessonKindBadge kind={row.kind} />
-          {row.conflict ? (
-            <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
-              <AlertTriangle aria-hidden className="size-3" />
-              {t("m03ScheduleStudentConflict")}
-            </span>
-          ) : null}
-        </>
-      ) : undefined,
+    tags: [
+      row.status !== "SCHEDULED" ? t(LESSON_STATUS_LABEL[row.status]) : "",
+      row.kind !== "REGULAR" ? t(LESSON_KIND_LABEL[row.kind]) : "",
+    ].filter(Boolean),
+    warnings: row.conflict
+      ? [{ text: t("m03ScheduleStudentConflict") }]
+      : undefined,
     action: joinable(schedule, row, Date.now()) ? (
       <JoinButton lessonId={row.id} size="sm" />
     ) : undefined,
