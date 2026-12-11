@@ -12,6 +12,7 @@ import {
   isVirusScanEnabled,
   m02ClassImageJob,
   processClassImageAsset,
+  runStorageSweep,
   provisionTeacher,
   runM02ClassImageJob,
 } from "@qllh/services";
@@ -105,6 +106,58 @@ afterAll(async () => {
 });
 
 describe("M02 classrooms image", () => {
+  it("B4: dự trữ ảnh lớp hết hạn, dọn song song hoàn tất và giải phóng đúng một lần", async () => {
+    const before = await owner.workspaceUsage.findUniqueOrThrow({
+      where: { workspaceId: teacher.workspaceId },
+    });
+    const reserved = await createClassImageUpload(actor(), classId, {
+      originalName: "expired.png",
+      extension: "png",
+      declaredMime: "image/png",
+      bytes: 2,
+    });
+    const asset = await owner.mediaAsset.findUniqueOrThrow({
+      where: { id: reserved.id },
+    });
+    keys.push(asset.objectKey);
+    const put = await fetch(reserved.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": "image/png" },
+      body: new Uint8Array([1, 2]),
+    });
+    expect(put.ok).toBe(true);
+    await owner.uploadReservation.update({
+      where: { assetId: reserved.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await Promise.allSettled([
+      completeClassImageUpload(actor(), classId, reserved.id),
+      runStorageSweep(ids.requestId),
+    ]);
+    await runStorageSweep(ids.requestId);
+    expect(
+      (
+        await owner.uploadReservation.findUniqueOrThrow({
+          where: { assetId: reserved.id },
+        })
+      ).status,
+    ).toBe("RELEASED");
+    expect(
+      (
+        await owner.mediaAsset.findUniqueOrThrow({
+          where: { id: reserved.id },
+        })
+      ).status,
+    ).toBe("DELETED");
+    expect(
+      (
+        await owner.workspaceUsage.findUniqueOrThrow({
+          where: { workspaceId: teacher.workspaceId },
+        })
+      ).reservedBytes,
+    ).toBe(before.reservedBytes);
+  });
+
   it("enforces the decimal 5 MB limit", async () => {
     await expect(
       createClassImageUpload(actor(), classId, {
@@ -295,26 +348,31 @@ describe("M02 classrooms image", () => {
     }
     await owner.workspaceLimit.update({
       where: { workspaceId: teacher.workspaceId },
-      data: { storageBytes: usage.readyBytes + 1n, version: { increment: 1 } },
+      data: {
+        storageBytes: usage.readyBytes + usage.reservedBytes + 1n,
+        version: { increment: 1 },
+      },
     });
-    const overLimit = await reservePut("quota.png");
-    await expect(
-      completeClassImageUpload(actor(), classId, overLimit),
-    ).rejects.toMatchObject({ code: "INVALID_SIZE" });
+    await expect(reservePut("quota.png")).rejects.toMatchObject({
+      code: "INVALID_SIZE",
+    });
     await owner.workspaceLimit.update({
       where: { workspaceId: teacher.workspaceId },
-      data: { storageBytes: usage.readyBytes + 2n, version: { increment: 1 } },
+      data: {
+        storageBytes: usage.readyBytes + usage.reservedBytes + 2n,
+        version: { increment: 1 },
+      },
     });
-    const raceIds = await Promise.all([
+    const attempts = await Promise.allSettled([
       reservePut("race-0.png"),
       reservePut("race-1.png"),
     ]);
-    const attempts = await Promise.allSettled(
-      raceIds.map((id) => completeClassImageUpload(actor(), classId, id)),
-    );
     expect(
       attempts.filter((attempt) => attempt.status === "fulfilled"),
     ).toHaveLength(1);
+    const winner = attempts.find((attempt) => attempt.status === "fulfilled");
+    if (winner?.status === "fulfilled")
+      await completeClassImageUpload(actor(), classId, winner.value);
     await quiesce(suffix);
   });
 });

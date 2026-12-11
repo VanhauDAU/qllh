@@ -469,6 +469,7 @@ describe("M04 kho — chia sẻ theo phiên bản + lớp (AT-022)", () => {
         "externalUrl",
         "group",
         "kind",
+        "lessonIds",
         "lessons",
         "membershipId",
         "shareId",

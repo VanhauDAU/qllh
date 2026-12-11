@@ -281,7 +281,7 @@ export function MemberDocumentsList({
             "flex min-h-11 w-full items-center gap-2.5 rounded-full border px-3 text-left text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             "lg:min-h-12 lg:rounded-lg lg:border-transparent lg:px-2.5",
             active
-              ? "border-primary/30 bg-primary/10 font-medium text-primary"
+              ? "border-primary/30 bg-primary/10 font-medium text-foreground"
               : "bg-card hover:bg-muted lg:bg-transparent",
           )}
         >
@@ -585,7 +585,7 @@ export function MemberDocumentsList({
                 className={cn(
                   "inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                   active
-                    ? "border-primary/30 bg-primary/10 text-primary"
+                    ? "border-primary/30 bg-primary/10 text-foreground"
                     : "bg-card hover:bg-muted",
                 )}
               >

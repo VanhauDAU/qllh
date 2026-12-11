@@ -18,6 +18,7 @@ import { writeAudit, writeOutbox } from "../../m01/shared";
 import { createStorageClient, signStorageUrl } from "../../storage-presign";
 import {
   M02_EVENTS,
+  dbNow,
   m02Error,
   teacherTransaction,
   type M02Actor,
@@ -59,12 +60,18 @@ async function reserveQuota(
 async function releaseReservation(
   tx: Parameters<Parameters<typeof teacherTransaction>[2]>[0]["tx"],
   workspaceId: string,
-  bytes: bigint,
+  assetId: string,
 ) {
-  await tx.workspaceUsage.update({
-    where: { workspaceId },
-    data: { reservedBytes: { decrement: bytes } },
-  });
+  const [row] = await tx.$queryRaw<Array<{ bytes: bigint }>>`
+    UPDATE "UploadReservation" SET status = 'RELEASED', "releasedAt" = clock_timestamp(), "updatedAt" = clock_timestamp()
+    WHERE "workspaceId" = ${workspaceId} AND "assetId" = ${assetId} AND status = 'RESERVED'
+    RETURNING bytes`;
+  if (row)
+    await tx.workspaceUsage.update({
+      where: { workspaceId },
+      data: { reservedBytes: { decrement: row.bytes } },
+    });
+  return row?.bytes ?? 0n;
 }
 
 export async function createClassImageUpload(
@@ -98,7 +105,8 @@ export async function createClassImageUpload(
       });
       if (!classroom) throw m02Error("CLASS_NOT_FOUND", undefined, 404);
       const key = `quarantine/class/${workspaceId}/${classId}/${id}.${input.extension}`;
-      return tx.mediaAsset.create({
+      await reserveQuota(tx, workspaceId, BigInt(input.bytes));
+      const asset = await tx.mediaAsset.create({
         data: {
           id,
           ownerUserId: actor.id,
@@ -109,8 +117,19 @@ export async function createClassImageUpload(
           extension: input.extension,
           declaredMime: input.declaredMime,
           bytes: BigInt(input.bytes),
+          expectedBytes: BigInt(input.bytes),
         },
       });
+      const now = await dbNow(tx);
+      await tx.uploadReservation.create({
+        data: {
+          workspaceId,
+          assetId: id,
+          bytes: BigInt(input.bytes),
+          expiresAt: new Date(now.getTime() + 24 * 3_600_000),
+        },
+      });
+      return asset;
     },
   );
   const uploadUrl = await signStorageUrl(
@@ -163,18 +182,23 @@ export async function completeClassImageUpload(
     length > M02_LIMITS.classImageBytes ||
     mime !== asset.declaredMime
   ) {
-    await teacherTransaction(actor, { write: false }, async ({ tx }) => {
-      await tx.mediaAsset.updateMany({
-        where: { id: assetId, status: "PENDING" },
-        data: {
-          status: "REJECTED",
-          rejectionCode:
-            length > M02_LIMITS.classImageBytes
-              ? "INVALID_SIZE"
-              : "MIME_EXTENSION_MISMATCH",
-        },
-      });
-    });
+    await teacherTransaction(
+      actor,
+      { write: false },
+      async ({ tx, workspaceId }) => {
+        const changed = await tx.mediaAsset.updateMany({
+          where: { id: assetId, status: "PENDING" },
+          data: {
+            status: "REJECTED",
+            rejectionCode:
+              length > M02_LIMITS.classImageBytes
+                ? "INVALID_SIZE"
+                : "MIME_EXTENSION_MISMATCH",
+          },
+        });
+        if (changed.count) await releaseReservation(tx, workspaceId, assetId);
+      },
+    );
     await storage
       .send(new DeleteObjectCommand({ Bucket: bucket, Key: asset.objectKey }))
       .catch(() => undefined);
@@ -190,7 +214,17 @@ export async function completeClassImageUpload(
     actor,
     { write: false },
     async ({ tx, workspaceId }) => {
-      await reserveQuota(tx, workspaceId, asset.bytes ?? 0n);
+      const now = await dbNow(tx);
+      const reservation = await tx.uploadReservation.findFirst({
+        where: {
+          assetId,
+          workspaceId,
+          status: "RESERVED",
+          expiresAt: { gt: now },
+        },
+      });
+      if (!reservation)
+        throw new DomainError("MEDIA_ASSET_NOT_FOUND", undefined, 404);
       const changed = await tx.mediaAsset.updateMany({
         where: { id: assetId, status: "PENDING" },
         data: { status: "UPLOADED" },
@@ -404,7 +438,15 @@ export async function processClassImageAsset(
             version: { increment: 1 },
           },
         });
-        await releaseReservation(tx, workspaceId, asset.bytes ?? 0n);
+        const released = await tx.$queryRaw<Array<{ bytes: bigint }>>`
+          UPDATE "UploadReservation" SET status = 'SETTLED', "settledAt" = clock_timestamp(), "updatedAt" = clock_timestamp()
+          WHERE "workspaceId" = ${workspaceId} AND "assetId" = ${assetId} AND status = 'RESERVED'
+          RETURNING bytes`;
+        if (!released[0]) throw new Error("CLASS_IMAGE_RESERVATION_MISSING");
+        await tx.workspaceUsage.update({
+          where: { workspaceId },
+          data: { reservedBytes: { decrement: released[0].bytes } },
+        });
         await tx.workspaceUsage.update({
           where: { workspaceId },
           data: {
@@ -469,7 +511,7 @@ export async function processClassImageAsset(
           },
         });
         if (changed.count && !retry)
-          await releaseReservation(tx, workspaceId, asset.bytes ?? 0n);
+          await releaseReservation(tx, workspaceId, assetId);
       },
     );
     if (!retry) {

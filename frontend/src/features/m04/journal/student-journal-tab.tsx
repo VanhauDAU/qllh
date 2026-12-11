@@ -25,6 +25,7 @@ import "./journal-print.css";
 
 type StudentJournal = {
   journalId: string;
+  lessonId: string;
   code: string;
   lessonCode: string;
   lessonStartsAt: string;
@@ -59,6 +60,16 @@ type StudentJournal = {
   }>;
 };
 
+type LessonDocument = {
+  shareId: string;
+  title: string;
+  kind: "FILE" | "LINK";
+  group: FormatGroup | "LINK" | null;
+  allowDownload: boolean;
+  externalUrl: string | null;
+  lessonIds: string[];
+};
+
 export function StudentJournalTab({ membershipId }: { membershipId: string }) {
   const t = useJournalText();
   const date = useJournalDate();
@@ -70,11 +81,19 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
     row: StudentJournal;
     attachment: StudentJournal["attachments"][number];
   } | null>(null);
+  const [documentPreview, setDocumentPreview] = useState<LessonDocument | null>(
+    null,
+  );
   const fileHref = (row: StudentJournal, assetId: string) =>
     `/api/m04/me/journals/${encodeURIComponent(row.journalId)}/files/${encodeURIComponent(assetId)}?membershipId=${encodeURIComponent(membershipId)}`;
   const query = useApiQuery<StudentJournal[]>(
     `/api/m04/me/journals?membershipId=${encodeURIComponent(membershipId)}`,
   );
+  const lessonDocuments = useApiQuery<{ items: LessonDocument[] }>(
+    `/api/m04/me/documents?membershipId=${encodeURIComponent(membershipId)}`,
+  );
+  const shareHref = (item: LessonDocument, download = false) =>
+    `/api/m04/me/shares/${encodeURIComponent(item.shareId)}/file?membershipId=${encodeURIComponent(membershipId)}${download ? "&download=1" : ""}`;
   // Buổi mới nhất lên trên.
   const sorted = useMemo(
     () =>
@@ -145,6 +164,9 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
             const documents = row.attachments.filter(
               (item) => item.kind === "DOCUMENT",
             );
+            const lessonItems = (lessonDocuments.data?.items ?? []).filter(
+              (item) => item.lessonIds.includes(row.lessonId),
+            );
             const meta = [
               row.lessonCode,
               date(row.lessonStartsAt, false, row.lessonTimezone),
@@ -160,10 +182,10 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                     String(row.grammar.length),
                   )
                 : null,
-              documents.length
+              documents.length + lessonItems.length
                 ? t("attachmentCount").replace(
                     "{count}",
-                    String(documents.length),
+                    String(documents.length + lessonItems.length),
                   )
                 : null,
             ].filter(Boolean);
@@ -341,9 +363,50 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
                         </ul>
                       </Section>
                     )}
-                    {documents.length > 0 && (
+                    {(documents.length > 0 || lessonItems.length > 0) && (
                       <Section title={t("attachments")}>
                         <ul className="grid gap-1.5">
+                          {lessonItems.map((item) => (
+                            <li
+                              key={item.shareId}
+                              className="flex min-w-0 items-center gap-2 rounded-lg border py-1.5 pr-1.5 pl-3 text-sm"
+                            >
+                              <Paperclip
+                                aria-hidden
+                                className="size-4 shrink-0 text-muted-foreground"
+                              />
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.title}
+                              </span>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="min-h-11 shrink-0 sm:min-h-8"
+                                onClick={() => setDocumentPreview(item)}
+                              >
+                                <Eye aria-hidden />
+                                <span className="sr-only sm:not-sr-only">
+                                  {t("preview")}
+                                </span>
+                              </Button>
+                              {item.allowDownload && item.kind === "FILE" && (
+                                <a
+                                  aria-label={t("download")}
+                                  title={t("download")}
+                                  className={cn(
+                                    buttonVariants({
+                                      variant: "ghost",
+                                      size: "icon-sm",
+                                    }),
+                                    "size-11 shrink-0 sm:size-8",
+                                  )}
+                                  href={shareHref(item, true)}
+                                >
+                                  <Download aria-hidden />
+                                </a>
+                              )}
+                            </li>
+                          ))}
                           {documents.map((item) => (
                             <li
                               key={item.id}
@@ -433,6 +496,28 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
           preview?.attachment.assetId && preview.attachment.allowDownload
             ? `${fileHref(preview.row, preview.attachment.assetId)}&download=1`
             : null
+        }
+      />
+      <FilePreview
+        open={Boolean(documentPreview)}
+        onOpenChange={(open) => {
+          if (!open) setDocumentPreview(null);
+        }}
+        name={documentPreview?.title ?? ""}
+        group={
+          documentPreview?.group === "LINK"
+            ? null
+            : (documentPreview?.group ?? null)
+        }
+        src={
+          documentPreview?.kind === "FILE" ? shareHref(documentPreview) : null
+        }
+        downloadHref={
+          documentPreview?.kind === "LINK"
+            ? documentPreview.externalUrl
+            : documentPreview?.allowDownload
+              ? shareHref(documentPreview, true)
+              : null
         }
       />
     </DataPanel>

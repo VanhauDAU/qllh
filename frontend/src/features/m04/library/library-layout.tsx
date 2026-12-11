@@ -65,7 +65,7 @@ export function LayoutToggle() {
             className={cn(
               "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
               active
-                ? "bg-primary/10 font-medium text-primary dark:bg-primary/20"
+                ? "bg-primary/10 font-medium text-foreground dark:bg-primary/20"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >

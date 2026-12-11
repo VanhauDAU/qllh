@@ -189,7 +189,9 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   );
   const row = query.data;
   // Q13: tab Tài liệu là Tài liệu buổi; cùng khóa cache với mục trong buổi.
-  const lessonDocuments = useApiQuery<{ items: unknown[] }>(
+  const lessonDocuments = useApiQuery<{
+    items: Array<{ id: string; documentName: string }>;
+  }>(
     row
       ? `/api/m04/lessons/${encodeURIComponent(row.lessonId)}/documents`
       : null,
@@ -223,7 +225,6 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [previewMobile, setPreviewMobile] = useState(false);
   const [newImages, setNewImages] = useState<Record<string, string>>({});
-  const [imageProgress, setImageProgress] = useState<number | null>(null);
   const [filePreview, setFilePreview] = useState<Attachment | null>(null);
   const lessonChoices = useApiQuery<
     Array<{
@@ -273,7 +274,7 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
       : "pendingShare";
   };
   const onImageUpload = useCallback(
-    async (file: File) => {
+    async (file: File, onProgress?: (percent: number) => void) => {
       const checked = precheckFile(file, "JOURNAL_IMAGE");
       if (!checked.ok) {
         toast.error(uploadReason(checked.code, checked.details));
@@ -284,19 +285,14 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
         { purpose: "JOURNAL_IMAGE", context: { journalId } },
         browserTransportDeps(),
         (snapshot) => {
-          setImageProgress(
-            snapshot.phase === "uploading"
-              ? Math.round(
-                  (snapshot.loaded / Math.max(snapshot.total, 1)) * 100,
-                )
-              : snapshot.phase === "processing"
-                ? 100
-                : null,
-          );
+          if (snapshot.phase === "uploading")
+            onProgress?.(
+              Math.round((snapshot.loaded / Math.max(snapshot.total, 1)) * 100),
+            );
+          else if (snapshot.phase === "processing") onProgress?.(100);
         },
       );
       const snapshot = await job.start();
-      setImageProgress(null);
       const result = snapshot.result;
       if (snapshot.phase !== "ready" || !result?.imageId) {
         toast.error(
@@ -836,9 +832,15 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                 </ul>
               </section>
             )}
-            {attachments.some((item) => item.kind === "DOCUMENT") && (
+            {((lessonDocuments.data?.items.length ?? 0) > 0 ||
+              attachments.some((item) => item.kind === "DOCUMENT")) && (
               <section className="space-y-2">
                 <h3 className="font-semibold">{t("attachments")}</h3>
+                {lessonDocuments.data?.items.map((item) => (
+                  <div key={item.id} className="rounded-lg border p-3">
+                    {item.documentName}
+                  </div>
+                ))}
                 {attachments
                   .filter((item) => item.kind === "DOCUMENT")
                   .map((item) => (
@@ -903,18 +905,6 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
                   )}
                   <div className="relative space-y-2">
                     <h3 className="text-sm font-medium">{t("body")}</h3>
-                    {imageProgress !== null && (
-                      <div
-                        className="absolute inset-x-2 top-12 z-10 flex h-28 items-center justify-center rounded-xl border bg-muted/80 text-sm font-medium backdrop-blur-sm"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        {t("uploadingImage").replace(
-                          "{percent}",
-                          String(imageProgress),
-                        )}
-                      </div>
-                    )}
                     {isEditable ? (
                       <M04RichTextEditor
                         value={draft.body}
@@ -1552,10 +1542,14 @@ export function JournalEditorScreen({ journalId }: { journalId: string }) {
             </ul>
           </section>
         )}
-        {attachments.length > 0 && (
+        {(attachments.length > 0 ||
+          (lessonDocuments.data?.items.length ?? 0) > 0) && (
           <section className="mt-5">
             <h2 className="font-semibold">{t("attachments")}</h2>
             <ul>
+              {lessonDocuments.data?.items.map((item) => (
+                <li key={item.id}>{item.documentName}</li>
+              ))}
               {attachments.map((item) => (
                 <li key={item.versionId}>{item.caption || item.versionId}</li>
               ))}

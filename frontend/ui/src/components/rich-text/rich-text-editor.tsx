@@ -37,6 +37,8 @@ import {
   type JournalFontSize,
 } from "@qllh/domain";
 import type { EditorView } from "@tiptap/pm/view";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { cn } from "../../lib/utils";
 import { Button } from "../button";
 import {
@@ -110,6 +112,9 @@ export type RichTextEditorLabels = {
   close: string;
   image: string;
   imageUploading: string;
+  imageUploadFailed: string;
+  imageRetry: string;
+  imageRemove: string;
   imageUnavailable: string;
   undo: string;
   redo: string;
@@ -120,7 +125,10 @@ export type RichTextEditorProps = {
   /** Nội dung đã chuẩn hóa đúng schema `m04-journal.ts`; `removed` ≠ rỗng khi vừa bỏ định dạng không hỗ trợ. */
   onChange: (content: JournalDoc, info: { removed: string[] }) => void;
   /** Tải ảnh (nút chèn ảnh, dán, kéo thả) → `{ imageId }`; null khi không tải được. */
-  onImageUpload?: (file: File) => Promise<{ imageId: string } | null>;
+  onImageUpload?: (
+    file: File,
+    onProgress?: (percent: number) => void,
+  ) => Promise<{ imageId: string } | null>;
   /** Ảnh dán từ trang ngoài: không tự tải; editor bỏ ảnh và báo `src` để giao diện nhắc tải lên. */
   onPasteExternalImage?: (src: string) => void;
   resolveImageSrc: (imageId: string) => string | null;
@@ -135,6 +143,11 @@ export type RichTextEditorProps = {
 };
 
 const IMAGE_ACCEPT = ".jpg,.jpeg,.png,.webp,.gif";
+const uploadPluginKey = new PluginKey<DecorationSet>(
+  "m04-image-upload-placeholder",
+);
+type UploadDecorationAction =
+  { add: { id: string; pos: number; dom: HTMLElement } } | { remove: string };
 
 const ITEM_CLASS =
   "inline-flex size-11 shrink-0 items-center justify-center rounded-md text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-accent aria-pressed:text-accent-foreground aria-expanded:bg-muted md:size-9 [&_svg]:size-[18px]";
@@ -332,29 +345,108 @@ export function RichTextEditor({
     async (files: File[], position?: number) => {
       const upload = callbacks.current.onImageUpload;
       if (!upload || !files.length) return;
+      const editor = editorRef.current;
+      if (!editor || editor.isDestroyed) return;
       setUploading((count) => count + files.length);
-      let insertAt = position;
+      let insertAt = position ?? editor.state.selection.from;
       for (const file of files) {
-        let result: { imageId: string } | null = null;
-        try {
-          result = await upload(file);
-        } catch {
-          result = null;
-        }
-        setUploading((count) => Math.max(0, count - 1));
-        const editor = editorRef.current;
-        if (!result?.imageId || !editor || editor.isDestroyed) continue;
-        const node = { type: "image", attrs: { imageId: result.imageId } };
-        if (insertAt === undefined) {
-          editor.chain().focus().insertContent(node).run();
-        } else {
-          const at = Math.min(insertAt, editor.state.doc.content.size);
-          editor.chain().insertContentAt(at, node).run();
-          insertAt = at + 1;
-        }
+        const id = crypto.randomUUID();
+        const dom = document.createElement("div");
+        dom.className =
+          "my-3 flex min-h-28 w-full flex-col justify-center gap-2 rounded-lg border border-dashed bg-muted/40 p-4 text-sm text-foreground";
+        dom.setAttribute("role", "status");
+        dom.setAttribute("aria-live", "polite");
+        dom.setAttribute("data-upload-placeholder", id);
+        const title = document.createElement("span");
+        title.className = "truncate font-medium";
+        title.textContent = file.name;
+        const status = document.createElement("span");
+        status.textContent = `${labels.imageUploading} 0%`;
+        const progress = document.createElement("progress");
+        progress.max = 100;
+        progress.value = 0;
+        progress.className = "h-2 w-full accent-primary";
+        dom.append(title, status, progress);
+        const remove = () => {
+          const current = editorRef.current;
+          if (current && !current.isDestroyed)
+            current.view.dispatch(
+              current.state.tr.setMeta(uploadPluginKey, {
+                remove: id,
+              } satisfies UploadDecorationAction),
+            );
+        };
+        const run = async () => {
+          status.textContent = `${labels.imageUploading} 0%`;
+          progress.value = 0;
+          progress.hidden = false;
+          dom.querySelector("[data-upload-actions]")?.remove();
+          let result: { imageId: string } | null = null;
+          try {
+            result =
+              (await callbacks.current.onImageUpload?.(file, (percent) => {
+                progress.value = Math.max(0, Math.min(100, percent));
+                status.textContent = `${labels.imageUploading} ${progress.value}%`;
+              })) ?? null;
+          } catch {
+            result = null;
+          }
+          setUploading((count) => Math.max(0, count - 1));
+          const current = editorRef.current;
+          if (!current || current.isDestroyed) return;
+          const placeholder = uploadPluginKey
+            .getState(current.state)
+            ?.find()
+            .find((item) => item.spec.id === id);
+          if (!placeholder) return;
+          if (result?.imageId) {
+            const at = placeholder.from;
+            remove();
+            current.commands.insertContentAt(at, {
+              type: "image",
+              attrs: { imageId: result.imageId },
+            });
+            return;
+          }
+          status.textContent = labels.imageUploadFailed;
+          progress.hidden = true;
+          const actions = document.createElement("div");
+          actions.dataset.uploadActions = "";
+          actions.className = "flex flex-wrap gap-2";
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.textContent = labels.imageRetry;
+          retry.className =
+            "min-h-11 rounded-md border px-3 text-primary focus-visible:outline-2 focus-visible:outline-primary";
+          retry.onclick = () => {
+            setUploading((count) => count + 1);
+            void run();
+          };
+          const dismiss = document.createElement("button");
+          dismiss.type = "button";
+          dismiss.textContent = labels.imageRemove;
+          dismiss.className =
+            "min-h-11 rounded-md border px-3 focus-visible:outline-2 focus-visible:outline-primary";
+          dismiss.onclick = remove;
+          actions.append(retry, dismiss);
+          dom.append(actions);
+        };
+        const at = Math.min(insertAt, editor.state.doc.content.size);
+        editor.view.dispatch(
+          editor.state.tr.setMeta(uploadPluginKey, {
+            add: { id, pos: at, dom },
+          } satisfies UploadDecorationAction),
+        );
+        void run();
+        insertAt = at;
       }
     },
-    [],
+    [
+      labels.imageUploading,
+      labels.imageUploadFailed,
+      labels.imageRetry,
+      labels.imageRemove,
+    ],
   );
 
   // Tạo một lần: useEditor so sánh tùy chọn mỗi lần render.
@@ -415,6 +507,32 @@ export function RichTextEditor({
     editorProps,
     onCreate: ({ editor: created }) => {
       editorRef.current = created;
+      created.registerPlugin(
+        new Plugin({
+          key: uploadPluginKey,
+          state: {
+            init: () => DecorationSet.empty,
+            apply(tr, previous) {
+              let next = previous.map(tr.mapping, tr.doc);
+              const action = tr.getMeta(uploadPluginKey) as
+                UploadDecorationAction | undefined;
+              if (action && "add" in action)
+                next = next.add(tr.doc, [
+                  Decoration.widget(action.add.pos, action.add.dom, {
+                    id: action.add.id,
+                    side: 1,
+                  }),
+                ]);
+              if (action && "remove" in action)
+                next = next.remove(
+                  next.find().filter((item) => item.spec.id === action.remove),
+                );
+              return next;
+            },
+          },
+          props: { decorations: (state) => uploadPluginKey.getState(state) },
+        }),
+      );
       lastEmitted.current = JSON.stringify(
         normalizeJournalContent(created.getJSON()).content,
       );
