@@ -63,6 +63,9 @@ jobs:
           pnpm db:generate
           pnpm db:migrate
           pnpm infra:init
+      # Các bài integration tự gọi hàm dispatch để kiểm tra số thông báo mới.
+      # Worker realtime sẽ xử lý cùng outbox ngay khi INSERT, gây race với test.
+      - run: pnpm test:integration --exclude tests/integration/foundation.test.ts
       - name: Start worker
         run: |
           nohup pnpm --filter @qllh/backend start > worker.log 2>&1 &
@@ -72,7 +75,8 @@ jobs:
           done
           cat worker.log
           exit 1
-      - run: pnpm test:integration
+      # Foundation kiểm tra email thực sự được worker gửi tới Mailpit.
+      - run: pnpm exec vitest run --config vitest.integration.config.ts tests/integration/foundation.test.ts
       # E2E chạy trên bản build (next start): không biên dịch trang lúc test,
       # nhanh hơn và không lệch thời gian như next dev.
       - run: pnpm build

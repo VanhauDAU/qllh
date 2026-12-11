@@ -155,6 +155,7 @@ Câu có lời tiếng Việt chỉ phát khi `<html lang="vi">`; tiếng Trung/
 - Bật/tắt: trang xác thực dùng nút `MascotSoundToggle`; header cổng dùng menu "Âm thanh và thông báo" (`features/sound/sound-settings.tsx`, ADR 0012) và trang Tài khoản → tab Âm thanh. Lưu `localStorage` `qllh.mascot.sound` (giữ khóa cũ), đồng bộ giữa các tab. Bật lại thì Pinky đáp "Yay!/Mhm!" để nghe thử.
 
 **Âm báo thông báo realtime** (ADR 0012, [thiết kế realtime](../02-tong-quan/realtime-thiet-ke-chi-tiet.md)): cùng bộ phát nhưng kênh `notifications` có công tắc riêng (`qllh.sound.notifications`). Chỉ clip không lời để mọi ngôn ngữ nghe như nhau: `notifyInfo` ("Oh?", "Mhm!"), `notifyImportant` ("A ha!", "Wow!"), `notifyPositive` ("Yay!", "Woohoo!", "Yeahhh!"), `notifyNegative` ("Aww…", "Oops!", "Hmm…"). Một chùm thông báo phát một clip theo mức cao nhất, giãn tối thiểu 4 giây; giữ nguyên quy tắc không tự phát trước tương tác đầu và tab ẩn im lặng. Tiếng "ting" của toast (`@qllh/ui` sonner) giờ tắt được qua `qllh.sound.toasts`; toast realtime dùng `silentToast` để không chồng tiếng.
+
 - QA: `/preview/mascot` mục "Âm thanh theo ngữ cảnh".
 
 ## Tích hợp hiện có

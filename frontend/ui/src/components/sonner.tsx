@@ -115,8 +115,7 @@ function setToastSoundEnabled(enabled: boolean) {
 }
 
 function chime(kind: ChimeKind) {
-  if (!chimeEnabled || typeof window === "undefined" || document.hidden)
-    return;
+  if (!chimeEnabled || typeof window === "undefined" || document.hidden) return;
   const now = performance.now();
   if (now - lastChime < 250) return;
   lastChime = now;
