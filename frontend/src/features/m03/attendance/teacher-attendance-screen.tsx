@@ -17,6 +17,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { cn } from "@qllh/ui/lib/utils";
 import { useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { EmptyState } from "@/features/portals/shared/data-panel";
@@ -65,6 +66,8 @@ export function TeacherAttendanceScreen() {
   const [tab, setTab] = useState<Tab>("buoi-hoc");
   // Cache: quay lại trang hiện danh sách việc ngay rồi làm mới ngầm.
   const tasks = useApiQuery<Tasks>("/api/m03/attendance/tasks");
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["attendance", "absences", "schedule"], () => tasks.refetch());
   const data = tasks.data ?? null;
   const error = !data && tasks.error ? errorText(tasks.error.code) : null;
   const load = () => tasks.refetch();

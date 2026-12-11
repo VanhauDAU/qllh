@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import type { MemberSectionProps } from "../shared/coming";
 import { studentStatusLabel } from "./status-label";
@@ -27,6 +28,8 @@ export function MemberRequestsSection({
   const requests = useApiQuery<Request[]>(
     `/api/m03/me/memberships/${membershipId}/requests`,
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["membership"], () => requests.refetch());
   const rows = requests.data ?? [];
   const memberStatus =
     useApiQuery<{ status: string } | null>(

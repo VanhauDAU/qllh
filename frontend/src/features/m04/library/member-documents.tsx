@@ -26,6 +26,7 @@ import { PageHeader } from "@/features/portals/shared/page-header";
 import { useQueryNavigate } from "@/features/portals/shared/query-link";
 import { MascotNotice } from "@/features/mascot";
 import { useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { formatBytes, formatDate } from "@/lib/format";
 import { FilePreview } from "../shared/file-preview";
@@ -142,6 +143,8 @@ export function MemberDocumentsList({
   const list = useApiQuery<MemberDocuments>(`/api/m04/me/documents?${params}`, {
     keepPrevious: true,
   });
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["documents"], () => list.refetch());
   const [open, setOpen] = useState<MemberDocument | null>(null);
   const [layout, setLayout] = useStoredLayout("qllh-student-docs-layout");
   const selected = searchParams.get("lessonId") ?? "";

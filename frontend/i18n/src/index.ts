@@ -16,6 +16,7 @@ import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
+import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
 import { teacherHome } from "./teacher-home";
 
@@ -2481,6 +2482,7 @@ function compose<L extends Locale>(locale: L) {
     ...mascotMessages[locale],
     ...integrationMessages[locale],
     ...legalMessages[locale],
+    ...realtimeMessages[locale],
   };
 }
 
@@ -2506,6 +2508,7 @@ export const messageParts = {
   mascot: mascotMessages,
   integrations: integrationMessages,
   legal: legalMessages,
+  realtime: realtimeMessages,
 } as const;
 
 export const messages = {

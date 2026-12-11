@@ -54,6 +54,8 @@ bash scripts/compose.sh -f compose.production.yaml run --rm migrate pnpm admin:b
 
 Kiểm tra: `https://<domain>/health/ready` trả `ready`; Admin → Sức khỏe hệ thống (máy quét hiện “Không triển khai”); tải ảnh đại diện và thấy tệp trong bucket; gửi một thư thật. Xong thì bật proxy Cloudflare (mây cam) với SSL **Full (strict)**.
 
+Realtime (ADR 0012): `GET /api/realtime` là luồng SSE dài. `infra/Caddyfile` đã loại đường dẫn này khỏi `encode` (nén làm đệm sự kiện); Caddy tự flush `text/event-stream`. Server gửi heartbeat 25 giây nên Cloudflare (timeout nhàn rỗi 100 giây) không cắt kết nối; không cần bật thêm tùy chọn nào trên Cloudflare. Kiểm tra sau deploy: đăng nhập giáo viên, DevTools → Network → `realtime` ở trạng thái `pending` và nhận `: ping` mỗi 25 giây.
+
 Cập nhật phiên bản: dùng deploy tự động bên dưới. Không build image trên VPS (2 CPU mất ~8 phút và tốn RAM của web đang chạy).
 
 ## Deploy tự động qua GitHub Actions

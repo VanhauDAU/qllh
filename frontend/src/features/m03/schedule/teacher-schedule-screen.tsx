@@ -16,6 +16,7 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel } from "@/features/portals/shared/data-panel";
@@ -86,6 +87,8 @@ export function TeacherScheduleScreen() {
     })}`,
     { keepPrevious: true },
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["schedule"], () => calendar.refetch());
   const data = calendar.data ?? null;
   const error = !data && calendar.error ? errorText(calendar.error.code) : null;
   const load = () => calendar.refetch();

@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { db, m02ContextTransaction, Prisma } from "@qllh/database";
+import { listenChannels, OUTBOX_CHANNEL } from "@qllh/database/listen";
 import {
   logger,
   newQueue,
@@ -292,12 +293,38 @@ if (!m04Ready)
 const policy = emailPolicy();
 logger.info({ emailPolicy: policy }, "email policy");
 
-await boss.work("outbox-dispatch", async () => {
+/*
+ * Realtime (ADR 0012): trigger trên OutboxEvent phát NOTIFY khi commit; worker
+ * gửi ngay một job outbox-dispatch và đánh thức worker thay vì chờ chu kỳ 5 giây
+ * (vẫn giữ làm dự phòng khi mất LISTEN). Cờ chặn gửi dồn khi nhiều giao dịch
+ * commit liên tiếp: một job chưa chạy đã đọc được mọi sự kiện mới.
+ */
+const OUTBOX_BATCH = 25;
+let outboxWakePending = false;
+let outboxWorkerId = "";
+function wakeOutbox() {
+  if (outboxWakePending) return;
+  outboxWakePending = true;
+  boss
+    .send("outbox-dispatch", null, { singletonKey: "m01-outbox-wake" })
+    .then(() => {
+      if (outboxWorkerId) boss.notifyWorker(outboxWorkerId);
+    })
+    .catch((error: unknown) => {
+      outboxWakePending = false;
+      logger.warn({ err: error }, "outbox wake failed");
+    });
+}
+
+outboxWorkerId = await boss.work("outbox-dispatch", async () => {
+  outboxWakePending = false;
   const events = await db.outboxEvent.findMany({
     where: { publishedAt: null },
     orderBy: { occurredAt: "asc" },
-    take: 25,
+    take: OUTBOX_BATCH,
   });
+  // Lô đầy: còn sự kiện chờ, chạy tiếp ngay sau lô này.
+  if (events.length === OUTBOX_BATCH) wakeOutbox();
   for (const event of events) {
     const safePayload = {
       ...(event.payload as Record<string, unknown>),
@@ -642,6 +669,16 @@ await boss.work("email", async (jobs) => {
   }
 });
 
+const outboxListener = listenChannels({
+  channels: [OUTBOX_CHANNEL],
+  onNotify: () => wakeOutbox(),
+  onConnect: ({ first }) => {
+    logger.info({ first }, "outbox listener ready");
+    // Nối lại sau khi rớt: có thể đã lỡ tín hiệu, quét ngay một lượt.
+    if (!first) wakeOutbox();
+  },
+  onError: (error) => logger.warn({ err: error }, "outbox listener error"),
+});
 const outboxTimer = setInterval(() => {
   void boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-poll" });
 }, 5000);
@@ -701,6 +738,7 @@ const server = createServer(async (_req, res) => {
 for (const signal of ["SIGINT", "SIGTERM"] as const)
   process.on(signal, async () => {
     server.close();
+    await outboxListener.close();
     clearInterval(outboxTimer);
     clearInterval(lifecycleTimer);
     clearInterval(admissionTimer);
