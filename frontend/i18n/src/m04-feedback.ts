@@ -47,6 +47,7 @@ export const m04Feedback = {
     m04FbMessage: "Lời nhắn của bạn",
     m04FbMessagePlaceholder:
       "Viết vài câu động viên hoặc góp ý cụ thể cho học viên…",
+    m04FbEditing: "Đang soạn…",
     m04FbSaving: "Đang lưu…",
     m04FbSaved: "Đã lưu nháp",
     m04FbSaveFailed: "Chưa lưu được nháp",
@@ -192,6 +193,7 @@ export const m04Feedback = {
     m04FbMessage: "Your message",
     m04FbMessagePlaceholder:
       "Write a few words of encouragement or specific advice…",
+    m04FbEditing: "Editing…",
     m04FbSaving: "Saving…",
     m04FbSaved: "Draft saved",
     m04FbSaveFailed: "Draft not saved",
@@ -331,6 +333,7 @@ export const m04Feedback = {
     m04FbRemoveTag: "移除标签 {tag}",
     m04FbMessage: "您的留言",
     m04FbMessagePlaceholder: "写几句鼓励或具体建议给学员……",
+    m04FbEditing: "编辑中…",
     m04FbSaving: "正在保存…",
     m04FbSaved: "草稿已保存",
     m04FbSaveFailed: "草稿未保存",

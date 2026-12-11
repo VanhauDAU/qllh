@@ -8,30 +8,13 @@ import {
 } from "react";
 import { toast } from "@qllh/ui/components/sonner";
 import { type ApiResult, useErrorText } from "@/lib/api-client";
-
-/**
- * Nhịp tự lưu (đo theo cách người dùng soạn văn bản dài):
- * - Ngừng gõ `IDLE_MS` thì lưu — đủ dài để không gửi giữa hai từ, đủ ngắn để
- *   đóng tab ngay sau khi gõ vẫn kịp (còn có cảnh báo beforeunload).
- * - Gõ liên tục không nghỉ thì cứ `MAX_WAIT_MS` lưu một lần, không để dồn.
- * - Rời ô nhập (blur), ẩn tab/thu nhỏ app, đổi buổi: lưu ngay.
- * - Nội dung giống bản đã lưu (gõ rồi xóa) thì không gửi.
- */
-export const AUTOSAVE_IDLE_MS = 1500;
-export const AUTOSAVE_MAX_WAIT_MS = 10_000;
-
-/** Thời gian chờ trước lần lưu kế tiếp, tính từ lúc bắt đầu có thay đổi chưa lưu. */
-export function autosaveDelay(dirtySince: number, now: number) {
-  return Math.max(
-    0,
-    Math.min(AUTOSAVE_IDLE_MS, dirtySince + AUTOSAVE_MAX_WAIT_MS - now),
-  );
-}
+import { autosaveDelay, focusLeftContainer } from "../shared/autosave-timing";
 
 export type SaveStatus = "pending" | "saving" | "saved" | "error";
 
 /**
- * Tự lưu một bản ghi có phiên bản (giáo án, tổng quan lớp) theo nhịp ở trên:
+ * Tự lưu một bản ghi có phiên bản (giáo án, tổng quan lớp) theo nhịp chung ở
+ * `shared/autosave-timing.ts`:
  * gửi bản đầy đủ kèm `expectedVersion`; đang gửi mà gõ tiếp thì gửi lượt sau
  * với phiên bản mới. Lệch phiên bản (`staleCode`) → báo và gọi `onStale` để
  * nơi dùng tải lại bản server. Rời màn (đổi buổi) vẫn lưu nốt phần đang chờ.
@@ -149,9 +132,7 @@ export function useAutosave<T>({
    */
   const onBlur = useCallback(
     (event: FocusEvent<HTMLElement>) => {
-      const next = event.relatedTarget;
-      if (next instanceof Node && event.currentTarget.contains(next)) return;
-      if (dirty.current) void flush();
+      if (focusLeftContainer(event) && dirty.current) void flush();
     },
     [flush],
   );

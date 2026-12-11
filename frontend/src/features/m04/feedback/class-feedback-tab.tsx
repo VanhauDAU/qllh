@@ -311,7 +311,10 @@ function LessonFeedback({
           />
 
           {/* “Cả lớp” không có khung xem trước: chiếm luôn cột thứ ba. */}
-          <div className={selected ? "min-w-0" : "min-w-0 xl:col-span-2"}>
+          <div
+            onBlur={drafts.onBlur}
+            className={selected ? "min-w-0" : "min-w-0 xl:col-span-2"}
+          >
             {selected ? (
               <StudentFeedbackEditor
                 key={selected.membershipId}

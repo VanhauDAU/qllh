@@ -21,7 +21,8 @@ import {
   AUTOSAVE_IDLE_MS,
   AUTOSAVE_MAX_WAIT_MS,
   autosaveDelay,
-} from "../../frontend/src/features/m04/program/use-autosave";
+  focusLeftContainer,
+} from "../../frontend/src/features/m04/shared/autosave-timing";
 
 const step = (over: Record<string, unknown> = {}) => ({
   title: "Khởi động",
@@ -117,6 +118,21 @@ describe("giáo án — nhịp tự lưu", () => {
     expect(autosaveDelay(0, 9_000)).toBe(1000);
     // Quá mốc: lưu ngay.
     expect(autosaveDelay(0, 12_000)).toBe(0);
+  });
+
+  it("chỉ lưu khi focus rời hẳn khung soạn", () => {
+    const inner = {} as Node;
+    const box = {
+      contains: (node: Node) => node === inner,
+    } as unknown as Element;
+    const left = (relatedTarget: EventTarget | null) =>
+      focusLeftContainer({ currentTarget: box, relatedTarget });
+    // Bấm ra ngoài trang / vùng không nhận focus.
+    expect(left(null)).toBe(true);
+    // Chuyển sang ô khác trong khung: chưa lưu.
+    expect(left(inner as unknown as EventTarget)).toBe(false);
+    // Sang phần khác của trang: lưu ngay.
+    expect(left({} as EventTarget)).toBe(true);
   });
 });
 
