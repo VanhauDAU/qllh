@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useReplaceLegacyTab } from "@/features/portals/shared/query-link";
 import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
+import { classAllows } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import {
@@ -240,15 +241,18 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
       ) : null}
       {active === "lich-hoc" && <ScheduleTab detail={detail} />}
       {active === "diem-danh" && (
+        // Quyền theo trạng thái lớp: một nguồn chung với service
+        // (`@qllh/domain` class-access-rules) — lớp đã kết thúc vẫn ghi được
+        // điểm danh/nhận xét (kèm lý do chuẩn), giống nhau ở mọi tab.
         <ClassAttendanceTab
           classId={classId}
-          readOnly={detail.status !== "ACTIVE"}
+          readOnly={!classAllows("attendance", detail.status)}
         />
       )}
       {active === "nhan-xet" && (
         <ClassFeedbackTab
           classId={classId}
-          readOnly={detail.status !== "ACTIVE" && detail.status !== "COMPLETED"}
+          readOnly={!classAllows("feedback", detail.status)}
         />
       )}
       {active === "chuong-trinh" && (

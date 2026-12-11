@@ -1,5 +1,5 @@
 import { Prisma } from "@qllh/database";
-import { M03_LIMITS } from "@qllh/domain";
+import { attendanceNeedsReason, classAllows, M03_LIMITS } from "@qllh/domain";
 import { z } from "zod";
 import { writeAudit, writeOutbox } from "../../m01/shared";
 import { dbNow, withCapacityLock } from "../../m02/shared/coordinator";
@@ -190,7 +190,12 @@ export async function saveAttendanceDraft(
     { write: true },
     async ({ tx, workspaceId }) => {
       const lesson = await lessonFor(tx, workspaceId, lessonId);
-      if (lesson.status === "CANCELLED" || lesson.status === "DRAFT")
+      // Cùng quy tắc lớp với lưu buổi: lớp nháp/lưu trữ không nhận nháp.
+      if (
+        lesson.status === "CANCELLED" ||
+        lesson.status === "DRAFT" ||
+        !classAllows("attendance", lesson.classroom.status)
+      )
         throw m03Error("ATTENDANCE_NOT_OPEN");
       const payload = Object.fromEntries(
         input.entries.map((e) => [e.membershipId, e]),
@@ -244,10 +249,7 @@ export async function saveLessonAttendance(
               { current: lesson.attendanceVersion },
               409,
             );
-          if (
-            lesson.classroom.status !== "ACTIVE" &&
-            lesson.classroom.status !== "COMPLETED"
-          )
+          if (!classAllows("attendance", lesson.classroom.status))
             throw m03Error("ATTENDANCE_NOT_OPEN");
           const roster = await rosterFor(tx, workspaceId, lesson);
           const eligible = new Set(
@@ -362,7 +364,7 @@ export async function saveLessonAttendance(
                   !input.historicalAdjustment))
             )
               throw m03Error("CORRECTION_REASON_REQUIRED");
-            if (lesson.classroom.status === "COMPLETED" && !input.reason)
+            if (attendanceNeedsReason(lesson.classroom.status) && !input.reason)
               throw m03Error("CORRECTION_REASON_REQUIRED");
             let attendance;
             let kind: "CREATED" | "CORRECTED" | "HISTORY_ADJUSTED" = "CREATED";
@@ -583,8 +585,7 @@ export async function correctAttendanceRow({
       const lesson = await lessonFor(tx, workspaceId, lessonId);
       if (
         !["SCHEDULED", "COMPLETED"].includes(lesson.status) ||
-        (lesson.classroom.status !== "ACTIVE" &&
-          lesson.classroom.status !== "COMPLETED")
+        !classAllows("attendance", lesson.classroom.status)
       )
         throw m03Error("ATTENDANCE_NOT_OPEN");
       if (

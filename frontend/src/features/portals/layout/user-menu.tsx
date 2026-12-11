@@ -30,6 +30,7 @@ import { authClient } from "@/lib/auth-client";
 import type { PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
 import { portalRoleLabel } from "./portal-labels";
+import { clearDraftBackups } from "@/lib/autosave/draft-backup";
 
 export type PortalUser = {
   name: string;
@@ -70,6 +71,8 @@ function UserMenuItems({
     setSigningOut(true);
     // Đăng xuất im lặng, chuyển ngay về trang đăng nhập.
     await authClient.signOut();
+    // Máy dùng chung: không để lại bản nháp chưa lưu của người vừa đăng xuất.
+    clearDraftBackups();
     window.location.assign("/login");
   }
 

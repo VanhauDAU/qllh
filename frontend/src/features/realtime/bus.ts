@@ -1,6 +1,12 @@
 "use client";
 import { useSyncExternalStore } from "react";
-import { REALTIME_TOPICS, topicsForKind, type RealtimeTopic } from "./catalog";
+import {
+  isSyncSignal,
+  REALTIME_TOPICS,
+  topicsForKind,
+  topicsForSync,
+  type RealtimeTopic,
+} from "./catalog";
 
 /**
  * Bus tín hiệu realtime trong một tab (ADR 0012). Kết nối SSE (connection.ts)
@@ -39,11 +45,15 @@ export function onTopic(topic: RealtimeTopic, handler: Handler) {
 }
 
 export function publishSignal(signal: RealtimeSignal) {
+  const sync = signal.type === "notification" && isSyncSignal(signal);
   const topics =
-    signal.type === "notification"
-      ? topicsForKind(signal.kind)
-      : REALTIME_TOPICS;
-  for (const handler of [...signalHandlers]) safe(handler, signal);
+    signal.type !== "notification"
+      ? REALTIME_TOPICS
+      : sync
+        ? topicsForSync(signal.kind)
+        : topicsForKind(signal.kind);
+  // Tín hiệu đồng bộ không phải thông báo: chuông/toast/âm báo không nhận.
+  if (!sync) for (const handler of [...signalHandlers]) safe(handler, signal);
   const called = new Set<Handler>();
   for (const topic of topics)
     for (const handler of [...(handlers.get(topic) ?? [])]) {

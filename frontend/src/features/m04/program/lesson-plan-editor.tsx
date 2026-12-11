@@ -41,6 +41,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { MascotNotice } from "@/features/mascot";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { LessonDocumentsSection } from "../library/lesson-documents";
 import {
   ApplyTemplateDialog,
@@ -51,7 +52,11 @@ import { PlanStepsEditor } from "./plan-steps";
 import { card, PlanView } from "./plan-view";
 import { lessonPlanPrintHtml, printHtml } from "./print-plan";
 import type { LessonPlanData, ProgramLesson } from "./types";
-import { useAutosave, type SaveStatus } from "./use-autosave";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import {
+  type SaveStatus,
+  useVersionedAutosave,
+} from "@/lib/autosave/use-versioned-autosave";
 
 type Plan = LessonPlanData["plan"];
 
@@ -75,8 +80,11 @@ export function LessonPlanPanel({
   lessons,
   onChanged,
   onStep,
+  readOnly = false,
 }: {
   lessonId: string;
+  /** Tab chỉ đọc (lớp lưu trữ): khóa cả khi server cho ghi. */
+  readOnly?: boolean;
   lessons: readonly ProgramLesson[];
   /** Giáo án đã lưu: làm mới danh sách buổi (chấm "đã soạn"). */
   onChanged: () => unknown;
@@ -88,6 +96,9 @@ export function LessonPlanPanel({
   const query = useApiQuery<LessonPlanData>(
     `/api/m04/lessons/${encodeURIComponent(lessonId)}/plan`,
   );
+  // Giáo án vừa lưu ở tab/thiết bị khác: tải lại; editor tự quyết có áp hay
+  // không (đang soạn dở thì giữ bản đang soạn — `useVersionedAutosave`).
+  useLiveRefresh(["program"], () => query.refetch());
   const [epoch, setEpoch] = useState(0);
   const reload = async () => {
     await query.refetch();
@@ -125,7 +136,11 @@ export function LessonPlanPanel({
   return (
     <PlanEditor
       key={`${lessonId}:${epoch}`}
-      data={query.data}
+      data={
+        readOnly && query.data.writable
+          ? { ...query.data, writable: false }
+          : query.data
+      }
       lessons={lessons}
       reload={reload}
       onSaved={onChanged}
@@ -154,7 +169,7 @@ function PlanEditor({
   const ids = useId();
   const { lesson, writable } = data;
   const base = `/api/m04/lessons/${encodeURIComponent(lesson.id)}/plan`;
-  const autosave = useAutosave<LessonPlanContent>({
+  const autosave = useVersionedAutosave<LessonPlanContent>({
     initial: pick(data.plan),
     version: data.plan.version,
     save: (value, expectedVersion) =>
@@ -163,9 +178,19 @@ function PlanEditor({
         body: { ...value, expectedVersion },
       }),
     staleCode: "LESSON_PLAN_STALE",
-    staleText: t("m04ProgramStaleToast"),
-    onStale: reload,
+    // Xung đột: giữ bản đang soạn, tải bản server mới nhất để giáo viên chọn
+    // (không dựng lại form như trước — làm mất phần đang gõ).
+    fetchLatest: async () => {
+      const latest = await apiRequest<LessonPlanData>(base);
+      return latest.ok
+        ? { value: pick(latest.data.plan), version: latest.data.plan.version }
+        : null;
+    },
+    // Chỉ sao lưu khi được sửa: bản sao gắn với buổi, khôi phục khi mở lại.
+    backupKey: writable ? `lesson-plan:${lesson.id}` : undefined,
     onSaved,
+    // Bản vừa tải lại qua realtime (máy khác vừa lưu): áp khi không soạn dở.
+    remote: { value: pick(data.plan), version: data.plan.version },
   });
   const plan = autosave.value;
   const set = (patch: Partial<LessonPlanContent>) =>
@@ -299,7 +324,10 @@ function PlanEditor({
         <div className="flex shrink-0 items-center gap-2">
           {writable ? (
             <span className="hidden lg:inline-flex">
-              <SaveIndicator status={autosave.status} />
+              <SaveIndicator
+                status={autosave.status}
+                onRetry={autosave.retry}
+              />
             </span>
           ) : null}
           <div className="hidden items-center lg:flex">
@@ -333,6 +361,10 @@ function PlanEditor({
           <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
           {t("m04ProgramReadOnly")}
         </p>
+      ) : null}
+
+      {writable && autosave.conflict ? (
+        <AutosaveConflictNotice onResolve={autosave.resolve} />
       ) : null}
 
       {writable ? (
@@ -549,7 +581,12 @@ function PlanEditor({
             <span className="text-sm font-medium tabular-nums">
               {lesson.code}
             </span>
-            {writable ? <SaveIndicator status={autosave.status} /> : null}
+            {writable ? (
+              <SaveIndicator
+                status={autosave.status}
+                onRetry={autosave.retry}
+              />
+            ) : null}
           </span>
           <Button
             variant="ghost"
@@ -673,7 +710,14 @@ function Field({
 }
 
 /** Trạng thái tự lưu: Đang lưu… / Đã lưu / Lỗi. */
-export function SaveIndicator({ status }: { status: SaveStatus | null }) {
+export function SaveIndicator({
+  status,
+  onRetry,
+}: {
+  status: SaveStatus | null;
+  /** Lỗi mạng/máy chủ: chạm để gửi lại. */
+  onRetry?: () => void;
+}) {
   const t = useTranslations();
   if (!status) return null;
   const view = {
@@ -682,7 +726,25 @@ export function SaveIndicator({ status }: { status: SaveStatus | null }) {
     saving: { icon: Loader2, text: "m04ProgramSaving", spin: true },
     saved: { icon: Check, text: "m04ProgramSaved", spin: false },
     error: { icon: AlertCircle, text: "m04ProgramSaveError", spin: false },
+    conflict: {
+      icon: AlertCircle,
+      text: "autosaveConflictStatus",
+      spin: false,
+    },
   }[status];
+  if (status === "error" && onRetry)
+    return (
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex min-h-6 items-center gap-1 text-xs whitespace-nowrap text-destructive underline-offset-2 hover:underline"
+      >
+        <AlertCircle aria-hidden className="size-3.5" />
+        <span role="status">{t("m04ProgramSaveError")}</span>
+        <span aria-hidden>·</span>
+        {t("autosaveRetry")}
+      </button>
+    );
   return (
     <span
       role="status"
@@ -690,9 +752,11 @@ export function SaveIndicator({ status }: { status: SaveStatus | null }) {
         "inline-flex items-center gap-1 text-xs whitespace-nowrap",
         status === "error"
           ? "text-destructive"
-          : status === "saved"
-            ? "text-emerald-700 dark:text-emerald-400"
-            : "text-muted-foreground",
+          : status === "conflict"
+            ? "text-amber-700 dark:text-amber-300"
+            : status === "saved"
+              ? "text-emerald-700 dark:text-emerald-400"
+              : "text-muted-foreground",
       )}
     >
       <view.icon
