@@ -46,6 +46,7 @@ export type MemberDocumentView = {
   externalProvider: "YOUTUBE" | "DRIVE" | "OTHER" | null;
   sharedAt: Date;
   expiresAt: Date | null;
+  lessonIds: string[];
   lessons: Array<{
     id: string;
     code: string;
@@ -142,6 +143,7 @@ export async function listMyDocuments(actor: M01Actor, rawInput: unknown) {
           externalProvider: row.externalProvider,
           sharedAt: row.sharedAt,
           expiresAt: row.expiresAt,
+          lessonIds: row.lessonIds,
           lessons: row.lessonIds
             .map((id) => lessons.get(id))
             .filter((lesson) => lesson !== undefined)
