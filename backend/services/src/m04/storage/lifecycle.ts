@@ -12,6 +12,7 @@ import {
   M04_EVENTS,
   m04SystemWorkspaceTransaction,
   readM04Settings,
+  workspaceIsActive,
 } from "../shared";
 import { objectHooks } from "./hooks";
 import { releaseReservation, subtractBytes, usageBucket } from "./quota";
@@ -195,16 +196,12 @@ async function expireReservations(requestId: string, now: Date, limit: number) {
     if (!asset) continue;
     // Đã hoàn tất tải lên: để bước xác minh chốt dự trữ.
     if (asset.status !== "PENDING" && asset.status !== "DELETED") continue;
-    if (asset.multipartUploadId)
-      await abortMultipart(asset.objectKey, asset.multipartUploadId).catch(
-        () => undefined,
-      );
-    await deleteObject(asset.objectKey).catch(() => undefined);
-    await m04SystemWorkspaceTransaction(
+    const claimed = await m04SystemWorkspaceTransaction(
       item.workspaceId,
       requestId,
       async (tx) => {
-        await tx.mediaAsset.updateMany({
+        if (!(await workspaceIsActive(tx, item.workspaceId))) return false;
+        const changed = await tx.mediaAsset.updateMany({
           where: {
             id: item.assetId,
             workspaceId: item.workspaceId,
@@ -212,6 +209,7 @@ async function expireReservations(requestId: string, now: Date, limit: number) {
           },
           data: { status: "DELETED", deletedAt: await dbNow(tx) },
         });
+        if (!changed.count) return false;
         if (await releaseReservation(tx, item.workspaceId, item.assetId))
           count += 1;
         if (asset.status === "PENDING")
@@ -222,8 +220,15 @@ async function expireReservations(requestId: string, now: Date, limit: number) {
             uploaderId: asset.createdById,
             requestId,
           });
+        return true;
       },
     );
+    if (!claimed) continue;
+    if (asset.multipartUploadId)
+      await abortMultipart(asset.objectKey, asset.multipartUploadId).catch(
+        () => undefined,
+      );
+    await deleteObject(asset.objectKey).catch(() => undefined);
   }
   return count;
 }
