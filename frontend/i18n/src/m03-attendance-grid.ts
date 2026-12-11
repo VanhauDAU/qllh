@@ -72,7 +72,27 @@ export const m03AttendanceGrid = {
       "Ô đã lưu không bỏ trống được. Mở chi tiết buổi nếu muốn hủy kết quả.",
     m03GridAbsencesLink: "Đơn báo vắng ({count})",
     m03GridStale:
-      "Điểm danh vừa được cập nhật ở nơi khác, bảng đã tải lại bản mới nhất.",
+      "Điểm danh vừa được lưu ở nơi khác, bảng đã tải lại bản mới nhất.",
+    m03GridDraftMerged:
+      "Đã gộp với phần vừa chấm ở thiết bị khác, không mất ô nào.",
+    m03GridSaveMergedFirst:
+      "Thiết bị khác vừa chấm thêm. Đã gộp vào bảng — xem lại rồi bấm Lưu.",
+    m03ConflictToast:
+      "Có ô được chấm khác nhau ở hai nơi. Hãy chọn bản muốn giữ.",
+    m03ConflictDraftTitle:
+      "Buổi {code}: {count} ô chấm khác nhau ở hai thiết bị",
+    m03ConflictSavedTitle:
+      "Buổi {code} vừa được lưu ở nơi khác, {count} ô bạn chấm khác bản đã lưu",
+    m03ConflictBody: "Lựa chọn của bạn vẫn được giữ, chưa ghi đè gì.",
+    m03ConflictMine: "Bạn chấm",
+    m03ConflictTheirs: "Nơi khác",
+    m03ConflictSaved: "Đã lưu",
+    m03ConflictNote: "Ghi chú: {note}",
+    m03ConflictKeepMine: "Dùng lựa chọn của tôi",
+    m03ConflictUseTheirs: "Dùng bản nơi khác",
+    m03ConflictUseSaved: "Dùng bản đã lưu",
+    m03ConflictMore: "Xem thêm {count} ô",
+    m03ConflictApplied: "Đã áp dụng lựa chọn của bạn",
     m03GridReadOnly:
       "Lớp không ở trạng thái đang học nên bảng điểm danh chỉ để xem.",
     m03GridPickLesson: "Chọn buổi",
@@ -156,7 +176,27 @@ export const m03AttendanceGrid = {
       "A saved cell can't be cleared. Open the lesson details to void the result.",
     m03GridAbsencesLink: "Absence requests ({count})",
     m03GridStale:
-      "Attendance was just updated elsewhere; the table reloaded the latest version.",
+      "Attendance was just saved elsewhere; the table reloaded the latest version.",
+    m03GridDraftMerged:
+      "Merged with marks just made on another device; nothing was lost.",
+    m03GridSaveMergedFirst:
+      "Another device just added marks. They are now in the table — review, then press Save.",
+    m03ConflictToast:
+      "Some marks differ between two devices. Choose which ones to keep.",
+    m03ConflictDraftTitle:
+      "Lesson {code}: {count, plural, one {# mark differs} other {# marks differ}} between two devices",
+    m03ConflictSavedTitle:
+      "Lesson {code} was just saved elsewhere; {count, plural, one {# of your marks differs} other {# of your marks differ}}",
+    m03ConflictBody: "Your choices are still kept and nothing was overwritten.",
+    m03ConflictMine: "Yours",
+    m03ConflictTheirs: "Other device",
+    m03ConflictSaved: "Saved",
+    m03ConflictNote: "Note: {note}",
+    m03ConflictKeepMine: "Use my choices",
+    m03ConflictUseTheirs: "Use the other device",
+    m03ConflictUseSaved: "Use saved version",
+    m03ConflictMore: "Show {count} more",
+    m03ConflictApplied: "Your choices were applied",
     m03GridReadOnly:
       "The class isn't active, so the attendance table is read-only.",
     m03GridPickLesson: "Choose a lesson",
@@ -232,7 +272,24 @@ export const m03AttendanceGrid = {
     m03GridCorrected: "已修改点名结果",
     m03GridSpaceSaved: "已保存的单元格不能清空。如需作废结果，请打开课次详情。",
     m03GridAbsencesLink: "请假申请（{count}）",
-    m03GridStale: "点名刚在别处更新，表格已重新加载最新版本。",
+    m03GridStale: "点名刚在别处保存，表格已重新加载最新版本。",
+    m03GridDraftMerged: "已与另一台设备的点名合并，没有丢失任何记录。",
+    m03GridSaveMergedFirst:
+      "另一台设备刚新增了点名，已合并到表格中，请核对后再保存。",
+    m03ConflictToast: "两处的点名结果不一致，请选择要保留的版本。",
+    m03ConflictDraftTitle: "{code} 课次：两台设备有 {count} 处点名不一致",
+    m03ConflictSavedTitle:
+      "{code} 课次刚在别处保存，您有 {count} 处点名与已保存版本不同",
+    m03ConflictBody: "您的选择仍已保留，未覆盖任何内容。",
+    m03ConflictMine: "您的选择",
+    m03ConflictTheirs: "其他设备",
+    m03ConflictSaved: "已保存",
+    m03ConflictNote: "备注：{note}",
+    m03ConflictKeepMine: "使用我的选择",
+    m03ConflictUseTheirs: "使用其他设备版本",
+    m03ConflictUseSaved: "使用已保存版本",
+    m03ConflictMore: "查看另外 {count} 处",
+    m03ConflictApplied: "已应用您的选择",
     m03GridReadOnly: "班级不在上课中，点名表仅供查看。",
     m03GridPickLesson: "选择课次",
     m03GridDraftSaving: "正在保存草稿…",

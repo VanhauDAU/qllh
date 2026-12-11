@@ -74,7 +74,7 @@ Không thêm bảng. API ma trận (`GET /api/m03/classes/[classId]/attendance/m
 **Mỗi buổi:**
 
 - `attendanceVersion`;
-- `draft`: các dấu nháp theo `membershipId`, kèm `basedOnVersion`;
+- `draft`: các dấu nháp theo `membershipId`, kèm `basedOnVersion` (phiên bản điểm danh lúc bắt đầu) và `version` (phiên bản của chính bản nháp);
 - `pendingAbsences`: số đơn báo vắng `PENDING`;
 - `state`: `upcoming` | `open` | `cancelled` | `draft`, suy ra từ `status`, `startsAt` và giờ database.
 
@@ -231,9 +231,15 @@ Cơ chế dùng chung ở `frontend/src/lib/autosave/`: nhịp lưu (`timing.ts`
 
 - **Xung đột phiên bản** (`*_STALE`): giữ bản đang soạn, trạng thái “Chưa lưu — có bản mới hơn”, hộp chọn “Giữ bản của tôi” (ghi lên phiên bản mới nhất) / “Dùng bản đã lưu”. Không còn tải lại đè mất phần đang gõ.
 - **`flush()`** chỉ trả `true` khi mọi thay đổi đã trên server; còn lỗi hoặc xung đột thì `false` (dùng mẫu, sao chép, gửi nhận xét dừng lại).
-- **Mất mạng rồi chuyển trang**: thay đổi chưa lên server được sao vào `localStorage` (`qllh:draft:*`, hết hạn sau 7 ngày). Mở lại: cùng phiên bản gốc thì lưu tiếp; server đã đổi thì vào trạng thái xung đột. Lỗi không gửi lại được (hết quyền, đã khóa) thì bỏ bản sao. Đăng xuất xóa mọi bản sao.
-- **Điểm danh**: lưu buổi lỗi (không phải lệch phiên bản) vẫn giữ cờ “đang dở” và gửi lại nháp; realtime không ghi đè.
-- **Cài đặt lớp**: phần chưa lưu được giữ khi rời tab hoặc lưu lỗi; khi mở lại chỉ áp các trường giáo viên đã sửa lên bản server mới nhất, trường cả hai bên cùng sửa thì giữ giá trị của giáo viên và báo để xem lại.
+- **Mất mạng rồi chuyển trang**: thay đổi chưa lên server được sao vào `localStorage` (hết hạn sau 7 ngày). Mở lại: cùng phiên bản gốc thì lưu tiếp; server đã đổi thì vào trạng thái xung đột. Lỗi không gửi lại được (hết quyền, đã khóa) thì bỏ bản sao.
+- **Bản sao trên máy gắn với tài khoản và workspace**: khóa `qllh:draft:<workspaceId>:<userId>:<loại>:<id>`, phạm vi lấy từ phiên server (`DraftScope` trong khung cổng); chưa có phạm vi thì không đọc/ghi. Đăng nhập tài khoản khác trên cùng máy thì xóa bản sao của tài khoản trước. Phiên hết hạn: giữ bản sao để đăng nhập lại soạn tiếp. Tài khoản bị khóa (`ACCOUNT_NOT_ACTIVE`): xóa. Đăng xuất: xóa tất cả. Bản sao chỉ được áp lên buổi/lớp mà server vừa trả về cho tài khoản này, nên không còn quyền thì không hiện lại.
+- **Điểm danh — hai thiết bị cùng một buổi**:
+  - `AttendanceDraft.version` tăng mỗi lượt lưu. Client gửi `expectedDraftVersion` (0 = chưa có nháp); lệch thì `409 ATTENDANCE_DRAFT_STALE` kèm nháp hiện tại. Lưu buổi chính thức cũng gửi phiên bản nháp, nên không nuốt nháp mới hơn của thiết bị khác.
+  - Mỗi buổi chỉ có một request đang bay; lượt tới muộn sau khi buổi đã lưu bị từ chối, không dựng lại nháp cũ.
+  - Nháp lệch phiên bản: gộp theo từng học viên. Hai bên sửa học viên khác nhau thì gộp tự động; cùng một học viên thì hiện hai giá trị để chọn.
+  - Buổi đã được lưu chính thức ở nơi khác (`ATTENDANCE_STALE`): các ô chưa lưu được giữ lại và hiện cạnh kết quả mới, giáo viên chọn bỏ hoặc áp lại (áp lại đi qua API sửa ô đã lưu: lý do tự ghi “từ → thành”, quá hạn sửa thì phải xác nhận sửa lịch sử).
+  - Lưu buổi lỗi vẫn giữ cờ “đang dở” và gửi lại nháp; realtime không ghi đè.
+- **Cài đặt lớp**: phần chưa lưu được giữ khi rời tab hoặc lưu lỗi; khi mở lại chỉ áp các trường giáo viên đã sửa lên bản server mới nhất, mục cả hai bên cùng sửa thì hiện giá trị lúc bắt đầu sửa, giá trị đang lưu và giá trị đang soạn; phải chọn từng mục mới lưu được. Lịch học, học phí, hình thức học được chọn theo cả nhóm. Bản nháp sao trên máy như trên nên còn nguyên sau khi tải lại trình duyệt. Lưu vẫn là nhiều lệnh tuần tự (đổi khóa, thông tin, sĩ số, ghi chú); lỗi giữa chừng thì phần chưa lưu còn trong form.
 
 ## 5. Tiến độ (đợt 4)
 

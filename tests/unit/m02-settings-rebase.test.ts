@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { rebaseClassDraft } from "../../frontend/src/features/m02/classrooms/class-detail/settings-tab";
+import {
+  rebaseClassDraft,
+  withGroups,
+} from "../../frontend/src/features/m02/classrooms/class-detail/settings-draft";
 
 type Draft = Parameters<typeof rebaseClassDraft>[0];
 const draft = (values: Record<string, unknown>) =>
@@ -16,17 +19,17 @@ describe("cài đặt lớp — giữ thay đổi và xử lý xung đột", () 
       name: "Lớp A (sáng)",
       capacity: "25",
     });
-    expect(result.conflicts).toBe(0);
+    expect(result.conflicts).toEqual([]);
   });
 
-  it("keeps the teacher's value and counts a conflict when both sides changed a field", () => {
+  it("keeps the teacher's value and reports the field when both sides changed a field", () => {
     const result = rebaseClassDraft(
       draft({}),
       draft({ note: "của tôi" }),
       draft({ note: "của người khác" }),
     );
     expect(result.draft).toMatchObject({ note: "của tôi" });
-    expect(result.conflicts).toBe(1);
+    expect(result.conflicts).toEqual(["note"]);
   });
 
   it("treats a part that was saved before the failure as no longer changed", () => {
@@ -36,6 +39,30 @@ describe("cài đặt lớp — giữ thay đổi và xử lý xung đột", () 
     const latest = draft({ name: "Tên mới" });
     const result = rebaseClassDraft(base, mine, latest);
     expect(result.draft).toMatchObject({ name: "Tên mới", capacity: "30" });
-    expect(result.conflicts).toBe(0);
+    expect(result.conflicts).toEqual([]);
+  });
+
+  it("reports related schedule fields as one choice and applies the chosen side", () => {
+    const base = draft({ weekdays: [1], startTime: "18:00" });
+    const mine = draft({ weekdays: [1, 3], startTime: "18:00", name: "Mới" });
+    const latest = draft({ weekdays: [2], startTime: "19:00" });
+    const result = rebaseClassDraft(base, mine, latest);
+    expect(result.conflicts).toEqual(["schedule"]);
+    expect(withGroups(result.draft, latest, ["schedule"])).toMatchObject({
+      weekdays: [2],
+      startTime: "19:00",
+      name: "Mới",
+    });
+  });
+
+  it("asks again after a page reload while a conflict is still undecided", () => {
+    const base = draft({});
+    const latest = draft({ note: "của người khác" });
+    const first = rebaseClassDraft(base, draft({ note: "của tôi" }), latest);
+    // Gốc ghi lại vào bản sao trên máy khi chưa chọn: mục xung đột giữ gốc cũ.
+    const kept = withGroups(latest, base, first.conflicts);
+    expect(rebaseClassDraft(kept, first.draft, latest).conflicts).toEqual([
+      "note",
+    ]);
   });
 });

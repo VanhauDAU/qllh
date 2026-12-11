@@ -98,6 +98,7 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
   it("ma trận trả nháp, trạng thái buổi và đơn báo vắng chờ duyệt", async () => {
     await saveAttendanceDraft(actor(), openLesson, {
       basedOnVersion: 0,
+      expectedDraftVersion: 0,
       entries: [{ membershipId: members[0]!.id, status: "LATE" }],
     });
     await submitAbsences(
@@ -115,6 +116,7 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
     expect(byId.get(futureLesson)?.pendingAbsences).toBe(1);
     const draft = byId.get(openLesson)?.draft;
     expect(draft?.basedOnVersion).toBe(0);
+    expect(draft?.version).toBe(1);
     expect(
       (draft?.payload as Record<string, { status: string }>)[members[0]!.id]
         ?.status,
@@ -124,6 +126,127 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
     // Nháp không phải kết quả: ô vẫn trống, chưa có Attendance.
     const openIndex = matrix.lessons.findIndex((l) => l.id === openLesson);
     expect(matrix.rows[0]?.cells[openIndex]?.status).toBeNull();
+  });
+
+  describe("hai thiết bị cùng điểm danh (AUD3-01)", () => {
+    let lessonId: string;
+    const pair: typeof members = [];
+    const draftOf = () =>
+      owner.attendanceDraft.findUnique({ where: { lessonId } });
+    const mark = (index: number, status: string) => ({
+      membershipId: pair[index]!.id,
+      status,
+    });
+    const everyone = (status: string) =>
+      pair.map((m) => ({ membershipId: m.id, status }));
+    // Lớp riêng: không làm lệch chuỗi có mặt của các test khác trong tệp.
+    beforeAll(async () => {
+      const own = await m03Class(owner, {
+        workspaceId: teacher.workspaceId,
+        teacherId: teacher.userId,
+        tag: `${suffix}2`,
+      });
+      for (const name of ["chi", "dung"]) {
+        const person = await m03Student(owner, {
+          workspaceId: teacher.workspaceId,
+          suffix: `${suffix}${name}`,
+          name,
+          code: `HV${name}${suffix}`,
+        });
+        pair.push(
+          await m03Membership(owner, {
+            workspaceId: teacher.workspaceId,
+            classId: own.id,
+            studentId: person.student.id,
+            joinedAt: new Date("2026-01-01T00:00:00Z"),
+          }),
+        );
+      }
+      lessonId = (
+        await m03Lesson(owner, {
+          workspaceId: teacher.workspaceId,
+          classId: own.id,
+          teacherId: teacher.userId,
+          startsAt: new Date(Date.now() - 30 * 3_600_000),
+        })
+      ).id;
+    });
+
+    it("lượt lưu nháp dựa trên bản cũ bị từ chối kèm bản hiện tại", async () => {
+      const first = await saveAttendanceDraft(actor(), lessonId, {
+        basedOnVersion: 0,
+        expectedDraftVersion: 0,
+        entries: [mark(0, "LATE")],
+      });
+      expect(first.version).toBe(1);
+      // Thiết bị B mở trang trước khi A lưu: vẫn nghĩ chưa có nháp.
+      await expect(
+        saveAttendanceDraft(actor(), lessonId, {
+          basedOnVersion: 0,
+          expectedDraftVersion: 0,
+          entries: [mark(1, "UNEXCUSED_ABSENCE")],
+        }),
+      ).rejects.toMatchObject({
+        code: "ATTENDANCE_DRAFT_STALE",
+        status: 409,
+        details: {
+          version: 1,
+          payload: { [pair[0]!.id]: { status: "LATE" } },
+        },
+      });
+      const row = await draftOf();
+      expect(row?.version).toBe(1);
+      expect(Object.keys(row!.payload as object)).toEqual([pair[0]!.id]);
+    });
+
+    it("hai lượt lưu đồng thời: đúng một lượt thắng, không mất âm thầm", async () => {
+      const results = await Promise.allSettled([
+        saveAttendanceDraft(actor(), lessonId, {
+          basedOnVersion: 0,
+          expectedDraftVersion: 1,
+          entries: [mark(0, "PRESENT")],
+        }),
+        saveAttendanceDraft(actor(), lessonId, {
+          basedOnVersion: 0,
+          expectedDraftVersion: 1,
+          entries: [mark(0, "UNEXCUSED_ABSENCE")],
+        }),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      const lost = results.find((r) => r.status === "rejected");
+      expect((lost as PromiseRejectedResult).reason).toMatchObject({
+        code: "ATTENDANCE_DRAFT_STALE",
+      });
+      expect((await draftOf())?.version).toBe(2);
+    });
+
+    it("lưu chính thức không nuốt nháp mới hơn của thiết bị khác", async () => {
+      await expect(
+        saveLessonAttendance(actor(), lessonId, {
+          expectedAttendanceVersion: 0,
+          expectedDraftVersion: 1,
+          entries: everyone("PRESENT"),
+        }),
+      ).rejects.toMatchObject({ code: "ATTENDANCE_DRAFT_STALE" });
+      expect((await draftOf())?.version).toBe(2);
+      await saveLessonAttendance(actor(), lessonId, {
+        expectedAttendanceVersion: 0,
+        expectedDraftVersion: 2,
+        entries: everyone("PRESENT"),
+      });
+      expect(await draftOf()).toBeNull();
+    });
+
+    it("lượt tự lưu tới muộn không dựng lại nháp sau khi đã lưu chính thức", async () => {
+      await expect(
+        saveAttendanceDraft(actor(), lessonId, {
+          basedOnVersion: 0,
+          expectedDraftVersion: 0,
+          entries: [mark(0, "LATE")],
+        }),
+      ).rejects.toMatchObject({ code: "ATTENDANCE_STALE" });
+      expect(await draftOf()).toBeNull();
+    });
   });
 
   it("lưu thiếu roster vẫn bị từ chối (M03)", async () => {
@@ -277,6 +400,7 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
     await expect(
       saveAttendanceDraft(actor(), openLesson, {
         basedOnVersion: 0,
+        expectedDraftVersion: 0,
         entries: [{ membershipId: members[0]!.id, status: "LATE" }],
       }),
     ).rejects.toMatchObject({ code: "ATTENDANCE_NOT_OPEN" });

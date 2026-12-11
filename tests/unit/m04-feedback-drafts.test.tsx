@@ -24,6 +24,8 @@ vi.mock("@/lib/api-client", () => ({
 
 const { AUTOSAVE_IDLE_MS } =
   await import("../../frontend/src/lib/autosave/timing");
+const { activateDraftScope } =
+  await import("../../frontend/src/lib/autosave/draft-backup");
 const { useFeedbackDrafts } =
   await import("../../frontend/src/features/m04/feedback/use-feedback-drafts");
 
@@ -58,6 +60,7 @@ const student = (version = 0, message = ""): BoardStudent => ({
 });
 
 describe("useFeedbackDrafts (audit BUG-08/09)", () => {
+  beforeEach(() => activateDraftScope({ userId: "u1", workspaceId: "w1" }));
   beforeEach(() => {
     vi.useFakeTimers();
     calls.length = 0;
