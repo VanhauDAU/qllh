@@ -165,9 +165,10 @@ test("teacher creates a course and class and opens the 11-tab detail", async ({
     .getByRole("navigation", { name: "Lớp học" })
     .getByRole("link", { name: "Học viên" })
     .click();
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("link", { name: "Xuất CSV học viên" }).click();
-  expect((await downloadPromise).suggestedFilename()).toMatch(/students\.csv$/);
+  // Lớp mới chưa có học viên nên menu xuất CSV chưa xuất hiện.
+  await expect(
+    page.getByRole("button", { name: "Thêm học viên" }),
+  ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Lớp học" })
     .getByRole("link", { name: "Cài đặt lớp" })

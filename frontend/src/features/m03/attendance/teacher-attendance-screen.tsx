@@ -222,6 +222,7 @@ export function TeacherAttendanceScreen() {
             <Button
               variant="outline"
               size="sm"
+              className="disabled:opacity-100"
               onClick={() => void load()}
               disabled={tasks.isFetching}
               aria-label={t("m03AttendanceRefresh")}
@@ -390,8 +391,8 @@ function Overview({
 }
 
 const TONES = {
-  primary: "bg-primary/10 text-primary",
-  amber: "bg-amber-500/12 text-amber-700 dark:text-amber-300",
+  primary: "bg-primary/10 text-emerald-800 dark:text-primary",
+  amber: "bg-amber-500/12 text-amber-800 dark:text-amber-300",
   emerald: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
   rose: "bg-rose-500/12 text-rose-700 dark:text-rose-300",
   muted: "bg-muted text-muted-foreground",
@@ -606,9 +607,7 @@ function LessonList({
                   />
                 )}
                 {chip.label}
-                <span className="tabular-nums opacity-70">
-                  {counts[chip.id]}
-                </span>
+                <span className="tabular-nums">{counts[chip.id]}</span>
               </button>
             ))}
           </div>
@@ -788,7 +787,7 @@ function LessonList({
                       className="bg-muted/25 px-4 py-1.5 text-left text-xs font-semibold text-muted-foreground"
                     >
                       {dayLabel(key, lessons[0]!)}
-                      <span className="ml-2 font-normal tabular-nums opacity-70">
+                      <span className="ml-2 font-normal tabular-nums">
                         ·{" "}
                         {t("m03AttendanceLessonCount", {
                           count: lessons.length,
@@ -960,7 +959,7 @@ function PhaseBadge({
   return (
     <span className="inline-flex shrink-0 flex-wrap items-center gap-1 text-xs font-medium">
       {live && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-primary">
+        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-emerald-800 dark:text-primary">
           <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
           {t("m03AttendanceInProgress")}
         </span>
@@ -974,7 +973,7 @@ function PhaseBadge({
           {t("m03AttendanceOverdue")}
         </span>
       ) : (
-        <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-amber-700 dark:text-amber-300">
+        <span className="rounded-full bg-amber-500/12 px-2 py-0.5 text-amber-800 dark:text-amber-300">
           {t("m03AttendanceFilterPending")}
         </span>
       )}

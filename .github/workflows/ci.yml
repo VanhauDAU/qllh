@@ -67,6 +67,9 @@ jobs:
       # Worker realtime sẽ xử lý cùng outbox ngay khi INSERT, gây race với test.
       - run: pnpm test:integration --exclude tests/integration/foundation.test.ts
       - name: Start worker
+        env:
+          # E2E tạo link mời bằng cùng khóa; worker khởi động trước bước E2E.
+          BETTER_AUTH_SECRET: ci_only_secret_at_least_thirty_two_characters
         run: |
           nohup pnpm --filter @qllh/backend start > worker.log 2>&1 &
           for _ in $(seq 1 60); do
