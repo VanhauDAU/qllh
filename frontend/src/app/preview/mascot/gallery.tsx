@@ -20,6 +20,22 @@ import {
   type MascotHandle,
   type MascotSize,
 } from "@/features/mascot";
+import { BlobAvatar } from "@/components/blob-avatar";
+
+const AVATAR_NAMES = [
+  "Nguyễn Văn An",
+  "Trần Thị Bình",
+  "Lê Hoàng Cường",
+  "Phạm Minh Dũng",
+  "Đỗ Thu Hà",
+  "Võ Quốc Khánh",
+  "王小明",
+  "李华",
+  "Hoàng Gia Linh",
+  "Bùi Ngọc Mai",
+  "Đặng Tuấn Nam",
+  "张伟",
+];
 
 // Bảng QA: không gọi API, không lưu dữ liệu. Tác vụ "4 giây" chỉ để quan sát loader.
 export function MascotGallery() {
@@ -199,6 +215,15 @@ export function MascotGallery() {
         />
         <MascotLoader active size="md" />
       </div>
+
+      <h2>{t("avatars")}</h2>
+      <Card className="flex flex-wrap items-end gap-4 p-4">
+        {AVATAR_NAMES.map((name) => (
+          <BlobAvatar key={name} seed={name} className="size-9" />
+        ))}
+        <BlobAvatar seed={AVATAR_NAMES[0]} className="size-16" />
+        <BlobAvatar seed={AVATAR_NAMES[3]} className="size-24" />
+      </Card>
     </div>
   );
 }

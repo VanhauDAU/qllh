@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@qllh/ui/components/dialog";
 import { toast } from "@qllh/ui/components/sonner";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
@@ -44,13 +45,6 @@ type Dispute = {
     };
   };
 };
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 function Person({
   name,
   children,
@@ -60,12 +54,7 @@ function Person({
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <span
-        aria-hidden
-        className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-      >
-        {initials(name)}
-      </span>
+      <BlobAvatar seed={name} className="size-9" />
       <div className="min-w-0 space-y-1">
         <p className="truncate text-sm font-medium">{name}</p>
         {children}

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
 import { cn } from "@qllh/ui/lib/utils";
+import { BlobAvatar } from "@/components/blob-avatar";
 
 export type AttendanceSummary = {
   recorded: number;
@@ -14,7 +15,7 @@ export type AttendanceSummary = {
   warning: boolean;
 };
 
-/** Ảnh đại diện chữ cái đầu: một màu chủ đạo, không dùng dải màu ngẫu nhiên. */
+/** Ảnh đại diện mặc định: nhân vật động, màu cố định theo tên học viên. */
 export function StudentAvatar({
   name,
   size = "md",
@@ -24,20 +25,11 @@ export function StudentAvatar({
   size?: "md" | "lg";
   className?: string;
 }) {
-  const letter = name.trim().charAt(0).toUpperCase() || "?";
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full font-semibold",
-        size === "lg"
-          ? "size-16 bg-primary text-2xl text-primary-foreground sm:size-20 sm:text-3xl"
-          : "size-9 bg-primary/10 text-sm text-primary",
-        className,
-      )}
-    >
-      {letter}
-    </span>
+    <BlobAvatar
+      seed={name}
+      className={cn(size === "lg" ? "size-16 sm:size-20" : "size-9", className)}
+    />
   );
 }
 
