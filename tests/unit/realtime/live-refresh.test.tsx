@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { onTopic, publishSignal } from "../../../frontend/src/features/realtime/bus";
+import {
+  onTopic,
+  publishSignal,
+} from "../../../frontend/src/features/realtime/bus";
 import { useLiveRefresh } from "../../../frontend/src/features/realtime/use-live-refresh";
 
 let visibility: DocumentVisibilityState = "visible";

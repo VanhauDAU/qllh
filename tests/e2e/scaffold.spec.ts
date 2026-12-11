@@ -44,14 +44,14 @@ test("one login page serves every portal in both themes", async ({ page }) => {
   for (const theme of ["light", "dark"]) {
     await page.getByRole("combobox", { name: "Giao diện" }).selectOption(theme);
     await expect(page.getByRole("button", { name: "Đăng nhập" })).toHaveCSS(
-      "background-color",
-      theme === "dark" ? "rgb(111, 211, 174)" : "rgb(14, 124, 94)",
+      "background-image",
+      /linear-gradient\(rgb\(85, 99, 244\), rgb\(47, 59, 214\)\)/,
     );
     await expect(
       page.getByRole("button", { name: "Tiếp tục với Google" }),
     ).toHaveCSS(
       "background-color",
-      theme === "dark" ? "rgb(22, 30, 27)" : "rgb(255, 255, 255)",
+      theme === "dark" ? "rgb(15, 18, 39)" : "rgb(255, 255, 255)",
     );
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

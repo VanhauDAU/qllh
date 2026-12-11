@@ -63,7 +63,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await hub.close();
   await outbox.close();
-  await admin.notification.deleteMany({ where: { userId: { in: [alice, bob] } } });
+  await admin.notification.deleteMany({
+    where: { userId: { in: [alice, bob] } },
+  });
   await admin.outboxEvent.deleteMany({
     where: { dedupeKey: { startsWith: `rt-${suffix}` } },
   });
