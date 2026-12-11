@@ -1,11 +1,16 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FocusEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { autosaveDelay, focusLeftContainer } from "../shared/autosave-timing";
 import type { BoardStudent, FeedbackContent } from "./types";
-
-const AUTOSAVE_MS = 800;
 
 export type SaveStatus = "pending" | "saving" | "saved" | "error";
 type Local = FeedbackContent & {
@@ -15,8 +20,9 @@ type Local = FeedbackContent & {
 };
 
 /**
- * Tự lưu bản nháp nhận xét của từng học viên (một buổi). Không đổi quy tắc:
- * service kiểm tra `expectedVersion`; lệch phiên bản → tải lại bản mới.
+ * Tự lưu bản nháp nhận xét của từng học viên (một buổi) theo nhịp chung ở
+ * `shared/autosave-timing.ts`. Không đổi quy tắc: service kiểm tra
+ * `expectedVersion`; lệch phiên bản → tải lại bản mới.
  */
 export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   const t = useTranslations();
@@ -27,15 +33,14 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   const inflight = useRef(new Map<string, Promise<void>>());
   /** Có thay đổi chưa gửi lên server. */
   const dirty = useRef(new Set<string>());
+  /** Lúc bắt đầu có thay đổi chưa lưu, theo học viên (mốc tối đa khi gõ liên tục). */
+  const dirtySince = useRef(new Map<string, number>());
+  /** Nội dung đã lưu gần nhất, theo học viên — bỏ qua lần gửi không đổi gì. */
+  const savedJson = useRef(new Map<string, string>());
 
   const write = useCallback((next: Record<string, Local>) => {
     latest.current = next;
     setLocal(next);
-  }, []);
-
-  useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach((timer) => clearTimeout(timer));
   }, []);
 
   const persist = useCallback(
@@ -46,24 +51,32 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
       const entry = latest.current[id];
       if (!entry || !dirty.current.has(id)) return;
       dirty.current.delete(id);
+      dirtySince.current.delete(id);
+      const body = {
+        rating: entry.rating,
+        tags: entry.tags,
+        customTags: entry.customTags,
+        message: entry.message,
+      };
+      const json = JSON.stringify(body);
+      if (json === savedJson.current.get(id)) {
+        // Gõ rồi xóa về đúng bản đã lưu: không cần gửi.
+        write({ ...latest.current, [id]: { ...entry, status: "saved" } });
+        return;
+      }
       const task = (async () => {
         write({ ...latest.current, [id]: { ...entry, status: "saving" } });
         const result = await apiRequest<{ version: number }>(
           `/api/m04/lessons/${encodeURIComponent(lessonId)}/feedback/${encodeURIComponent(id)}`,
           {
             method: "PUT",
-            body: {
-              rating: entry.rating,
-              tags: entry.tags,
-              customTags: entry.customTags,
-              message: entry.message,
-              expectedVersion: entry.version,
-            },
+            body: { ...body, expectedVersion: entry.version },
           },
         );
         const current = latest.current[id];
         if (!current) return;
         if (result.ok) {
+          savedJson.current.set(id, json);
           write({
             ...latest.current,
             [id]: {
@@ -76,6 +89,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
         }
         if (result.code === "FEEDBACK_STALE") {
           dirty.current.delete(id);
+          savedJson.current.delete(id);
           const next = { ...latest.current };
           delete next[id];
           write(next);
@@ -83,14 +97,22 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
           await refetch();
           return;
         }
+        // Giữ thay đổi: lần sửa tiếp theo (hoặc flush) gửi lại, không tự lặp.
+        dirty.current.add(id);
+        if (!dirtySince.current.has(id)) dirtySince.current.set(id, Date.now());
         write({ ...latest.current, [id]: { ...current, status: "error" } });
         toast.error(errorText(result.code));
       })();
       inflight.current.set(id, task);
       await task;
       inflight.current.delete(id);
-      // Có sửa thêm trong lúc lưu: lưu tiếp với phiên bản mới.
-      if (dirty.current.has(id) && !timers.current.has(id)) await persist(id);
+      // Có sửa thêm trong lúc lưu: lưu tiếp với phiên bản mới (trừ khi vừa lỗi).
+      if (
+        dirty.current.has(id) &&
+        !timers.current.has(id) &&
+        latest.current[id]?.status !== "error"
+      )
+        await persist(id);
     },
     [errorText, lessonId, refetch, t, write],
   );
@@ -129,7 +151,16 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
             version: student.feedback.version,
             status: "saved",
           };
+      if (!usable) {
+        const { rating, tags, customTags, message } = student.feedback;
+        savedJson.current.set(
+          id,
+          JSON.stringify({ rating, tags, customTags, message }),
+        );
+      }
       dirty.current.add(id);
+      const since = dirtySince.current.get(id) ?? Date.now();
+      dirtySince.current.set(id, since);
       write({
         ...latest.current,
         [id]: { ...start, ...patch, status: "pending" },
@@ -138,7 +169,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
       if (old) clearTimeout(old);
       timers.current.set(
         id,
-        setTimeout(() => void persist(id), AUTOSAVE_MS),
+        setTimeout(() => void persist(id), autosaveDelay(since, Date.now())),
       );
     },
     [persist, write],
@@ -157,6 +188,40 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     return Object.values(latest.current).every((row) => row.status !== "error");
   }, [persist]);
 
+  /**
+   * Gắn vào khung soạn nhận xét: rời khung (chọn học viên khác, bấm ra ngoài)
+   * thì lưu ngay; chuyển giữa các ô trong khung vẫn chờ nhịp gõ.
+   */
+  const onBlur = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      if (focusLeftContainer(event) && dirty.current.size) void flush();
+    },
+    [flush],
+  );
+
+  // Ẩn tab / chuyển app: lưu ngay. Rời màn (đổi tab lớp, đổi buổi): lưu nốt
+  // phần đang chờ thay vì bỏ. Đóng trang lúc chưa lưu: trình duyệt cảnh báo.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirty.current.size || inflight.current.size) event.preventDefault();
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden" && dirty.current.size)
+        void flush();
+    };
+    const pending = timers.current;
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      document.removeEventListener("visibilitychange", hidden);
+      const ids = [...pending.keys()];
+      pending.forEach((timer) => clearTimeout(timer));
+      pending.clear();
+      ids.forEach((id) => void persist(id));
+    };
+  }, [flush, persist]);
+
   /** Bỏ bản trên máy sau khi gửi (server đã có bản mới nhất). */
   const reset = useCallback(() => write({}), [write]);
 
@@ -165,6 +230,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     contentFor,
     update,
     flush,
+    onBlur,
     reset,
     hasUnsynced: statuses.some((s) => s === "pending" || s === "saving"),
   };
