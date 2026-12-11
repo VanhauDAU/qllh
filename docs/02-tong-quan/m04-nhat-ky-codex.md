@@ -53,7 +53,7 @@ PR #65 đã định dạng 27 file M02/M03 tồn tại trên `dev`; nhánh Nhậ
 - Lỗi thật `88fb914`: nhật ký học viên bỏ sót Tài liệu buổi khi danh sách `member_lessons` không có buổi cũ; DTO bổ sung `lessonIds` từ projection được phép. Xem trước giáo viên cũng đã hiện Tài liệu buổi.
 - Lỗi thật `870527b`, `6035214`: MIME khai báo sai từng được chấp nhận; giờ chặn ngay khi xin URL, suy MIME từ đuôi khi client không gửi trường này.
 - Lỗi giao diện: chip lọc Tài liệu học viên thiếu tương phản 4,5:1; đã dùng màu foreground theo token.
-- Cổng gần nhất: lint/typecheck/format/unit/build PASS; integration 240/240; E2E Nhật ký 10/10 ở lượt đầu, Kho/Tài liệu buổi 6/6 khi chạy lại sau sửa. Xem bảng AT ở `m04-trang-thai-trien-khai.md`.
+- Cổng gần nhất: lint/typecheck/format/unit 313/313/build PASS sau merge `origin/dev`; integration 240/240; E2E Nhật ký 10/10 ở lượt đầu, Kho/Tài liệu buổi 6/6 khi chạy lại sau sửa. Xem bảng AT ở `m04-trang-thai-trien-khai.md`.
 
 ### Đề xuất UI
 

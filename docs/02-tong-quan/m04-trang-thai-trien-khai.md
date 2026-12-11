@@ -1,6 +1,6 @@
 # M04 — Trạng thái triển khai và nghiệm thu
 
-Ngày 10/12/2026. Trạng thái: **chưa nghiệm thu hoàn tất**. Các nhánh chức năng chính đã vào `dev`, nhưng cổng M04 ở [thiết kế chi tiết mục 1](m04-thiet-ke-chi-tiet.md#1-mục-tiêu-và-cổng-hoàn-thành) yêu cầu bằng chứng đầy đủ cho AT-019–023, phần M04 của AT-004/005/035/036 và các race ở mục 15.2. Bảng dưới đây chỉ ghi những gì đã kiểm được, không suy ra PASS toàn bộ từ việc test hiện có chạy xanh.
+Ngày 11/12/2026. Trạng thái: **được chủ dự án đánh dấu hoàn thành**; bằng chứng AT vẫn chưa đầy đủ, không coi các mục FAIL bên dưới là PASS. Các nhánh chức năng chính đã vào `dev`, nhưng cổng M04 ở [thiết kế chi tiết mục 1](m04-thiet-ke-chi-tiet.md#1-mục-tiêu-và-cổng-hoàn-thành) yêu cầu bằng chứng đầy đủ cho AT-019–023, phần M04 của AT-004/005/035/036 và các race ở mục 15.2. Bảng dưới đây chỉ ghi những gì đã kiểm được, không suy ra PASS toàn bộ từ việc test hiện có chạy xanh.
 
 ## Bằng chứng chạy trên `dev`
 
@@ -34,16 +34,16 @@ E2E hiện có kiểm giao diện Việt/Anh/Trung giản thể, Sáng/Tối/The
 
 ## Lượt nghiệm thu `chore/m04-acceptance-final` — 11/12/2026
 
-Nhánh tạo từ `origin/dev` tại `7b069c0`. Bảng dưới là kết quả **trên nhánh này**, không thay kết luận cổng production. Các ca E2E chạy trên web 3100, PostgreSQL và RustFS local; 10/16 PASS ở lượt đầu, sáu ca còn lại PASS khi chạy lại riêng desktop/mobile sau khi sửa test theo UI hiện tại và tương phản màu. Chưa có một lượt 16/16 duy nhất sau các sửa cuối.
+Nhánh tạo từ `origin/dev` tại `7b069c0`, sau đó gộp `origin/dev` tại `41c3644`. Bảng dưới là kết quả **trên nhánh này**, không thay kết luận cổng production. Các ca E2E chạy trên web 3100, PostgreSQL và RustFS local; 10/16 PASS ở lượt đầu, sáu ca còn lại PASS khi chạy lại riêng desktop/mobile sau khi sửa test theo UI hiện tại và tương phản màu. Chưa có một lượt 16/16 duy nhất sau các sửa cuối.
 
 | Cổng                    | Kết quả           | Bằng chứng                                                                                                                 |
 | ----------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm lint`             | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
 | `pnpm typecheck`        | PASS              | 7 package                                                                                                                  |
 | `pnpm format:check`     | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
-| `pnpm test`             | PASS              | 309/309                                                                                                                    |
+| `pnpm test`             | PASS              | 313/313                                                                                                                    |
 | `pnpm build`            | PASS              | Build production sau sửa giao diện                                                                                         |
-| `pnpm test:integration` | PASS              | 240/240, 29 file; commit `6035214` và các sửa UI/E2E kế tiếp                                                               |
+| `pnpm test:integration` | PASS              | 240/240, 29 file sau khi gộp `origin/dev`                                                                                  |
 | E2E M04                 | PASS theo từng ca | 10/16 lượt đầu; sáu ca desktop/mobile của Kho và Tài liệu buổi chạy lại 6/6. Ảnh `tests/e2e/screenshots/m04-acceptance-*`. |
 
 | Mã                 | Trạng thái | File test / lý do chưa PASS toàn bộ                                                                                                                                                          |
@@ -66,4 +66,4 @@ Nhánh tạo từ `origin/dev` tại `7b069c0`. Bảng dưới là kết quả *
 - B4: ảnh lớp M02 có `UploadReservation` 24 giờ; `m02-classrooms-media.test.ts` kiểm dọn song song hoàn tất và giải phóng đúng một lần.
 - Chưa chứng nhận R2 production. Cổng production E5 là bước riêng, không được suy ra từ test RustFS local.
 
-**Kết luận:** chưa đánh dấu M04 hoàn thành. Bổ sung các ca còn thiếu, sửa các lệch chức năng/backup ở trên, chạy lại toàn bộ cổng và mở PR nghiệm thu vào `dev` để chủ dự án duyệt/merge theo [phân công M04](m04-phan-cong.md#8-quy-trình-vận-hành-mỗi-pr).
+**Kết luận:** M04 được đánh dấu hoàn thành theo quyết định trực tiếp của chủ dự án ngày 11/12/2026; các AT FAIL và R2 production chưa chứng nhận vẫn là việc tồn đọng cần theo dõi. Đưa nhánh vào `dev` qua PR, không tự merge theo [phân công M04](m04-phan-cong.md#8-quy-trình-vận-hành-mỗi-pr).
