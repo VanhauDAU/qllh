@@ -23,6 +23,8 @@ const exempt: Record<string, string> = {
     "đã gộp vào Lớp của tôi, chỉ chuyển hướng",
   "(portals)/giaovien/loi-moi/page.tsx":
     "đã gộp vào trang Tuyển sinh, chỉ chuyển hướng",
+  "(portals)/giaovien/(shell)/diem-danh/[lessonId]/page.tsx":
+    "điểm danh từng buổi đã gộp vào tab Điểm danh của lớp (ADR 0013), chỉ chuyển hướng",
 };
 
 const metadataExport =

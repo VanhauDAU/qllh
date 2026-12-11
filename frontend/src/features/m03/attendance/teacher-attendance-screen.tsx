@@ -34,6 +34,7 @@ import { EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { AbsenceReviewList, DisputeReviewList } from "./teacher-absences";
 import { AlertSettings } from "./alert-settings";
+import { attendanceHref } from "./links";
 import { MARK_STYLE } from "./status";
 
 type Summary = {
@@ -1088,7 +1089,7 @@ function ActionLink({ lesson: l, phase }: { lesson: Lesson; phase: Phase }) {
   const recorded = phase === "done";
   return (
     <Link
-      href={`/giaovien/diem-danh/${l.id}`}
+      href={attendanceHref(l.classId, l.id)}
       className={cn(
         buttonVariants({
           variant: recorded ? "outline" : "default",

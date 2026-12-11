@@ -135,7 +135,20 @@ const initials = (name: string) =>
     .slice(-2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
-export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
+/**
+ * Chế độ "Buổi" của tab Điểm danh trong trang lớp (ADR 0013): chi tiết một
+ * buổi — phút muộn/về sớm, ghi chú riêng, ngoại lệ roster, hủy kết quả.
+ * `backHref` quay về chế độ "Bảng" của cùng tab.
+ */
+export function LessonAttendanceScreen({
+  lessonId,
+  backHref = LIST_PATH,
+  backLabel,
+}: {
+  lessonId: string;
+  backHref?: string;
+  backLabel?: string;
+}) {
   const t = useTranslations();
   const format = useFormatter();
   const errorText = useErrorText();
@@ -323,7 +336,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
     }
     setBase(JSON.stringify(entries));
     leaving.current = true;
-    window.location.href = leaveTo ?? LIST_PATH;
+    window.location.href = leaveTo ?? backHref;
   }
   /**
    * Bấm link rời trang (về danh sách, mở hồ sơ học viên) khi còn thay đổi
@@ -419,11 +432,11 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
     <div className="mx-auto max-w-5xl space-y-4">
       <div onClickCapture={guardLeave}>
         <Link
-          href={LIST_PATH}
+          href={backHref}
           className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
         >
           <ArrowLeft aria-hidden className="size-4" />
-          {t("m03AttendanceTitle")}
+          {backLabel ?? t("m03AttendanceTitle")}
         </Link>
       </div>
 
@@ -991,7 +1004,7 @@ export function LessonAttendanceScreen({ lessonId }: { lessonId: string }) {
               onClick={() => {
                 setBase(JSON.stringify(entries));
                 leaving.current = true;
-                window.location.href = leaveTo ?? LIST_PATH;
+                window.location.href = leaveTo ?? backHref;
               }}
             >
               {t("m03AttendanceLeave")}

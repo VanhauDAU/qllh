@@ -36,6 +36,7 @@ import {
   type TeacherLesson,
 } from "./schedule-parts";
 import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
+import { attendanceHref } from "@/features/m03/attendance/links";
 import { LessonNoteSection } from "./lesson-note";
 import { CATEGORY_STYLE, lessonCategory } from "./schedule-week";
 
@@ -263,7 +264,7 @@ export function LessonDetailDialog({
                   ) : null}
                   {attendanceOpen ? (
                     <Link
-                      href={`/giaovien/diem-danh/${lesson.id}`}
+                      href={attendanceHref(lesson.classId, lesson.id)}
                       className={buttonVariants({
                         variant:
                           primary === "attendance" ? "default" : "outline",

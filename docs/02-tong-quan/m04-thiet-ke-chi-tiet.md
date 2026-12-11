@@ -2,6 +2,8 @@
 
 Trạng thái: **Accepted**, ngày 10/12/2026. Chủ dự án đã duyệt thiết kế và chấp nhận toàn bộ phương án đề xuất Q01–Q12 ở mục 18; được phép triển khai M04 theo tài liệu này. Đây **chưa** phải bằng chứng chức năng đã được code hoặc kiểm thử. Tài liệu này chuyển các yêu cầu `STORAGE-001`–`055`, `DOCUMENT-001`–`062`, `JOURNAL-001`–`066` và nghiệm thu `AT-019`–`AT-024` của SRS V1 thành thiết kế có thể triển khai. Kiến trúc ghi tại [ADR 0007](../adr/0007-m04-storage-library-journal.md). Chia việc Claude/Codex: [phân công M04](m04-phan-cong.md).
 
+> **Thay thế một phần (11/12/2026):** phần nhật ký buổi học (`JOURNAL-*`, các bảng `Journal*`, §7.3, §8.10–8.12 phần journal, §11 route `journals`, §12.3–12.4) đã được thay bằng [thiết kế Điểm danh · Nhận xét · Chương trình · Tiến độ](m04-nhan-xet-chuong-trinh-thiet-ke.md) theo [ADR 0013](../adr/0013-thay-nhat-ky-bang-nhan-xet.md). Lưu trữ tệp và kho tài liệu vẫn theo tài liệu này.
+
 Nguồn quyết định:
 
 - `QLLH-SRS-V1.docx` phiên bản 1.0 ngày 08/12/2026: chương 13–15, Phụ lục A (S13-A/B/C/D, S14-A/B, S15-A/B/C, N22), Phụ lục C (ma trận nghiệm thu), R-06, R-07, R-08, R-18, R-19.

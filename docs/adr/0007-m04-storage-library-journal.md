@@ -2,6 +2,8 @@
 
 Trạng thái: **Accepted**, 10/12/2026. Chủ dự án duyệt cùng [thiết kế chi tiết M04](../02-tong-quan/m04-thiet-ke-chi-tiet.md) và chấp nhận toàn bộ phương án Q01–Q12 của thiết kế.
 
+> **Thay thế một phần (11/12/2026):** phần nhật ký (quyết định 6 phần `member_journals`, 7, 8 phần ảnh nhật ký) được thay bằng [ADR 0013](0013-thay-nhat-ky-bang-nhan-xet.md). Pipeline tệp, kho và chia sẻ giữ nguyên.
+
 ## Bối cảnh
 
 M04 mở lưu trữ tệp, kho tài liệu và nhật ký buổi học (SRS chương 13–15, `AT-019`–`AT-024`). Mã hiện có từ M01/M02:
