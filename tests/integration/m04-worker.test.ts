@@ -1,16 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  createJournal,
   emitShareStarts,
   M04_EVENTS,
   m04EmailsForOutbox,
   m04NotificationsForOutbox,
   provisionTeacher,
   readNotifications,
-  runM04JournalPublish,
-  saveJournalDraft,
-  scheduleJournal,
+  runM04ShareStarts,
 } from "@qllh/services";
 import {
   cleanupFixtures,
@@ -24,17 +21,12 @@ import {
   m03Membership,
   m03Student,
 } from "../support/m03-fixtures";
-import {
-  m04Asset,
-  m04Document,
-  m04Journal,
-  m04Share,
-} from "../support/m04-fixtures";
+import { m04Asset, m04Document, m04Share } from "../support/m04-fixtures";
 
 /*
  * Worker M04 (M04-07, thiết kế 12.6, 14): thông báo đọc lại trạng thái lúc
- * gửi, chỉ học viên còn đọc được nhận, email chỉ ở quota 90/100%, chia sẻ hẹn
- * bắt đầu chỉ báo khi tới giờ, nhật ký hẹn giờ được đăng bởi lượt mỗi phút.
+ * gửi, chỉ học viên còn đọc được nhận, chia sẻ hẹn bắt đầu chỉ báo khi tới giờ
+ * (lượt mỗi phút), nhận xét buổi học báo đúng học viên được nhận xét (ADR 0013).
  */
 const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
@@ -253,43 +245,13 @@ describe("M04 worker — chia sẻ tài liệu", () => {
       active.user.id,
     );
   });
-
-  it("chia sẻ do đăng nhật ký không báo riêng (nhật ký đã báo)", async () => {
-    const { klass } = await classWithStudents();
-    const lesson = await m03Lesson(owner, {
-      workspaceId: teacher.workspaceId,
-      classId: klass.id,
-      teacherId: teacher.userId,
-      startsAt: pastLessonStart(),
-      status: "COMPLETED",
-    });
-    const journal = await m04Journal(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-      classId: klass.id,
-      lessonId: lesson.id,
-    });
-    const doc = await m04Document(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-    });
-    const share = await m04Share(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-      versionId: doc.version.id,
-      classId: klass.id,
-    });
-    const event = await outbox(M04_EVENTS.documentShared, {
-      classId: klass.id,
-      shareIds: [share.id],
-      actionId: `${journal.journal.id}:3`,
-    });
-    expect(await m04NotificationsForOutbox(event)).toBe(0);
-  });
 });
 
-describe("M04 worker — nhật ký", () => {
-  async function publishedJournal() {
+describe("M04 worker — nhận xét buổi học (ADR 0013)", () => {
+  /** Buổi đã dạy + nhận xét đã gửi cho học viên đang học (dựng bằng owner). */
+  async function sentFeedback(
+    extra: { hidden?: boolean; sent?: boolean } = {},
+  ) {
     const context = await classWithStudents();
     const lesson = await m03Lesson(owner, {
       workspaceId: teacher.workspaceId,
@@ -298,110 +260,96 @@ describe("M04 worker — nhật ký", () => {
       startsAt: pastLessonStart(),
       status: "COMPLETED",
     });
-    const made = await m04Journal(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-      classId: context.klass.id,
-      lessonId: lesson.id,
-      publish: true,
-    });
-    return { ...context, lesson, made };
-  }
-
-  it("đăng có chọn thông báo → học viên; tắt thông báo hoặc bản đã cũ → không", async () => {
-    const { klass, active, activeMember, lesson, made } =
-      await publishedJournal();
-    const journalId = made.journal.id;
-    const revisionId = made.revision.id;
-    const event = await outbox(M04_EVENTS.journalPublished, {
-      journalId,
-      classId: klass.id,
-      lessonId: lesson.id,
-      revisionId,
-      notify: true,
-    });
-    expect(await m04NotificationsForOutbox(event)).toBe(2);
-    const notes = await notesOf(event.id);
-    expect(notes[0]).toMatchObject({
-      category: "JOURNAL",
-      kind: "journal_published",
-      targetType: "Classroom",
-      targetId: klass.id,
-      params: { classId: klass.id, code: lesson.code },
-    });
-    const note = notes.find((row) => row.userId === active.user.id)!;
-    expect(
-      (await readNotifications(studentActor(active), { id: note.id })).href,
-    ).toBe(`/hocvien/lop-hoc/${activeMember.id}?tab=nhat-ky`);
-
-    const quiet = await outbox(M04_EVENTS.journalPublished, {
-      journalId,
-      classId: klass.id,
-      revisionId,
-      notify: false,
-    });
-    expect(await m04NotificationsForOutbox(quiet)).toBe(0);
-
-    const stale = await outbox(M04_EVENTS.journalPublished, {
-      journalId,
-      classId: klass.id,
-      revisionId: "not-the-current-revision",
-      notify: true,
-    });
-    expect(await m04NotificationsForOutbox(stale)).toBe(0);
-  });
-
-  it("thu hồi luôn báo học viên; hủy buổi dùng chuỗi riêng; đăng lại rồi thì thôi", async () => {
-    const { klass, made } = await publishedJournal();
-    await owner.journal.update({
-      where: { id: made.journal.id },
+    const sent = extra.sent ?? true;
+    const feedback = await owner.lessonFeedback.create({
       data: {
-        status: "UNPUBLISHED",
-        unpublishedAt: new Date(),
-        unpublishReason: "MANUAL",
+        workspaceId: teacher.workspaceId,
+        lessonId: lesson.id,
+        membershipId: context.activeMember.id,
+        createdById: teacher.userId,
+        rating: "GREAT",
+        tags: ["active"],
+        message: "Phát âm tiến bộ rõ.",
+        ...(sent
+          ? {
+              sentRating: "GREAT",
+              sentTags: ["active"],
+              sentMessage: "Phát âm tiến bộ rõ.",
+              sentAt: new Date(),
+              sentById: teacher.userId,
+              sendCount: 1,
+            }
+          : {}),
+        hiddenAt: extra.hidden ? new Date() : null,
       },
     });
-    const manual = await outbox(M04_EVENTS.journalUnpublished, {
-      journalId: made.journal.id,
+    return { ...context, lesson, feedback };
+  }
+
+  it("gửi → chỉ học viên được nhận xét; mở đúng tab Nhận xét; email có liên kết buổi", async () => {
+    const { klass, active, activeMember, lesson, feedback } =
+      await sentFeedback();
+    const event = await outbox(M04_EVENTS.feedbackSent, {
       classId: klass.id,
-      reason: "MANUAL",
+      lessonId: lesson.id,
+      feedbackIds: [feedback.id],
     });
-    expect(await m04NotificationsForOutbox(manual)).toBe(2);
-    expect((await notesOf(manual.id))[0]!.kind).toBe("journal_unpublished");
-    const cancelled = await outbox(M04_EVENTS.journalUnpublished, {
-      journalId: made.journal.id,
-      classId: klass.id,
-      reason: "LESSON_CANCELLED",
+    expect(await m04NotificationsForOutbox(event)).toBe(1);
+    const [note] = await notesOf(event.id);
+    expect(note).toMatchObject({
+      userId: active.user.id,
+      category: "FEEDBACK",
+      kind: "lesson_feedback_sent",
+      targetType: "Membership",
+      targetId: activeMember.id,
+      params: { classId: klass.id, code: lesson.code },
     });
-    expect(await m04NotificationsForOutbox(cancelled)).toBe(2);
-    expect((await notesOf(cancelled.id))[0]!.kind).toBe(
-      "journal_hidden_lesson_cancelled",
+    expect(
+      (await readNotifications(studentActor(active), { id: note!.id })).href,
+    ).toBe(`/hocvien/lop-hoc/${activeMember.id}?tab=nhan-xet`);
+
+    const emails = await m04EmailsForOutbox(event);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]!.to).toBe(active.user.email);
+    expect(emails[0]!.text).toContain(
+      `/hocvien/lop-hoc/${activeMember.id}?tab=nhan-xet&buoi=${lesson.id}`,
     );
-    await owner.journal.update({
-      where: { id: made.journal.id },
-      data: { status: "PUBLISHED", unpublishedAt: null },
-    });
-    const late = await outbox(M04_EVENTS.journalUnpublished, {
-      journalId: made.journal.id,
+
+    const updated = await outbox(M04_EVENTS.feedbackUpdated, {
       classId: klass.id,
-      reason: "MANUAL",
+      lessonId: lesson.id,
+      feedbackIds: [feedback.id],
     });
-    expect(await m04NotificationsForOutbox(late)).toBe(0);
+    expect(await m04NotificationsForOutbox(updated)).toBe(1);
+    expect((await notesOf(updated.id))[0]!.kind).toBe(
+      "lesson_feedback_updated",
+    );
+  });
+
+  it("bản chưa gửi hoặc đã ẩn (buổi hủy) không báo", async () => {
+    for (const extra of [{ sent: false }, { hidden: true }]) {
+      const { klass, lesson, feedback } = await sentFeedback(extra);
+      const event = await outbox(M04_EVENTS.feedbackSent, {
+        classId: klass.id,
+        lessonId: lesson.id,
+        feedbackIds: [feedback.id],
+      });
+      expect(await m04NotificationsForOutbox(event)).toBe(0);
+      expect(await m04EmailsForOutbox(event)).toEqual([]);
+    }
   });
 
   it("workspace bị khóa: học viên không nhận thông báo", async () => {
-    const { klass, lesson, made } = await publishedJournal();
+    const { klass, lesson, feedback } = await sentFeedback();
     await owner.workspace.update({
       where: { id: teacher.workspaceId },
       data: { status: "LOCKED" },
     });
     try {
-      const event = await outbox(M04_EVENTS.journalPublished, {
-        journalId: made.journal.id,
+      const event = await outbox(M04_EVENTS.feedbackSent, {
         classId: klass.id,
         lessonId: lesson.id,
-        revisionId: made.revision.id,
-        notify: true,
+        feedbackIds: [feedback.id],
       });
       expect(await m04NotificationsForOutbox(event)).toBe(0);
     } finally {
@@ -412,94 +360,9 @@ describe("M04 worker — nhật ký", () => {
     }
   });
 
-  it("lượt mỗi phút đăng nhật ký hẹn giờ; hẹn lỗi báo giáo viên, mở trang soạn", async () => {
-    const klass = await m03Class(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-      tag: tag(),
-    });
-    const lesson = await m03Lesson(owner, {
-      workspaceId: teacher.workspaceId,
-      classId: klass.id,
-      teacherId: teacher.userId,
-      startsAt: pastLessonStart(),
-      status: "COMPLETED",
-    });
-    const journal = await createJournal(teacherActor(), lesson.id);
-    await saveJournalDraft(teacherActor(), journal.id, {
-      expectedVersion: 0,
-      draft: {
-        title: "Hẹn đăng",
-        summary: null,
-        objectives: null,
-        body: {
-          type: "doc",
-          content: [
-            { type: "paragraph", content: [{ type: "text", text: "你好" }] },
-          ],
-        },
-        keyPoints: null,
-        review: null,
-        vocabulary: [],
-        grammar: [],
-      },
-    });
-    await scheduleJournal(teacherActor(), journal.id, {
-      expectedVersion: 0,
-      scheduledPublishAt: new Date(Date.now() + MIN).toISOString(),
-    });
-    await owner.journal.update({
-      where: { id: journal.id },
-      data: { scheduledPublishAt: new Date(Date.now() - 1000) },
-    });
-    const result = await runM04JournalPublish(`it:${tag()}`);
-    expect(result.journals.published).toBeGreaterThanOrEqual(1);
-    const row = await owner.journal.findUniqueOrThrow({
-      where: { id: journal.id },
-    });
-    expect(row.status).toBe("PUBLISHED");
-    expect(row.scheduledPublishAt).toBeNull();
-
-    // Đã đăng rồi thì sự kiện hẹn lỗi cũ không báo nữa.
-    const late = await outbox(M04_EVENTS.journalScheduleFailed, {
-      journalId: journal.id,
-      teacherId: teacher.userId,
-      reasons: ["OBJECT_NOT_READY"],
-    });
-    expect(await m04NotificationsForOutbox(late)).toBe(0);
-
-    // Hẹn thất bại: nhật ký còn nháp → báo chủ workspace.
-    const draftLesson = await m03Lesson(owner, {
-      workspaceId: teacher.workspaceId,
-      classId: klass.id,
-      teacherId: teacher.userId,
-      startsAt: pastLessonStart(),
-      status: "COMPLETED",
-    });
-    const pending = await m04Journal(owner, {
-      workspaceId: teacher.workspaceId,
-      teacherId: teacher.userId,
-      classId: klass.id,
-      lessonId: draftLesson.id,
-    });
-    const failed = await outbox(M04_EVENTS.journalScheduleFailed, {
-      journalId: pending.journal.id,
-      teacherId: teacher.userId,
-      reasons: ["OBJECT_NOT_READY"],
-    });
-    expect(await m04NotificationsForOutbox(failed)).toBe(1);
-    const [note] = await notesOf(failed.id);
-    expect(note).toMatchObject({
-      userId: teacher.userId,
-      kind: "journal_schedule_failed",
-      targetType: "Journal",
-      targetId: pending.journal.id,
-      params: { classId: klass.id, code: draftLesson.code },
-    });
-    expect(
-      (await readNotifications(teacherActor(), { id: note!.id })).href,
-    ).toBe(`/giaovien/nhat-ky/${pending.journal.id}`);
-    expect(await m04EmailsForOutbox(failed)).toEqual([]);
+  it("lượt mỗi phút chỉ còn báo chia sẻ tới giờ", async () => {
+    const result = await runM04ShareStarts(ids.requestId);
+    expect(result).toEqual({ shares: expect.any(Object) });
   });
 });
 

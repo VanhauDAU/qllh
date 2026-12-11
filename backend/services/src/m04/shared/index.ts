@@ -4,7 +4,6 @@ export * from "./context";
 export * from "./errors";
 export * from "./events";
 export * from "./grants";
-export * from "./journal-content";
 export * from "./library-root";
 export * from "./member-access";
 export * from "./purposes";

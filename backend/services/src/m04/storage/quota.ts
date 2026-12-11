@@ -19,8 +19,6 @@ export function usageBucket(purpose: MediaPurpose) {
     case "DOCUMENT_FILE":
     case "DOCUMENT_THUMB":
       return "documentBytes" as const;
-    case "JOURNAL_IMAGE":
-      return "journalBytes" as const;
     case "SUBMISSION_FILE":
       return "submissionBytes" as const;
     default:
@@ -35,12 +33,11 @@ export async function readUsage(tx: Tx, workspaceId: string) {
       reservedBytes: bigint;
       limitBytes: bigint;
       documentBytes: bigint;
-      journalBytes: bigint;
       mediaBytes: bigint;
     }>
   >`
     SELECT u."readyBytes", u."reservedBytes", l."storageBytes" AS "limitBytes",
-      u."documentBytes", u."journalBytes", u."mediaBytes"
+      u."documentBytes", u."mediaBytes"
     FROM "WorkspaceUsage" u JOIN "WorkspaceLimit" l ON l."workspaceId" = u."workspaceId"
     WHERE u."workspaceId" = ${workspaceId}`;
   return row ?? null;

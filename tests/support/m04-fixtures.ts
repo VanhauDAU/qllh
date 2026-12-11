@@ -1,12 +1,6 @@
 import { createHash } from "node:crypto";
 import type { createDatabaseClient } from "@qllh/database";
-import {
-  ALLOWED_EXTENSIONS,
-  EMPTY_JOURNAL_DOC,
-  formatJournalCode,
-  type FormatGroup,
-  type JournalDoc,
-} from "@qllh/domain";
+import { ALLOWED_EXTENSIONS, type FormatGroup } from "@qllh/domain";
 
 type Owner = ReturnType<typeof createDatabaseClient>;
 
@@ -21,9 +15,9 @@ type Owner = ReturnType<typeof createDatabaseClient>;
  */
 
 /**
- * Xóa dữ liệu M04 của workspace tạm. Bản nhật ký đã đăng bất biến và FK là
- * Restrict nên tắt trigger (kể cả trigger FK) trong transaction dọn này —
- * chỉ owner (superuser local/CI) làm được; không dùng ở mã ứng dụng.
+ * Xóa dữ liệu M04 của workspace tạm. Cột bất biến và FK là Restrict nên tắt
+ * trigger (kể cả trigger FK) trong transaction dọn này — chỉ owner
+ * (superuser local/CI) làm được; không dùng ở mã ứng dụng.
  */
 export async function cleanupM04(owner: Owner, workspaceIds: string[]) {
   if (workspaceIds.length === 0) return;
@@ -31,13 +25,7 @@ export async function cleanupM04(owner: Owner, workspaceIds: string[]) {
     await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
     for (const table of [
       "CompletionMaterial",
-      "JournalRevisionImage",
-      "JournalAttachment",
-      "JournalImage",
-      "JournalPrivateNote",
-      "Journal",
-      "JournalRevision",
-      "JournalTemplate",
+      "LessonFeedback",
       "LessonDocument",
       "DocumentShare",
       "DocumentPrivateNote",
@@ -67,6 +55,7 @@ export async function m04Asset(
   input: {
     workspaceId: string;
     teacherId: string;
+    /** `JOURNAL_IMAGE`: ảnh nhật ký cũ (ngừng dùng) — chỉ để test migration/dọn. */
     purpose?: "DOCUMENT_FILE" | "JOURNAL_IMAGE";
     status?: "PENDING" | "UPLOADED" | "READY" | "REJECTED" | "TRASHED";
     group?: FormatGroup;
@@ -214,121 +203,4 @@ export async function m04Share(
       createdById: input.teacherId,
     },
   });
-}
-
-/**
- * Nhật ký của một buổi với một bản nội dung; `publish` thì bản đó là bản đăng.
- * `attachments`: phiên bản + chia sẻ gắn vào bản; `imageAssetIds`: ảnh nhật ký.
- */
-export async function m04Journal(
-  owner: Owner,
-  input: {
-    workspaceId: string;
-    teacherId: string;
-    classId: string;
-    lessonId: string;
-    title?: string;
-    publish?: boolean;
-    body?: JournalDoc;
-    attachments?: Array<{ versionId: string; shareId: string | null }>;
-    imageAssetIds?: string[];
-  },
-) {
-  const [row] = await owner.$queryRaw<Array<{ seq: number }>>`
-    UPDATE "Classroom" SET "nextJournalSeq" = "nextJournalSeq" + 1
-    WHERE id = ${input.classId} RETURNING "nextJournalSeq" - 1 AS seq`;
-  const journal = await owner.journal.create({
-    data: {
-      workspaceId: input.workspaceId,
-      lessonId: input.lessonId,
-      classId: input.classId,
-      code: formatJournalCode(row!.seq),
-      createdById: input.teacherId,
-    },
-  });
-  const images = [];
-  for (const assetId of input.imageAssetIds ?? [])
-    images.push(
-      await owner.journalImage.create({
-        data: {
-          workspaceId: input.workspaceId,
-          journalId: journal.id,
-          assetId,
-          createdById: input.teacherId,
-        },
-      }),
-    );
-  const body: JournalDoc =
-    input.body ??
-    (images.length
-      ? {
-          type: "doc",
-          content: [
-            {
-              type: "paragraph",
-              content: [{ type: "text", text: "Nội dung buổi học" }],
-            },
-            ...images.map((image) => ({
-              type: "image" as const,
-              attrs: { imageId: image.id },
-            })),
-          ],
-        }
-      : EMPTY_JOURNAL_DOC);
-  const revision = await owner.journalRevision.create({
-    data: {
-      workspaceId: input.workspaceId,
-      journalId: journal.id,
-      number: 1,
-      title: input.title ?? "Bài 1",
-      body,
-      searchText: (input.title ?? "Bài 1").toLowerCase(),
-      createdById: input.teacherId,
-    },
-  });
-  for (const [position, attachment] of (input.attachments ?? []).entries())
-    await owner.journalAttachment.create({
-      data: {
-        workspaceId: input.workspaceId,
-        revisionId: revision.id,
-        kind: "DOCUMENT",
-        versionId: attachment.versionId,
-        shareId: attachment.shareId,
-        position,
-      },
-    });
-  if (images.length)
-    await owner.journalRevisionImage.createMany({
-      data: images.map((image) => ({
-        workspaceId: input.workspaceId,
-        revisionId: revision.id,
-        imageId: image.id,
-      })),
-    });
-  if (input.publish) {
-    await owner.journalRevision.update({
-      where: { id: revision.id },
-      data: { publishedAt: new Date(), publishedById: input.teacherId },
-    });
-    await owner.journal.update({
-      where: { id: journal.id },
-      data: {
-        status: "PUBLISHED",
-        publishedRevisionId: revision.id,
-        everPublished: true,
-        lastPublishedAt: new Date(),
-      },
-    });
-  } else
-    await owner.journal.update({
-      where: { id: journal.id },
-      data: { draftRevisionId: revision.id },
-    });
-  return {
-    journal: await owner.journal.findUniqueOrThrow({
-      where: { id: journal.id },
-    }),
-    revision,
-    images,
-  };
 }

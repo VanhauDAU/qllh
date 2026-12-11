@@ -35,27 +35,25 @@ export const m04Errors = {
     err_NAME_CONFLICT: "Đã có mục cùng tên trong thư mục này.",
     err_LIBRARY_LIMIT_REACHED: "Kho tài liệu đã đạt giới hạn số lượng.",
     err_VERSION_IN_USE:
-      "Phiên bản đang được chia sẻ hoặc gắn vào nhật ký nên chưa xóa được.",
+      "Phiên bản đang được chia sẻ hoặc gắn vào buổi học nên chưa xóa được.",
     err_DOCUMENT_IN_USE:
-      "Tài liệu đang được chia sẻ hoặc gắn vào nhật ký nên chưa xóa được.",
+      "Tài liệu đang được chia sẻ hoặc gắn vào buổi học nên chưa xóa được.",
     err_SHARE_NOT_FOUND: "Không tìm thấy lượt chia sẻ.",
     err_SHARE_EXISTS: "Phiên bản này đã được chia sẻ cho lớp.",
     err_SHARE_NOT_ALLOWED: "Không thể chia sẻ cho lớp này lúc này.",
     err_PREVIEW_UNSUPPORTED: "Không xem trước được loại tệp này.",
     err_SHARES_CONFIRMATION_REQUIRED:
       "Thao tác này ảnh hưởng tới các chia sẻ đang có. Hãy xác nhận để tiếp tục.",
-    err_JOURNAL_NOT_FOUND: "Không tìm thấy nhật ký buổi học.",
-    err_JOURNAL_EXISTS: "Buổi học này đã có nhật ký.",
-    err_JOURNAL_NOT_PUBLISHABLE: "Nhật ký chưa đủ điều kiện để đăng.",
-    err_JOURNAL_TOO_EARLY: "Chưa thể đăng nhật ký cho buổi học này.",
-    err_JOURNAL_CONTENT_INVALID: "Nội dung nhật ký không hợp lệ.",
-    err_JOURNAL_LIMIT:
-      "Nhật ký vượt giới hạn nội dung (độ dài, ảnh hoặc liên kết).",
-    err_JOURNAL_DRAFT_STALE:
-      "Bản nháp vừa được lưu ở nơi khác. Hãy tải lại để xem bản mới nhất.",
-    err_JOURNAL_ALREADY_PUBLISHED: "Bản nhật ký đã đăng không sửa được.",
-    err_TEMPLATE_NOT_FOUND: "Không tìm thấy mẫu nhật ký.",
-    err_TEMPLATE_LIMIT_REACHED: "Đã đạt giới hạn số mẫu nhật ký.",
+    err_FEEDBACK_LESSON_NOT_OPEN:
+      "Buổi học chưa diễn ra, đã hủy hoặc lớp không còn hoạt động nên chưa nhận xét được.",
+    err_FEEDBACK_NOT_ELIGIBLE:
+      "Học viên không có trong danh sách của buổi này.",
+    err_FEEDBACK_STALE:
+      "Nhận xét vừa được sửa ở nơi khác. Hãy tải lại để xem bản mới nhất.",
+    err_FEEDBACK_EMPTY: "Chọn mức đánh giá trước khi gửi nhận xét.",
+    err_FEEDBACK_INVALID: "Nội dung nhận xét không hợp lệ.",
+    err_FEEDBACK_ATTENDANCE_REQUIRED:
+      "Cần lưu điểm danh của buổi trước khi gửi nhận xét.",
   },
   en: {
     err_FILE_TYPE_BLOCKED:
@@ -90,29 +88,24 @@ export const m04Errors = {
       "An item with the same name already exists in this folder.",
     err_LIBRARY_LIMIT_REACHED: "The library has reached its item limit.",
     err_VERSION_IN_USE:
-      "This version is shared or attached to a journal and cannot be deleted yet.",
+      "This version is shared or attached to a lesson and cannot be deleted yet.",
     err_DOCUMENT_IN_USE:
-      "This document is shared or attached to a journal and cannot be deleted yet.",
+      "This document is shared or attached to a lesson and cannot be deleted yet.",
     err_SHARE_NOT_FOUND: "Share not found.",
     err_SHARE_EXISTS: "This version is already shared with the class.",
     err_SHARE_NOT_ALLOWED: "Sharing with this class is not possible right now.",
     err_PREVIEW_UNSUPPORTED: "This file type cannot be previewed.",
     err_SHARES_CONFIRMATION_REQUIRED:
       "This action affects existing shares. Please confirm to continue.",
-    err_JOURNAL_NOT_FOUND: "Lesson journal not found.",
-    err_JOURNAL_EXISTS: "This lesson already has a journal.",
-    err_JOURNAL_NOT_PUBLISHABLE: "The journal is not ready to publish.",
-    err_JOURNAL_TOO_EARLY:
-      "The journal for this lesson cannot be published yet.",
-    err_JOURNAL_CONTENT_INVALID: "The journal content is invalid.",
-    err_JOURNAL_LIMIT:
-      "The journal exceeds content limits (length, images or links).",
-    err_JOURNAL_DRAFT_STALE:
-      "The draft was just saved elsewhere. Reload to see the latest version.",
-    err_JOURNAL_ALREADY_PUBLISHED:
-      "A published journal revision cannot be edited.",
-    err_TEMPLATE_NOT_FOUND: "Journal template not found.",
-    err_TEMPLATE_LIMIT_REACHED: "The journal template limit has been reached.",
+    err_FEEDBACK_LESSON_NOT_OPEN:
+      "The lesson has not started, was cancelled, or the class is no longer active, so feedback is not open.",
+    err_FEEDBACK_NOT_ELIGIBLE: "This student is not on the lesson roster.",
+    err_FEEDBACK_STALE:
+      "This feedback was just changed elsewhere. Reload to see the latest version.",
+    err_FEEDBACK_EMPTY: "Choose a rating before sending feedback.",
+    err_FEEDBACK_INVALID: "The feedback content is invalid.",
+    err_FEEDBACK_ATTENDANCE_REQUIRED:
+      "Save the lesson attendance before sending feedback.",
   },
   "zh-CN": {
     err_FILE_TYPE_BLOCKED:
@@ -141,22 +134,19 @@ export const m04Errors = {
     err_ROOT_IMMUTABLE: "根文件夹不能重命名、移动或删除。",
     err_NAME_CONFLICT: "此文件夹中已有同名项目。",
     err_LIBRARY_LIMIT_REACHED: "资料库已达到数量上限。",
-    err_VERSION_IN_USE: "该版本正在共享或已附加到日志，暂时无法删除。",
-    err_DOCUMENT_IN_USE: "该资料正在共享或已附加到日志，暂时无法删除。",
+    err_VERSION_IN_USE: "该版本正在共享或已附加到课次，暂时无法删除。",
+    err_DOCUMENT_IN_USE: "该资料正在共享或已附加到课次，暂时无法删除。",
     err_SHARE_NOT_FOUND: "未找到该共享。",
     err_SHARE_EXISTS: "该版本已共享给此班级。",
     err_SHARE_NOT_ALLOWED: "目前无法共享给此班级。",
     err_PREVIEW_UNSUPPORTED: "无法预览此类文件。",
     err_SHARES_CONFIRMATION_REQUIRED: "此操作会影响现有共享，请确认后继续。",
-    err_JOURNAL_NOT_FOUND: "未找到课堂日志。",
-    err_JOURNAL_EXISTS: "该课次已有日志。",
-    err_JOURNAL_NOT_PUBLISHABLE: "日志尚未满足发布条件。",
-    err_JOURNAL_TOO_EARLY: "暂时无法发布该课次的日志。",
-    err_JOURNAL_CONTENT_INVALID: "日志内容无效。",
-    err_JOURNAL_LIMIT: "日志超出内容限制（长度、图片或链接）。",
-    err_JOURNAL_DRAFT_STALE: "草稿刚在其他地方保存过，请刷新查看最新版本。",
-    err_JOURNAL_ALREADY_PUBLISHED: "已发布的日志版本不能修改。",
-    err_TEMPLATE_NOT_FOUND: "未找到日志模板。",
-    err_TEMPLATE_LIMIT_REACHED: "日志模板数量已达上限。",
+    err_FEEDBACK_LESSON_NOT_OPEN:
+      "课次尚未开始、已取消或班级已不再进行，暂不能点评。",
+    err_FEEDBACK_NOT_ELIGIBLE: "该学员不在本课次名单中。",
+    err_FEEDBACK_STALE: "该评语刚在别处被修改，请刷新查看最新版本。",
+    err_FEEDBACK_EMPTY: "发送前请先选择评价等级。",
+    err_FEEDBACK_INVALID: "评语内容无效。",
+    err_FEEDBACK_ATTENDANCE_REQUIRED: "发送评语前需要先保存本课次考勤。",
   },
 } as const;

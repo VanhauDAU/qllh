@@ -25,7 +25,7 @@ import {
   type ClassCredentialRow,
 } from "@/features/m02/accounts/shared";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
-import { ClassJournalTab } from "@/features/m04/journal/class-journal-tab";
+import { ClassFeedbackTab } from "@/features/m04/feedback/class-feedback-tab";
 import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
@@ -34,6 +34,7 @@ import { ComingTab, ScheduleTab } from "./class-detail/simple-tabs";
 import { StudentsTab } from "./class-detail/students-tab";
 import {
   CLASS_TABS,
+  LEGACY_CLASS_TABS,
   type ClassDetail,
   type ClassStats,
   type ClassStudent,
@@ -71,7 +72,8 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
   const errorText = useErrorText();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const tab = searchParams.get("tab") ?? undefined;
+  const rawTab = searchParams.get("tab") ?? undefined;
+  const tab = (rawTab && LEGACY_CLASS_TABS[rawTab]) || rawTab;
   const section = searchParams.get("muc") ?? undefined;
   const [confirm, setConfirm] = useState<LifecycleAction | null>(null);
   const [preview, setPreview] = useState<CompletionPreview | null>(null);
@@ -240,10 +242,10 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
           readOnly={detail.status !== "ACTIVE"}
         />
       )}
-      {active === "nhat-ky" && (
-        <ClassJournalTab
+      {active === "nhan-xet" && (
+        <ClassFeedbackTab
           classId={classId}
-          readOnly={detail.status !== "ACTIVE"}
+          readOnly={detail.status !== "ACTIVE" && detail.status !== "COMPLETED"}
         />
       )}
       {active === "tai-lieu" && (

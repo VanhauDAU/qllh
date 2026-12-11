@@ -3,6 +3,7 @@
 Trạng thái: **Accepted**, 11/12/2026, cùng [ADR 0013](../adr/0013-thay-nhat-ky-bang-nhan-xet.md). Chủ dự án duyệt toàn bộ Q01–Q11 ở mục 9.
 
 Tài liệu này **thay thế phần nhật ký buổi học** của [thiết kế M04](m04-thiet-ke-chi-tiet.md), cụ thể:
+
 - §2.1 phần nhật ký;
 - §5.3 các bảng `Journal*`;
 - §7.3, §8.10–8.12 phần journal;
@@ -15,21 +16,23 @@ Phần điểm danh mở rộng giao diện M03 nhưng giữ đúng quy tắc c�
 
 Mục tiêu: luồng đúng, không rải rác nhiều nơi, chạy ổn định. Mỗi việc có **một màn hình chính**, **một bộ xử lý** và **một nguồn dữ liệu**. Màn hình nào khác cho thao tác cùng việc thì phải dùng lại đúng bộ xử lý và thành phần đó, không viết logic thứ hai.
 
-| Việc | Nơi duy nhất để làm | Lối vào khác (chỉ dẫn tới) |
-| --- | --- | --- |
-| Soạn giáo án buổi | Tab **Chương trình** của lớp | Popup buổi học (nút “Soạn giáo án”), thẻ Giáo án ở tab Nhận xét |
-| Điểm danh | Tab **Điểm danh** của lớp, gồm 2 chế độ xem: **Bảng** (`?tab=diem-danh`, nhiều buổi, gõ phím nhanh) và **Buổi** (`?tab=diem-danh&buoi=<id>`, chi tiết một buổi) | Đổi nhanh trạng thái ngay trong tab **Nhận xét** (như trang mẫu), dùng chung `useAttendanceEditing` và `AttendanceCellEditor`. Chỉ dẫn tới: popup buổi học, nhắc vào học, trang chủ giáo viên, trang Điểm danh tổng hợp `/giaovien/diem-danh`. URL cũ `/giaovien/diem-danh/<id>` chỉ chuyển hướng |
-| Duyệt báo vắng / đối soát | Khối “Đơn báo vắng” trong tab Điểm danh của lớp, và trang Điểm danh tổng hợp (khi xem mọi lớp) | Huy hiệu đơn chờ duyệt trên bảng |
-| Nhận xét và gửi | Tab **Nhận xét** của lớp | Trang “Cần nhận xét” `/giaovien/nhan-xet`, popup buổi học, trang chủ |
-| Theo dõi tiến bộ | Tab **Tiến độ** (chỉ đọc) | Hồ sơ học viên |
+| Việc                      | Nơi duy nhất để làm                                                                                                                                             | Lối vào khác (chỉ dẫn tới)                                                                                                                                                                                                                                                                        |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Soạn giáo án buổi         | Tab **Chương trình** của lớp                                                                                                                                    | Popup buổi học (nút “Soạn giáo án”), thẻ Giáo án ở tab Nhận xét                                                                                                                                                                                                                                   |
+| Điểm danh                 | Tab **Điểm danh** của lớp, gồm 2 chế độ xem: **Bảng** (`?tab=diem-danh`, nhiều buổi, gõ phím nhanh) và **Buổi** (`?tab=diem-danh&buoi=<id>`, chi tiết một buổi) | Đổi nhanh trạng thái ngay trong tab **Nhận xét** (như trang mẫu), dùng chung `useAttendanceEditing` và `AttendanceCellEditor`. Chỉ dẫn tới: popup buổi học, nhắc vào học, trang chủ giáo viên, trang Điểm danh tổng hợp `/giaovien/diem-danh`. URL cũ `/giaovien/diem-danh/<id>` chỉ chuyển hướng |
+| Duyệt báo vắng / đối soát | Khối “Đơn báo vắng” trong tab Điểm danh của lớp, và trang Điểm danh tổng hợp (khi xem mọi lớp)                                                                  | Huy hiệu đơn chờ duyệt trên bảng                                                                                                                                                                                                                                                                  |
+| Nhận xét và gửi           | Tab **Nhận xét** của lớp                                                                                                                                        | Trang “Cần nhận xét” `/giaovien/nhan-xet`, popup buổi học, trang chủ                                                                                                                                                                                                                              |
+| Theo dõi tiến bộ          | Tab **Tiến độ** (chỉ đọc)                                                                                                                                       | Hồ sơ học viên                                                                                                                                                                                                                                                                                    |
 
 **Quy tắc điểm danh duy nhất** (giữ đúng M03 mục 9 bước 2, chủ dự án chốt lại 11/12/2026):
+
 - Ô của buổi đã diễn ra luôn có dấu. **Mặc định là Có mặt**; học viên có đơn báo vắng đã duyệt (không cần xác nhận lại) thì mặc định Vắng có phép. Không có trạng thái “học viên chưa điểm danh”.
 - Giáo viên chỉ đổi những học viên khác mặc định (đi muộn, vắng…). Chỉ các ô đã đổi mới vào `AttendanceDraft`.
 - Một buổi chỉ có hai trạng thái: **Chưa lưu** và **Đã lưu**. Bấm **Lưu** là ghi chính thức đủ roster (ô chưa đổi lấy mặc định) và gửi thông báo. Buổi đã diễn ra lúc nào cũng lưu được.
 - Đã lưu thì sửa một ô phải có lý do (quá 7 ngày phải xác nhận sửa lịch sử).
 
 **Thứ tự một buổi:** Soạn giáo án → Điểm danh → Nhận xét → Gửi.
+
 - Điểm danh làm ở tab Điểm danh, **hoặc ngay trong tab Nhận xét** khi đang nhận xét từng học viên. Cả hai dùng cùng bộ xử lý, cùng nháp và cùng quy tắc:
   - buổi chưa lưu: chọn trạng thái là ghi vào `AttendanceDraft` chung;
   - buổi đã lưu: đổi trạng thái phải nhập lý do.
@@ -41,20 +44,22 @@ Mục tiêu: luồng đúng, không rải rác nhiều nơi, chạy ổn định
 - Mọi đường dẫn tới điểm danh dùng một hàm `attendanceHref(classId, lessonId?)` (`frontend/src/features/m03/attendance/links.ts`). Không tự ghép URL.
 
 **Ổn định:**
+
 - Quy tắc ghi chỉ nằm ở service M03; hai chế độ xem chỉ gọi 4 API điểm danh có sẵn cộng API sửa một ô.
 - Mọi thao tác ghi dùng `attendanceVersion`, nên hai tab/hai người cùng sửa sẽ nhận `ATTENDANCE_STALE` thay vì ghi đè.
 - Bảng không tự làm mới khi còn dấu nháp chưa gửi lên server.
 
 ## 1. Phạm vi và thứ tự triển khai
 
-| Đợt | Nội dung | Nhánh |
-| --- | --- | --- |
-| 1 | Tab Điểm danh dạng bảng nhập trực tiếp; sửa một ô có lý do | `feat/m03-attendance-grid` |
-| 2 | Xóa nhật ký; tab Nhận xét; trang “Cần nhận xét”; tab Nhận xét của học viên | `feat/m04-lesson-feedback` |
-| 3 | Tab Chương trình (giáo án, mẫu, tổng quát lớp, tài liệu); gộp tab Tài liệu | `feat/m04-lesson-program` |
-| 4 | Tab Tiến độ (bảng xếp hạng, biểu đồ theo buổi) | `feat/m04-class-progress` |
+| Đợt | Nội dung                                                                   | Nhánh                      |
+| --- | -------------------------------------------------------------------------- | -------------------------- |
+| 1   | Tab Điểm danh dạng bảng nhập trực tiếp; sửa một ô có lý do                 | `feat/m03-attendance-grid` |
+| 2   | Xóa nhật ký; tab Nhận xét; trang “Cần nhận xét”; tab Nhận xét của học viên | `feat/m04-lesson-feedback` |
+| 3   | Tab Chương trình (giáo án, mẫu, tổng quát lớp, tài liệu); gộp tab Tài liệu | `feat/m04-lesson-program`  |
+| 4   | Tab Tiến độ (bảng xếp hạng, biểu đồ theo buổi)                             | `feat/m04-class-progress`  |
 
 **Ngoài phạm vi:**
+
 - Bài tập và ma trận nộp bài: thuộc M05, ô hiển thị “Sắp có”.
 - Gợi ý nhận xét bằng AI.
 - Vai trò phụ huynh.
@@ -67,12 +72,14 @@ Mục tiêu: luồng đúng, không rải rác nhiều nơi, chạy ổn định
 Không thêm bảng. API ma trận (`GET /api/m03/classes/[classId]/attendance/matrix`) trả thêm:
 
 **Mỗi buổi:**
+
 - `attendanceVersion`;
 - `draft`: các dấu nháp theo `membershipId`, kèm `basedOnVersion`;
 - `pendingAbsences`: số đơn báo vắng `PENDING`;
 - `state`: `upcoming` | `open` | `cancelled` | `draft`, suy ra từ `status`, `startsAt` và giờ database.
 
 **Mỗi ô:**
+
 - `attendanceId`, `lateMinutes`, `studentNote`;
 - `historical`: kết quả đã quá `attendance.edit_window_days` tính từ `firstRecordedAt`;
 - `pendingAbsence`.
@@ -81,18 +88,19 @@ Không thêm bảng. API ma trận (`GET /api/m03/classes/[classId]/attendance/m
 
 ### 2.2 Ghi
 
-| Thao tác | Đường đi | Quy tắc M03 giữ nguyên |
-| --- | --- | --- |
-| Đổi ô của buổi **chưa lưu** khác mặc định | `PUT /api/m03/lessons/[id]/attendance/draft` (nháp, tự lưu 600 ms) | Nháp không gửi thông báo |
-| Lưu buổi | `POST /api/m03/lessons/[id]/attendance`, gửi **đủ roster** (ô chưa đổi lấy mặc định) | `ROSTER_MISMATCH`, `ATTENDANCE_STALE`, `ATTENDANCE_NOT_OPEN` |
-| Sửa ô **đã lưu** | `POST /api/m03/attendance/[attendanceId]/correct` gồm `{status, lateMinutes?, studentNote?, reason, historicalAdjustment?}` | Bắt buộc lý do; quá hạn sửa thì phải bật `historicalAdjustment`; tăng `attendanceVersion`; revision `CORRECTED` hoặc `HISTORY_ADJUSTED`; thông báo `attendance_corrected` |
-| Hủy kết quả | route `void` sẵn có | Như M03 |
+| Thao tác                                  | Đường đi                                                                                                                    | Quy tắc M03 giữ nguyên                                                                                                                                                    |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Đổi ô của buổi **chưa lưu** khác mặc định | `PUT /api/m03/lessons/[id]/attendance/draft` (nháp, tự lưu 600 ms)                                                          | Nháp không gửi thông báo                                                                                                                                                  |
+| Lưu buổi                                  | `POST /api/m03/lessons/[id]/attendance`, gửi **đủ roster** (ô chưa đổi lấy mặc định)                                        | `ROSTER_MISMATCH`, `ATTENDANCE_STALE`, `ATTENDANCE_NOT_OPEN`                                                                                                              |
+| Sửa ô **đã lưu**                          | `POST /api/m03/attendance/[attendanceId]/correct` gồm `{status, lateMinutes?, studentNote?, reason, historicalAdjustment?}` | Bắt buộc lý do; quá hạn sửa thì phải bật `historicalAdjustment`; tăng `attendanceVersion`; revision `CORRECTED` hoặc `HISTORY_ADJUSTED`; thông báo `attendance_corrected` |
+| Hủy kết quả                               | route `void` sẵn có                                                                                                         | Như M03                                                                                                                                                                   |
 
 Service mới là `correctAttendance(actor, attendanceId, raw)`. Nó mở `teacherTransaction` (ghi) rồi gọi `correctAttendanceRow` sẵn có. Nếu kết quả ngoài hạn sửa mà thiếu `historicalAdjustment`, service trả `CORRECTION_REASON_REQUIRED` với `details.historical = true`.
 
 ### 2.3 Giao diện
 
 **Thanh trên:**
+
 - cửa sổ buổi “Buổi a–b / n” với nút ‹ ›; mỗi lần hiện tối đa 12 buổi, mặc định chứa buổi gần nhất đã bắt đầu;
 - chip lọc Tất cả / Chưa điểm danh / Đã điểm danh;
 - nút “Chú thích & phím tắt”;
@@ -100,36 +108,40 @@ Service mới là `correctAttendance(actor, attendanceId, raw)`. Nó mở `teach
 - dòng số liệu gọn: tỉ lệ chuyên cần, có mặt, vắng, số buổi chưa lưu.
 
 **Bảng:**
-- *Cột đầu* (dính trái): avatar chữ cái, tên (liên kết hồ sơ), mã, huy hiệu chuỗi có mặt (≥ 3), cảnh báo chuyên cần.
-- *Đầu cột buổi:* mã (bấm vào mở chế độ Buổi), thứ + ngày, huy hiệu đơn báo vắng, tô nổi buổi hôm nay. Không có “Có mặt tất cả” vì Có mặt đã là mặc định.
-- *Ô:*
 
-  | Trạng thái ô | Hiển thị |
-  | --- | --- |
-  | Đã lưu | nền đặc, có biểu tượng |
-  | Chưa lưu, đã đổi | màu trạng thái, viền nét đứt |
+- _Cột đầu_ (dính trái): avatar chữ cái, tên (liên kết hồ sơ), mã, huy hiệu chuỗi có mặt (≥ 3), cảnh báo chuyên cần.
+- _Đầu cột buổi:_ mã (bấm vào mở chế độ Buổi), thứ + ngày, huy hiệu đơn báo vắng, tô nổi buổi hôm nay. Không có “Có mặt tất cả” vì Có mặt đã là mặc định.
+- _Ô:_
+
+  | Trạng thái ô               | Hiển thị                          |
+  | -------------------------- | --------------------------------- |
+  | Đã lưu                     | nền đặc, có biểu tượng            |
+  | Chưa lưu, đã đổi           | màu trạng thái, viền nét đứt      |
   | Chưa lưu, đang là mặc định | màu trạng thái nhạt, viền nét đứt |
-  | Buổi sắp tới | “·”, không bấm được |
-  | Ngoài roster | “—” |
-  | Buổi hủy | cột mờ |
-  | Có đơn báo vắng chờ duyệt | chấm cam |
+  | Buổi sắp tới               | “·”, không bấm được               |
+  | Ngoài roster               | “—”                               |
+  | Buổi hủy                   | cột mờ                            |
+  | Có đơn báo vắng chờ duyệt  | chấm cam                          |
 
-- *Hàng chân “Lưu điểm danh”:* buổi đã lưu hiện “x/x” màu xanh; buổi chưa lưu hiện nút **Lưu** (nổi bật khi có ô đã đổi); buổi sắp tới hiện “n dự kiến”; buổi hủy hiện “Đã hủy”.
-- *Thanh dính đáy:* chỉ hiện khi có buổi **đã đổi ô** mà chưa lưu: “n buổi có thay đổi chưa lưu — Lưu tất cả”. Không lưu hàng loạt các buổi cũ chưa ai đụng tới. Hộp xác nhận ghi rõ học viên sẽ nhận thông báo.
+- _Hàng chân “Lưu điểm danh”:_ buổi đã lưu hiện “x/x” màu xanh; buổi chưa lưu hiện nút **Lưu** (nổi bật khi có ô đã đổi); buổi sắp tới hiện “n dự kiến”; buổi hủy hiện “Đã hủy”.
+- _Thanh dính đáy:_ chỉ hiện khi có buổi **đã đổi ô** mà chưa lưu: “n buổi có thay đổi chưa lưu — Lưu tất cả”. Không lưu hàng loạt các buổi cũ chưa ai đụng tới. Hộp xác nhận ghi rõ học viên sẽ nhận thông báo.
 
 **Bàn phím và chuột:**
+
 - phím mũi tên chuyển ô (roving tabindex);
 - trỏ chuột hoặc focus vào ô rồi gõ: Z có mặt, X đi muộn, V vắng không phép, C vắng có phép, Space về mặc định (chỉ với ô chưa lưu);
 - Enter hoặc bấm ô mở popover.
 
 **Popover:**
+
 - 4 trạng thái, ô “phút muộn” khi chọn Đi muộn, “Ghi chú cho học viên”;
 - với ô đã lưu: thêm ô **lý do** bắt buộc (chip gợi ý) và ô “Sửa lịch sử” khi `historical`.
 
 **Khác:**
-- *Mobile* (< 768 px): danh sách buổi, chạm vào một buổi để mở chế độ “Buổi” (màn chi tiết vốn đã tối ưu cho điện thoại).
-- *Realtime:* tự làm mới khi có sự kiện nhóm `attendance` hoặc `absences`.
-- *Duyệt đơn báo vắng:* giữ `AbsenceReviewPanel` dưới bảng.
+
+- _Mobile_ (< 768 px): danh sách buổi, chạm vào một buổi để mở chế độ “Buổi” (màn chi tiết vốn đã tối ưu cho điện thoại).
+- _Realtime:_ tự làm mới khi có sự kiện nhóm `attendance` hoặc `absences`.
+- _Duyệt đơn báo vắng:_ giữ `AbsenceReviewPanel` dưới bảng.
 
 ## 3. Nhận xét theo buổi (đợt 2)
 
@@ -164,13 +176,13 @@ model LessonFeedback {
 
 **Trạng thái suy ra:**
 
-| Trạng thái | Điều kiện |
-| --- | --- |
-| Chưa nhận xét | không có dòng, hoặc nháp rỗng |
-| Nháp | có nội dung nhưng chưa có `rating` |
-| Sẵn sàng | có `rating`, chưa gửi |
-| Đã gửi | nháp trùng bản đã gửi |
-| Có sửa chưa gửi | nháp khác bản đã gửi |
+| Trạng thái      | Điều kiện                          |
+| --------------- | ---------------------------------- |
+| Chưa nhận xét   | không có dòng, hoặc nháp rỗng      |
+| Nháp            | có nội dung nhưng chưa có `rating` |
+| Sẵn sàng        | có `rating`, chưa gửi              |
+| Đã gửi          | nháp trùng bản đã gửi              |
+| Có sửa chưa gửi | nháp khác bản đã gửi               |
 
 **RLS:** giáo viên theo `workspaceId`. Học viên không đọc bảng trực tiếp, chỉ đọc qua `member_lesson_feedback()` (SECURITY DEFINER): các cột `sent*`, membership của chính mình, `sentAt IS NOT NULL AND hiddenAt IS NULL`.
 
@@ -192,6 +204,7 @@ model LessonFeedback {
 ### 3.4 Giao diện
 
 Mô tả đầy đủ ở kế hoạch đợt 2. Tóm tắt:
+
 - bộ chọn buổi có chấm trạng thái;
 - thanh “Sẵn sàng gửi x/y”;
 - cột học viên;
@@ -214,27 +227,32 @@ Mô tả đầy đủ ở kế hoạch đợt 2. Tóm tắt:
 ## 5. Tiến độ (đợt 4)
 
 Chỉ tính nhận xét đã gửi.
+
 - Điểm TB = trung bình `ratingScore(sentRating)` (1–4).
 - Hạng xếp theo điểm TB giảm dần, rồi theo chuyên cần.
 - Phạm vi: 4 tuần, 12 tuần hoặc toàn khóa.
 
 ## 6. Xóa nhật ký (đợt 2)
 
-Migration `remove_journal`:
-1. Đặt các `MediaAsset` có `purpose = JOURNAL_IMAGE` sang `TRASHED`. Job dọn rác hiện có xóa object và trả quota.
-2. Xóa `CompletionMaterial` loại JOURNAL.
-3. Drop các bảng `Journal*`, hàm `member_journals`, các trigger journal, các policy.
-4. Viết lại `m04_check_links` và `member_can_read_object` không còn nhánh journal.
-5. Bỏ cột `Classroom.nextJournalSeq` và `WorkspaceUsage.journalBytes` (sau khi cộng phần còn lại vào bộ đếm chung).
-6. Giữ enum `JOURNAL_IMAGE`, ghi chú là ngừng dùng.
+Migration `202612200001_m04_lesson_feedback` (một migration cho cả xóa nhật ký và thêm nhận xét):
+
+1. Đặt các `MediaAsset` có `purpose = JOURNAL_IMAGE` sang `ORPHANED` với `updatedAt` đã quá hạn. Job dọn ảnh mồ côi hằng ngày (`sweepOrphans`) có sẵn sẽ đánh dấu xóa, xóa object trên bucket và trả quota như mọi ảnh mồ côi khác. Không dùng `TRASHED` vì thùng rác chỉ dành cho tài liệu người dùng tự xóa và có hạn khôi phục.
+2. Cộng `WorkspaceUsage.journalBytes` vào `mediaBytes` rồi bỏ cột; tổng dung lượng đã dùng không đổi.
+3. Xóa `CompletionMaterial` loại JOURNAL; bỏ cột `journalId`/`revisionId` và viết lại ràng buộc hình dạng.
+4. Drop các bảng `Journal*`, hàm `member_journals`, các trigger journal, các policy.
+5. Viết lại `m04_check_links` và `member_can_read_object` không còn nhánh journal (học viên không còn đọc được ảnh nhật ký cũ).
+6. Bỏ cột `Classroom.nextJournalSeq`.
+7. Giữ giá trị enum `JOURNAL_IMAGE` (ngừng dùng): không tạo upload mới với mục đích này.
+
+Worker: bỏ hàng đợi `m04-journal-publish`; lượt mỗi phút đổi tên thành `m04-share-starts` (chỉ còn báo chia sẻ hẹn giờ tới giờ bắt đầu).
 
 ## 7. Quyền
 
-| Vai trò | Điểm danh | Nhận xét | Chương trình | Tiến độ |
-| --- | --- | --- | --- | --- |
-| Giáo viên (chủ workspace) | ghi theo M03 | đọc/ghi/gửi | đọc/ghi | đọc |
-| Học viên | xem của mình (M03) | xem bản đã gửi của mình | xem trừ ghi chú riêng | xem của mình (trong tab Nhận xét) |
-| Admin | không | không | không | không |
+| Vai trò                   | Điểm danh          | Nhận xét                | Chương trình          | Tiến độ                           |
+| ------------------------- | ------------------ | ----------------------- | --------------------- | --------------------------------- |
+| Giáo viên (chủ workspace) | ghi theo M03       | đọc/ghi/gửi             | đọc/ghi               | đọc                               |
+| Học viên                  | xem của mình (M03) | xem bản đã gửi của mình | xem trừ ghi chú riêng | xem của mình (trong tab Nhận xét) |
+| Admin                     | không              | không                   | không                 | không                             |
 
 ## 8. Kiểm thử
 
@@ -242,25 +260,25 @@ Xem mục Kiểm thử của kế hoạch. Mỗi đợt có integration test v�
 
 ## 9. Quyết định đã duyệt (11/12/2026)
 
-| Mã | Quyết định |
-| --- | --- |
-| Q01 | Một nhận xét mỗi (buổi, học viên); học viên chỉ thấy bản đã gửi; sửa sau khi gửi phải gửi lại. |
-| Q02 | Thang 4 mức (1–4), thẻ nhanh theo mức, ≤ 5 thẻ tự do ≤ 40 ký tự, lời nhắn ≤ 2.000. |
+| Mã  | Quyết định                                                                                                                                                                                                                                                                                                                                                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q01 | Một nhận xét mỗi (buổi, học viên); học viên chỉ thấy bản đã gửi; sửa sau khi gửi phải gửi lại.                                                                                                                                                                                                                                                                                  |
+| Q02 | Thang 4 mức (1–4), thẻ nhanh theo mức, ≤ 5 thẻ tự do ≤ 40 ký tự, lời nhắn ≤ 2.000.                                                                                                                                                                                                                                                                                              |
 | Q03 | Điểm danh có một bộ xử lý dùng chung (`useAttendanceEditing` + `AttendanceCellEditor`) cho tab Điểm danh và tab Nhận xét (đổi trạng thái được như trang mẫu). Mặc định Có mặt (đơn đã duyệt là Vắng có phép); chỉ ô đã đổi vào nháp chung; Lưu ghi đủ roster; đã lưu thì sửa có lý do. Gửi nhận xét lưu điểm danh trước nếu buổi chưa lưu (luồng chuẩn mục 0, chốt 11/12/2026). |
-| Q04 | Nhận xét buổi đã bắt đầu, theo roster; hủy buổi thì ẩn. |
-| Q05 | Email nhận xét là không thiết yếu (chỉ khi `EMAIL_POLICY=all`); thông báo trong app luôn có. |
-| Q06 | Giáo án là văn bản có cấu trúc, không rich text; học viên đọc trừ ghi chú riêng. |
-| Q07 | `Lesson.plan` chuyển vào `LessonPlan.content`; hộp thoại buổi học dẫn sang Chương trình. |
-| Q08 | Mẫu giáo án theo workspace (≤ 30); sao chép từ buổi khác. |
-| Q09 | Gộp tab Tài liệu vào Chương trình; Bảng điểm thành Tiến độ; link cũ chuyển hướng. |
-| Q10 | Xóa hẳn nhật ký và Tiptap; ảnh nhật ký vào thùng rác; giữ giá trị enum. |
-| Q11 | Tab Điểm danh là bảng nhập trực tiếp, có phím tắt Z/X/V/C/Space. Chi tiết một buổi là chế độ “Buổi” của cùng tab; URL `/giaovien/diem-danh/<id>` chỉ chuyển hướng. |
+| Q04 | Nhận xét buổi đã bắt đầu, theo roster; hủy buổi thì ẩn.                                                                                                                                                                                                                                                                                                                         |
+| Q05 | Email nhận xét là không thiết yếu (chỉ khi `EMAIL_POLICY=all`); thông báo trong app luôn có.                                                                                                                                                                                                                                                                                    |
+| Q06 | Giáo án là văn bản có cấu trúc, không rich text; học viên đọc trừ ghi chú riêng.                                                                                                                                                                                                                                                                                                |
+| Q07 | `Lesson.plan` chuyển vào `LessonPlan.content`; hộp thoại buổi học dẫn sang Chương trình.                                                                                                                                                                                                                                                                                        |
+| Q08 | Mẫu giáo án theo workspace (≤ 30); sao chép từ buổi khác.                                                                                                                                                                                                                                                                                                                       |
+| Q09 | Gộp tab Tài liệu vào Chương trình; Bảng điểm thành Tiến độ; link cũ chuyển hướng.                                                                                                                                                                                                                                                                                               |
+| Q10 | Xóa hẳn nhật ký và Tiptap; ảnh nhật ký vào thùng rác; giữ giá trị enum.                                                                                                                                                                                                                                                                                                         |
+| Q11 | Tab Điểm danh là bảng nhập trực tiếp, có phím tắt Z/X/V/C/Space. Chi tiết một buổi là chế độ “Buổi” của cùng tab; URL `/giaovien/diem-danh/<id>` chỉ chuyển hướng.                                                                                                                                                                                                              |
 
 ## 10. Trạng thái triển khai
 
-| Đợt | Trạng thái |
-| --- | --- |
-| 1 | Đang làm (11/12/2026) |
-| 2 | Chưa bắt đầu |
-| 3 | Chưa bắt đầu |
-| 4 | Chưa bắt đầu |
+| Đợt | Trạng thái                                                                                                                                                                                                        |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Xong, chờ review — PR #130 (11/12/2026)                                                                                                                                                                           |
+| 2   | Xong, chờ review (11/12/2026): đã xóa nhật ký và Tiptap; tab Nhận xét cho giáo viên và học viên; trang “Cần nhận xét” `/giaovien/nhan-xet`; thông báo `lesson_feedback_sent/updated`; test `m04-feedback.test.ts` |
+| 3   | Chưa bắt đầu                                                                                                                                                                                                      |
+| 4   | Chưa bắt đầu                                                                                                                                                                                                      |

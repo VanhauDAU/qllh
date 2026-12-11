@@ -477,7 +477,7 @@ export async function revokeShare(
   );
 }
 
-/** Nơi trong lớp đang dùng chia sẻ (buổi gắn qua chia sẻ, nhật ký dùng phiên bản). */
+/** Nơi trong lớp đang dùng chia sẻ (buổi gắn qua chia sẻ). */
 async function shareLocations(
   scope: Scope,
   share: { id: string; versionId: string; classId: string },
@@ -485,7 +485,6 @@ async function shareLocations(
   const usage = await versionUsage(scope, [share.versionId]);
   return {
     lessons: usage.lessons.filter((row) => row.classId === share.classId),
-    journals: usage.journals.filter((row) => row.classId === share.classId),
   };
 }
 
@@ -555,8 +554,6 @@ export async function previewShareSwitch(
         to: versionSummary(target),
         targetShareId: existing?.id ?? null,
         lessons: locations.lessons,
-        /** Nhật ký nháp dùng bản cũ: giáo viên cập nhật trong trang nhật ký. */
-        journals: locations.journals,
       };
     },
   );

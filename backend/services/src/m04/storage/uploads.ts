@@ -42,7 +42,7 @@ import {
   uploadKey,
 } from "./s3";
 
-const M04_PURPOSES = ["DOCUMENT_FILE", "JOURNAL_IMAGE"] as const;
+const M04_PURPOSES = ["DOCUMENT_FILE"] as const;
 
 function partCountOf(bytes: bigint) {
   return Number(
@@ -439,16 +439,10 @@ export async function getUploadStatus(
     { write: false },
     async ({ tx, workspaceId }) => {
       const asset = await loadUpload(tx, workspaceId, uploadId);
-      const [version, image] = await Promise.all([
-        tx.documentVersion.findFirst({
-          where: { workspaceId, assetId: asset.id },
-          select: { id: true, documentId: true },
-        }),
-        tx.journalImage.findFirst({
-          where: { workspaceId, assetId: asset.id },
-          select: { id: true },
-        }),
-      ]);
+      const version = await tx.documentVersion.findFirst({
+        where: { workspaceId, assetId: asset.id },
+        select: { id: true, documentId: true },
+      });
       return {
         uploadId: asset.id,
         status: storageDisplayStatus(asset.status),
@@ -461,7 +455,6 @@ export async function getUploadStatus(
               : null,
         documentId: version?.documentId ?? null,
         versionId: version?.id ?? null,
-        imageId: image?.id ?? null,
       };
     },
   );

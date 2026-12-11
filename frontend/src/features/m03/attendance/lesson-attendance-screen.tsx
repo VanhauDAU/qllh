@@ -35,6 +35,7 @@ import {
 } from "@qllh/ui/components/dropdown-menu";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import {
@@ -128,13 +129,6 @@ const meaningful = (entry: Entry) => ({
     ? entry.exceptionReason
     : undefined,
 });
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 /**
  * Chế độ "Buổi" của tab Điểm danh trong trang lớp (ADR 0013): chi tiết một
  * buổi — phút muộn/về sớm, ghi chú riêng, ngoại lệ roster, hủy kết quả.
@@ -658,11 +652,14 @@ export function LessonAttendanceScreen({
                       <span
                         aria-hidden
                         className={cn(
-                          "grid size-9 shrink-0 place-items-center rounded-full border text-xs font-semibold",
+                          "grid size-10 shrink-0 place-items-center rounded-full border-2 p-px transition-colors",
                           c.color,
                         )}
                       >
-                        {initials(r.studentName)}
+                        <BlobAvatar
+                          seed={r.studentName}
+                          className="size-full"
+                        />
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">

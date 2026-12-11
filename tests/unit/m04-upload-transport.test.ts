@@ -78,16 +78,12 @@ describe("precheckFile", () => {
         code: "FILE_TYPE_NOT_ALLOWED",
       },
     );
-    expect(precheckFile({ name: "a.pdf", size: 10 }, "JOURNAL_IMAGE")).toEqual({
-      ok: false,
-      code: "FILE_TYPE_NOT_ALLOWED",
-    });
     expect(precheckFile({ name: "a.txt", size: 0 }, "DOCUMENT_FILE")).toEqual({
       ok: false,
       code: "FILE_EMPTY",
     });
     expect(
-      precheckFile({ name: "a.gif", size: 10_000_001 }, "JOURNAL_IMAGE"),
+      precheckFile({ name: "a.gif", size: 10_000_001 }, "DOCUMENT_FILE"),
     ).toEqual({
       ok: false,
       code: "FILE_TOO_LARGE",

@@ -10,17 +10,9 @@ import {
 } from "@qllh/ui/components/avatar";
 import { Badge } from "@qllh/ui/components/badge";
 import { Button } from "@qllh/ui/components/button";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { IMAGE_ACCEPT, uploadImage } from "@/lib/image-upload";
 import { useFormSubmit } from "./form-status";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase())
-    .join("");
-}
 
 /** Thẻ danh tính + đổi ảnh đại diện (JPG/PNG/WebP ≤ 5 MB, quét virus trước khi dùng). */
 export function AvatarCard({
@@ -59,8 +51,8 @@ export function AvatarCard({
       <div className="relative">
         <Avatar className="size-24 text-2xl">
           {imageUrl ? <AvatarImage src={imageUrl} alt="" /> : null}
-          <AvatarFallback className="bg-accent text-accent-foreground">
-            {initials(name)}
+          <AvatarFallback className="bg-transparent">
+            <BlobAvatar seed={name || email} className="size-full" />
           </AvatarFallback>
         </Avatar>
         <Button

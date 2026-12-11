@@ -56,10 +56,6 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
       value: formatBytes(summary.documentBytes, locale),
     },
     {
-      label: t("m04StorageJournal"),
-      value: formatBytes(health.journalBytes, locale),
-    },
-    {
       label: t("storageSubmissions"),
       value: formatBytes(summary.submissionBytes, locale),
     },
@@ -125,9 +121,6 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
                   {t("storageDocuments")}
                 </TableHead>
                 <TableHead className="text-right">
-                  {t("m04StorageJournal")}
-                </TableHead>
-                <TableHead className="text-right">
                   {t("storageSubmissions")}
                 </TableHead>
                 <TableHead className="pr-4 text-right">
@@ -156,9 +149,6 @@ export async function StorageScreen({ params }: { params: SearchParams }) {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatBytes(workspace.usage?.documentBytes, locale)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatBytes(workspace.usage?.journalBytes, locale)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatBytes(workspace.usage?.submissionBytes, locale)}

@@ -6,7 +6,7 @@ export * from "./m02-admissions";
 export * from "./m03";
 export * from "./m03-schedule";
 export * from "./m04";
-export * from "./m04-journal-commands";
+export * from "./m04-feedback";
 export * from "./integrations";
 import { locales, type Locale, type Theme } from "./constants";
 export { locales, type Locale, type Role, type Theme } from "./constants";

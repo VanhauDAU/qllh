@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowRightLeft,
-  BookOpen,
   CalendarDays,
   MoreHorizontal,
   Pencil,
@@ -49,12 +48,10 @@ type SwitchPreview = {
     lessonTitle: string | null;
     lessonStartsAt: string;
   }>;
-  journals: Array<{ journalCode: string; where: "PUBLISHED" | "DRAFT" }>;
 };
 type Impact = {
   students: number;
   lessons: Array<{ lessonCode: string }>;
-  journals: Array<{ journalCode: string; where: "PUBLISHED" | "DRAFT" }>;
 };
 
 /** `datetime-local` theo giờ máy cho giá trị mặc định của ô nhập. */
@@ -265,34 +262,6 @@ export function DocumentShares({
           />
         )}
       </DataPanel>
-      {detail.usage.journals.length ? (
-        <DataPanel title={t("m04LibraryUsedInJournals")}>
-          <ul className="divide-y">
-            {detail.usage.journals.map((journal) => (
-              <li
-                key={`${journal.journalId}-${journal.versionId}-${journal.where}`}
-                className="flex items-center gap-3 px-4 py-3"
-              >
-                <BookOpen
-                  aria-hidden
-                  className="size-4 text-muted-foreground"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {journal.journalCode}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {journal.className} · {journal.lessonCode} ·{" "}
-                    {journal.where === "PUBLISHED"
-                      ? t("m04LibraryJournalPublished")
-                      : t("m04LibraryJournalDraft")}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </DataPanel>
-      ) : null}
       {editing ? (
         <EditShareDialog
           share={{ ...editing, label: editing.className }}
@@ -420,8 +389,6 @@ export function RevokeDialog({
       },
     );
   }, [share.id]);
-  const published =
-    impact?.journals.filter((row) => row.where === "PUBLISHED").length ?? 0;
   return (
     <ActionDialog
       open
@@ -432,7 +399,6 @@ export function RevokeDialog({
           ? t("m04LibraryShareRevokeImpact", {
               students: impact.students,
               lessons: impact.lessons.length,
-              journals: published,
             })
           : t("m04LibraryShareRevokeHint")
       }
@@ -557,13 +523,6 @@ export function SwitchDialog({
               {t("m04LibraryShareSwitchNoLessons")}
             </p>
           )}
-          {preview.journals.length ? (
-            <p className="rounded-lg bg-muted px-3 py-2 text-sm">
-              {t("m04LibraryShareSwitchJournals", {
-                count: preview.journals.length,
-              })}
-            </p>
-          ) : null}
           <label className="flex min-h-11 items-start gap-3 rounded-lg border p-3 text-sm">
             <input
               type="checkbox"

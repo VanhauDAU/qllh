@@ -25,6 +25,7 @@ const DAY_MS = 86_400_000;
 const M04_OWNED: MediaPurpose[] = [
   "DOCUMENT_FILE",
   "DOCUMENT_THUMB",
+  // Ảnh nhật ký cũ (ADR 0013): migration đặt ORPHANED, job này xóa và trừ dung lượng.
   "JOURNAL_IMAGE",
 ];
 /** Trạng thái còn tính vào `readyBytes` (thiết kế 8.5). */
@@ -291,7 +292,7 @@ export async function runStorageSweep(requestId: string, limit = 100) {
 // Hằng ngày
 // ---------------------------------------------------------------------------
 
-/** Ảnh nhật ký không còn trong bản nào quá hạn → `ORPHANED`; `ORPHANED` quá hạn → xóa. */
+/** `ORPHANED` quá hạn → đánh dấu xóa (object bị xóa, dung lượng được trả). */
 async function sweepOrphans(workspaceId: string, requestId: string) {
   return m04SystemWorkspaceTransaction(workspaceId, requestId, async (tx) => {
     const now = await dbNow(tx);
@@ -299,15 +300,6 @@ async function sweepOrphans(workspaceId: string, requestId: string) {
       await readM04Settings(tx, ["storage.orphan_grace_days"])
     )["storage.orphan_grace_days"];
     const cutoff = new Date(now.getTime() - graceDays * DAY_MS);
-    const orphaned = await tx.$executeRaw`
-      UPDATE "MediaAsset" a SET status = 'ORPHANED', "updatedAt" = clock_timestamp()
-      FROM "JournalImage" i
-      WHERE a."workspaceId" = ${workspaceId} AND i."workspaceId" = a."workspaceId"
-        AND i."assetId" = a.id AND a.status = 'READY' AND a.purpose = 'JOURNAL_IMAGE'
-        AND i."createdAt" < ${cutoff}
-        AND NOT EXISTS (
-          SELECT 1 FROM "JournalRevisionImage" r
-          WHERE r."workspaceId" = i."workspaceId" AND r."imageId" = i.id)`;
     const stale = await tx.mediaAsset.findMany({
       where: {
         workspaceId,
@@ -322,7 +314,7 @@ async function sweepOrphans(workspaceId: string, requestId: string) {
       workspaceId,
       stale.map((row) => row.id),
     );
-    return { orphaned, marked };
+    return { orphaned: stale.length, marked };
   });
 }
 
@@ -330,7 +322,6 @@ type UsageTotals = {
   readyBytes: bigint;
   reservedBytes: bigint;
   documentBytes: bigint;
-  journalBytes: bigint;
   mediaBytes: bigint;
   submissionBytes: bigint;
 };
@@ -353,7 +344,6 @@ export async function reconcileWorkspaceBytes(
       readyBytes: 0n,
       reservedBytes: reserved._sum.bytes ?? 0n,
       documentBytes: 0n,
-      journalBytes: 0n,
       mediaBytes: 0n,
       submissionBytes: 0n,
     };
@@ -383,7 +373,6 @@ export async function reconcileWorkspaceBytes(
         readyBytes: true,
         reservedBytes: true,
         documentBytes: true,
-        journalBytes: true,
         mediaBytes: true,
         submissionBytes: true,
       },

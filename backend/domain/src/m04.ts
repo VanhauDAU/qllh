@@ -1,14 +1,12 @@
 /**
- * Domain M04 dùng chung: lưu trữ tệp, kho tài liệu, nhật ký buổi học (thiết kế
- * M04 mục 5, 8, 11; ADR 0007). Thuộc phần nền — sửa theo
- * docs/02-tong-quan/m04-phan-cong.md mục 3. Bảng định dạng ở m04-formats.ts,
- * nội dung nhật ký ở m04-journal.ts.
+ * Domain M04 dùng chung: lưu trữ tệp, kho tài liệu (thiết kế M04 mục 5, 8, 11;
+ * ADR 0007). Nhật ký buổi học đã bị thay bằng Nhận xét (ADR 0013,
+ * m04-feedback.ts). Bảng định dạng ở m04-formats.ts.
  */
 import { z } from "zod";
 import { formatGroups, m04UploadPurposes } from "./m04-formats";
 
 export * from "./m04-formats";
-export * from "./m04-journal";
 
 // ---------------------------------------------------------------------------
 // Enum (khớp enum Prisma cùng tên)
@@ -20,6 +18,7 @@ export const mediaPurposes = [
   "CLASS_IMAGE",
   "DOCUMENT_FILE",
   "DOCUMENT_THUMB",
+  /** Ngừng dùng (ADR 0013); giữ để khớp enum Prisma. */
   "JOURNAL_IMAGE",
   // Khai báo sẵn, chưa mở API (M05, M06).
   "ASSIGNMENT_FILE",
@@ -74,11 +73,7 @@ export const documentKinds = ["FILE", "LINK"] as const;
 export type DocumentKind = (typeof documentKinds)[number];
 export const externalProviders = ["YOUTUBE", "DRIVE", "OTHER"] as const;
 export type ExternalProvider = (typeof externalProviders)[number];
-export const journalStatuses = ["DRAFT", "PUBLISHED", "UNPUBLISHED"] as const;
-export type JournalStatus = (typeof journalStatuses)[number];
-export const journalUnpublishReasons = ["MANUAL", "LESSON_CANCELLED"] as const;
-export const journalAttachmentKinds = ["DOCUMENT", "VOCAB_AUDIO"] as const;
-export type JournalAttachmentKind = (typeof journalAttachmentKinds)[number];
+/** `JOURNAL` ngừng dùng (ADR 0013); giữ để khớp enum Prisma. */
 export const completionMaterialKinds = ["DOCUMENT", "JOURNAL"] as const;
 
 /** Trạng thái chia sẻ tính lúc đọc (thiết kế 7.2), không lưu. */
@@ -165,8 +160,6 @@ export const M04_SETTING_DEFAULTS = {
   "library.max_folders": 1000,
   "library.max_documents": 10_000,
   "library.max_depth": 10,
-  "journal.autosave_seconds": 3,
-  "journal.max_templates": 50,
 } as const;
 
 export type M04SettingKey = keyof typeof M04_SETTING_DEFAULTS;
@@ -197,8 +190,6 @@ export const M04_SETTING_BOUNDS: Record<
   "library.max_folders": [100, 1000],
   "library.max_documents": [1000, 10_000],
   "library.max_depth": [3, 10],
-  "journal.autosave_seconds": [2, 10],
-  "journal.max_templates": [10, 50],
 };
 
 // ---------------------------------------------------------------------------
@@ -240,17 +231,13 @@ export const m04ErrorCodes = [
   "SHARE_NOT_ALLOWED",
   "PREVIEW_UNSUPPORTED",
   "SHARES_CONFIRMATION_REQUIRED",
-  // Nhật ký
-  "JOURNAL_NOT_FOUND",
-  "JOURNAL_EXISTS",
-  "JOURNAL_NOT_PUBLISHABLE",
-  "JOURNAL_TOO_EARLY",
-  "JOURNAL_CONTENT_INVALID",
-  "JOURNAL_LIMIT",
-  "JOURNAL_DRAFT_STALE",
-  "JOURNAL_ALREADY_PUBLISHED",
-  "TEMPLATE_NOT_FOUND",
-  "TEMPLATE_LIMIT_REACHED",
+  // Nhận xét theo buổi (ADR 0013)
+  "FEEDBACK_LESSON_NOT_OPEN",
+  "FEEDBACK_NOT_ELIGIBLE",
+  "FEEDBACK_STALE",
+  "FEEDBACK_EMPTY",
+  "FEEDBACK_INVALID",
+  "FEEDBACK_ATTENDANCE_REQUIRED",
   // Chung
   "STALE_VERSION",
   "IDEMPOTENCY_CONFLICT",
@@ -260,7 +247,7 @@ export type M04ErrorCode = (typeof m04ErrorCodes)[number];
 // ---------------------------------------------------------------------------
 // Sự kiện outbox/audit M04 — một nguồn duy nhất (hợp đồng mục 4 của
 // m04-phan-cong.md). Payload chỉ mang ID/số đếm/thời điểm: không tên tệp nội
-// bộ, không ghi chú, không nội dung nhật ký, không URL ký.
+// bộ, không ghi chú, không nội dung nhận xét, không URL ký.
 // ---------------------------------------------------------------------------
 
 export const M04_EVENTS = {
@@ -300,34 +287,19 @@ export const M04_EVENTS = {
   shareRevoked: "m04.share.revoked",
   lessonDocumentAttached: "m04.lesson_document.attached",
   lessonDocumentRemoved: "m04.lesson_document.removed",
-  // --- Nhật ký (journal) ---
-  journalCreated: "m04.journal.created",
-  journalDraftSaved: "m04.journal.draft_saved",
-  /** Payload: { journalId, classId, lessonId, revisionId, notify } */
-  journalPublished: "m04.journal.published",
-  journalScheduled: "m04.journal.scheduled",
-  journalUnscheduled: "m04.journal.unscheduled",
-  /** Payload: { journalId, teacherId, reasons[] } — báo giáo viên. */
-  journalScheduleFailed: "m04.journal.schedule_failed",
-  /** Payload: { journalId, classId, reason } — luôn báo học viên (JOURNAL-058). */
-  journalUnpublished: "m04.journal.unpublished",
-  journalRevisionRestored: "m04.journal.revision_restored",
-  journalCopied: "m04.journal.copied",
-  journalDeleted: "m04.journal.deleted",
-  journalPrivateNoteUpdated: "m04.journal.private_note_updated",
-  journalTemplateChanged: "m04.journal_template.changed",
+  // --- Nhận xét theo buổi (ADR 0013) ---
+  feedbackDraftSaved: "m04.feedback.draft_saved",
+  /** Payload: { workspaceId, lessonId, feedbackIds[], actionId } — lần gửi đầu. */
+  feedbackSent: "m04.feedback.sent",
+  /** Payload như `feedbackSent` — gửi lại bản đã sửa. */
+  feedbackUpdated: "m04.feedback.updated",
+  feedbackHidden: "m04.feedback.hidden",
 } as const;
 export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 
 // ---------------------------------------------------------------------------
 // Mã hiển thị
 // ---------------------------------------------------------------------------
-
-/** Mã nhật ký trong lớp: NK001… (series theo lớp, không tái dùng). */
-export function formatJournalCode(seq: number) {
-  if (!Number.isInteger(seq) || seq < 1) throw new Error("INVALID_CODE_VALUE");
-  return `NK${String(seq).padStart(3, "0")}`;
-}
 
 // ---------------------------------------------------------------------------
 // Hợp đồng tải lên (storage ↔ FileUploader) — thiết kế 8.1, 8.2, 11
@@ -342,12 +314,11 @@ export const createUploadSchema = z.object({
   name: z.string().trim().min(1).max(255),
   bytes: z.number().int().positive().max(1_000_000_000),
   declaredMime: z.string().trim().max(100).default("application/octet-stream"),
-  /** Ngữ cảnh theo mục đích: DOCUMENT_FILE → folderId/documentId; JOURNAL_IMAGE → journalId. */
+  /** Ngữ cảnh theo mục đích: DOCUMENT_FILE → folderId/documentId. */
   context: z
     .object({
       folderId: z.string().min(1).max(40).optional(),
       documentId: z.string().min(1).max(40).optional(),
-      journalId: z.string().min(1).max(40).optional(),
     })
     .default({}),
 });
@@ -397,7 +368,6 @@ export type UploadStatusView = {
   /** Tài liệu/phiên bản tạo từ lượt tải này (nếu có). */
   documentId?: string | null;
   versionId?: string | null;
-  imageId?: string | null;
 };
 
 // ---------------------------------------------------------------------------

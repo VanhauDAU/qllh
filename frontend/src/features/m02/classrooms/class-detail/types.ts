@@ -5,9 +5,9 @@ import {
   ClipboardCheck,
   FileText,
   LayoutDashboard,
-  NotebookPen,
+  MessageSquareHeart,
   Settings2,
-  Trophy,
+  TrendingUp,
   UserPlus,
   Users,
   Wallet,
@@ -81,8 +81,13 @@ export const CLASS_TABS = [
     icon: ClipboardCheck,
     label: "m02ClassroomsTabAttendance",
   },
-  // M04: nội dung tab do ClassJournalTab/ClassDocumentsTab (features/m04) đảm nhận.
-  { id: "nhat-ky", icon: NotebookPen, label: "m02ClassroomsTabJournal" },
+  // M04: nội dung tab do ClassFeedbackTab/ClassDocumentsTab (features/m04) đảm nhận.
+  // ADR 0013: Nhận xét thay Nhật ký; `?tab=nhat-ky` cũ chuyển sang `nhan-xet`.
+  {
+    id: "nhan-xet",
+    icon: MessageSquareHeart,
+    label: "m02ClassroomsTabFeedback",
+  },
   { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
   {
     id: "bai-tap",
@@ -91,10 +96,10 @@ export const CLASS_TABS = [
     coming: "m02ClassroomsComingAssignments",
   },
   {
-    id: "bang-diem",
-    icon: Trophy,
-    label: "m02ClassroomsTabGrades",
-    coming: "m02ClassroomsComingGrades",
+    id: "tien-do",
+    icon: TrendingUp,
+    label: "m02ClassroomsTabProgress",
+    coming: "m02ClassroomsComingProgress",
   },
   {
     id: "hoc-phi",
@@ -106,6 +111,12 @@ export const CLASS_TABS = [
 ] as const;
 
 export type ClassTabId = (typeof CLASS_TABS)[number]["id"];
+
+/** Tab cũ còn trong link/thông báo đã gửi → tab mới (ADR 0013). */
+export const LEGACY_CLASS_TABS: Record<string, ClassTabId> = {
+  "nhat-ky": "nhan-xet",
+  "bang-diem": "tien-do",
+};
 
 export type SettingsSectionId =
   "thong-tin" | "lich-hoc" | "hoc-phi" | "anh-lop" | "tuyen-sinh" | "ghi-chu";

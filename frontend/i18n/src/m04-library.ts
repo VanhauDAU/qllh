@@ -179,7 +179,6 @@ export const m04Library = {
     m04LibraryInUseText: "Chưa bỏ được vì đang dùng ở: {places}.",
     m04LibraryInUseClass: "lớp {name}",
     m04LibraryInUseLesson: "buổi {code}",
-    m04LibraryInUseJournal: "nhật ký {code}",
     m04LibraryEmptyTitle: "Kho tài liệu còn trống",
     m04LibraryEmptyHint:
       "Bấm “Tải lên” hoặc kéo tệp vào đây. Sau đó chia sẻ cho lớp để học viên xem được.",
@@ -225,7 +224,7 @@ export const m04Library = {
     m04LibraryPurge: "Xóa vĩnh viễn",
     m04LibraryPurgeTitle: "Xóa vĩnh viễn “{name}”?",
     m04LibraryPurgeHint:
-      "Xóa cả {versions, plural, other {# phiên bản}}, giải phóng khoảng {size}. Không thể hoàn tác. Bản đã đăng trong nhật ký hoặc giữ cho lớp đã kết thúc vẫn được giữ cho học viên.",
+      "Xóa cả {versions, plural, other {# phiên bản}}, giải phóng khoảng {size}. Không thể hoàn tác. Bản giữ cho lớp đã kết thúc vẫn được giữ cho học viên.",
     m04LibraryPurgeSubmit: "Xóa vĩnh viễn",
     m04LibraryPurgeDone: "Đã xóa vĩnh viễn “{name}”",
     m04LibraryInTrashBanner:
@@ -296,7 +295,7 @@ export const m04Library = {
     m04LibraryShareRevokeHint:
       "Học viên của lớp sẽ không còn thấy tài liệu này.",
     m04LibraryShareRevokeImpact:
-      "{students, plural, =0 {Lớp chưa có học viên.} other {# học viên sẽ không còn thấy tài liệu này.}} {lessons, plural, =0 {} other {Tài liệu sẽ bị gỡ khỏi # buổi học.}} {journals, plural, =0 {} other {Bản đã đăng trong # nhật ký vẫn được giữ.}}",
+      "{students, plural, =0 {Lớp chưa có học viên.} other {# học viên sẽ không còn thấy tài liệu này.}} {lessons, plural, =0 {} other {Tài liệu sẽ bị gỡ khỏi # buổi học.}}",
     m04LibraryShareRevokeReasonHint: "Lý do được ghi vào nhật ký hoạt động.",
     m04LibraryShareRevoked: "Đã thu hồi chia sẻ",
     m04LibraryShareSwitch: "Đổi sang phiên bản mới",
@@ -305,8 +304,6 @@ export const m04Library = {
       "Lớp đang xem phiên bản {from}. Sau khi đổi, lớp xem phiên bản {to}.",
     m04LibraryShareSwitchLessons: "Buổi học chuyển sang bản mới",
     m04LibraryShareSwitchNoLessons: "Chưa có buổi học nào dùng bản cũ.",
-    m04LibraryShareSwitchJournals:
-      "{count, plural, other {# nhật ký đang dùng bản cũ. Nhật ký đã đăng giữ nguyên; bản nháp hãy cập nhật trong trang nhật ký.}}",
     m04LibraryShareSwitchRevokeOld: "Thu hồi phiên bản {number} khỏi lớp",
     m04LibraryShareSwitchRevokeOldHint:
       "Bỏ chọn nếu muốn học viên vẫn xem được cả bản cũ.",
@@ -355,9 +352,6 @@ export const m04Library = {
       "Gắn vào buổi học để học viên biết tài liệu dùng cho buổi nào.",
     m04LibraryLessonPending: "Chờ công bố buổi",
     m04LibraryOpenClass: "Mở lớp",
-    m04LibraryUsedInJournals: "Nhật ký buổi học",
-    m04LibraryJournalPublished: "Đã đăng",
-    m04LibraryJournalDraft: "Bản nháp",
     m04LibrarySettingsInfo: "Thông tin",
     m04LibrarySettingsDelete: "Xóa tài liệu",
     m04LibrarySettingsDeleteHint:
@@ -456,9 +450,6 @@ export const m04Library = {
     m04LibraryTrashRevokeClassHint:
       "Học viên của lớp không xem được tài liệu này nữa",
     m04LibraryTrashDetachLesson: "Gỡ khỏi buổi {name}",
-    m04LibraryTrashJournalHint:
-      "Nhật ký đã đăng — sửa nhật ký để bỏ tệp đính kèm",
-    m04LibraryTrashOpenJournal: "Mở nhật ký",
     m04LibraryTrashKeptHint:
       "{count, plural, =1 {Còn nơi chưa gỡ nên tài liệu này sẽ được giữ lại.} other {# tài liệu còn nơi chưa gỡ sẽ được giữ lại.}}",
     m04LibraryNew: "Mới",
@@ -656,7 +647,6 @@ export const m04Library = {
     m04LibraryInUseText: "Can't remove it yet; it is used in: {places}.",
     m04LibraryInUseClass: "class {name}",
     m04LibraryInUseLesson: "lesson {code}",
-    m04LibraryInUseJournal: "journal {code}",
     m04LibraryEmptyTitle: "Your library is empty",
     m04LibraryEmptyHint:
       "Click “Upload” or drop files here, then share them with a class so students can see them.",
@@ -702,7 +692,7 @@ export const m04Library = {
     m04LibraryPurge: "Delete permanently",
     m04LibraryPurgeTitle: "Delete “{name}” permanently?",
     m04LibraryPurgeHint:
-      "All {versions, plural, one {# version} other {# versions}} are deleted, freeing about {size}. This can't be undone. Copies published in journals or kept for finished classes remain available to students.",
+      "All {versions, plural, one {# version} other {# versions}} are deleted, freeing about {size}. This can't be undone. Copies kept for finished classes remain available to students.",
     m04LibraryPurgeSubmit: "Delete permanently",
     m04LibraryPurgeDone: "Deleted “{name}” permanently",
     m04LibraryInTrashBanner:
@@ -773,7 +763,7 @@ export const m04Library = {
     m04LibraryShareRevokeHint:
       "The class's students will no longer see this document.",
     m04LibraryShareRevokeImpact:
-      "{students, plural, =0 {The class has no students.} one {# student will no longer see this document.} other {# students will no longer see this document.}} {lessons, plural, =0 {} one {It is removed from # lesson.} other {It is removed from # lessons.}} {journals, plural, =0 {} one {The copy published in # journal is kept.} other {Copies published in # journals are kept.}}",
+      "{students, plural, =0 {The class has no students.} one {# student will no longer see this document.} other {# students will no longer see this document.}} {lessons, plural, =0 {} one {It is removed from # lesson.} other {It is removed from # lessons.}}",
     m04LibraryShareRevokeReasonHint:
       "The reason is recorded in the activity log.",
     m04LibraryShareRevoked: "Share revoked",
@@ -783,8 +773,6 @@ export const m04Library = {
       "The class sees version {from}. After switching, it sees version {to}.",
     m04LibraryShareSwitchLessons: "Lessons moving to the new version",
     m04LibraryShareSwitchNoLessons: "No lessons use the old version.",
-    m04LibraryShareSwitchJournals:
-      "{count, plural, one {# journal uses the old version. Published journals stay as they are; update drafts on the journal page.} other {# journals use the old version. Published journals stay as they are; update drafts on the journal page.}}",
     m04LibraryShareSwitchRevokeOld: "Revoke version {number} from the class",
     m04LibraryShareSwitchRevokeOldHint:
       "Leave unchecked if students should still see the old version too.",
@@ -834,9 +822,6 @@ export const m04Library = {
       "Attach it to a lesson so students know which lesson it's for.",
     m04LibraryLessonPending: "Waiting for lesson to be published",
     m04LibraryOpenClass: "Open class",
-    m04LibraryUsedInJournals: "Lesson journals",
-    m04LibraryJournalPublished: "Published",
-    m04LibraryJournalDraft: "Draft",
     m04LibrarySettingsInfo: "Details",
     m04LibrarySettingsDelete: "Delete document",
     m04LibrarySettingsDeleteHint:
@@ -936,9 +921,6 @@ export const m04Library = {
     m04LibraryTrashRevokeClass: "Stop sharing with {name}",
     m04LibraryTrashRevokeClassHint: "Students in this class lose access",
     m04LibraryTrashDetachLesson: "Remove from lesson {name}",
-    m04LibraryTrashJournalHint:
-      "Published journal — edit it to remove the attachment",
-    m04LibraryTrashOpenJournal: "Open journal",
     m04LibraryTrashKeptHint:
       "{count, plural, =1 {Some places are not removed, so this document will be kept.} other {# documents with places not removed will be kept.}}",
     m04LibraryNew: "New",
@@ -1129,7 +1111,6 @@ export const m04Library = {
     m04LibraryInUseText: "暂时无法移除，正在用于：{places}。",
     m04LibraryInUseClass: "班级 {name}",
     m04LibraryInUseLesson: "课次 {code}",
-    m04LibraryInUseJournal: "日志 {code}",
     m04LibraryEmptyTitle: "资料库还是空的",
     m04LibraryEmptyHint:
       "点击“上传”或把文件拖到这里，然后共享给班级，学员即可查看。",
@@ -1171,7 +1152,7 @@ export const m04Library = {
     m04LibraryPurge: "永久删除",
     m04LibraryPurgeTitle: "永久删除“{name}”？",
     m04LibraryPurgeHint:
-      "将删除全部 {versions, plural, other {# 个版本}}，释放约 {size}，且无法撤销。已在日志中发布或为已结束班级保留的副本仍对学员可见。",
+      "将删除全部 {versions, plural, other {# 个版本}}，释放约 {size}，且无法撤销。为已结束班级保留的副本仍对学员可见。",
     m04LibraryPurgeSubmit: "永久删除",
     m04LibraryPurgeDone: "已永久删除“{name}”",
     m04LibraryInTrashBanner: "此资料在回收站中。恢复后才能再次使用。",
@@ -1236,7 +1217,7 @@ export const m04Library = {
     m04LibraryShareRevokeTitle: "撤回共享“{name}”？",
     m04LibraryShareRevokeHint: "该班级学员将不再看到此资料。",
     m04LibraryShareRevokeImpact:
-      "{students, plural, =0 {该班级还没有学员。} other {# 名学员将不再看到此资料。}}{lessons, plural, =0 {} other {资料将从 # 个课次中移除。}}{journals, plural, =0 {} other {已在 # 篇日志中发布的副本会保留。}}",
+      "{students, plural, =0 {该班级还没有学员。} other {# 名学员将不再看到此资料。}}{lessons, plural, =0 {} other {资料将从 # 个课次中移除。}}",
     m04LibraryShareRevokeReasonHint: "原因会记录在操作日志中。",
     m04LibraryShareRevoked: "已撤回共享",
     m04LibraryShareSwitch: "切换到新版本",
@@ -1245,8 +1226,6 @@ export const m04Library = {
       "班级正在查看版本 {from}，切换后将查看版本 {to}。",
     m04LibraryShareSwitchLessons: "改用新版本的课次",
     m04LibraryShareSwitchNoLessons: "没有课次使用旧版本。",
-    m04LibraryShareSwitchJournals:
-      "{count, plural, other {有 # 篇日志使用旧版本。已发布的日志保持不变；草稿请在日志页面更新。}}",
     m04LibraryShareSwitchRevokeOld: "从班级撤回版本 {number}",
     m04LibraryShareSwitchRevokeOldHint:
       "如希望学员仍能查看旧版本，请不要勾选。",
@@ -1293,9 +1272,6 @@ export const m04Library = {
     m04LibraryNoLessonsHint: "附加到课次，让学员知道资料用于哪节课。",
     m04LibraryLessonPending: "等待课次发布",
     m04LibraryOpenClass: "打开班级",
-    m04LibraryUsedInJournals: "课堂日志",
-    m04LibraryJournalPublished: "已发布",
-    m04LibraryJournalDraft: "草稿",
     m04LibrarySettingsInfo: "信息",
     m04LibrarySettingsDelete: "删除资料",
     m04LibrarySettingsDeleteHint:
@@ -1386,8 +1362,6 @@ export const m04Library = {
     m04LibraryTrashRevokeClass: "取消与班级 {name} 的共享",
     m04LibraryTrashRevokeClassHint: "该班学员将无法再查看此资料",
     m04LibraryTrashDetachLesson: "从课次 {name} 移除",
-    m04LibraryTrashJournalHint: "已发布的日志 — 请编辑日志移除附件",
-    m04LibraryTrashOpenJournal: "打开日志",
     m04LibraryTrashKeptHint:
       "{count, plural, other {仍有未移除位置的 # 份资料将被保留。}}",
     m04LibraryNew: "新建",

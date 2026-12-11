@@ -10,6 +10,7 @@ import { dbNow } from "../shared";
 const M04_OWNED: MediaPurpose[] = [
   "DOCUMENT_FILE",
   "DOCUMENT_THUMB",
+  // Ảnh nhật ký cũ (ADR 0013) còn đếm tới khi job mồ côi xóa xong.
   "JOURNAL_IMAGE",
 ];
 const DAY_MS = 86_400_000;
@@ -24,7 +25,6 @@ export type M04StorageHealth = {
   rejected7d: number;
   lastReconciledAt: Date | null;
   reconcileFixes7d: number;
-  journalBytes: bigint;
 };
 
 export async function getM04StorageHealth(
@@ -43,7 +43,6 @@ export async function getM04StorageHealth(
         }),
         tx.workspaceUsage.aggregate({
           _max: { reconciledAt: true },
-          _sum: { journalBytes: true },
         }),
       ]);
       return { fixes, usage };
@@ -81,6 +80,5 @@ export async function getM04StorageHealth(
     ...counts,
     lastReconciledAt: audit.usage._max.reconciledAt ?? null,
     reconcileFixes7d: audit.fixes,
-    journalBytes: audit.usage._sum.journalBytes ?? 0n,
   };
 }

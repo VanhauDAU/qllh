@@ -45,7 +45,7 @@ import {
   M04_WORKER_QUEUES,
   m04EmailsForOutbox,
   m04NotificationsForOutbox,
-  runM04JournalPublish,
+  runM04ShareStarts,
   emailPolicy,
   shouldEmailEvent,
   cleanupExpiredOAuthStates,
@@ -538,14 +538,12 @@ if (m04Ready) {
   await boss.schedule(M04_STORAGE_QUEUES.daily, "40 6 * * *", null, {
     tz: "Asia/Ho_Chi_Minh",
   });
-  // Đăng nhật ký hẹn giờ + báo chia sẻ vừa bắt đầu (thiết kế M04 mục 8.11, 14).
-  await boss.work(M04_WORKER_QUEUES.journalPublish, async (jobs) => {
-    const result = await runM04JournalPublish(
-      `job:${jobs[0]?.id ?? "journal-publish"}`,
+  // Báo chia sẻ vừa bắt đầu (thiết kế M04 mục 14).
+  await boss.work(M04_WORKER_QUEUES.shareStarts, async (jobs) => {
+    const result = await runM04ShareStarts(
+      `job:${jobs[0]?.id ?? "share-starts"}`,
     );
-    if (result.journals.failed)
-      logger.warn(result, "M04 scheduled journals failed to publish");
-    logger.info(result, "M04 journal publish completed");
+    if (result.shares.emitted) logger.info(result, "M04 share starts emitted");
   });
 }
 
@@ -709,13 +707,13 @@ const storageTimer = setInterval(() => {
     });
 }, 5 * 60_000);
 storageTimer.unref();
-const journalPublishTimer = setInterval(() => {
+const shareStartsTimer = setInterval(() => {
   if (m04Ready)
-    void boss.send(M04_WORKER_QUEUES.journalPublish, null, {
-      singletonKey: M04_WORKER_QUEUES.journalPublish,
+    void boss.send(M04_WORKER_QUEUES.shareStarts, null, {
+      singletonKey: M04_WORKER_QUEUES.shareStarts,
     });
 }, 60_000);
-journalPublishTimer.unref();
+shareStartsTimer.unref();
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
@@ -744,7 +742,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(admissionTimer);
     clearInterval(reminderTimer);
     clearInterval(storageTimer);
-    clearInterval(journalPublishTimer);
+    clearInterval(shareStartsTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

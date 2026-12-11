@@ -17,7 +17,7 @@ export const legalMessages = {
       "BichTaiEDU (eduvh.click) là hệ thống quản lý lớp học dành cho giáo viên, học viên và quản trị viên. Chính sách này cho biết chúng tôi thu thập dữ liệu nào, dùng để làm gì, lưu ở đâu và bạn có những quyền gì.",
     privacyCollectTitle: "1. Dữ liệu chúng tôi thu thập",
     privacyCollectBody:
-      "- Tài khoản: họ tên, email, số điện thoại, ảnh đại diện, vai trò, ngôn ngữ và giao diện bạn chọn.\n- Học tập: đơn đăng ký, lớp học, lịch học, điểm danh, báo vắng, tài liệu và nhật ký buổi học do giáo viên đưa lên.\n- Thông tin liên hệ người giám hộ và link học trực tuyến được mã hóa trước khi lưu.\n- Kỹ thuật: phiên đăng nhập, loại thiết bị và trình duyệt, địa chỉ IP (chỉ dùng cho bảo mật và chống lạm dụng), nhật ký các thao tác quan trọng.",
+      "- Tài khoản: họ tên, email, số điện thoại, ảnh đại diện, vai trò, ngôn ngữ và giao diện bạn chọn.\n- Học tập: đơn đăng ký, lớp học, lịch học, điểm danh, báo vắng, tài liệu do giáo viên đưa lên và nhận xét buổi học của giáo viên.\n- Thông tin liên hệ người giám hộ và link học trực tuyến được mã hóa trước khi lưu.\n- Kỹ thuật: phiên đăng nhập, loại thiết bị và trình duyệt, địa chỉ IP (chỉ dùng cho bảo mật và chống lạm dụng), nhật ký các thao tác quan trọng.",
     privacyGoogleTitle: "2. Dữ liệu nhận từ Google",
     privacyGoogleBody:
       "Đăng nhập bằng Google (tùy chọn): chúng tôi nhận tên, email và ảnh hồ sơ cơ bản để đăng nhập vào tài khoản đã có.\nKết nối Google Meet (dành cho giáo viên, tùy chọn): ứng dụng chỉ xin các quyền openid, email và meetings.space.created để:\n- tạo phòng Google Meet cho lớp hoặc buổi học khi giáo viên bấm nút tạo link;\n- hiển thị email của tài khoản Google đã kết nối.\nChúng tôi không đọc lịch, thư, Google Drive hay nội dung cuộc họp. Mã truy cập được mã hóa ở máy chủ và không bao giờ gửi về trình duyệt. Khi giáo viên ngắt kết nối, chúng tôi thu hồi quyền ở Google và xóa mã truy cập.\nViệc BichTaiEDU sử dụng và chuyển giao thông tin nhận từ Google API tuân thủ Chính sách dữ liệu người dùng của Google API Services, bao gồm các yêu cầu về Sử dụng giới hạn (Limited Use). Dữ liệu từ Google không được bán, không dùng cho quảng cáo và không dùng để huấn luyện mô hình AI.",
@@ -57,7 +57,7 @@ export const legalMessages = {
       "BichTaiEDU (eduvh.click) is a class management system for teachers, students and administrators. This policy explains what data we collect, why, where it is stored and what rights you have.",
     privacyCollectTitle: "1. Data we collect",
     privacyCollectBody:
-      "- Account: name, email, phone number, profile photo, role, chosen language and theme.\n- Learning: applications, classes, schedules, attendance, absence reports, documents and lesson journals uploaded by teachers.\n- Guardian contact details and online class links are encrypted before storage.\n- Technical: sign-in sessions, device and browser type, IP address (used only for security and abuse prevention), a log of important actions.",
+      "- Account: name, email, phone number, profile photo, role, chosen language and theme.\n- Learning: applications, classes, schedules, attendance, absence reports, documents uploaded by teachers and teachers' lesson feedback.\n- Guardian contact details and online class links are encrypted before storage.\n- Technical: sign-in sessions, device and browser type, IP address (used only for security and abuse prevention), a log of important actions.",
     privacyGoogleTitle: "2. Data received from Google",
     privacyGoogleBody:
       "Sign in with Google (optional): we receive your name, email and basic profile photo to sign you in to an existing account.\nGoogle Meet connection (teachers, optional): the app only requests the openid, email and meetings.space.created permissions in order to:\n- create a Google Meet room for a class or lesson when the teacher clicks the create-link button;\n- show the email of the connected Google account.\nWe do not read calendars, mail, Google Drive or meeting content. Access tokens are encrypted on the server and never sent to the browser. When a teacher disconnects, we revoke access at Google and delete the tokens.\nBichTaiEDU's use and transfer of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements. Data from Google is not sold, not used for advertising and not used to train AI models.",
@@ -97,7 +97,7 @@ export const legalMessages = {
       "BichTaiEDU（eduvh.click）是面向教师、学员和管理员的班级管理系统。本政策说明我们收集哪些数据、用途、存储位置以及您享有的权利。",
     privacyCollectTitle: "1. 我们收集的数据",
     privacyCollectBody:
-      "- 账户：姓名、邮箱、电话、头像、角色、所选语言和主题。\n- 学习：报名申请、班级、课表、考勤、请假、教师上传的资料和课堂日志。\n- 监护人联系方式和在线上课链接在存储前加密。\n- 技术信息：登录会话、设备和浏览器类型、IP 地址（仅用于安全和防滥用）、重要操作日志。",
+      "- 账户：姓名、邮箱、电话、头像、角色、所选语言和主题。\n- 学习：报名申请、班级、课表、考勤、请假、教师上传的资料和老师的课次评语。\n- 监护人联系方式和在线上课链接在存储前加密。\n- 技术信息：登录会话、设备和浏览器类型、IP 地址（仅用于安全和防滥用）、重要操作日志。",
     privacyGoogleTitle: "2. 来自 Google 的数据",
     privacyGoogleBody:
       "使用 Google 登录（可选）：我们获取您的姓名、邮箱和基本头像，用于登录已有账户。\n连接 Google Meet（教师，可选）：应用仅申请 openid、email 和 meetings.space.created 权限，用于：\n- 教师点击创建链接时，为班级或课次创建 Google Meet 会议室；\n- 显示已连接的 Google 账户邮箱。\n我们不读取日历、邮件、Google 云端硬盘或会议内容。访问令牌在服务器端加密，绝不发送到浏览器。教师断开连接时，我们会在 Google 撤销授权并删除令牌。\nBichTaiEDU 对通过 Google API 获取的信息的使用和传输遵守 Google API 服务用户数据政策，包括“有限使用”要求。来自 Google 的数据不会出售、不用于广告，也不用于训练 AI 模型。",

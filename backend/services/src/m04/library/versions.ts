@@ -191,11 +191,10 @@ export async function removeVersion(
       if (versionState({ ...version, asset: version.asset }) === "PROCESSING")
         throw m04Error("VERSION_IN_USE", { reason: "PROCESSING" });
       const usage = await versionUsage(scope, [version.id]);
-      if (usage.shares.length || usage.lessons.length || usage.journals.length)
+      if (usage.shares.length || usage.lessons.length)
         throw m04Error("VERSION_IN_USE", {
           shares: usage.shares.map((row) => row.className),
           lessons: usage.lessons.map((row) => row.lessonCode),
-          journals: usage.journals.map((row) => row.journalCode),
         });
       const now = await dbNow(tx);
       await tx.documentVersion.update({

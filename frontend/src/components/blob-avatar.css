@@ -1,0 +1,163 @@
+/*
+ * Ảnh đại diện mặc định (BlobAvatar) — SVG inline viewBox 0 0 64 64.
+ * Đơn vị px trong transform/transform-origin = đơn vị SVG. Màu và nhịp riêng của
+ * từng người truyền qua biến --qb-* (xem blob-avatar.tsx).
+ */
+.qb {
+  --qb-ease: cubic-bezier(0.45, 0, 0.55, 1);
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--qb-c) 24%, var(--card, #fff));
+  line-height: 0;
+  vertical-align: middle;
+}
+.qb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.qb svg * {
+  transform-box: view-box;
+}
+.qb-shape {
+  fill: var(--qb-c);
+}
+.qb-shine {
+  fill: #fff;
+  opacity: 0.38;
+}
+.qb-cheek {
+  fill: #ff5f86;
+  opacity: 0.32;
+}
+.qb-eye {
+  fill: #2b2530;
+}
+.qb-glint {
+  fill: #fff;
+}
+.qb-shadow {
+  fill: color-mix(in oklab, var(--qb-c) 50%, #000);
+  opacity: 0.2;
+  transform-origin: 32px 56.2px;
+}
+.qb-body {
+  transform-origin: 32px 53.4px;
+}
+.qb-eyes {
+  transform-origin: 32px 34.5px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .qb-body {
+    animation: qb-hop var(--qb-hop, 5s) var(--qb-ease) var(--qb-delay, 0s)
+      infinite;
+  }
+  .qb-shadow {
+    animation: qb-shadow var(--qb-hop, 5s) var(--qb-ease) var(--qb-delay, 0s)
+      infinite;
+  }
+  .qb-eyes {
+    animation: qb-blink var(--qb-blink, 4s) linear var(--qb-delay, 0s) infinite;
+  }
+  .qb-look {
+    animation: qb-look var(--qb-look-dur, 7s) var(--qb-ease) var(--qb-delay, 0s)
+      infinite;
+  }
+  /* Rê chuột: lắc lư vui vẻ. */
+  .qb:hover .qb-body {
+    animation: qb-wiggle 0.8s var(--qb-ease) infinite;
+  }
+  .qb:hover .qb-shadow {
+    animation: none;
+  }
+}
+
+/* Thở nhẹ → nén → bật lên → tiếp đất nảy nhẹ. */
+@keyframes qb-hop {
+  0%,
+  52%,
+  94%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  26% {
+    transform: translateY(0) scale(1.025, 0.975);
+  }
+  60% {
+    transform: translateY(0) scale(1.09, 0.9);
+  }
+  70% {
+    transform: translateY(-6px) scale(0.94, 1.07);
+  }
+  80% {
+    transform: translateY(0) scale(1.07, 0.93);
+  }
+  88% {
+    transform: translateY(0) scale(0.98, 1.02);
+  }
+}
+@keyframes qb-shadow {
+  0%,
+  52%,
+  94%,
+  100% {
+    transform: scale(1);
+    opacity: 0.2;
+  }
+  60%,
+  80% {
+    transform: scale(1.1, 1);
+    opacity: 0.24;
+  }
+  70% {
+    transform: scale(0.68, 0.8);
+    opacity: 0.1;
+  }
+}
+@keyframes qb-blink {
+  0%,
+  90%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  93% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes qb-look {
+  0%,
+  16%,
+  80%,
+  100% {
+    transform: translate(0, 0);
+  }
+  24%,
+  42% {
+    transform: translate(var(--qb-look, 1.8px), 0);
+  }
+  52%,
+  70% {
+    transform: translate(calc(var(--qb-look, 1.8px) * -1), -0.8px);
+  }
+}
+@keyframes qb-wiggle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0) scale(1, 1);
+  }
+  25% {
+    transform: translateY(-3px) rotate(-9deg) scale(1, 1);
+  }
+  50% {
+    transform: translateY(0) rotate(0) scale(1.06, 0.94);
+  }
+  75% {
+    transform: translateY(-3px) rotate(9deg) scale(1, 1);
+  }
+}
