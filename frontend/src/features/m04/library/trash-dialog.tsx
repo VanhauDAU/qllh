@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { BookOpenText, CalendarDays, ExternalLink, Users } from "lucide-react";
+import { CalendarDays, Users } from "lucide-react";
 import { toast } from "@qllh/ui/components/sonner";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
@@ -18,7 +17,6 @@ type Places = {
   row: DocumentRowView;
   shares: Usage["shares"];
   lessons: Usage["lessons"];
-  journals: Usage["journals"];
 };
 
 /** Nơi đang chặn vào thùng rác (thiết kế 8.6), cùng quy tắc `blockingUsage`. */
@@ -31,7 +29,6 @@ function blocking(row: DocumentRowView, usage: Usage): Places {
         (share.state === "ACTIVE" || share.state === "SCHEDULED"),
     ),
     lessons: usage.lessons,
-    journals: usage.journals.filter((row) => row.where === "PUBLISHED"),
   };
 }
 
@@ -83,11 +80,10 @@ export function TrashDialog({
   }, [rows]);
 
   const used = (places ?? []).filter(
-    (item) => item.shares.length || item.lessons.length || item.journals.length,
+    (item) => item.shares.length || item.lessons.length,
   );
   const stuck = used.filter(
     (item) =>
-      item.journals.length ||
       item.shares.some((share) => kept.has(`s:${share.id}`)) ||
       item.lessons.some((lesson) => kept.has(`l:${lesson.id}`)),
   );
@@ -233,34 +229,6 @@ export function TrashDialog({
                     `${lesson.className} · ${formatDate(lesson.lessonStartsAt, locale)}`,
                   ),
                 )}
-                {item.journals.map((journal) => (
-                  <li
-                    key={journal.journalId}
-                    className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5"
-                  >
-                    <span aria-hidden className="size-4 shrink-0" />
-                    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">
-                      <BookOpenText />
-                    </span>
-                    <span className="grid min-w-0 flex-1">
-                      <span className="truncate text-sm font-medium">
-                        {t("m04LibraryInUseJournal", {
-                          code: journal.journalCode,
-                        })}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {t("m04LibraryTrashJournalHint")}
-                      </span>
-                    </span>
-                    <Link
-                      href={`/giaovien/nhat-ky/${encodeURIComponent(journal.journalId)}`}
-                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-primary hover:bg-muted"
-                    >
-                      {t("m04LibraryTrashOpenJournal")}
-                      <ExternalLink aria-hidden className="size-3.5" />
-                    </Link>
-                  </li>
-                ))}
               </ul>
             </section>
           ))}

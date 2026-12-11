@@ -10,7 +10,7 @@ import {
   FileText,
   MapPin,
   MessageSquareText,
-  NotebookPen,
+  MessageSquareHeart,
   UserRoundX,
   Video,
   type LucideIcon,
@@ -136,7 +136,11 @@ export function StudentClassOverview({
         ]
       : []),
     { tab: "tai-lieu", icon: FileText, label: t("m02ClassroomsTabMaterials") },
-    { tab: "nhat-ky", icon: NotebookPen, label: t("m02ClassroomsTabJournal") },
+    {
+      tab: "nhan-xet",
+      icon: MessageSquareHeart,
+      label: t("m02ClassroomsTabFeedback"),
+    },
     ...(active
       ? [
           {

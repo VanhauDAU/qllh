@@ -8,7 +8,8 @@ export const m03AttendanceGrid = {
     m03GridLegend: "Chú thích & phím tắt",
     m03GridLegendHint: "Bấm vào ô, hoặc trỏ chuột/chọn ô rồi nhấn phím:",
     m03GridLegendClear: "Về mặc định",
-    m03GridLegendDraft: "Chưa lưu (mặc định Có mặt; đơn báo vắng đã duyệt là Vắng có phép)",
+    m03GridLegendDraft:
+      "Chưa lưu (mặc định Có mặt; đơn báo vắng đã duyệt là Vắng có phép)",
     m03GridLegendUpcoming: "Sắp tới",
     m03GridLegendIneligible: "Không trong danh sách buổi",
     m03GridLegendPendingAbsence: "Có đơn báo vắng chờ duyệt",
@@ -75,7 +76,8 @@ export const m03AttendanceGrid = {
     m03GridLegend: "Legend & shortcuts",
     m03GridLegendHint: "Click a cell, or hover/select it and press:",
     m03GridLegendClear: "Back to default",
-    m03GridLegendDraft: "Not saved (default Present; approved absence request means Excused)",
+    m03GridLegendDraft:
+      "Not saved (default Present; approved absence request means Excused)",
     m03GridLegendUpcoming: "Upcoming",
     m03GridLegendIneligible: "Not on this lesson's roster",
     m03GridLegendPendingAbsence: "Absence request awaiting review",
@@ -164,7 +166,8 @@ export const m03AttendanceGrid = {
     m03GridReadyBar: "{count} 个课次有未保存的修改",
     m03GridSaveAll: "全部保存",
     m03GridConfirmTitle: "保存 {count} 个课次的点名？",
-    m03GridConfirmBody: "结果将正式记录，学员会收到通知。保存后修改需填写原因。",
+    m03GridConfirmBody:
+      "结果将正式记录，学员会收到通知。保存后修改需填写原因。",
     m03GridConfirmAction: "保存点名",
     m03GridSavedToast: "已保存 {code} 的点名",
     m03GridStreak: "连续出勤 {count} 节",

@@ -25,7 +25,7 @@ const request = (
   name: string,
   bytes: number,
   declaredMime: string,
-  purpose: "DOCUMENT_FILE" | "JOURNAL_IMAGE" = "DOCUMENT_FILE",
+  purpose: "DOCUMENT_FILE" = "DOCUMENT_FILE",
 ) => createUpload(actor(), { purpose, name, bytes, declaredMime, context: {} });
 
 beforeAll(async () => {
@@ -65,7 +65,7 @@ describe("AT-019 — cấp URL và quota trên PostgreSQL/RustFS", () => {
   it.each([
     ["anh.gif", 10_000_001, "image/gif", "DOCUMENT_FILE"],
     ["video.mp4", 200_000_001, "video/mp4", "DOCUMENT_FILE"],
-    ["anh.png", 20_000_001, "image/png", "JOURNAL_IMAGE"],
+    ["anh.png", 20_000_001, "image/png", "DOCUMENT_FILE"],
   ] as const)(
     "AT-019 %s vượt trần byte → FILE_TOO_LARGE ngay lúc xin URL",
     async (name, bytes, mime, purpose) => {

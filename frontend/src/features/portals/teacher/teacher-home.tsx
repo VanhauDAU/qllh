@@ -15,13 +15,14 @@ import {
   Mail,
   MapPin,
   MessageSquareWarning,
-  NotebookPen,
+  MessageSquareHeart,
   UserRoundPlus,
   UserX,
   Users,
   UsersRound,
   Video,
 } from "lucide-react";
+import { FEEDBACK_INBOX_HREF } from "@/features/m04/feedback/links";
 import {
   getAdmissionOverview,
   listLessons,
@@ -187,15 +188,15 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
       action: t("teacherHomeActionView"),
     },
     {
-      key: "journals",
-      count: insights.missingJournals.count,
-      icon: NotebookPen,
-      label: t("teacherHomeMissingJournals", {
-        count: insights.missingJournals.count,
+      key: "feedback",
+      count: insights.lessonsAwaitingFeedback.count,
+      icon: MessageSquareHeart,
+      label: t("teacherHomeAwaitingFeedback", {
+        count: insights.lessonsAwaitingFeedback.count,
       }),
-      detail: oldest(insights.missingJournals.oldest),
-      href: "/giaovien/nhat-ky",
-      action: t("teacherHomeActionJournal"),
+      detail: oldest(insights.lessonsAwaitingFeedback.oldest),
+      href: FEEDBACK_INBOX_HREF,
+      action: t("teacherHomeActionFeedback"),
     },
     {
       key: "absences",
@@ -477,9 +478,9 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
                 label: t("navAttendance"),
               },
               {
-                href: "/giaovien/nhat-ky",
-                icon: NotebookPen,
-                label: t("navJournal"),
+                href: FEEDBACK_INBOX_HREF,
+                icon: MessageSquareHeart,
+                label: t("navLessonFeedback"),
               },
               {
                 href: "/giaovien/tai-lieu",

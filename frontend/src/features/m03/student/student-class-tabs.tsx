@@ -8,7 +8,7 @@ import {
   FileText,
   LayoutDashboard,
   MessageSquareText,
-  NotebookPen,
+  MessageSquareHeart,
   UserRoundX,
 } from "lucide-react";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
@@ -18,7 +18,7 @@ import {
 } from "../attendance/member-attendance-section";
 import { MemberScheduleSection } from "../schedule/member-schedule-section";
 import { MemberRequestsSection } from "../students/member-requests-section";
-import { StudentJournalTab } from "@/features/m04/journal/student-journal-tab";
+import { StudentFeedbackTab } from "@/features/m04/feedback/student-feedback-tab";
 import { StudentDocumentsTab } from "@/features/m04/library/student-documents-tab";
 import { StudentClassOverview } from "./student-class-overview";
 
@@ -31,7 +31,11 @@ const TABS = [
     label: "m03StudentClassTabAttendance",
   },
   { id: "bao-vang", icon: UserRoundX, label: "m03StudentClassTabAbsences" },
-  { id: "nhat-ky", icon: NotebookPen, label: "m02ClassroomsTabJournal" },
+  {
+    id: "nhan-xet",
+    icon: MessageSquareHeart,
+    label: "m02ClassroomsTabFeedback",
+  },
   { id: "tai-lieu", icon: FileText, label: "m02ClassroomsTabMaterials" },
   {
     id: "yeu-cau",
@@ -56,7 +60,9 @@ export function StudentClassTabs({
 }) {
   const t = useTranslations();
   const tabs = TABS.map((item) => ({ ...item, label: t(item.label) }));
-  const active = pickTab(tabs, useSearchParams().get("tab") ?? undefined);
+  const raw = useSearchParams().get("tab") ?? undefined;
+  // ADR 0013: link cũ `?tab=nhat-ky` mở tab Nhận xét.
+  const active = pickTab(tabs, raw === "nhat-ky" ? "nhan-xet" : raw);
   const props = { classId, membershipId };
   return (
     <>
@@ -77,8 +83,8 @@ export function StudentClassTabs({
       {active === "chuyen-can" && <MemberAttendanceSection {...props} />}
       {active === "bao-vang" && <MemberAbsencesSection {...props} />}
       {active === "yeu-cau" && <MemberRequestsSection {...props} />}
-      {active === "nhat-ky" && (
-        <StudentJournalTab membershipId={membershipId} />
+      {active === "nhan-xet" && (
+        <StudentFeedbackTab membershipId={membershipId} />
       )}
       {active === "tai-lieu" && (
         <StudentDocumentsTab membershipId={membershipId} />

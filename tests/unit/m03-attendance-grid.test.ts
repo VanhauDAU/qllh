@@ -94,8 +94,7 @@ describe("Bảng điểm danh — nháp và lưu đủ roster (M03)", () => {
   it("nháp của server chỉ dùng khi đúng phiên bản điểm danh", () => {
     const payload = { m1: { membershipId: "m1", status: "LATE" } };
     expect(
-      serverDraft(lesson({ draft: { payload, basedOnVersion: 0 } })).m1
-        ?.status,
+      serverDraft(lesson({ draft: { payload, basedOnVersion: 0 } })).m1?.status,
     ).toBe("LATE");
     expect(
       serverDraft(
@@ -106,7 +105,10 @@ describe("Bảng điểm danh — nháp và lưu đủ roster (M03)", () => {
   it("mặc định Có mặt: buổi đã diễn ra luôn lưu được, không có ô “chưa điểm danh”", () => {
     const rows = [
       row("m1", cell()),
-      row("m2", cell({ absence: { status: "APPROVED", needsReconfirm: false } })),
+      row(
+        "m2",
+        cell({ absence: { status: "APPROVED", needsReconfirm: false } }),
+      ),
       row("m3", cell({ eligible: false })),
     ];
     // Chưa đổi gì: vẫn lưu được, ô lấy mặc định.
@@ -143,9 +145,9 @@ describe("Bảng điểm danh — nháp và lưu đủ roster (M03)", () => {
       source: "default",
     });
     // Buổi sắp tới thì không lưu.
-    expect(columnSummary(lesson({ state: "upcoming" }), rows, 0, {}).ready).toBe(
-      false,
-    );
+    expect(
+      columnSummary(lesson({ state: "upcoming" }), rows, 0, {}).ready,
+    ).toBe(false);
   });
   it("ô đã lưu gửi lại đúng giá trị cũ để service bỏ qua (không cần lý do)", () => {
     const rows = [

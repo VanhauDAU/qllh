@@ -20,7 +20,7 @@ export type RealtimeTopic =
   | "schedule"
   | "membership"
   | "documents"
-  | "journal"
+  | "feedback"
   | "classes"
   | "integration";
 
@@ -32,7 +32,7 @@ export const REALTIME_TOPICS: readonly RealtimeTopic[] = [
   "schedule",
   "membership",
   "documents",
-  "journal",
+  "feedback",
   "classes",
   "integration",
 ];
@@ -121,13 +121,10 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, KindSpec>> = {
   dispute_resolved_unchanged: spec("m03Attendance", "info", "attendance"),
   attendance_due: spec("m03Attendance", "important", "attendance"),
   attendance_warning: spec("m03Attendance", "negative", "attendance"),
-  // M04 tài liệu, nhật ký, lưu trữ
+  // M04 tài liệu, nhận xét buổi học (ADR 0013), lưu trữ
   document_shared: spec("m04", "info", "documents"),
-  journal_published: spec("m04", "info", "journal"),
-  journal_republished: spec("m04", "info", "journal"),
-  journal_unpublished: spec("m04", "info", "journal"),
-  journal_hidden_lesson_cancelled: spec("m04", "info", "journal"),
-  journal_schedule_failed: spec("m04", "negative", "journal"),
+  lesson_feedback_sent: spec("m04", "positive", "feedback"),
+  lesson_feedback_updated: spec("m04", "info", "feedback"),
   object_rejected: spec("m04", "negative", "documents"),
   object_failed: spec("m04", "negative", "documents"),
   quota_80: spec("m04", "info", "documents"),

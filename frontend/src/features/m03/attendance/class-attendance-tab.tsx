@@ -110,7 +110,9 @@ function AttendanceTable({ classId, readOnly }: ClassTabProps) {
         title={t("m03AttendanceError")}
         description={errorText(matrix.error.code)}
         action={
-          <Button onClick={() => void reload()}>{t("m03AttendanceRetry")}</Button>
+          <Button onClick={() => void reload()}>
+            {t("m03AttendanceRetry")}
+          </Button>
         }
       />
     );
@@ -129,7 +131,9 @@ function AttendanceTable({ classId, readOnly }: ClassTabProps) {
     <Grid
       classId={classId}
       data={data}
-      readOnly={readOnly || !["ACTIVE", "COMPLETED"].includes(data.classroom.status)}
+      readOnly={
+        readOnly || !["ACTIVE", "COMPLETED"].includes(data.classroom.status)
+      }
       editing={editing}
       onReload={reload}
     />
@@ -242,7 +246,8 @@ function Grid({
           ? {
               membershipId: row.membershipId,
               status: mark,
-              lateMinutes: mark === "LATE" ? (draft?.lateMinutes ?? null) : null,
+              lateMinutes:
+                mark === "LATE" ? (draft?.lateMinutes ?? null) : null,
               earlyLeaveMinutes: draft?.earlyLeaveMinutes ?? null,
               studentNote: draft?.studentNote ?? null,
             }
@@ -263,7 +268,12 @@ function Grid({
     col: number,
   ) => {
     const lessonIndex = visible[col]!.index;
-    const moved = moveFocus({ row, col }, event.key, rows.length, visible.length);
+    const moved = moveFocus(
+      { row, col },
+      event.key,
+      rows.length,
+      visible.length,
+    );
     if (moved) {
       event.preventDefault();
       cellElement(moved.row, moved.col)?.focus();
@@ -290,7 +300,9 @@ function Grid({
         return;
       const target = event.target as HTMLElement | null;
       if (
-        target?.closest("input, textarea, select, [contenteditable], [data-cell]")
+        target?.closest(
+          "input, textarea, select, [contenteditable], [data-cell]",
+        )
       )
         return;
       const col = visible[at.col];
@@ -431,7 +443,9 @@ function Grid({
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem
                 render={
-                  <a href={`/api/m03/classes/${classId}/attendance/export.csv`} />
+                  <a
+                    href={`/api/m03/classes/${classId}/attendance/export.csv`}
+                  />
                 }
               >
                 <Download aria-hidden />
@@ -608,7 +622,9 @@ function Grid({
                       summary={summaries[index]!}
                       readOnly={readOnly}
                       saving={editing.savingLessons.has(lesson.id)}
-                      onSave={() => void editing.saveLesson(lesson, rows, index)}
+                      onSave={() =>
+                        void editing.saveLesson(lesson, rows, index)
+                      }
                     />
                   </td>
                 ))}
@@ -621,7 +637,9 @@ function Grid({
 
       {/* Điện thoại: chọn buổi rồi điểm danh ở chế độ "Buổi" */}
       <div className="space-y-2 md:hidden">
-        <p className="text-sm text-muted-foreground">{t("m03GridMobileHint")}</p>
+        <p className="text-sm text-muted-foreground">
+          {t("m03GridMobileHint")}
+        </p>
         <ul className="divide-y rounded-2xl border bg-card">
           {[...filtered].reverse().map(({ lesson, index }) => {
             const s = summaries[index]!;
@@ -669,7 +687,10 @@ function Grid({
       )}
 
       <div id="don-bao-vang" className="scroll-mt-20">
-        <AbsenceReviewPanel classId={classId} onChanged={() => void onReload()} />
+        <AbsenceReviewPanel
+          classId={classId}
+          onChanged={() => void onReload()}
+        />
       </div>
 
       <Popover
@@ -827,7 +848,9 @@ function CellButton({
   const t = useTranslations();
   // Buổi đang mở: ô luôn có dấu — đã lưu, đã đổi (nháp) hoặc mặc định (M03).
   const shown =
-    lesson.state === "open" && cell.eligible ? effectiveMark(cell, draft) : null;
+    lesson.state === "open" && cell.eligible
+      ? effectiveMark(cell, draft)
+      : null;
   const style = shown ? MARK_STYLE[shown.mark] : null;
   const isDraft = shown?.source === "draft";
   const isDefault = shown?.source === "default";
@@ -875,9 +898,7 @@ function CellButton({
           style
             ? cn(
                 style.color,
-                !shown || shown.source === "saved"
-                  ? ""
-                  : "border-dashed",
+                !shown || shown.source === "saved" ? "" : "border-dashed",
                 isDefault && "opacity-55",
               )
             : "border-transparent text-muted-foreground",

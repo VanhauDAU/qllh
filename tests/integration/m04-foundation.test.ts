@@ -11,9 +11,7 @@ import {
   memberAccess,
   memberCanReadObject,
   memberDocuments,
-  memberJournals,
   nextDocumentCode,
-  nextJournalCode,
   provisionTeacher,
   recordCompletionMaterial,
   teacherTransaction,
@@ -30,12 +28,7 @@ import {
   m03Membership,
   m03Student,
 } from "../support/m03-fixtures";
-import {
-  m04Asset,
-  m04Document,
-  m04Journal,
-  m04Share,
-} from "../support/m04-fixtures";
+import { m04Asset, m04Document, m04Share } from "../support/m04-fixtures";
 
 /*
  * Nền M04 (M04-00/01): RLS bảng kho, trigger bất biến/liên kết, partial unique,
@@ -125,6 +118,31 @@ async function classWithStudent(
   return { classroom, user, membership, lesson };
 }
 
+/** Một nhận xét (nháp) của một học viên mới trong lớp — dựng nhanh bằng owner. */
+async function feedbackOn(classId: string, lessonId: string) {
+  const { student } = await m03Student(owner, {
+    workspaceId: a.workspaceId,
+    suffix,
+    name: `fb${tag()}`,
+    code: `HV${tag()}`,
+  });
+  const membership = await m03Membership(owner, {
+    workspaceId: a.workspaceId,
+    classId,
+    studentId: student.id,
+    joinedAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  return owner.lessonFeedback.create({
+    data: {
+      workspaceId: a.workspaceId,
+      lessonId,
+      membershipId: membership.id,
+      createdById: a.userId,
+      rating: "OK",
+    },
+  });
+}
+
 const asStudent = <T>(
   user: { id: string; email: string },
   work: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -141,12 +159,7 @@ afterAll(async () => {
 });
 
 describe("mã và thư mục gốc", () => {
-  it("cấp TL/NK tuần tự; root một/ workspace và bất biến", async () => {
-    const classroom = await m03Class(owner, {
-      workspaceId: a.workspaceId,
-      teacherId: a.userId,
-      tag: tag(),
-    });
+  it("cấp TL tuần tự; root một/ workspace và bất biến", async () => {
     const result = await teacherTransaction(
       teacherActor(a),
       { write: true },
@@ -155,10 +168,6 @@ describe("mã và thư mục gốc", () => {
           await nextDocumentCode(tx, workspaceId),
           await nextDocumentCode(tx, workspaceId),
         ],
-        journals: [
-          await nextJournalCode(tx, workspaceId, classroom.id),
-          await nextJournalCode(tx, workspaceId, classroom.id),
-        ],
         roots: [
           await ensureLibraryRoot(tx, workspaceId, a.userId),
           await ensureLibraryRoot(tx, workspaceId, a.userId),
@@ -166,7 +175,6 @@ describe("mã và thư mục gốc", () => {
       }),
     );
     expect(result.documents).toEqual(["TL001", "TL002"]);
-    expect(result.journals).toEqual(["NK001", "NK002"]);
     expect(result.roots[0]).toBe(result.roots[1]);
 
     const rename = await rejects(() =>
@@ -205,13 +213,12 @@ describe("RLS bảng kho", () => {
         tx.document.count(),
         tx.documentVersion.count(),
         tx.documentShare.count(),
-        tx.journal.count(),
-        tx.journalRevision.count(),
+        tx.lessonFeedback.count(),
         tx.folder.count(),
         tx.mediaAsset.count({ where: { id: asset.id } }),
       ]),
     );
-    expect(student).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    expect(student).toEqual([0, 0, 0, 0, 0, 0]);
   });
 });
 
@@ -274,55 +281,58 @@ describe("chia sẻ", () => {
 });
 
 describe("trigger bất biến và liên kết", () => {
-  it("bản nhật ký đã đăng không sửa/xóa được; ảnh nhật ký phải đúng mục đích", async () => {
-    const { classroom, lesson } = await classWithStudent("imm");
-    const { revision } = await m04Journal(owner, {
-      workspaceId: a.workspaceId,
-      teacherId: a.userId,
-      classId: classroom.id,
-      lessonId: lesson.id,
-      publish: true,
-    });
-    const edit = await rejects(() =>
+  it("nhận xét: học viên phải thuộc lớp của buổi; buổi/học viên không đổi được", async () => {
+    const one = await classWithStudent("fb1");
+    const two = await classWithStudent("fb2");
+    const wrongClass = await rejects(() =>
       teacherTransaction(teacherActor(a), { write: true }, ({ tx }) =>
-        tx.journalRevision.update({
-          where: { id: revision.id },
-          data: { title: "Sửa lén" },
-        }),
-      ),
-    );
-    expect(mapM04TriggerViolation(edit)?.code).toBe(
-      "JOURNAL_ALREADY_PUBLISHED",
-    );
-    const remove = await rejects(() =>
-      teacherTransaction(teacherActor(a), { write: true }, ({ tx }) =>
-        tx.journalRevision.delete({ where: { id: revision.id } }),
-      ),
-    );
-    expect(errorText(remove)).toContain("M04_REVISION_PUBLISHED");
-
-    const documentAsset = await m04Asset(owner, {
-      workspaceId: a.workspaceId,
-      teacherId: a.userId,
-    });
-    const journal = await owner.journal.findFirstOrThrow({
-      where: { lessonId: lesson.id },
-    });
-    const wrongPurpose = await rejects(() =>
-      teacherTransaction(teacherActor(a), { write: true }, ({ tx }) =>
-        tx.journalImage.create({
+        tx.lessonFeedback.create({
           data: {
             workspaceId: a.workspaceId,
-            journalId: journal.id,
-            assetId: documentAsset.id,
+            lessonId: one.lesson.id,
+            membershipId: two.membership.id,
             createdById: a.userId,
+            rating: "OK",
           },
         }),
       ),
     );
-    expect(errorText(wrongPurpose)).toContain(
-      "M04_LINK_MISMATCH journalImage.asset",
+    expect(errorText(wrongClass)).toContain(
+      "M04_LINK_MISMATCH lessonFeedback.membership",
     );
+    const row = await teacherTransaction(
+      teacherActor(a),
+      { write: true },
+      ({ tx }) =>
+        tx.lessonFeedback.create({
+          data: {
+            workspaceId: a.workspaceId,
+            lessonId: one.lesson.id,
+            membershipId: one.membership.id,
+            createdById: a.userId,
+            rating: "GREAT",
+          },
+        }),
+    );
+    const move = await rejects(() =>
+      teacherTransaction(teacherActor(a), { write: true }, ({ tx }) =>
+        tx.lessonFeedback.update({
+          where: { id: row.id },
+          data: { lessonId: two.lesson.id },
+        }),
+      ),
+    );
+    expect(errorText(move)).toMatch(/IMMUTABLE|immutable/);
+    // Đã gửi phải có đủ bản gửi (check `feedback_sent`).
+    const halfSent = await rejects(() =>
+      teacherTransaction(teacherActor(a), { write: true }, ({ tx }) =>
+        tx.lessonFeedback.update({
+          where: { id: row.id },
+          data: { sentAt: new Date(), sendCount: 1 },
+        }),
+      ),
+    );
+    expect(errorText(halfSent)).toContain("feedback_sent");
   });
 
   it("phiên bản hiện tại phải thuộc tài liệu và đã xác minh", async () => {
@@ -356,9 +366,8 @@ describe("trigger bất biến và liên kết", () => {
 });
 
 describe("projection học viên", () => {
-  it("LIVE: thấy chia sẻ hiệu lực và nhật ký đã đăng; không thấy thu hồi/hết hạn/nháp", async () => {
-    const { classroom, user, membership, lesson } =
-      await classWithStudent("live");
+  it("LIVE: thấy chia sẻ hiệu lực; không thấy thu hồi/hết hạn/chưa tới; ảnh nhật ký cũ không đọc được", async () => {
+    const { classroom, user, membership } = await classWithStudent("live");
     const visible = await m04Document(owner, {
       workspaceId: a.workspaceId,
       teacherId: a.userId,
@@ -389,7 +398,7 @@ describe("projection học viên", () => {
       ...base,
       versionId: visible.version.id,
     });
-    const revokedShare = await m04Share(owner, {
+    await m04Share(owner, {
       ...base,
       versionId: revoked.version.id,
       revoked: true,
@@ -410,27 +419,10 @@ describe("projection học viên", () => {
       teacherId: a.userId,
       purpose: "JOURNAL_IMAGE",
     });
-    await m04Journal(owner, {
-      ...base,
-      lessonId: lesson.id,
-      title: "Bài 3: Chào hỏi",
-      publish: true,
-      imageAssetIds: [image.id],
-      attachments: [
-        { versionId: visible.version.id, shareId: share.id },
-        { versionId: revoked.version.id, shareId: revokedShare.id },
-      ],
-    });
-    const draftLesson = await m03Lesson(owner, {
-      ...base,
-      startsAt: new Date("2027-06-08T12:00:00Z"),
-    });
-    await m04Journal(owner, { ...base, lessonId: draftLesson.id });
 
     const view = await asStudent(user, async (tx) => ({
       access: await memberAccess(tx, membership.id),
       documents: await memberDocuments(tx, membership.id),
-      journals: await memberJournals(tx, membership.id),
       canRead: {
         shared: await memberCanReadObject(tx, visible.asset.id, membership.id),
         revoked: await memberCanReadObject(tx, revoked.asset.id, membership.id),
@@ -445,20 +437,12 @@ describe("projection học viên", () => {
       formatGroup: "PDF",
       allowDownload: true,
     });
-    expect(view.journals).toHaveLength(1);
-    expect(view.journals[0]).toMatchObject({
-      title: "Bài 3: Chào hỏi",
-      code: "NK001",
-      imageIds: [expect.any(String)],
-    });
-    expect(view.journals[0]!.attachments.map((row) => row.shareId)).toEqual([
-      share.id,
-    ]);
     expect(view.canRead).toEqual({
       shared: true,
       revoked: false,
       unshared: false,
-      image: true,
+      // ADR 0013: ảnh nhật ký cũ không còn đường đọc cho học viên.
+      image: false,
     });
 
     // Người khác (giáo viên B / học viên khác) không mượn membership này được.
@@ -494,24 +478,17 @@ describe("projection học viên", () => {
       versionId: kept.version.id,
     });
     await m04Share(owner, { ...base, versionId: later.version.id });
-    const { journal, revision } = await m04Journal(owner, {
-      ...base,
-      lessonId: snapshot.lesson.id,
-      publish: true,
-    });
     await recordCompletionMaterial(owner, {
       workspaceId: a.workspaceId,
       classId: snapshot.classroom.id,
       completedAt,
       items: [
         { kind: "DOCUMENT", shareId: keptShare.id, versionId: kept.version.id },
-        { kind: "JOURNAL", journalId: journal.id, revisionId: revision.id },
       ],
     });
     const snapView = await asStudent(snapshot.user, async (tx) => ({
       access: await memberAccess(tx, snapshot.membership.id),
       documents: await memberDocuments(tx, snapshot.membership.id),
-      journals: await memberJournals(tx, snapshot.membership.id),
       later: await memberCanReadObject(
         tx,
         later.asset.id,
@@ -522,7 +499,6 @@ describe("projection học viên", () => {
     expect(snapView.documents.map((row) => row.shareId)).toEqual([
       keptShare.id,
     ]);
-    expect(snapView.journals.map((row) => row.journalId)).toEqual([journal.id]);
     expect(snapView.later).toBe(false);
 
     const resultsOnly = await classWithStudent("res", [
@@ -591,7 +567,7 @@ describe("projection học viên", () => {
 });
 
 describe("F-06: xóa buổi nháp", () => {
-  it("buổi có nhật ký hoặc tài liệu gắn buổi thì LESSON_HAS_DEPENDENTS", async () => {
+  it("buổi có nhận xét hoặc tài liệu gắn buổi thì LESSON_HAS_DEPENDENTS", async () => {
     const classroom = await m03Class(owner, {
       workspaceId: a.workspaceId,
       teacherId: a.userId,
@@ -604,19 +580,14 @@ describe("F-06: xóa buổi nháp", () => {
       startsAt: new Date("2030-05-01T12:00:00Z"),
       status: "DRAFT",
     });
-    await m04Journal(owner, {
-      workspaceId: a.workspaceId,
-      teacherId: a.userId,
-      classId: classroom.id,
-      lessonId: draft.id,
-    });
+    await feedbackOn(classroom.id, draft.id);
     const blocked = (await rejects(() =>
       deleteDraftLesson(teacherActor(a), draft.id, {
         expectedVersion: draft.version,
       }),
     )) as { code?: string; details?: Record<string, unknown> };
     expect(blocked.code).toBe("LESSON_HAS_DEPENDENTS");
-    expect(blocked.details).toMatchObject({ journals: 1 });
+    expect(blocked.details).toMatchObject({ feedback: 1 });
 
     const empty = await m03Lesson(owner, {
       workspaceId: a.workspaceId,
@@ -638,7 +609,7 @@ describe("F-06: xóa buổi nháp", () => {
       teacherId: a.userId,
       tag: tag(),
     });
-    const [withJournal, free1, free2] = await Promise.all(
+    const [withFeedback, free1, free2] = await Promise.all(
       ["2030-06-01", "2030-06-08", "2030-06-15"].map((day) =>
         m03Lesson(owner, {
           workspaceId: a.workspaceId,
@@ -649,26 +620,21 @@ describe("F-06: xóa buổi nháp", () => {
         }),
       ),
     );
-    await m04Journal(owner, {
-      workspaceId: a.workspaceId,
-      teacherId: a.userId,
-      classId: classroom.id,
-      lessonId: withJournal!.id,
-    });
+    await feedbackOn(classroom.id, withFeedback!.id);
     const result = await deleteDraftLessons(teacherActor(a), {
-      lessons: [withJournal!, free1!, free2!].map((row) => ({
+      lessons: [withFeedback!, free1!, free2!].map((row) => ({
         id: row.id,
         expectedVersion: row.version,
       })),
     });
     expect(result.deleted.sort()).toEqual([free1!.id, free2!.id].sort());
     expect(result.kept).toEqual([
-      { id: withJournal!.id, code: withJournal!.code },
+      { id: withFeedback!.id, code: withFeedback!.code },
     ]);
     const left = await owner.lesson.findMany({
       where: { classId: classroom.id },
       select: { id: true },
     });
-    expect(left.map((row) => row.id)).toEqual([withJournal!.id]);
+    expect(left.map((row) => row.id)).toEqual([withFeedback!.id]);
   });
 });

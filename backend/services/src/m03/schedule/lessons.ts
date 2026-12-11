@@ -1340,7 +1340,7 @@ export async function reopenLesson(
 }
 
 /**
- * Đếm phụ thuộc chặn xóa nháp: buổi bù trỏ tới, nhật ký (M04) và tài liệu gắn
+ * Đếm phụ thuộc chặn xóa nháp: buổi bù trỏ tới, nhận xét (ADR 0013) và tài liệu gắn
  * buổi chưa gỡ (thiết kế M04 mục 8.12, F-06). Trả các buổi có phụ thuộc.
  */
 async function draftDependents(
@@ -1348,13 +1348,13 @@ async function draftDependents(
   workspaceId: string,
   ids: readonly string[],
 ) {
-  const [makeups, journals, lessonDocuments] = await Promise.all([
+  const [makeups, feedback, lessonDocuments] = await Promise.all([
     tx.lesson.groupBy({
       by: ["makeupForId"],
       where: { workspaceId, makeupForId: { in: [...ids] } },
       _count: { _all: true },
     }),
-    tx.journal.groupBy({
+    tx.lessonFeedback.groupBy({
       by: ["lessonId"],
       where: { workspaceId, lessonId: { in: [...ids] } },
       _count: { _all: true },
@@ -1367,20 +1367,19 @@ async function draftDependents(
   ]);
   const result = new Map<
     string,
-    { makeups: number; journals: number; lessonDocuments: number }
+    { makeups: number; feedback: number; lessonDocuments: number }
   >();
   const entry = (id: string) => {
     let value = result.get(id);
     if (!value) {
-      value = { makeups: 0, journals: 0, lessonDocuments: 0 };
+      value = { makeups: 0, feedback: 0, lessonDocuments: 0 };
       result.set(id, value);
     }
     return value;
   };
   for (const row of makeups)
     if (row.makeupForId) entry(row.makeupForId).makeups = row._count._all;
-  for (const row of journals)
-    if (row.lessonId) entry(row.lessonId).journals = row._count._all;
+  for (const row of feedback) entry(row.lessonId).feedback = row._count._all;
   for (const row of lessonDocuments)
     entry(row.lessonId).lessonDocuments = row._count._all;
   return result;
@@ -1442,7 +1441,7 @@ export async function deleteDraftLesson(
 /**
  * Xóa nhiều buổi nháp một lần (chọn nhiều ở tab Lịch học). Một buổi lệch
  * version hoặc không còn là nháp thì cả lô dừng, không xóa gì; buổi có phụ
- * thuộc (buổi bù, nhật ký, tài liệu) được giữ lại và trả về trong `kept` để
+ * thuộc (buổi bù, nhận xét, tài liệu) được giữ lại và trả về trong `kept` để
  * giáo viên biết, các buổi còn lại vẫn xóa.
  */
 export async function deleteDraftLessons(actor: M02Actor, rawInput: unknown) {

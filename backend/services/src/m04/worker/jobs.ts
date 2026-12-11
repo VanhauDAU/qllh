@@ -1,7 +1,7 @@
 /**
- * Phần mỗi phút của `m04-sweep` (thiết kế 14): đăng nhật ký hẹn giờ và báo
- * học viên khi chia sẻ hẹn bắt đầu tới giờ. Dự trữ hết hạn/thử lại/xóa đã
- * đánh dấu chạy ở `m04-storage-sweep` (5 phút) để lỗi kho không chặn đăng bài.
+ * Phần mỗi phút của `m04-sweep` (thiết kế 14): báo học viên khi chia sẻ hẹn
+ * bắt đầu tới giờ. Dự trữ hết hạn/thử lại/xóa đã đánh dấu chạy ở
+ * `m04-storage-sweep` (5 phút). Nhật ký hẹn giờ đã bỏ (ADR 0013).
  */
 import { systemTransaction } from "@qllh/database";
 import { createId } from "../../m01/shared";
@@ -11,16 +11,12 @@ import {
   m04SystemWorkspaceTransaction,
   workspaceIsActive,
 } from "../shared/context";
-import { publishDueJournals } from "../journal/index";
 import { SCHEDULED_SHARE_GRACE_MS } from "./dispatch";
 
 export const M04_WORKER_QUEUES = {
-  /** Đăng nhật ký hẹn giờ + báo chia sẻ vừa bắt đầu (mỗi phút). */
-  journalPublish: "m04-journal-publish",
+  /** Báo chia sẻ vừa bắt đầu (mỗi phút). */
+  shareStarts: "m04-share-starts",
 } as const;
-
-/** Số nhật ký tới hạn tối đa mỗi lượt (lượt sau đăng tiếp phần còn lại). */
-export const JOURNAL_PUBLISH_BATCH = 50;
 /** Chia sẻ hẹn bắt đầu trong khoảng này được quét bù khi worker dừng lâu. */
 const SHARE_START_LOOKBACK_MS = 24 * 60 * 60_000;
 const SHARE_START_BATCH = 200;
@@ -101,13 +97,8 @@ export async function emitShareStarts(requestId: string) {
   return { shares: due.length, emitted };
 }
 
-/** Một lượt mỗi phút: đăng nhật ký tới hạn rồi báo chia sẻ vừa bắt đầu. */
-export async function runM04JournalPublish(requestId: string) {
-  const now = await systemTransaction(requestId, (tx) => dbNow(tx));
-  const journals = await publishDueJournals({
-    now,
-    limit: JOURNAL_PUBLISH_BATCH,
-  });
+/** Một lượt mỗi phút: báo chia sẻ vừa bắt đầu. */
+export async function runM04ShareStarts(requestId: string) {
   const shares = await emitShareStarts(requestId);
-  return { journals, shares };
+  return { shares };
 }

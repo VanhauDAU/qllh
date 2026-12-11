@@ -249,7 +249,7 @@ export async function StudentHome() {
           "schedule",
           "attendance",
           "absences",
-          "journal",
+          "feedback",
           "documents",
           "classes",
         ]}

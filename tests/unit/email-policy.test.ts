@@ -8,6 +8,7 @@ import {
 } from "../../backend/services/src/email/policy";
 import { M02_EVENTS } from "../../backend/services/src/m02/shared/events";
 import { M03_EVENTS } from "../../backend/services/src/m03/shared/events";
+import { M04_EVENTS } from "@qllh/domain";
 
 describe("Chính sách email giai đoạn đầu (ADR 0010)", () => {
   it("mặc định essential; chỉ 'all' mới bật lại toàn bộ", () => {
@@ -79,6 +80,14 @@ describe("Chính sách email giai đoạn đầu (ADR 0010)", () => {
     expect(isEssentialEventEmail(M02_EVENTS.invitationAccepted, {})).toBe(
       false,
     );
+  });
+
+  it("email nhận xét buổi học không thiết yếu (ADR 0013, Q05)", () => {
+    for (const type of [M04_EVENTS.feedbackSent, M04_EVENTS.feedbackUpdated]) {
+      expect(isEssentialEventEmail(type, {})).toBe(false);
+      expect(shouldEmailEvent(type, {}, "essential")).toBe(false);
+      expect(shouldEmailEvent(type, {}, "all")).toBe(true);
+    }
   });
 
   it("EMAIL_POLICY=all gửi mọi email", () => {

@@ -13,6 +13,7 @@ import { m03Schedule } from "./m03-schedule";
 import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
+import { m04Feedback } from "./m04-feedback";
 import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
@@ -258,7 +259,7 @@ export const coreMessages = {
     navCourses: "Khóa học",
     navClasses: "Lớp học",
     navAttendance: "Điểm danh",
-    navJournal: "Nhật ký buổi học",
+    navLessonFeedback: "Nhận xét",
     navAdmissions: "Tuyển sinh",
     navApplications: "Đơn đăng ký",
     navClassInvites: "Lời mời và danh sách chờ",
@@ -1093,7 +1094,7 @@ export const coreMessages = {
     navCourses: "Courses",
     navClasses: "Classes",
     navAttendance: "Attendance",
-    navJournal: "Lesson journal",
+    navLessonFeedback: "Feedback",
     navAdmissions: "Admissions",
     navApplications: "Applications",
     navClassInvites: "Invites and waitlist",
@@ -1924,7 +1925,7 @@ export const coreMessages = {
     navCourses: "课程",
     navClasses: "班级",
     navAttendance: "考勤",
-    navJournal: "课堂日志",
+    navLessonFeedback: "评语",
     navAdmissions: "招生",
     navApplications: "报名申请",
     navClassInvites: "邀请与候补",
@@ -2478,6 +2479,7 @@ function compose<L extends Locale>(locale: L) {
     ...m04Errors[locale],
     ...m04Storage[locale],
     ...m04Library[locale],
+    ...m04Feedback[locale],
     ...teacherHome[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
@@ -2505,6 +2507,7 @@ export const messageParts = {
   m04Errors,
   m04Storage,
   m04Library,
+  m04Feedback,
   teacherHome,
   centerSettings,
   studentPortal,

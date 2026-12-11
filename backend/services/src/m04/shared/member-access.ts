@@ -1,7 +1,7 @@
 /**
  * Quyền đọc của học viên (thiết kế 8.9, M04-D08): học viên KHÔNG đọc bảng kho;
  * mọi đọc đi qua hàm SQL SECURITY DEFINER (`member_documents`,
- * `member_journals`, `member_can_read_object`). `memberAccessMode` là bản
+ * `member_can_read_object`, `member_lesson_feedback`). `memberAccessMode` là bản
  * TypeScript của `m04_member_access` để test cùng một bảng ca.
  */
 import type { Prisma } from "@qllh/database";
@@ -58,49 +58,6 @@ export type MemberDocumentRow = {
   lessonIds: string[];
 };
 
-export type MemberJournalAttachment = {
-  id: string;
-  kind: "DOCUMENT" | "VOCAB_AUDIO";
-  versionId: string;
-  shareId: string;
-  caption: string | null;
-  position: number;
-  vocabKey: string | null;
-  title: string;
-  code: string;
-  documentKind: DocumentKind;
-  formatGroup: FormatGroup | null;
-  bytes: number | null;
-  allowDownload: boolean;
-  externalUrl: string | null;
-  externalProvider: ExternalProvider | null;
-};
-
-export type MemberJournalRow = {
-  journalId: string;
-  revisionId: string;
-  classId: string;
-  membershipId: string;
-  lessonId: string;
-  code: string;
-  lessonCode: string;
-  lessonStartsAt: Date;
-  lessonEndsAt: Date;
-  lessonTimezone: string;
-  title: string;
-  summary: string | null;
-  objectives: string | null;
-  body: Prisma.JsonValue;
-  keyPoints: string | null;
-  review: string | null;
-  vocabulary: Prisma.JsonValue;
-  grammar: Prisma.JsonValue;
-  searchText: string;
-  publishedAt: Date;
-  imageIds: string[];
-  attachments: MemberJournalAttachment[];
-};
-
 /** Chế độ đọc của một membership thuộc người dùng hiện tại (null: không thuộc). */
 export async function memberAccess(
   tx: Prisma.TransactionClient,
@@ -135,26 +92,6 @@ export async function memberDocumentByShare(
 ) {
   const [row] = await tx.$queryRaw<MemberDocumentRow[]>`
     SELECT * FROM member_documents(${membershipId}) WHERE "shareId" = ${shareId}`;
-  return row ?? null;
-}
-
-/** Nhật ký đã đăng đọc được (theo giờ buổi, mới nhất trước). */
-export function memberJournals(
-  tx: Prisma.TransactionClient,
-  membershipId: string,
-) {
-  return tx.$queryRaw<MemberJournalRow[]>`
-    SELECT * FROM member_journals(${membershipId})
-    ORDER BY "lessonStartsAt" DESC, "journalId"`;
-}
-
-export async function memberJournalById(
-  tx: Prisma.TransactionClient,
-  membershipId: string,
-  journalId: string,
-) {
-  const [row] = await tx.$queryRaw<MemberJournalRow[]>`
-    SELECT * FROM member_journals(${membershipId}) WHERE "journalId" = ${journalId}`;
   return row ?? null;
 }
 

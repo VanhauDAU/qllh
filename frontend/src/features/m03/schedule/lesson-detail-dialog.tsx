@@ -9,10 +9,11 @@ import {
   ExternalLink,
   FileText,
   MapPin,
-  NotebookPen,
+  MessageSquareHeart,
   Video,
   XCircle,
 } from "lucide-react";
+import { feedbackHref } from "@/features/m04/feedback/links";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -284,11 +285,11 @@ export function LessonDetailDialog({
                     </Button>
                   ))}
                   <Link
-                    href={`/giaovien/nhat-ky?lessonId=${encodeURIComponent(lesson.id)}`}
+                    href={feedbackHref(lesson.classId, lesson.id)}
                     className={buttonVariants({ variant: "outline" })}
                   >
-                    <NotebookPen aria-hidden />
-                    {t("navJournal")}
+                    <MessageSquareHeart aria-hidden />
+                    {t("navLessonFeedback")}
                   </Link>
                 </div>
                 {attendanceLesson && !attendanceOpen ? (

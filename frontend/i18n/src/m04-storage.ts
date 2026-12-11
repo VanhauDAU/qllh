@@ -4,7 +4,6 @@
  */
 export const m04Storage = {
   vi: {
-    m04StorageJournal: "Nhật ký buổi học",
     m04StorageHealthTitle: "Tình trạng xử lý tệp",
     m04StorageHealthDescription:
       "Chỉ hiện số đếm toàn hệ thống, không có tên hay nội dung tệp.",
@@ -23,7 +22,7 @@ export const m04Storage = {
     m04StorageNeverReconciled: "Chưa đối soát",
     m04StorageReconcileFixes:
       "{count, plural, =0 {Bộ đếm khớp trong 7 ngày qua} other {Đã sửa bộ đếm # lần trong 7 ngày qua}}",
-    m04SettingsTitle: "Tài liệu, nhật ký và tải lên",
+    m04SettingsTitle: "Tài liệu và tải lên",
     m04SettingsDescription:
       "Áp dụng cho lượt tải lên mới. Trần dung lượng chỉ được hạ, không vượt mức an toàn của hệ thống.",
     m04SettingUnitSeconds: "{value} giây",
@@ -43,11 +42,8 @@ export const m04Storage = {
     m04Setting_max_folders: "Số thư mục tối đa mỗi workspace",
     m04Setting_max_documents: "Số tài liệu tối đa mỗi workspace",
     m04Setting_max_depth: "Độ sâu thư mục tối đa",
-    m04Setting_autosave_seconds: "Tự lưu nhật ký sau",
-    m04Setting_max_templates: "Số mẫu nhật ký tối đa",
   },
   en: {
-    m04StorageJournal: "Lesson journals",
     m04StorageHealthTitle: "File processing",
     m04StorageHealthDescription:
       "System-wide counts only. No file names or contents are shown.",
@@ -66,7 +62,7 @@ export const m04Storage = {
     m04StorageNeverReconciled: "Not reconciled yet",
     m04StorageReconcileFixes:
       "{count, plural, =0 {Counters matched over the last 7 days} one {Fixed counters once in the last 7 days} other {Fixed counters # times in the last 7 days}}",
-    m04SettingsTitle: "Documents, journals and uploads",
+    m04SettingsTitle: "Documents and uploads",
     m04SettingsDescription:
       "Applies to new uploads. Size caps can only be lowered, never above the system safety limit.",
     m04SettingUnitSeconds: "{value} s",
@@ -86,11 +82,8 @@ export const m04Storage = {
     m04Setting_max_folders: "Folders per workspace",
     m04Setting_max_documents: "Documents per workspace",
     m04Setting_max_depth: "Maximum folder depth",
-    m04Setting_autosave_seconds: "Journal autosave after",
-    m04Setting_max_templates: "Journal templates",
   },
   "zh-CN": {
-    m04StorageJournal: "课程日志",
     m04StorageHealthTitle: "文件处理状态",
     m04StorageHealthDescription: "仅显示全系统计数，不显示文件名或内容。",
     m04StorageScanner: "病毒扫描",
@@ -108,7 +101,7 @@ export const m04Storage = {
     m04StorageNeverReconciled: "尚未对账",
     m04StorageReconcileFixes:
       "{count, plural, =0 {过去7天计数一致} other {过去7天修正计数 # 次}}",
-    m04SettingsTitle: "资料、日志与上传",
+    m04SettingsTitle: "资料与上传",
     m04SettingsDescription:
       "仅对新上传生效。容量上限只能调低，不能超过系统安全上限。",
     m04SettingUnitSeconds: "{value} 秒",
@@ -128,7 +121,5 @@ export const m04Storage = {
     m04Setting_max_folders: "每个工作区文件夹上限",
     m04Setting_max_documents: "每个工作区资料上限",
     m04Setting_max_depth: "文件夹最大层级",
-    m04Setting_autosave_seconds: "日志自动保存间隔",
-    m04Setting_max_templates: "日志模板上限",
   },
 } as const;

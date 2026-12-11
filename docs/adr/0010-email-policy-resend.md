@@ -24,5 +24,6 @@ Triển khai thật dùng Resend gói miễn phí: tối đa **100 email/ngày**
 - Ước lượng với vài lớp nhỏ: dưới 20 email/ngày lúc bình thường; ngày tuyển sinh hoặc cấp tài khoản hàng loạt là đỉnh (mỗi học viên một thư).
 - Thay đổi có chủ đích bảng email ở thiết kế M03 mục 12.3 và quy tắc R-14: khi `EMAIL_POLICY=essential`, M03 chỉ gửi email hủy/đổi giờ buổi. Bảng gốc vẫn đúng khi `EMAIL_POLICY=all`.
 - Email M03 mới mặc định **không** gửi ở chế độ essential (danh sách M03 là danh sách cho phép); email M01/M02/M04 mới mặc định **có** gửi (danh sách loại trừ). Thêm email mới phải cập nhật `policy.ts` và ADR này.
+- Email nhận xét buổi học (`m04.feedback.sent`, `m04.feedback.updated`; [ADR 0013](0013-thay-nhat-ky-bang-nhan-xet.md), Q05) nằm trong danh sách loại trừ: chỉ gửi khi `EMAIL_POLICY=all`, vì mỗi lần gửi có thể là một thư cho mỗi học viên của lớp. Thông báo trong app luôn có.
 - Dev (Mailpit) đặt `EMAIL_POLICY=all` để thấy mọi email; production đặt `essential`.
 - Khi số người dùng tăng hoặc nâng gói Resend: đặt `EMAIL_POLICY=all` trong `backend/.env`, khởi động lại worker và web; không cần sửa code.

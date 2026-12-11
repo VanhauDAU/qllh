@@ -119,9 +119,7 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
         ?.status,
     ).toBe("LATE");
     const futureIndex = matrix.lessons.findIndex((l) => l.id === futureLesson);
-    expect(matrix.rows[0]?.cells[futureIndex]?.absence?.status).toBe(
-      "PENDING",
-    );
+    expect(matrix.rows[0]?.cells[futureIndex]?.absence?.status).toBe("PENDING");
     // Nháp không phải kết quả: ô vẫn trống, chưa có Attendance.
     const openIndex = matrix.lessons.findIndex((l) => l.id === openLesson);
     expect(matrix.rows[0]?.cells[openIndex]?.status).toBeNull();
@@ -205,9 +203,9 @@ describe("M03 bảng điểm danh nhập trực tiếp", () => {
       reason: "Học viên báo lại",
     }).catch((e: unknown) => e);
     expect(codeOf(error)).toBe("CORRECTION_REASON_REQUIRED");
-    expect((error as { details?: { historical?: boolean } }).details).toEqual(
-      { historical: true },
-    );
+    expect((error as { details?: { historical?: boolean } }).details).toEqual({
+      historical: true,
+    });
     const done = await correctAttendance(actor(), cell.attendanceId!, {
       status: "LATE",
       lateMinutes: 15,

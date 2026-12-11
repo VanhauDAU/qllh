@@ -2,6 +2,15 @@
 
 Ngày 11/12/2026. Trạng thái: **được chủ dự án đánh dấu hoàn thành**; bằng chứng AT vẫn chưa đầy đủ, không coi các mục FAIL bên dưới là PASS. Các nhánh chức năng chính đã vào `dev`, nhưng cổng M04 ở [thiết kế chi tiết mục 1](m04-thiet-ke-chi-tiet.md#1-mục-tiêu-và-cổng-hoàn-thành) yêu cầu bằng chứng đầy đủ cho AT-019–023, phần M04 của AT-004/005/035/036 và các race ở mục 15.2. Bảng dưới đây chỉ ghi những gì đã kiểm được, không suy ra PASS toàn bộ từ việc test hiện có chạy xanh.
 
+## Thay đổi sau hoàn thành: nhật ký → nhận xét (ADR 0013, 11/12/2026)
+
+Nhật ký buổi học đã được **xóa hẳn** và thay bằng Nhận xét theo buổi (đợt 2 của [thiết kế Nhận xét · Chương trình · Tiến độ](m04-nhan-xet-chuong-trinh-thiet-ke.md), nhánh `feat/m04-lesson-feedback`). Vì vậy:
+
+- AT-023 (nhật ký) **không còn áp dụng**. Các test `m04-journal.test.ts`, `m04-rich-text-view.test.tsx`, `m04-journal-content.test.ts` và E2E `m04-journal.spec.ts` đã bị xóa. Bằng chứng thay thế cho nhận xét nằm ở `tests/integration/m04-feedback.test.ts` (tự lưu có phiên bản, buổi chưa mở, ngoài roster, RLS khác workspace, workspace khóa, cần lưu điểm danh trước khi gửi, học viên chỉ thấy bản đã gửi của mình, sửa chỉ lộ ra khi gửi lại, hủy buổi thì ẩn, đếm “Cần nhận xét”) và các ca nhận xét trong `m04-worker.test.ts` / `m04-foundation.test.ts`.
+- B2, B3 bên dưới là ghi chép lịch sử; mã liên quan đã bị gỡ.
+- AT-019: ca “ảnh nhật ký 20 MB” không còn vì `JOURNAL_IMAGE` không còn là mục đích tải lên; ca nghiệm thu dùng `DOCUMENT_FILE`.
+- AT-035/036: phần rich text nhật ký không còn; nhận xét là văn bản thường.
+
 ## Bằng chứng chạy trên `dev`
 
 Worktree nghiệm thu tạo từ `origin/dev` tại `1d1306d`, sau đó gộp `origin/dev` mới tại `7a1c8f0` (PR #81) , `8768474` (PR #82/#85) và `da87665` (PR #87). PostgreSQL và RustFS local đang chạy; lượt integration cuối đặt `VIRUS_SCANNER=none` theo ADR 0007. Không dùng dữ liệu thật. Đã chạy:

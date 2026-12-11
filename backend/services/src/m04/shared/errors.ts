@@ -8,16 +8,15 @@ const statusByCode: Partial<Record<M04ErrorCode, number>> = {
   DOCUMENT_NOT_FOUND: 404,
   VERSION_NOT_FOUND: 404,
   SHARE_NOT_FOUND: 404,
-  JOURNAL_NOT_FOUND: 404,
-  TEMPLATE_NOT_FOUND: 404,
   FILE_TYPE_BLOCKED: 422,
   FILE_TYPE_NOT_ALLOWED: 422,
   FILE_TOO_LARGE: 413,
   QUOTA_EXCEEDED: 409,
   UPLOAD_EXPIRED: 410,
   EXTERNAL_URL_INVALID: 422,
-  JOURNAL_CONTENT_INVALID: 422,
-  JOURNAL_LIMIT: 422,
+  FEEDBACK_EMPTY: 422,
+  FEEDBACK_INVALID: 422,
+  FEEDBACK_NOT_ELIGIBLE: 422,
 };
 
 export function m04Error(
@@ -37,7 +36,6 @@ export function m04Error(
 const uniqueIndexCodes: Array<[string, M04ErrorCode]> = [
   ["folder_sibling_name", "NAME_CONFLICT"],
   ["document_share_live", "SHARE_EXISTS"],
-  ["journal_lessonid", "JOURNAL_EXISTS"],
 ];
 
 /** Đổi P2002 của ràng buộc M04 thành DomainError; trả null nếu không khớp. */
@@ -71,7 +69,5 @@ function errorText(error: unknown) {
 export function mapM04TriggerViolation(error: unknown) {
   const text = errorText(error);
   if (text.includes("M04_ROOT_IMMUTABLE")) return m04Error("ROOT_IMMUTABLE");
-  if (text.includes("M04_REVISION_PUBLISHED"))
-    return m04Error("JOURNAL_ALREADY_PUBLISHED");
   return null;
 }
