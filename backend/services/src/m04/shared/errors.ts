@@ -17,6 +17,9 @@ const statusByCode: Partial<Record<M04ErrorCode, number>> = {
   FEEDBACK_EMPTY: 422,
   FEEDBACK_INVALID: 422,
   FEEDBACK_NOT_ELIGIBLE: 422,
+  LESSON_PLAN_INVALID: 422,
+  LESSON_PLAN_SOURCE_EMPTY: 422,
+  PLAN_TEMPLATE_NOT_FOUND: 404,
 };
 
 export function m04Error(

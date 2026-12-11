@@ -54,6 +54,7 @@ import {
   LessonOverview,
   RecentFeedbackList,
 } from "./feedback-panels";
+import { programHref } from "../program/links";
 import { feedbackHref } from "./links";
 import { FeedbackStateBadge, STATE_DOT } from "./rating";
 import { initials, StudentFeedbackEditor } from "./student-feedback-editor";
@@ -345,6 +346,7 @@ function LessonFeedback({
                 }}
                 distribution={data.stats.distribution}
                 plan={data.lesson.plan}
+                planHref={programHref(classId, lesson.id)}
                 emailEnabled={data.emailEnabled}
                 attendance={
                   lessonIndex >= 0

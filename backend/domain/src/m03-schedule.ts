@@ -320,7 +320,6 @@ export const lessonCreateSchema = z
     durationMin: durationSchema,
     dstChoice: dstChoiceSchema.optional(),
     title: optionalText(M03_LIMITS.lessonTitleMax).optional(),
-    plan: optionalText(M03_LIMITS.lessonPlanMax).optional(),
     /** Không gửi = kế thừa từ lớp (SCHEDULE-038). */
     mode: z.enum(lessonModes).optional(),
     location: optionalText(300).optional(),
@@ -344,7 +343,6 @@ export const lessonUpdateSchema = z.object({
   /** Lựa chọn DST theo khóa "YYYY-MM-DD HH:MM" (một buổi hoặc cả chuỗi). */
   dstChoices: z.record(z.string(), dstChoiceSchema).default({}),
   title: optionalText(M03_LIMITS.lessonTitleMax).optional(),
-  plan: optionalText(M03_LIMITS.lessonPlanMax).optional(),
   mode: z.enum(lessonModes).optional(),
   location: optionalText(300).optional(),
   /** null = xóa link; không gửi = giữ nguyên. */

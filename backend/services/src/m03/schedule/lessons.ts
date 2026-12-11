@@ -391,7 +391,6 @@ function createLessonOnce(
               makeupForId: input.makeupForId ?? null,
               code,
               title: input.title ?? null,
-              plan: input.plan ?? null,
               startsAt: time.startsAt,
               endsAt: time.endsAt,
               timezone: classroom.timezone,
@@ -516,21 +515,16 @@ function applyFields(
   );
   const location = input.location !== undefined ? input.location : row.location;
   const title = input.title !== undefined ? input.title : row.title;
-  const plan = input.plan !== undefined ? input.plan : row.plan;
   const linkChanged =
     !sameBytes(link.meetingUrlCipher, row.meetingUrlCipher) ||
     mode !== row.mode;
   const fieldChanged =
-    linkChanged ||
-    location !== row.location ||
-    title !== row.title ||
-    plan !== row.plan;
+    linkChanged || location !== row.location || title !== row.title;
   return {
     data: {
       mode,
       location,
       title,
-      plan,
       ...link,
       ...(input.mode !== undefined ||
       input.location !== undefined ||

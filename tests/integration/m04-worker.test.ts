@@ -186,7 +186,7 @@ describe("M04 worker — chia sẻ tài liệu", () => {
     const note = notes.find((row) => row.userId === active.user.id)!;
     expect(
       (await readNotifications(studentActor(active), { id: note.id })).href,
-    ).toBe(`/hocvien/lop-hoc/${activeMember.id}?tab=tai-lieu`);
+    ).toBe(`/hocvien/lop-hoc/${activeMember.id}?tab=chuong-trinh`);
 
     // Mọi chia sẻ đã thu hồi lúc gửi → không báo.
     const gone = await outbox(M04_EVENTS.documentShared, {
