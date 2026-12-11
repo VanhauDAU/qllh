@@ -243,20 +243,18 @@ function FailureNotice({
 }
 
 /**
- * Xem trước tệp trong hộp thoại (toàn màn hình trên điện thoại): ảnh, PDF
- * (trình xem của trình duyệt), TXT, âm thanh/video (tua được), YouTube/Drive
- * nhúng; Word/Excel/PowerPoint/CSV đọc và vẽ lại ngay trên trình duyệt.
+ * Phần thân xem trước (không khung): ảnh, PDF (trình xem của trình duyệt),
+ * TXT, âm thanh/video (tua được), YouTube/Drive nhúng; Word/Excel/PowerPoint/
+ * CSV đọc và vẽ lại ngay trên trình duyệt. Lấp đầy khung cha: dùng chung cho
+ * hộp thoại và khung xem trước ngay trên trang chi tiết.
  */
-export function FilePreview({
-  open,
-  onOpenChange,
+export function PreviewSurface({
   name,
   group,
   src,
   embedUrl,
   downloadHref,
-  description,
-}: FilePreviewProps) {
+}: Omit<FilePreviewProps, "open" | "onOpenChange" | "description">) {
   const t = useTranslations();
   const [failure, setFailure] = useState<{
     key: string;
@@ -401,6 +399,24 @@ export function FilePreview({
     );
   }
 
+  return body;
+}
+
+/**
+ * Xem trước tệp trong hộp thoại (toàn màn hình trên điện thoại), thân là
+ * `PreviewSurface`.
+ */
+export function FilePreview({
+  open,
+  onOpenChange,
+  name,
+  group,
+  src,
+  embedUrl,
+  downloadHref,
+  description,
+}: FilePreviewProps) {
+  const t = useTranslations();
   const Icon = formatIcon(group);
 
   return (
@@ -460,7 +476,15 @@ export function FilePreview({
             <span className="sr-only">{t("modalClose")}</span>
           </DialogClose>
         </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-auto">{body}</div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <PreviewSurface
+            name={name}
+            group={group}
+            src={src}
+            embedUrl={embedUrl}
+            downloadHref={downloadHref}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );
