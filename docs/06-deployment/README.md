@@ -54,7 +54,34 @@ bash scripts/compose.sh -f compose.production.yaml run --rm migrate pnpm admin:b
 
 Kiểm tra: `https://<domain>/health/ready` trả `ready`; Admin → Sức khỏe hệ thống (máy quét hiện “Không triển khai”); tải ảnh đại diện và thấy tệp trong bucket; gửi một thư thật. Xong thì bật proxy Cloudflare (mây cam) với SSL **Full (strict)**.
 
-Cập nhật phiên bản: `git pull` rồi chạy lại lệnh `up --build -d`.
+Cập nhật phiên bản: dùng deploy tự động bên dưới. Không build image trên VPS (2 CPU mất ~8 phút và tốn RAM của web đang chạy).
+
+## Deploy tự động qua GitHub Actions
+
+Merge PR vào `main` là workflow [`deploy.yml`](../../.github/workflows/deploy.yml) tự chạy (hoặc chạy tay ở tab Actions → _Deploy production_ → _Run workflow_):
+
+1. Build ba image `web`, `worker`, `migrate` trên máy GitHub có cache Docker, đẩy lên `ghcr.io/<owner>/qllh-*:<commit>` (package riêng tư; server đăng nhập bằng token ngắn hạn của chính lượt chạy, đăng xuất ngay sau khi kéo).
+2. Đồng bộ mã nguồn (compose, Caddyfile, scripts) vào `/srv/qllh`, giữ nguyên `backend/.env*`, `frontend/.env*`, `.deployed-commit`.
+3. [`scripts/deploy-server.sh`](../../scripts/deploy-server.sh) trên server: kéo image, gắn tag cũ `qllh-*:<commit trước>` để quay lại, gắn image mới thành `qllh-*:latest`, `up -d --no-build` (migrate → worker → web), chờ web healthy. Web không healthy sau 120 giây thì tự quay về bản trước (migration đã chạy không bị hoàn tác). Chỉ giữ bản đang chạy và một bản trước.
+4. Gọi `https://<domain>/health/ready` từ ngoài.
+
+Image `worker`/`migrate` chạy TypeScript bằng `tsx` nên không chứa bản build Next.js; mỗi lần deploy server chỉ kéo phần thay đổi (mã nguồn và bản build web), lớp `node_modules` chỉ kéo lại khi `pnpm-lock.yaml` đổi.
+
+**Cài đặt một lần** (chủ dự án tự chạy trên máy mình, cần `gh auth login` và SSH được vào server):
+
+```sh
+DEPLOY_HOST=<IP server> ADMIN_KEY=<khóa SSH hiện dùng> bash scripts/setup-deploy-github.sh
+```
+
+Script tạo khóa SSH riêng `~/.ssh/qllh_github_deploy`, thêm vào `authorized_keys` của server với `restrict,command=".../scripts/deploy-gate.sh"` (khóa này chỉ đồng bộ mã và chạy deploy, không mở được shell), chép hai script deploy lên server rồi lưu `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`, `DEPLOY_HOST`, `DEPLOY_USER` vào GitHub Secrets. Thu hồi: xóa dòng `github-actions-qllh-deploy` trong `~/.ssh/authorized_keys` của server.
+
+Quay lại bản trước bằng tay (trên server, `<commit>` là 7 ký tự của bản trước, xem `docker images qllh-web`):
+
+```sh
+for s in web worker migrate; do docker tag qllh-$s:<commit> qllh-$s:latest; done
+bash scripts/compose.sh -f compose.production.yaml up -d --no-build
+echo "<commit> $(date -Iseconds)" > .deployed-commit
+```
 
 ## Backup và phục hồi
 
