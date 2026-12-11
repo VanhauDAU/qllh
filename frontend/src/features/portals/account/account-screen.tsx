@@ -6,8 +6,10 @@ import {
   MonitorSmartphone,
   ShieldCheck,
   UserRound,
+  Volume2,
 } from "lucide-react";
 import { getAuth } from "@qllh/backend/auth";
+import { SoundSettingsPanel } from "@/features/sound/sound-settings";
 import { listOwnSessions } from "@qllh/services";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { DataPanel } from "../shared/data-panel";
@@ -30,6 +32,7 @@ export async function AccountScreen({ tab }: { tab?: string }) {
     { id: "security", label: t("accountTabSecurity"), icon: ShieldCheck },
     { id: "devices", label: t("accountTabDevices"), icon: MonitorSmartphone },
     { id: "linked", label: t("accountTabLinked"), icon: Link2 },
+    { id: "sound", label: t("accountTabSound"), icon: Volume2 },
     { id: "privacy", label: t("accountTabPrivacy"), icon: Database },
   ] as const;
   const active = pickTab(tabs, tab);
@@ -105,6 +108,17 @@ export async function AccountScreen({ tab }: { tab?: string }) {
           description={t("linkedAccountsHint")}
         >
           <LinkedAccounts allowGoogle={actor.role !== "ADMIN"} />
+        </DataPanel>
+      ) : null}
+
+      {active === "sound" ? (
+        <DataPanel
+          className="max-w-3xl"
+          title={t("soundSectionTitle")}
+          description={t("soundDeviceNote")}
+        >
+          {/* Âm thanh lưu trên thiết bị (ADR 0012); Admin không có thông báo realtime. */}
+          <SoundSettingsPanel notifications={actor.role !== "ADMIN"} />
         </DataPanel>
       ) : null}
 

@@ -1,5 +1,8 @@
 {$APP_DOMAIN} {
-  encode zstd gzip
+  # SSE realtime (ADR 0012) không nén: nén sẽ đệm sự kiện. reverse_proxy tự
+  # flush ngay với text/event-stream.
+  @compressible not path /api/realtime
+  encode @compressible zstd gzip
   reverse_proxy web:3000
   header Strict-Transport-Security "max-age=31536000"
 }

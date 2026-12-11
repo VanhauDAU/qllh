@@ -31,6 +31,7 @@ import { feeText } from "@/features/m02/admissions/admission-badge";
 import { AddStudentsDialog } from "@/features/m02/admissions/teacher/add-students-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
 import { StudentsTable, type StudentRow } from "./students-table";
+import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 const BASE = "/giaovien/hoc-vien";
 const STATUSES = ["ACTIVE", "PAUSED", "WITHDRAWN", "COMPLETED"] as const;
@@ -109,6 +110,8 @@ export async function StudentsScreen({ query }: { query: SearchParams }) {
   ];
   return (
     <>
+      {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
+      <LiveRouterRefresh topics={["membership"]} />
       <PageHeader
         title={t("m03StudentsTitle")}
         description={t("m03StudentsDescription")}

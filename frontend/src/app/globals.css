@@ -16,6 +16,20 @@
 @import "../features/mascot/animation/pinky.css";
 @source "../../ui/src";
 
+/* Chuông lắc nhẹ khi có thông báo mới (ADR 0012); chỉ dùng với motion-safe. */
+@keyframes bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(14deg);
+  }
+  75% {
+    transform: rotate(-14deg);
+  }
+}
+
 /* Chuông lắc của hộp nhắc điểm danh lúc vào học (M03). */
 @keyframes qllh-bell-ring {
   0%,

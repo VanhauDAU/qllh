@@ -1,4 +1,5 @@
 "use client";
+import { getSoundPref, setSoundPref, subscribeSoundPrefs } from "../../sound/prefs";
 import {
   clipUrl,
   clipsForCue,
@@ -17,7 +18,6 @@ import {
  * - Tab ẩn, đang tắt âm thanh hoặc trình duyệt không hỗ trợ: im lặng, không lỗi.
  */
 
-const STORAGE_KEY = "qllh.mascot.sound";
 const MET_KEY = "qllh.mascot.met";
 const VOLUME = 0.7;
 const MIN_GAP_MS = 250;
@@ -33,16 +33,21 @@ let armed = false;
 const bytes = new Map<MascotClip, Promise<ArrayBuffer | null>>();
 const buffers = new Map<MascotClip, Promise<AudioBuffer | null>>();
 
-// ---- Tùy chọn bật/tắt (localStorage, đồng bộ giữa các tab) ----
+// ---- Tùy chọn bật/tắt (features/sound/prefs: lưu trên thiết bị, đồng bộ tab) ----
 
-const listeners = new Set<() => void>();
+/**
+ * Kênh phát: `mascot` = Pinky phản hồi thao tác; `notifications` = Pinky báo
+ * thông báo realtime (ADR 0012). Mỗi kênh có công tắc riêng, chung một giọng.
+ */
+export type MascotSoundChannel = "mascot" | "notifications";
 
-function readEnabled() {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== "off";
-  } catch {
-    return true;
-  }
+function readEnabled(channel: MascotSoundChannel = "mascot") {
+  return getSoundPref(channel);
+}
+
+/** Có kênh nào đang bật không (để quyết định mở khóa AudioContext). */
+function anyChannelEnabled() {
+  return readEnabled("mascot") || readEnabled("notifications");
 }
 
 export function isMascotSoundEnabled() {
@@ -50,25 +55,12 @@ export function isMascotSoundEnabled() {
 }
 
 export function setMascotSoundEnabled(enabled: boolean) {
-  try {
-    localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
-  } catch {
-    // Chế độ riêng tư chặn storage: vẫn áp dụng trong phiên.
-  }
+  setSoundPref("mascot", enabled);
   if (!enabled) stopMascotSound();
-  listeners.forEach((l) => l());
 }
 
 export function subscribeMascotSound(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
+  return subscribeSoundPrefs(listener);
 }
 
 /** Lần đầu gặp Pinky trên thiết bị này (đánh dấu ngay khi đọc). */
@@ -111,7 +103,7 @@ export function armMascotAudio() {
   armed = true;
   const events = ["pointerdown", "keydown", "touchend"] as const;
   const unlock = () => {
-    if (!readEnabled()) return; // giữ listener: người dùng có thể bật lại sau
+    if (!anyChannelEnabled()) return; // giữ listener: người dùng có thể bật lại sau
     const audio = getContext();
     if (audio?.state === "suspended") void audio.resume().catch(() => {});
     events.forEach((e) => window.removeEventListener(e, unlock, true));
@@ -162,8 +154,12 @@ function pageLocale() {
 }
 
 /** Tải trước (không giải mã) các clip của một ngữ cảnh — gọi khi hover/mở menu. */
-export function prefetchMascotCue(cue: MascotCue, locale = pageLocale()) {
-  if (!readEnabled()) return;
+export function prefetchMascotCue(
+  cue: MascotCue,
+  locale = pageLocale(),
+  channel: MascotSoundChannel = "mascot",
+) {
+  if (!readEnabled(channel)) return;
   for (const clip of clipsForCue(cue, locale)) void fetchClip(clip);
 }
 
@@ -183,8 +179,9 @@ export function stopMascotSound() {
 export async function playMascotCue(
   cue: MascotCue,
   locale = pageLocale(),
+  channel: MascotSoundChannel = "mascot",
 ): Promise<number> {
-  if (typeof window === "undefined" || !readEnabled()) return 0;
+  if (typeof window === "undefined" || !readEnabled(channel)) return 0;
   if (document.visibilityState === "hidden") return 0;
   const now = performance.now();
   if (now - lastStart < MIN_GAP_MS) return 0;
@@ -207,7 +204,12 @@ export async function playMascotCue(
   }
   const buffer = await decodeClip(audio, clip);
   // Clip khác đã được yêu cầu trong lúc tải, hoặc người dùng vừa tắt âm thanh.
-  if (!buffer || lastClip !== clip || lastStart !== now || !readEnabled())
+  if (
+    !buffer ||
+    lastClip !== clip ||
+    lastStart !== now ||
+    !readEnabled(channel)
+  )
     return 0;
   stopMascotSound();
   const source = audio.createBufferSource();

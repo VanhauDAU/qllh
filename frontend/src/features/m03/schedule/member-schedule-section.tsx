@@ -11,6 +11,7 @@ import {
 import { buttonVariants } from "@qllh/ui/components/button";
 import { useErrorText } from "@/lib/api-client";
 import { QueryLink } from "@/features/portals/shared/query-link";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import {
   NativeSelect,
@@ -86,6 +87,8 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
   const query = useApiQuery<MemberSchedule>(
     `/api/m03/me/lessons?membershipId=${encodeURIComponent(membershipId)}`,
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["schedule"], () => query.refetch());
   const data = query.data ?? null;
   const error = !data && query.error ? errorText(query.error.code) : null;
   const now = data ? new Date(data.now).getTime() : 0;
@@ -254,6 +257,8 @@ export function StudentScheduleScreen() {
     })}`,
     { keepPrevious: true },
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["schedule"], () => calendar.refetch());
   const data = calendar.data ?? null;
   const error = !data && calendar.error ? errorText(calendar.error.code) : null;
   const next =

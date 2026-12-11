@@ -6,6 +6,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -61,6 +62,8 @@ function useMemberData(membershipId: string) {
   const queries = [lessonsQuery, resultsQuery, absencesQuery];
   const failed = queries.find((query) => !query.data && query.error)?.error;
   const load = () => Promise.all(queries.map((query) => query.refetch()));
+  // Realtime (ADR 0012): kết quả điểm danh, báo vắng, lịch đổi → tải lại.
+  useLiveRefresh(["attendance", "absences", "schedule"], load);
   return {
     lessons: lessonsQuery.data ?? null,
     results: resultsQuery.data ?? null,

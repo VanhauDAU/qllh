@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { apiQueryKey, useApiQuery } from "@/lib/api-query";
 
 export const GOOGLE_STATUS_URL = "/api/integrations/google";
@@ -54,6 +55,8 @@ export function useGoogleIntegration(options: { enabled?: boolean } = {}) {
   const query = useApiQuery<GoogleStatus>(GOOGLE_STATUS_URL, {
     enabled: options.enabled,
   });
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["integration"], () => query.refetch());
   const [connecting, setConnecting] = useState(false);
   const cleanup = useRef<(() => void) | null>(null);
 

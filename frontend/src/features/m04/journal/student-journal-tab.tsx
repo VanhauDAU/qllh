@@ -12,6 +12,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { RichTextView } from "@qllh/ui/components/rich-text/rich-text-view";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { MascotLoader } from "@/features/mascot";
@@ -89,6 +90,8 @@ export function StudentJournalTab({ membershipId }: { membershipId: string }) {
   const query = useApiQuery<StudentJournal[]>(
     `/api/m04/me/journals?membershipId=${encodeURIComponent(membershipId)}`,
   );
+  // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
+  useLiveRefresh(["journal"], () => query.refetch());
   const lessonDocuments = useApiQuery<{ items: LessonDocument[] }>(
     `/api/m04/me/documents?membershipId=${encodeURIComponent(membershipId)}`,
   );
