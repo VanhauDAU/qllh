@@ -1,7 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Copy, Download, Printer, ShieldAlert } from "lucide-react";
+import {
+  AlertTriangle,
+  Copy,
+  Download,
+  Printer,
+  RotateCw,
+  ShieldAlert,
+} from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -42,10 +49,15 @@ export function CredentialsResultDialog({
   classId,
   rows,
   onClose,
+  unfinished = 0,
+  onRetryUnfinished,
 }: {
   classId: string;
   rows: AddResultRow[] | null;
   onClose: () => void;
+  /** Số người chưa được thêm (lô gửi lỗi giữa chừng). */
+  unfinished?: number;
+  onRetryUnfinished?: () => void;
 }) {
   const t = useTranslations();
   const toText = useCredentialText();
@@ -121,6 +133,16 @@ export function CredentialsResultDialog({
           ))}
         </ul>
 
+        {unfinished > 0 ? (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-xl bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-400/15 dark:text-amber-200"
+          >
+            <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {t("m02AdmissionsUnfinishedHint", { count: unfinished })}
+          </p>
+        ) : null}
+
         {hasPasswords ? (
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <ShieldAlert aria-hidden className="mt-px size-3.5 shrink-0" />
@@ -167,7 +189,17 @@ export function CredentialsResultDialog({
                   : t("m02AccountsCopy")}
               </Button>
             ) : null}
-            <Button type="button" onClick={onClose}>
+            {unfinished > 0 && onRetryUnfinished ? (
+              <Button type="button" onClick={onRetryUnfinished}>
+                <RotateCw aria-hidden />
+                {t("m02AdmissionsRetryUnfinished", { count: unfinished })}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant={unfinished > 0 ? "outline" : "default"}
+              onClick={onClose}
+            >
               {t("m02AccountsDone")}
             </Button>
           </div>

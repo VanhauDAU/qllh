@@ -66,6 +66,27 @@ describe("live refresh", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("does not refresh while disabled, then catches up once when re-enabled", () => {
+    const refresh = vi.fn();
+    const { rerender } = renderHook(
+      ({ enabled }) => useLiveRefresh(["absences"], refresh, { enabled }),
+      { initialProps: { enabled: false } },
+    );
+    publishSignal(absence);
+    publishSignal({ ...absence, id: "n2" });
+    vi.advanceTimersByTime(5000);
+    // Đang có nháp: không tải lại để khỏi ghi đè.
+    expect(refresh).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    vi.advanceTimersByTime(800);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Không tải thừa khi không có tín hiệu mới.
+    rerender({ enabled: false });
+    rerender({ enabled: true });
+    vi.advanceTimersByTime(5000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it("stops listening after unmount", () => {
     const refresh = vi.fn();
     const { unmount } = renderHook(() => useLiveRefresh(["absences"], refresh));

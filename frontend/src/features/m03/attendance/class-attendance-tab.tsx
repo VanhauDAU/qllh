@@ -355,7 +355,9 @@ function Grid({
     : null;
 
   return (
-    <div className="space-y-4">
+    // Vùng có tên để trình đọc màn hình (và E2E) nhận ra ma trận ở cả bảng
+    // (màn rộng) lẫn danh sách buổi (điện thoại).
+    <section aria-label={t("m03AttendanceMatrix")} className="space-y-4">
       {readOnly && (
         <p className="rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           {t("m03GridReadOnly")}
@@ -648,7 +650,10 @@ function Grid({
                   href={attendanceHref(classId, lesson.id)}
                   className={cn(
                     "flex items-center justify-between gap-3 p-3",
-                    lesson.state !== "open" && "opacity-60",
+                    // Làm nhạt bằng màu chữ phụ (đạt tương phản 4.5:1), không
+                    // dùng opacity: opacity kéo chữ muted xuống ~2.5:1.
+                    lesson.state !== "open" &&
+                      "bg-muted/30 text-muted-foreground",
                   )}
                 >
                   <span>
@@ -760,7 +765,7 @@ function Grid({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 }
 
@@ -781,7 +786,9 @@ function ColumnHeader({
       scope="col"
       className={cn(
         "min-w-16 p-2 text-center align-top",
-        today && "bg-primary/10",
+        // Nền/chữ theo cặp accent: đạt 4.5:1 cả Sáng lẫn Tối (text-primary
+        // trên bg-primary/10 chỉ ~4.3:1).
+        today && "bg-accent",
         lesson.state === "cancelled" && "opacity-60",
       )}
     >
@@ -790,7 +797,7 @@ function ColumnHeader({
           href={href}
           className={cn(
             "rounded-md px-1 text-sm font-semibold hover:text-primary hover:underline",
-            today && "text-primary",
+            today && "text-accent-foreground",
             lesson.state === "cancelled" && "line-through",
           )}
           title={lesson.title ?? undefined}

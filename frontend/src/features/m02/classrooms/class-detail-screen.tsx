@@ -322,6 +322,11 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
               void load();
               void loadStats();
             }
+          } else {
+            // Lỗi (thường là STALE_VERSION do lớp vừa đổi ở nơi khác): tải lại
+            // để hộp xác nhận dùng version/trạng thái mới, bấm lại là được,
+            // không phải F5.
+            void load();
           }
           return result;
         }}

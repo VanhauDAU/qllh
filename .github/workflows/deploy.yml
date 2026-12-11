@@ -24,6 +24,24 @@ jobs:
     env:
       SSH: ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
     steps:
+      # Kiểm tra secret trước khi build image (mất vài phút) và trước khi SSH:
+      # secret rỗng làm `$SSH` thành `ssh ... @`, ssh chỉ in usage rồi exit 255.
+      # Chỉ in TÊN secret còn thiếu, không in giá trị.
+      - name: Check deploy config
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          missing=()
+          for name in DEPLOY_USER DEPLOY_HOST DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Thiếu GitHub Secrets: ${missing[*]}. Chạy scripts/setup-deploy-github.sh (docs/06-deployment/README.md mục \"Deploy tự động\")."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - name: Image prefix
         id: meta

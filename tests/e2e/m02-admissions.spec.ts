@@ -293,18 +293,44 @@ test("guest applies, verifies, teacher approves and student changes temporary pa
   await teacherPage.goto(`/giaovien/lop-hoc/${secondClassId}?tab=hoc-vien`);
   await teacherPage.getByRole("button", { name: "Thêm học viên" }).click();
   const add = teacherPage.getByRole("dialog");
+  // Hộp mặc định "Tạo tài khoản" (ADR 0009): chọn "Học viên đã có" trước.
+  await add.getByRole("radio", { name: /Học viên đã có/ }).click();
+  await expect(
+    add.getByRole("radio", { name: /Học viên đã có/ }),
+  ).toHaveAttribute("aria-checked", "true");
   await add
     .getByRole("checkbox", { name: new RegExp(`Người học ${suffix}`) })
     .check();
   await add.getByRole("button", { name: "Thêm 1 học viên vào lớp" }).click();
+  // Mọi cách thêm đều kết thúc ở hộp kết quả: mỗi người một dòng trạng thái.
+  const added = teacherPage.getByRole("dialog", {
+    name: "Kết quả thêm học viên",
+  });
   await expect(
-    teacherPage
-      .locator("[data-sonner-toast]")
-      .filter({ hasText: "Đã thêm vào lớp." }),
-  ).toBeVisible();
+    added.getByRole("listitem").filter({ hasText: `Người học ${suffix}` }),
+  ).toContainText("Đã thêm vào lớp");
+  await added.getByRole("button", { name: "Xong" }).click();
+  await expect(added).toBeHidden();
   await expect(
     teacherPage.getByRole("cell", { name: `Người học ${suffix}` }),
   ).toBeVisible();
+  // Không tạo trùng User/Student; có Membership ở cả hai lớp.
+  expect(await owner.user.count({ where: { email: applicant } })).toBe(1);
+  expect(
+    await owner.workspaceStudent.count({
+      where: { user: { email: applicant } },
+    }),
+  ).toBe(1);
+  expect(
+    await owner.membership.count({
+      where: {
+        classId: secondClassId,
+        student: { user: { email: applicant } },
+      },
+    }),
+  ).toBe(1);
   await student.reload();
   await expect(student.getByText(secondClassName).first()).toBeVisible();
+  // Lớp cũ vẫn còn.
+  await expect(student.getByText(className).first()).toBeVisible();
 });

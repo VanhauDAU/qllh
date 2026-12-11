@@ -12,7 +12,20 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 import { autosaveDelay, focusLeftContainer } from "../shared/autosave-timing";
 import type { BoardStudent, FeedbackContent } from "./types";
 
-export type SaveStatus = "pending" | "saving" | "saved" | "error";
+/**
+ * `conflict`: server báo FEEDBACK_STALE (sửa ở tab/thiết bị khác). Bản đang
+ * soạn được GIỮ, không tự ghi đè bản người khác; giáo viên chọn giữ bản của
+ * mình (ghi lên phiên bản mới) hoặc dùng bản đã lưu.
+ */
+export type SaveStatus = "pending" | "saving" | "saved" | "error" | "conflict";
+
+/** Còn thay đổi chưa chắc chắn nằm trên server. */
+const UNSYNCED: ReadonlySet<SaveStatus> = new Set([
+  "pending",
+  "saving",
+  "error",
+  "conflict",
+]);
 type Local = FeedbackContent & {
   /** Phiên bản server làm gốc cho lần lưu tiếp theo (`expectedVersion`). */
   version: number;
@@ -22,7 +35,8 @@ type Local = FeedbackContent & {
 /**
  * Tự lưu bản nháp nhận xét của từng học viên (một buổi) theo nhịp chung ở
  * `shared/autosave-timing.ts`. Không đổi quy tắc: service kiểm tra
- * `expectedVersion`; lệch phiên bản → tải lại bản mới.
+ * `expectedVersion`; lệch phiên bản → giữ bản đang soạn ở trạng thái
+ * `conflict` và tải lại bản server để giáo viên chọn (audit BUG-09).
  */
 export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   const t = useTranslations();
@@ -88,11 +102,15 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
           return;
         }
         if (result.code === "FEEDBACK_STALE") {
+          // Giữ nguyên nội dung đang soạn (kể cả phần gõ thêm lúc đang lưu);
+          // không tự lưu tiếp cho tới khi giáo viên chọn.
           dirty.current.delete(id);
+          dirtySince.current.delete(id);
           savedJson.current.delete(id);
-          const next = { ...latest.current };
-          delete next[id];
-          write(next);
+          write({
+            ...latest.current,
+            [id]: { ...current, status: "conflict" },
+          });
           toast.info(t("m04FbStaleToast"));
           await refetch();
           return;
@@ -106,11 +124,14 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
       inflight.current.set(id, task);
       await task;
       inflight.current.delete(id);
-      // Có sửa thêm trong lúc lưu: lưu tiếp với phiên bản mới (trừ khi vừa lỗi).
+      // Có sửa thêm trong lúc lưu: lưu tiếp với phiên bản mới (trừ khi vừa
+      // lỗi/xung đột — chờ giáo viên thử lại hoặc chọn bản).
+      const status = latest.current[id]?.status;
       if (
         dirty.current.has(id) &&
         !timers.current.has(id) &&
-        latest.current[id]?.status !== "error"
+        status !== "error" &&
+        status !== "conflict"
       )
         await persist(id);
     },
@@ -158,6 +179,12 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
           JSON.stringify({ rating, tags, customTags, message }),
         );
       }
+      if (base?.status === "conflict") {
+        // Đang xung đột: vẫn cho soạn tiếp nhưng chưa tự lưu, tránh ghi đè
+        // bản người khác trước khi giáo viên chọn.
+        write({ ...latest.current, [id]: { ...base, ...patch } });
+        return;
+      }
       dirty.current.add(id);
       const since = dirtySince.current.get(id) ?? Date.now();
       dirtySince.current.set(id, since);
@@ -175,9 +202,57 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     [persist, write],
   );
 
-  /** Lưu ngay mọi thay đổi đang chờ (trước khi gửi). Trả về false nếu còn lỗi. */
+  /** Thử lưu lại bản bị lỗi mạng/máy chủ. */
+  const retry = useCallback(
+    (student: BoardStudent) => {
+      const id = student.membershipId;
+      if (!latest.current[id]) return;
+      dirty.current.add(id);
+      void persist(id);
+    },
+    [persist],
+  );
+
+  /**
+   * Xử lý xung đột: `mine` ghi bản đang soạn lên phiên bản server mới nhất
+   * (giáo viên đã thấy bản kia và chủ động chọn); `server` bỏ bản đang soạn.
+   */
+  const resolve = useCallback(
+    (student: BoardStudent, choice: "mine" | "server") => {
+      const id = student.membershipId;
+      const entry = latest.current[id];
+      if (!entry) return;
+      if (choice === "server") {
+        dirty.current.delete(id);
+        const next = { ...latest.current };
+        delete next[id];
+        write(next);
+        return;
+      }
+      write({
+        ...latest.current,
+        [id]: {
+          ...entry,
+          version: student.feedback.version,
+          status: "pending",
+        },
+      });
+      dirty.current.add(id);
+      void persist(id);
+    },
+    [persist, write],
+  );
+
+  /**
+   * Lưu ngay mọi thay đổi đang chờ (trước khi gửi). Trả về false nếu còn lỗi
+   * hoặc xung đột chưa xử lý — khi đó không gửi nhận xét.
+   */
   const flush = useCallback(async () => {
-    const ids = new Set([...timers.current.keys(), ...dirty.current]);
+    const ids = new Set(
+      [...timers.current.keys(), ...dirty.current].filter(
+        (id) => latest.current[id]?.status !== "conflict",
+      ),
+    );
     ids.forEach((id) => {
       const timer = timers.current.get(id);
       if (timer) clearTimeout(timer);
@@ -185,7 +260,9 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     });
     await Promise.all([...ids].map((id) => persist(id)));
     await Promise.all([...inflight.current.values()]);
-    return Object.values(latest.current).every((row) => row.status !== "error");
+    return Object.values(latest.current).every(
+      (row) => row.status !== "error" && row.status !== "conflict",
+    );
   }, [persist]);
 
   /**
@@ -203,7 +280,11 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   // phần đang chờ thay vì bỏ. Đóng trang lúc chưa lưu: trình duyệt cảnh báo.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (dirty.current.size || inflight.current.size) event.preventDefault();
+      const conflicted = Object.values(latest.current).some(
+        (row) => row.status === "conflict",
+      );
+      if (dirty.current.size || inflight.current.size || conflicted)
+        event.preventDefault();
     };
     const hidden = () => {
       if (document.visibilityState === "hidden" && dirty.current.size)
@@ -225,13 +306,14 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   /** Bỏ bản trên máy sau khi gửi (server đã có bản mới nhất). */
   const reset = useCallback(() => write({}), [write]);
 
-  const statuses = Object.values(local).map((row) => row.status);
   return {
     contentFor,
     update,
     flush,
     onBlur,
     reset,
-    hasUnsynced: statuses.some((s) => s === "pending" || s === "saving"),
+    retry,
+    resolve,
+    hasUnsynced: Object.values(local).some((row) => UNSYNCED.has(row.status)),
   };
 }

@@ -75,14 +75,19 @@ function RecipientRows({
   csvError: string;
 }) {
   const t = useTranslations();
+  const [pasteNote, setPasteNote] = useState("");
   const nextKey = useRef(rows.length + 1);
   const fileRef = useRef<HTMLInputElement>(null);
   const emailRefs = useRef(new Map<number, HTMLInputElement>());
-  const make = (email = "", name = "") => ({
-    key: nextKey.current++,
-    email,
-    name,
-  });
+  // Khóa mới luôn lớn hơn mọi khóa đang có (dòng từ CSV / thử lại mang khóa
+  // riêng), tránh trùng `key` của React.
+  const make = (email = "", name = "") => {
+    nextKey.current = Math.max(
+      nextKey.current,
+      ...rows.map((row) => row.key + 1),
+    );
+    return { key: nextKey.current++, email, name };
+  };
   const update = (key: number, patch: Partial<Row>) =>
     onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   const add = () => {
@@ -97,14 +102,26 @@ function RecipientRows({
     const known = new Set(
       rows.map((row) => row.email.trim().toLowerCase()).filter(Boolean),
     );
-    const fresh = parsed
-      .filter((item) => !known.has(item.email.toLowerCase()))
-      .map((item) => make(item.email, item.name ?? ""));
+    const fresh: Row[] = [];
+    for (const item of parsed) {
+      const email = item.email.toLowerCase();
+      if (known.has(email)) continue;
+      known.add(email);
+      fresh.push(make(item.email, item.name ?? ""));
+    }
     const next = [...rows];
     // Ô đang dán còn trống thì dùng luôn cho người đầu tiên.
     const replace = !rows[index]?.email.trim() && !rows[index]?.name.trim();
     next.splice(index, replace ? 1 : 0, ...fresh);
-    onChange(next.slice(0, Math.max(BATCH, rows.length)));
+    // Không cắt bớt: danh sách dài hơn một lô sẽ được gửi theo lô (giống CSV),
+    // số người hiện ở tiêu đề "… gửi theo lô 20".
+    onChange(next);
+    setPasteNote(
+      t("m02AdmissionsPasted", {
+        added: fresh.length,
+        skipped: parsed.length - fresh.length,
+      }),
+    );
     return true;
   };
 
@@ -197,6 +214,11 @@ function RecipientRows({
           }}
         />
       </div>
+      {pasteNote ? (
+        <p role="status" className="pl-7 text-xs text-muted-foreground">
+          {pasteNote}
+        </p>
+      ) : null}
       {csvError ? (
         <p role="alert" className="pl-7 text-sm text-destructive">
           {csvError}
@@ -311,12 +333,18 @@ export function AddStudentsDialog({
   const [result, setResult] = useState<{
     classId: string;
     rows: AddResultRow[];
+    /** Người chưa được thêm vì một lô sau bị lỗi: gửi lại đúng họ. */
+    unfinished: Row[];
+    mode: AddMode;
   } | null>(null);
   const [rows, setRows] = useState<Row[]>(emptyRows);
   const [csvError, setCsvError] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const existing = useExistingStudents(classId, open);
-  const showExisting = existing === null || existing.length > 0;
+  // Đang tải hoặc lỗi vẫn giữ lựa chọn "Học viên đã có" (hiện khung chờ / lỗi
+  // + thử lại); chỉ ẩn khi đã tải xong và thật sự không có ai.
+  const showExisting =
+    existing.students === null || existing.students.length > 0;
   const mode: AddMode =
     chosenMode === "existing" && !showExisting ? "create" : chosenMode;
   const current = classes.find((row) => row.id === classId);
@@ -361,7 +389,10 @@ export function AddStudentsDialog({
 
   /**
    * Gửi người nhận theo lô ≤20. Lô đầu lỗi thì giữ hộp mở để sửa; lô sau lỗi
-   * thì các dòng của lô đó hiện lỗi trong hộp kết quả, các lô trước vẫn giữ.
+   * thì dừng: lô lỗi mang mã lỗi, các lô sau mang "Chưa xử lý" — mọi người
+   * nhập vào đều có một dòng kết quả. Những người này được trả về `unfinished`
+   * để thử lại (máy chủ trả ALREADY_MEMBER / INVITATION_PENDING_EXISTS nếu lô
+   * lỗi thực ra đã ghi, nên gửi lại không tạo trùng).
    */
   async function sendInBatches(
     url: string,
@@ -370,10 +401,14 @@ export function AddStudentsDialog({
       item: { email: string; outcome: string; password?: string },
       recipient: { email: string; name: string },
     ) => AddResultRow,
-  ): Promise<ApiResult | AddResultRow[]> {
+  ): Promise<ApiResult | { rows: AddResultRow[]; unfinished: Row[] }> {
     const recipients = rows
       .filter((row) => row.email.trim())
-      .map((row) => ({ email: row.email.trim(), name: row.name.trim() }));
+      .map((row) => ({
+        key: row.key,
+        email: row.email.trim(),
+        name: row.name.trim(),
+      }));
     const out: AddResultRow[] = [];
     for (let index = 0; index < recipients.length; index += BATCH) {
       const chunk = recipients.slice(index, index + BATCH);
@@ -382,21 +417,32 @@ export function AddStudentsDialog({
       }>(url, {
         body: {
           recipients: chunk.map((row) =>
-            row.name ? row : { email: row.email },
+            row.name
+              ? { email: row.email, name: row.name }
+              : { email: row.email },
           ),
           ...extra,
         },
       });
       if (!response.ok) {
         if (index === 0) return response;
+        const rest = recipients.slice(index);
         out.push(
-          ...chunk.map((row) => ({
+          ...rest.map((row, i) => ({
             name: row.name || row.email,
             email: row.email,
-            outcome: response.code ?? "error",
+            outcome:
+              i < chunk.length ? (response.code ?? "ERROR") : "NOT_PROCESSED",
           })),
         );
-        break;
+        return {
+          rows: out,
+          unfinished: rest.map((row) => ({
+            key: row.key,
+            email: row.email,
+            name: row.name,
+          })),
+        };
       }
       const byEmail = new Map(
         chunk.map((row) => [row.email.toLowerCase(), row]),
@@ -413,7 +459,7 @@ export function AddStudentsDialog({
         ),
       );
     }
-    return out;
+    return { rows: out, unfinished: [] };
   }
 
   return (
@@ -465,7 +511,7 @@ export function AddStudentsDialog({
             ...(choice ? { feeChoice: choice } : {}),
           };
           const base = `/api/m02/classes/${encodeURIComponent(classId)}`;
-          let outcome: ApiResult | AddResultRow[];
+          let outcome: ApiResult | { rows: AddResultRow[]; unfinished: Row[] };
           if (mode === "existing") {
             const response = await apiRequest<{
               results: { studentId: string; outcome: string }[];
@@ -473,15 +519,20 @@ export function AddStudentsDialog({
               body: { studentIds: picked, ...common },
             });
             if (!response.ok) return response;
-            const byId = new Map((existing ?? []).map((row) => [row.id, row]));
-            outcome = response.data.results.map((item) => {
-              const student = byId.get(item.studentId);
-              return {
-                name: student?.name ?? item.studentId,
-                email: student?.email ?? "",
-                outcome: item.outcome,
-              };
-            });
+            const byId = new Map(
+              (existing.students ?? []).map((row) => [row.id, row]),
+            );
+            outcome = {
+              rows: response.data.results.map((item) => {
+                const student = byId.get(item.studentId);
+                return {
+                  name: student?.name ?? item.studentId,
+                  email: student?.email ?? "",
+                  outcome: item.outcome,
+                };
+              }),
+              unfinished: [],
+            };
           } else if (mode === "create") {
             outcome = await sendInBatches(
               `${base}/accounts`,
@@ -507,8 +558,8 @@ export function AddStudentsDialog({
               }),
             );
           }
-          if (!Array.isArray(outcome)) return outcome;
-          setResult({ classId, rows: outcome });
+          if ("ok" in outcome) return outcome;
+          setResult({ classId, mode, ...outcome });
           reset();
           onDone?.();
           return { ok: true, data: null };
@@ -561,7 +612,7 @@ export function AddStudentsDialog({
               </span>
             </legend>
             <ExistingStudentPicker
-              students={existing}
+              state={existing}
               selected={picked}
               onChange={setPicked}
             />
@@ -635,6 +686,16 @@ export function AddStudentsDialog({
         classId={result?.classId ?? classId}
         rows={result?.rows ?? null}
         onClose={() => setResult(null)}
+        unfinished={result?.unfinished.length ?? 0}
+        onRetryUnfinished={() => {
+          if (!result) return;
+          // Mở lại hộp "Thêm học viên" với đúng những người chưa xong.
+          setClassId(result.classId);
+          setMode(result.mode);
+          setRows(result.unfinished);
+          setResult(null);
+          setOpen(true);
+        }}
       />
     </>
   );
