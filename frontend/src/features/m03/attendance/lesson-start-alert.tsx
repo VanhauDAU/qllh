@@ -16,9 +16,11 @@ import {
   readAlertPrefs,
   unlockAudioOnGesture,
 } from "./lesson-alert-prefs";
+import { attendanceHref, isAttendanceLessonPage } from "./links";
 
 type AlertLesson = {
   id: string;
+  classId: string;
   code: string;
   title: string | null;
   startsAt: string;
@@ -55,7 +57,7 @@ function writeSeen(id: string, state: "alerted" | "dismissed") {
   }
 }
 
-const lessonHref = (id: string) => `/giaovien/diem-danh/${id}`;
+const lessonHref = (l: AlertLesson) => attendanceHref(l.classId, l.id);
 
 /**
  * Hộp nhắc điểm danh lúc vào học, gắn trong khung cổng giáo viên: tải các buổi
@@ -120,7 +122,7 @@ export function LessonStartAlert() {
         note.onclick = () => {
           window.focus();
           writeSeen(lesson.id, "dismissed");
-          router.push(lessonHref(lesson.id));
+          router.push(lessonHref(lesson));
           note.close();
         };
       } catch {
@@ -138,7 +140,12 @@ export function LessonStartAlert() {
         new Date(l.startsAt).getTime() <= now &&
         new Date(l.endsAt).getTime() > now &&
         seen[l.id]?.state !== "dismissed" &&
-        pathname !== lessonHref(l.id),
+        !isAttendanceLessonPage(
+          pathname,
+          new URLSearchParams(window.location.search),
+          l.classId,
+          l.id,
+        ),
     );
     const fresh = due.filter((l) => !seen[l.id]);
     for (const l of fresh) writeSeen(l.id, "alerted");
@@ -173,7 +180,7 @@ export function LessonStartAlert() {
     if (!current) return;
     writeSeen(current.id, "dismissed");
     setCurrent(null);
-    router.push(lessonHref(current.id));
+    router.push(lessonHref(current));
   }
 
   const time = (iso: string, zone: string) =>

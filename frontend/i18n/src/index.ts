@@ -8,6 +8,7 @@ import { m02Classrooms } from "./m02-classrooms";
 import { m02Shared } from "./m02-shared";
 import { m02Tuition } from "./m02-tuition";
 import { m03Attendance } from "./m03-attendance";
+import { m03AttendanceGrid } from "./m03-attendance-grid";
 import { m03Schedule } from "./m03-schedule";
 import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
@@ -2472,6 +2473,7 @@ function compose<L extends Locale>(locale: L) {
     ...m03Students[locale],
     ...m03Schedule[locale],
     ...m03Attendance[locale],
+    ...m03AttendanceGrid[locale],
     ...m04Shared[locale],
     ...m04Errors[locale],
     ...m04Storage[locale],
@@ -2498,6 +2500,7 @@ export const messageParts = {
   m03Students,
   m03Schedule,
   m03Attendance,
+  m03AttendanceGrid,
   m04Shared,
   m04Errors,
   m04Storage,

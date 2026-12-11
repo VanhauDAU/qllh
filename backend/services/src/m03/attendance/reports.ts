@@ -8,7 +8,7 @@ import {
 } from "../shared/eligibility";
 import { M03_EVENTS } from "../shared/events";
 import { m03Error } from "../shared/errors";
-import { readM03Settings } from "../shared/settings";
+import { readM03Setting, readM03Settings } from "../shared/settings";
 
 const classIdSchema = z.string().min(1);
 export type AttendanceMark =
@@ -72,12 +72,39 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
         select: {
           id: true,
           code: true,
+          title: true,
           startsAt: true,
+          endsAt: true,
           status: true,
           attendanceVersion: true,
         },
         orderBy: { startsAt: "asc" },
       });
+      const lessonIds = lessons.map((l) => l.id);
+      // Bảng nhập trực tiếp (ADR 0013): nháp đang dở và đơn báo vắng của từng buổi.
+      const [drafts, absences] = await Promise.all([
+        tx.attendanceDraft.findMany({
+          where: { workspaceId, lessonId: { in: lessonIds } },
+          select: { lessonId: true, payload: true, basedOnVersion: true },
+        }),
+        tx.absenceRequest.findMany({
+          where: {
+            workspaceId,
+            lessonId: { in: lessonIds },
+            status: { in: ["PENDING", "APPROVED"] },
+          },
+          select: {
+            lessonId: true,
+            membershipId: true,
+            status: true,
+            needsReconfirm: true,
+          },
+        }),
+      ]);
+      const draftByLesson = new Map(drafts.map((d) => [d.lessonId, d]));
+      const absenceByPair = new Map(
+        absences.map((a) => [`${a.lessonId}:${a.membershipId}`, a]),
+      );
       const members = await tx.membership.findMany({
         where: { workspaceId, classId },
         select: {
@@ -105,6 +132,8 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
         "attendance.warn_min_recorded",
         "attendance.warn_consecutive_unexcused",
       ]);
+      const editWindowMs =
+        (await readM03Setting(tx, "attendance.edit_window_days")) * 86400000;
       const rows = members.map((member) => {
         const cells = lessons.map((lesson) => {
           const eligibility = rosterEligibility(
@@ -121,15 +150,28 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
             savedMark?.attendance?.voidedAt
               ? null
               : (savedMark?.attendance?.status ?? null);
+          const result = status ? savedMark?.attendance : null;
+          const absence = absenceByPair.get(`${lesson.id}:${member.id}`);
           return {
             lessonId: lesson.id,
             eligible,
             status,
             ineligibleReason: eligible ? null : eligibility.ineligibleReason,
-            attendanceId: savedMark?.attendance?.id ?? null,
-            studentNote: status
-              ? (savedMark?.attendance?.studentNote ?? null)
-              : null,
+            attendanceId: result?.id ?? null,
+            studentNote: result?.studentNote ?? null,
+            lateMinutes: result?.lateMinutes ?? null,
+            earlyLeaveMinutes: result?.earlyLeaveMinutes ?? null,
+            /** Quá hạn sửa thường: sửa phải xác nhận "sửa lịch sử". */
+            historical: result
+              ? now.getTime() - result.firstRecordedAt.getTime() > editWindowMs
+              : false,
+            absence:
+              eligible && absence
+                ? {
+                    status: absence.status,
+                    needsReconfirm: absence.needsReconfirm,
+                  }
+                : null,
             pending:
               eligible &&
               lesson.status !== "CANCELLED" &&
@@ -139,6 +181,11 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
         });
         const marks = cells.flatMap((c) => (c.status ? [c.status] : []));
         const rate = attendanceRate(marks);
+        let streak = 0;
+        for (let i = marks.length - 1; i >= 0; i--) {
+          if (marks[i] !== "PRESENT" && marks[i] !== "LATE") break;
+          streak++;
+        }
         return {
           membershipId: member.id,
           studentId: member.student.id,
@@ -146,6 +193,7 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
           studentName: member.student.user?.name ?? member.student.code,
           cells,
           rate,
+          streak,
           recorded: marks.length,
           pending: cells.filter((c) => c.pending).length,
           warning: attendanceWarning(marks, settings),
@@ -171,7 +219,25 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
       };
       return {
         classroom,
-        lessons,
+        now,
+        lessons: lessons.map((lesson) => {
+          const draft = draftByLesson.get(lesson.id);
+          return {
+            ...lesson,
+            state:
+              lesson.status === "CANCELLED"
+                ? ("cancelled" as const)
+                : lesson.startsAt > now
+                  ? ("upcoming" as const)
+                  : ("open" as const),
+            pendingAbsences: absences.filter(
+              (a) => a.lessonId === lesson.id && a.status === "PENDING",
+            ).length,
+            draft: draft
+              ? { payload: draft.payload, basedOnVersion: draft.basedOnVersion }
+              : null,
+          };
+        }),
         rows,
         counts,
         rate: attendanceRate(allMarks),
@@ -366,6 +432,7 @@ export async function attendanceAlerts(actor: M02Actor) {
         },
         select: {
           id: true,
+          classId: true,
           code: true,
           title: true,
           startsAt: true,
