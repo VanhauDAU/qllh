@@ -12,16 +12,10 @@ export const m03Attendance = {
     m03AttendanceSave: "Lưu điểm danh",
     m03AttendanceSaveDraft: "Lưu nháp",
     m03AttendanceDraftSaved: "Đã lưu nháp lúc {time}",
-    m03AttendanceDraftStale:
-      "Nháp được tạo trước lần lưu điểm danh gần nhất. Hãy kiểm tra lại các thay đổi.",
     m03AttendanceUnsaved:
       "Bạn có thay đổi chưa lưu. Rời trang sẽ mất các thay đổi này.",
     m03AttendanceContinue: "Tiếp tục điểm danh",
     m03AttendanceLeave: "Rời trang",
-    m03AttendanceStale:
-      "Có người khác vừa lưu điểm danh buổi này. Hãy xem phần khác biệt trước khi tải lại.",
-    m03AttendanceReload: "Tải bản mới",
-    m03AttendanceDiff: "Bản trên máy chủ",
     m03AttendanceCorrectionReason: "Lý do sửa điểm danh",
     m03AttendanceHistorical:
       "Điều chỉnh kết quả sau 7 ngày sẽ được ghi lịch sử và học viên được thông báo. Hãy nhập lý do trước khi tiếp tục.",
@@ -253,16 +247,10 @@ export const m03Attendance = {
     m03AttendanceSave: "Save attendance",
     m03AttendanceSaveDraft: "Save draft",
     m03AttendanceDraftSaved: "Draft saved at {time}",
-    m03AttendanceDraftStale:
-      "This draft predates the latest attendance save. Review the changes.",
     m03AttendanceUnsaved:
       "You have unsaved changes. Leaving will discard them.",
     m03AttendanceContinue: "Continue attendance",
     m03AttendanceLeave: "Leave page",
-    m03AttendanceStale:
-      "Someone else just saved this lesson's attendance. Review the differences before reloading.",
-    m03AttendanceReload: "Load latest",
-    m03AttendanceDiff: "Server version",
     m03AttendanceCorrectionReason: "Reason for correction",
     m03AttendanceHistorical:
       "A correction after 7 days is recorded in history and the student will be notified. Enter a reason before continuing.",
@@ -496,13 +484,9 @@ export const m03Attendance = {
     m03AttendanceSave: "保存考勤",
     m03AttendanceSaveDraft: "保存草稿",
     m03AttendanceDraftSaved: "草稿已于 {time} 保存",
-    m03AttendanceDraftStale: "此草稿早于最近一次考勤保存，请检查变更。",
     m03AttendanceUnsaved: "有未保存的更改，离开后将丢失。",
     m03AttendanceContinue: "继续考勤",
     m03AttendanceLeave: "离开页面",
-    m03AttendanceStale: "其他人刚保存了本课考勤，请先查看差异再重新加载。",
-    m03AttendanceReload: "加载最新版本",
-    m03AttendanceDiff: "服务器版本",
     m03AttendanceCorrectionReason: "修改考勤的原因",
     m03AttendanceHistorical:
       "超过七天的更正将记录在历史中并通知学员。请先填写原因。",

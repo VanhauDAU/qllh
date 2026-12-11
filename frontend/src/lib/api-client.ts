@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
+import { clearScopedDraftBackups } from "./autosave/draft-backup";
 
 export type ApiResult<T = unknown> =
   | { ok: true; data: T }
@@ -27,6 +28,8 @@ export async function apiRequest<T = unknown>(
       error?: { code?: string; details?: Record<string, unknown> };
     } | null;
     if (response.ok) return { ok: true, data: json?.data as T };
+    // Tài khoản vừa bị khóa: không để lại bản nháp của họ trên máy (AUD3-03).
+    if (json?.error?.code === "ACCOUNT_NOT_ACTIVE") clearScopedDraftBackups();
     return {
       ok: false,
       code: json?.error?.code ?? `HTTP_${response.status}`,

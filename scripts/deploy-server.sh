@@ -4,6 +4,12 @@
 # compose.production.yaml dùng như cũ, khởi động lại và tự quay về bản trước
 # nếu web không healthy. Không build gì trên server.
 #
+# Có migration mới thì chụp database (pg_dump) vào backups/pre-migrate/ TRƯỚC
+# khi đổi image; không chụp được thì dừng deploy, bản đang chạy giữ nguyên.
+# Quay về bản trước chỉ đổi image, KHÔNG hoàn tác migration, nên migration phải
+# tương thích ngược; migration đánh dấu `-- @rollback unsafe:` thì không tự quay
+# về (docs/06-deployment/README.md mục "Migration và quay lại bản trước").
+#
 #   echo "$GHCR_TOKEN" | bash scripts/deploy-server.sh <commit-sha> <ghcr-user> <ghcr-prefix>
 #
 # Token GHCR (ngắn hạn, của lượt workflow) đọc từ stdin, không lưu lại.
@@ -35,9 +41,65 @@ for s in "${SERVICES[@]}"; do
 done
 for p in "${pids[@]}"; do wait "$p"; done
 
+MIGRATIONS=backend/database/prisma/migrations
+SNAPSHOTS=backups/pre-migrate
+SNAPSHOT=""
+
+# Migration đã chạy xong trong database (rỗng nếu database mới tinh).
+applied_migrations() {
+  local ready
+  ready="$("${COMPOSE[@]}" exec -T db psql -U qllh -d qllh -v ON_ERROR_STOP=1 -Atqc \
+    "SELECT to_regclass('public._prisma_migrations') IS NOT NULL" </dev/null)" || return 1
+  [ "$ready" = t ] || return 0
+  "${COMPOSE[@]}" exec -T db psql -U qllh -d qllh -v ON_ERROR_STOP=1 -Atqc \
+    'SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL' </dev/null
+}
+
+log "Kiểm tra migration"
+if [ -z "$("${COMPOSE[@]}" ps -q --status running db)" ]; then
+  "${COMPOSE[@]}" up -d --wait db
+fi
+APPLIED="$(applied_migrations)"
+PENDING=()
+for dir in "$MIGRATIONS"/*/; do
+  name="$(basename "$dir")"
+  grep -qxF "$name" <<<"$APPLIED" || PENDING+=("$name")
+done
+if [ "${#PENDING[@]}" -gt 0 ] && [ -n "$APPLIED" ]; then
+  log "Migration mới: ${PENDING[*]}"
+  SNAPSHOT="$SNAPSHOTS/$(date -u +%Y%m%dT%H%M%SZ)-before-$SHORT.dump"
+  (
+    umask 077
+    mkdir -p "$SNAPSHOTS"
+    "${COMPOSE[@]}" exec -T db pg_dump -U qllh -d qllh --format=custom </dev/null >"$SNAPSHOT.partial"
+    # Đọc lại mục lục để chắc bản chụp không cụt.
+    "${COMPOSE[@]}" exec -T db pg_restore --list <"$SNAPSHOT.partial" >/dev/null
+    mv "$SNAPSHOT.partial" "$SNAPSHOT"
+  )
+  log "Đã chụp database: $SNAPSHOT ($(du -h "$SNAPSHOT" | cut -f1))"
+  # Tên bắt đầu bằng thời gian UTC: giữ 5 bản mới nhất.
+  find "$SNAPSHOTS" -maxdepth 1 -name '*.partial' -delete
+  find "$SNAPSHOTS" -maxdepth 1 -name '*.dump' | LC_ALL=C sort -r | tail -n +6 |
+    while IFS= read -r old; do rm -f -- "$old"; done
+fi
+
+# Migration mới đã chạy mà bản trước không dùng được (in tên, mỗi dòng một).
+# Không hỏi được database thì coi như đã chạy: thà không tự quay về.
+unsafe_applied() {
+  local now known=1 name
+  now="$(applied_migrations)" || known=0
+  for name in ${PENDING[@]+"${PENDING[@]}"}; do
+    grep -qE '^-- @rollback unsafe:' "$MIGRATIONS/$name/migration.sql" || continue
+    if [ "$known" = 0 ] || grep -qxF "$name" <<<"$now"; then echo "$name"; fi
+  done
+}
+
 PREV="$(cut -d' ' -f1 .deployed-commit 2>/dev/null || true)"
 if [ -n "$PREV" ] && [ "$PREV" != "$SHORT" ]; then
   for s in "${SERVICES[@]}"; do
+    # Đã có tag bản trước thì giữ: sau một lượt lỗi không quay về được, `latest`
+    # là bản lỗi chứ không phải bản $PREV.
+    docker image inspect "qllh-$s:$PREV" >/dev/null 2>&1 && continue
     docker image inspect "qllh-$s:latest" >/dev/null 2>&1 && docker tag "qllh-$s:latest" "qllh-$s:$PREV"
   done
 fi
@@ -64,10 +126,22 @@ if "${COMPOSE[@]}" up -d --no-build && wait_healthy; then
   log "Đã chạy bản $SHORT"
 else
   "${COMPOSE[@]}" logs --tail=60 migrate worker web || true
-  if [ -n "$PREV" ] && docker image inspect "qllh-web:$PREV" >/dev/null 2>&1; then
+  UNSAFE="$(unsafe_applied)"
+  if [ -n "$UNSAFE" ]; then
+    log "Lỗi: KHÔNG tự quay về bản ${PREV:-trước}. Bản đó không chạy được với migration đã áp dụng: ${UNSAFE//$'\n'/ }"
+    log "Cách xử lý: sửa tiến (deploy bản vá), hoặc phục hồi bản chụp:"
+    log "  CONFIRM_RESTORE=yes bash scripts/restore-snapshot.sh $SNAPSHOT ${PREV:-}"
+  elif [ -n "$PREV" ] && docker image inspect "qllh-web:$PREV" >/dev/null 2>&1; then
     log "Lỗi: quay về bản $PREV (migration đã chạy không bị hoàn tác)"
     for s in "${SERVICES[@]}"; do docker tag "qllh-$s:$PREV" "qllh-$s:latest"; done
-    "${COMPOSE[@]}" up -d --no-build || true
+    # Không chạy lại migrate: nếu chính migration lỗi, Prisma từ chối mọi lượt
+    # sau (P3009) và web/worker sẽ không bao giờ lên lại được.
+    if "${COMPOSE[@]}" up -d --no-build --no-deps worker web && wait_healthy; then
+      log "Đã quay về bản $PREV, web healthy"
+    else
+      log "Bản $PREV cũng không healthy: cần xử lý tay trên server"
+    fi
+    if [ -n "$SNAPSHOT" ]; then log "Bản chụp trước migration: $SNAPSHOT"; fi
   fi
   exit 1
 fi

@@ -44,9 +44,9 @@ export function ClassProgramTab({ classId, readOnly }: ClassTabProps) {
   const program = useApiQuery<Program>(
     `/api/m04/classes/${encodeURIComponent(classId)}/program`,
   );
-  // Giáo án/tổng quan lớp vừa đổi ở nơi khác: làm mới danh sách buổi và tổng
+  // Giáo án/tổng quan lớp hoặc lịch buổi vừa đổi ở nơi khác: làm mới danh sách buổi và tổng
   // quan (form đang soạn dở không bị ghi đè — xem `useVersionedAutosave`).
-  useLiveRefresh(["program"], () => program.refetch());
+  useLiveRefresh(["program", "schedule"], () => program.refetch());
   const data = program.data ?? null;
   if (!data && program.error)
     return (

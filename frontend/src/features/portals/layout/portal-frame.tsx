@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Theme } from "@qllh/domain";
 import { listActiveAnnouncements } from "@qllh/services";
+import { DraftScope } from "@/lib/autosave/draft-scope";
 import { brandCss } from "@/lib/brand-theme";
 import {
   getAvatarUrl,
@@ -98,7 +99,9 @@ export async function PortalFrame({
           content: (item.content ?? {}) as Record<string, string>,
         }))}
       >
-        {children}
+        <DraftScope userId={actor.id} workspaceId={workspace?.id ?? null}>
+          {children}
+        </DraftScope>
       </PortalShell>
     </>
   );

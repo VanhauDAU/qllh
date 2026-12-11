@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import { purgeExpiredDraftBackups } from "@/lib/autosave/draft-backup";
 import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
 import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
@@ -68,6 +69,10 @@ export function LoginForm({
   const [challenge, setChallenge] = useState<string>();
   const [sessions, setSessions] = useState<SessionChoice[]>([]);
   const [googleError, setGoogleError] = useState(initialError);
+
+  // Hết phiên thì bản nháp được giữ cho chính người đó đăng nhập lại; chỉ dọn
+  // bản đã quá hạn (tài khoản khác vào cổng sẽ xóa phần còn lại).
+  useEffect(() => purgeExpiredDraftBackups(), []);
 
   async function signIn(value: Credentials) {
     const result = await authClient.signIn.email({

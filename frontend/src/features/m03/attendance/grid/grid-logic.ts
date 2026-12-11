@@ -1,13 +1,7 @@
+import { parseMarks, sameMark, type Entry, type Marks } from "../draft-merge";
 import type { Mark } from "../status";
 
-/** Một dấu điểm danh (nháp hoặc gửi lên khi lưu buổi) — cùng dạng API M03. */
-export type Entry = {
-  membershipId: string;
-  status: Mark;
-  lateMinutes: number | null;
-  earlyLeaveMinutes: number | null;
-  studentNote: string | null;
-};
+export type { Entry };
 
 export type GridCell = {
   lessonId: string;
@@ -33,7 +27,7 @@ export type GridLesson = {
   attendanceVersion: number;
   state: "open" | "upcoming" | "cancelled";
   pendingAbsences: number;
-  draft: { payload: unknown; basedOnVersion: number } | null;
+  draft: { payload: unknown; basedOnVersion: number; version: number } | null;
 };
 
 export type GridRow = {
@@ -103,24 +97,10 @@ export function defaultWindowStart(
 }
 
 /** Nháp của server chỉ có hiệu lực khi dựa trên đúng phiên bản điểm danh hiện tại. */
-export function serverDraft(lesson: GridLesson): Record<string, Entry> {
+export function serverDraft(lesson: GridLesson): Marks {
   if (!lesson.draft || lesson.draft.basedOnVersion !== lesson.attendanceVersion)
     return {};
-  const payload = lesson.draft.payload;
-  if (!payload || typeof payload !== "object") return {};
-  const out: Record<string, Entry> = {};
-  for (const [id, raw] of Object.entries(payload as Record<string, unknown>)) {
-    const e = raw as Partial<Entry> | null;
-    if (!e || typeof e.status !== "string") continue;
-    out[id] = {
-      membershipId: id,
-      status: e.status as Mark,
-      lateMinutes: e.lateMinutes ?? null,
-      earlyLeaveMinutes: e.earlyLeaveMinutes ?? null,
-      studentNote: e.studentNote ?? null,
-    };
-  }
-  return out;
+  return parseMarks(lesson.draft.payload);
 }
 
 /** Ô có thể ghi trên bảng: buổi đang mở, học viên trong roster. */
@@ -182,6 +162,68 @@ export function effectiveMark(
   if (cell.status) return { mark: cell.status, source: "saved" };
   if (draft) return { mark: draft.status, source: "draft" };
   return { mark: suggestedMark(cell), source: "default" };
+}
+
+/** Dấu đang có hiệu lực của ô ở dạng đầy đủ (đã lưu → nháp → mặc định). */
+export function effectiveEntry(
+  membershipId: string,
+  cell: GridCell,
+  draft: Entry | null | undefined,
+): Entry {
+  if (!cell.status && draft) return draft;
+  return {
+    membershipId,
+    status: cell.status ?? suggestedMark(cell),
+    lateMinutes: cell.status === "LATE" ? cell.lateMinutes : null,
+    earlyLeaveMinutes: cell.status ? cell.earlyLeaveMinutes : null,
+    studentNote: cell.status ? cell.studentNote : null,
+  };
+}
+
+/** Một ô hai nơi chấm khác nhau, để giáo viên so và chọn. */
+export type ConflictItem = {
+  membershipId: string;
+  studentName: string;
+  cell: GridCell;
+  mine: Entry;
+  theirs: Entry;
+};
+
+/**
+ * Ô khác nhau giữa lựa chọn của máy này (`mine`, null = về mặc định) và bản
+ * đang có hiệu lực. Bỏ ô đã giống nhau hoặc học viên không còn trong buổi.
+ */
+export function conflictItems(
+  rows: readonly GridRow[],
+  lessonIndex: number,
+  mine: Readonly<Record<string, Entry | null>>,
+  theirs: Marks,
+): ConflictItem[] {
+  return rows.flatMap((row) => {
+    const cell = row.cells[lessonIndex];
+    if (!cell?.eligible || !Object.hasOwn(mine, row.membershipId)) return [];
+    const id = row.membershipId;
+    const right = { ...effectiveEntry(id, cell, theirs[id]) };
+    const left = {
+      ...(mine[id] ?? effectiveEntry(id, { ...cell, status: null }, null)),
+    };
+    // Bảng không nhập phút về sớm: không coi là giáo viên đã chọn bỏ. Học viên
+    // đã trong danh sách buổi thì lý do ngoại lệ không còn ý nghĩa so sánh.
+    left.earlyLeaveMinutes ??= right.earlyLeaveMinutes;
+    delete left.exceptionReason;
+    delete right.exceptionReason;
+    return sameMark(left, right)
+      ? []
+      : [
+          {
+            membershipId: id,
+            studentName: row.studentName,
+            cell,
+            mine: left,
+            theirs: right,
+          },
+        ];
+  });
 }
 
 /**
