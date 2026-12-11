@@ -52,6 +52,7 @@ export const m04Program = {
     m04ProgramTeacherNote: "Ghi chú riêng",
     m04ProgramTeacherNoteHint: "Chỉ bạn thấy, học viên không đọc được.",
     m04ProgramTeacherNotePlaceholder: "Lưu ý khi dạy, học viên cần để ý…",
+    m04ProgramEditing: "Đang soạn…",
     m04ProgramSaving: "Đang lưu…",
     m04ProgramSaved: "Đã lưu",
     m04ProgramSaveError: "Chưa lưu được",
@@ -163,6 +164,7 @@ export const m04Program = {
     m04ProgramTeacherNoteHint: "Only you can see this; students cannot.",
     m04ProgramTeacherNotePlaceholder:
       "Teaching tips, students to watch out for…",
+    m04ProgramEditing: "Editing…",
     m04ProgramSaving: "Saving…",
     m04ProgramSaved: "Saved",
     m04ProgramSaveError: "Not saved",
@@ -272,6 +274,7 @@ export const m04Program = {
     m04ProgramTeacherNote: "私人备注",
     m04ProgramTeacherNoteHint: "仅你可见，学员看不到。",
     m04ProgramTeacherNotePlaceholder: "授课注意事项、需要留意的学员……",
+    m04ProgramEditing: "编辑中…",
     m04ProgramSaving: "正在保存…",
     m04ProgramSaved: "已保存",
     m04ProgramSaveError: "保存失败",

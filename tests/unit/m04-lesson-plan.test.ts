@@ -17,6 +17,11 @@ import {
   programHref,
 } from "../../frontend/src/features/m04/program/links";
 import { lessonPlanPrintHtml } from "../../frontend/src/features/m04/program/print-plan";
+import {
+  AUTOSAVE_IDLE_MS,
+  AUTOSAVE_MAX_WAIT_MS,
+  autosaveDelay,
+} from "../../frontend/src/features/m04/program/use-autosave";
 
 const step = (over: Record<string, unknown> = {}) => ({
   title: "Khởi động",
@@ -98,6 +103,20 @@ describe("giáo án — schema tiến trình (ADR 0013, Q06)", () => {
     expect(
       lessonPlanMinutes([step(), step({ minutes: 35 }), step({ minutes: 0 })]),
     ).toBe(45);
+  });
+});
+
+describe("giáo án — nhịp tự lưu", () => {
+  it("ngừng gõ 1,5 giây thì lưu; gõ liên tục thì tối đa 10 giây lưu một lần", () => {
+    expect(AUTOSAVE_IDLE_MS).toBe(1500);
+    expect(AUTOSAVE_MAX_WAIT_MS).toBe(10_000);
+    // Vừa bắt đầu gõ: chờ đủ nhịp nghỉ.
+    expect(autosaveDelay(0, 0)).toBe(1500);
+    expect(autosaveDelay(0, 5_000)).toBe(1500);
+    // Gần mốc tối đa: chỉ chờ phần còn lại.
+    expect(autosaveDelay(0, 9_000)).toBe(1000);
+    // Quá mốc: lưu ngay.
+    expect(autosaveDelay(0, 12_000)).toBe(0);
   });
 });
 
