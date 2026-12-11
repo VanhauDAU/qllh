@@ -1,6 +1,11 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useTranslations } from "next-intl";
 import { LayoutGrid, List } from "lucide-react";
 import { cn } from "@qllh/ui/lib/utils";
@@ -38,10 +43,59 @@ export function useLibraryLayout() {
   return useContext(LayoutContext)?.layout ?? "list";
 }
 
-/** Nút chuyển hai chế độ xem, kiểu nút đôi của Google Drive. */
-export function LayoutToggle() {
+const STORE_EVENT = "qllh-layout-change";
+
+function subscribeStored(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(STORE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(STORE_EVENT, onChange);
+  };
+}
+
+/**
+ * Chế độ xem lưu trong trình duyệt (localStorage) cho trang chỉ chạy ở client
+ * (Tài liệu của học viên). Lúc hydrate dùng "list" rồi đổi sang lựa chọn đã
+ * lưu, không lệch markup máy chủ.
+ */
+export function useStoredLayout(key: string) {
+  const layout = useSyncExternalStore(
+    subscribeStored,
+    (): LibraryLayout => {
+      try {
+        return window.localStorage.getItem(key) === "grid" ? "grid" : "list";
+      } catch {
+        return "list";
+      }
+    },
+    (): LibraryLayout => "list",
+  );
+  const setLayout = (next: LibraryLayout) => {
+    try {
+      window.localStorage.setItem(key, next);
+    } catch {
+      // Trình duyệt chặn lưu trữ: giữ chế độ đang dùng.
+    }
+    window.dispatchEvent(new Event(STORE_EVENT));
+  };
+  return [layout, setLayout] as const;
+}
+
+/**
+ * Nút chuyển hai chế độ xem, kiểu nút đôi của Google Drive. Không truyền
+ * `value` thì dùng `LibraryLayoutProvider` (kho giáo viên).
+ */
+export function LayoutToggle(props: {
+  value?: LibraryLayout;
+  onChange?: (layout: LibraryLayout) => void;
+}) {
   const t = useTranslations();
-  const context = useContext(LayoutContext);
+  const provided = useContext(LayoutContext);
+  const context =
+    props.value && props.onChange
+      ? { layout: props.value, setLayout: props.onChange }
+      : provided;
   if (!context) return null;
   const options = [
     { value: "list", label: t("m04LibraryLayoutList"), icon: List },

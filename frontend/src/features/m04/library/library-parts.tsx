@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Link2 } from "lucide-react";
+import { Link2, Play } from "lucide-react";
 import { detectExternalProvider, type FormatGroup } from "@qllh/domain";
 import { cn } from "@qllh/ui/lib/utils";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
@@ -32,6 +32,82 @@ export function FormatTile({
       <Icon className="size-5" />
     </span>
   );
+}
+
+/** Ảnh bìa YouTube của một video (null với danh sách phát/liên kết khác). */
+export function youtubeCover(url: string | null | undefined) {
+  if (!url) return null;
+  const { provider, embedUrl } = detectExternalProvider(url);
+  const id =
+    provider === "YOUTUBE"
+      ? /\/embed\/([\w-]{6,20})$/.exec(embedUrl ?? "")?.[1]
+      : null;
+  return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}
+
+/**
+ * Phần hình của thẻ tài liệu (dạng Thẻ): ảnh xem trước nếu có (`cover`, luôn
+ * qua route kiểm quyền hoặc ảnh bìa YouTube), không thì biểu tượng định dạng.
+ * Ảnh lỗi thì quay về biểu tượng thay vì hiện ảnh vỡ. `play` thêm nút phát
+ * (video). Đặt trong khung `relative` có kích thước cố định.
+ */
+export function CardCover({
+  cover,
+  group,
+  play = false,
+}: {
+  cover: string | null;
+  group: LibraryGroup | null;
+  play?: boolean;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!cover || failed === cover)
+    return (
+      <FormatTile
+        group={group}
+        className="size-14 rounded-2xl bg-background shadow-xs [&_svg]:size-7"
+      />
+    );
+  return (
+    <>
+      <img
+        src={cover}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(cover)}
+        className="absolute inset-0 size-full object-cover"
+      />
+      {play ? (
+        <span
+          aria-hidden
+          className="relative flex size-10 items-center justify-center rounded-full bg-black/60 text-white"
+        >
+          <Play className="size-4 fill-current" />
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Hình thẻ trong kho giáo viên: ảnh thu nhỏ do máy chủ tạo hoặc ảnh bìa YouTube. */
+export function CardPreview({
+  version,
+  group,
+}: {
+  version: VersionView | null;
+  group: LibraryGroup | null;
+}) {
+  if (version?.thumbAssetId)
+    return (
+      <CardCover
+        cover={`/api/m04/files/${encodeURIComponent(version.thumbAssetId)}`}
+        group={group}
+      />
+    );
+  const cover = youtubeCover(version?.externalUrl);
+  return <CardCover cover={cover} group={group} play={Boolean(cover)} />;
 }
 
 /** "PDF", "Liên kết"… */

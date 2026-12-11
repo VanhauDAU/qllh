@@ -443,6 +443,9 @@ export const m04Library = {
     m04LibraryDndConfirmTitle: "Chuyển {count} tài liệu vào “{target}”?",
     m04LibraryDndConfirmHint:
       "Chia sẻ cho lớp và nơi đang dùng giữ nguyên. Bạn có thể hoàn tác ngay sau khi chuyển.",
+    m04StudentDocsColumnType: "Loại",
+    m04StudentDocsColumnLesson: "Buổi học",
+    m04StudentDocsColumnShared: "Ngày chia sẻ",
   },
   en: {
     m04LibraryFolderCreated: "Folder created",
@@ -888,6 +891,9 @@ export const m04Library = {
       "{count, plural, one {Move # document} other {Move # documents}} to “{target}”?",
     m04LibraryDndConfirmHint:
       "Class shares and places in use stay the same. You can undo right after moving.",
+    m04StudentDocsColumnType: "Type",
+    m04StudentDocsColumnLesson: "Lesson",
+    m04StudentDocsColumnShared: "Shared on",
   },
   "zh-CN": {
     m04LibraryFolderCreated: "文件夹已创建",
@@ -1302,5 +1308,8 @@ export const m04Library = {
     m04LibraryDndConfirmTitle: "将 {count} 份资料移到“{target}”？",
     m04LibraryDndConfirmHint:
       "班级共享和使用位置保持不变。移动后可以立即撤销。",
+    m04StudentDocsColumnType: "类型",
+    m04StudentDocsColumnLesson: "课次",
+    m04StudentDocsColumnShared: "分享日期",
   },
 } as const;

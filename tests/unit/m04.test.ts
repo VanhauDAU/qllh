@@ -151,6 +151,27 @@ describe("định dạng tải lên (thiết kế M04 mục 5.1, 8.3)", () => {
     ).toMatchObject({ provider: "YOUTUBE" });
     expect(
       detectExternalProvider(
+        "https://youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG&si=x",
+      ),
+    ).toEqual({
+      provider: "YOUTUBE",
+      embedUrl:
+        "https://www.youtube-nocookie.com/embed/videoseries?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG",
+    });
+    // Danh sách Mix: nhúng video gốc.
+    expect(
+      detectExternalProvider(
+        "https://youtube.com/playlist?list=RDzkXuRWHvz18&playnext=1&si=abc",
+      ),
+    ).toEqual({
+      provider: "YOUTUBE",
+      embedUrl: "https://www.youtube-nocookie.com/embed/zkXuRWHvz18",
+    });
+    expect(
+      detectExternalProvider("https://youtube.com/playlist?list=<x>"),
+    ).toMatchObject({ provider: "OTHER", embedUrl: null });
+    expect(
+      detectExternalProvider(
         "https://drive.google.com/file/d/1AbCdEfGhIjK_lmnop/view",
       ),
     ).toMatchObject({ provider: "DRIVE" });
