@@ -17,6 +17,7 @@ import {
   saveClassSyllabus,
   saveLessonPlan,
   teacherTransaction,
+  updateLesson,
   updatePlanTemplate,
 } from "@qllh/services";
 import {
@@ -285,6 +286,39 @@ describe("M04 giáo án — tự lưu", () => {
 });
 
 describe("M04 chương trình — đồng bộ realtime", () => {
+  it("đổi tên buổi (không sinh thông báo) vẫn báo giáo viên và học viên của lớp", async () => {
+    const payloads: Array<{ u: string; id: string; k: string; c: string }> = [];
+    const listener = listenChannels({
+      channels: [REALTIME_CHANNEL],
+      onNotify: (_channel, payload) => payloads.push(JSON.parse(payload)),
+    });
+    try {
+      const started = Date.now();
+      while (!listener.connected()) {
+        if (Date.now() - started > 5000) throw new Error("LISTEN timeout");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      const target = await lesson();
+      await updateLesson(actor(), target.id, {
+        expectedVersion: target.version,
+        title: "Tên mới",
+      });
+      const mine = () =>
+        payloads.filter(
+          (row) => row.k === "schedule_changed" && row.id === classId,
+        );
+      const wait = Date.now();
+      while (mine().length < 2 && Date.now() - wait < 5000)
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(new Set(mine().map((row) => row.u))).toEqual(
+        new Set([teacher.userId, person.user.id]),
+      );
+      expect(mine().every((row) => row.c === "SYNC")).toBe(true);
+    } finally {
+      await listener.close();
+    }
+  });
+
   it("lưu giáo án/tổng quan lớp báo giáo viên và học viên của lớp (không tạo thông báo)", async () => {
     const payloads: Array<{ u: string; id: string; k: string; c: string }> = [];
     const listener = listenChannels({

@@ -10,7 +10,7 @@ import type { Prisma } from "@qllh/database";
  * Loại tín hiệu phải khớp `SYNC_KINDS` ở `frontend/src/features/realtime/catalog.ts`.
  */
 export const SYNC_CATEGORY = "SYNC";
-export type SyncKind = "program_changed";
+export type SyncKind = "program_changed" | "schedule_changed";
 
 export async function signalSync(
   tx: Prisma.TransactionClient,
@@ -27,11 +27,16 @@ export async function signalSync(
 }
 
 /**
- * Chương trình lớp (giáo án, tổng quan lớp) vừa đổi: báo giáo viên (các tab/
- * thiết bị khác) và học viên còn xem được lớp (tab Chương trình của học viên).
+ * Dữ liệu chung của lớp vừa đổi: báo giáo viên (các tab/thiết bị khác) và học
+ * viên còn xem được lớp.
+ * - `program_changed`: giáo án, tổng quan lớp.
+ * - `schedule_changed`: mọi thay đổi buổi học, kể cả loại không sinh thông báo
+ *   (đổi tên buổi, mở lại, xóa nháp). Thông báo lịch học do worker gửi sau và
+ *   chỉ tới học viên, nên không đủ để các màn đang mở luôn đúng.
  */
-export async function signalProgramChanged(
+export async function signalClassChanged(
   tx: Prisma.TransactionClient,
+  kind: SyncKind,
   workspaceId: string,
   classId: string,
   actorId: string,
@@ -44,7 +49,7 @@ export async function signalProgramChanged(
     },
     select: { student: { select: { userId: true } } },
   });
-  await signalSync(tx, "program_changed", classId, [
+  await signalSync(tx, kind, classId, [
     actorId,
     ...members.flatMap((row) =>
       row.student.userId ? [row.student.userId] : [],

@@ -4,6 +4,7 @@
  * Mở lại lớp KHÔNG khôi phục buổi đã hủy.
  */
 import { registerCompletionEffect } from "../../m02/shared";
+import { signalClassChanged } from "../../m04/shared/live-sync";
 import { M03_EVENTS, runLessonHooks } from "../shared";
 import { writeAudit, writeOutbox } from "../../m01/shared";
 
@@ -114,6 +115,14 @@ registerCompletionEffect({
       where: { workspaceId, classId, status: "ACTIVE" },
       data: { status: "ENDED", version: { increment: 1 } },
     });
+    if (future.length > 0)
+      await signalClassChanged(
+        tx,
+        "schedule_changed",
+        workspaceId,
+        classId,
+        actorId,
+      );
     if (scheduled.length > 0) {
       const lessonIds = scheduled.map((row) => row.id);
       await writeAudit(tx, {

@@ -17,6 +17,7 @@ import {
   type CapacityLock,
   type M02Actor,
 } from "../../m02/shared";
+import { signalClassChanged } from "../../m04/shared/live-sync";
 import {
   isLessonOverlapViolation,
   m03Error,
@@ -287,6 +288,13 @@ export async function emitScheduleEvent(
     reason: input.reason ?? undefined,
     requestId: input.actor.requestId,
   });
+  await signalClassChanged(
+    tx,
+    "schedule_changed",
+    input.workspaceId,
+    input.classId,
+    input.actor.id,
+  );
   if (input.outbox === false) return;
   await writeOutbox(tx, {
     type: input.event,
