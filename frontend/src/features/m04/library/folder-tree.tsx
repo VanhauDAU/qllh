@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -44,6 +44,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { apiRequest } from "@/lib/api-client";
 import { QuotaMeter, type QuotaMeterProps } from "../shared/quota-meter";
+import { useLibraryDnd } from "./library-dnd";
 import { LIBRARY_BASE } from "./library-parts";
 import { ShareDialog } from "./share-dialog";
 import type { FolderView } from "./types";
@@ -151,6 +152,9 @@ const ROW =
   "group/folder flex min-h-9 min-w-0 items-center gap-0.5 rounded-full pr-1 text-sm transition-colors";
 const ROW_ACTIVE = "bg-primary/10 font-medium text-primary dark:bg-primary/20";
 const ROW_IDLE = "text-foreground hover:bg-muted";
+/** Thư mục đang được rê tài liệu/thư mục lên để thả. */
+const ROW_DROP =
+  "bg-primary/10 outline-2 -outline-offset-2 outline-primary dark:bg-primary/20";
 /** Mỗi cấp lùi vào 1rem, đủ thấy rõ quan hệ cha – con. */
 const INDENT_REM = 1;
 
@@ -183,6 +187,17 @@ function TreePanel({
     setExpanded((prev) => new Set([...prev, ...ancestors]));
   }
   const [creating, setCreating] = useState<string | null>(null);
+  const dnd = useLibraryDnd();
+  // Rê vào thư mục đang thu gọn một lúc thì tự mở ra để thả sâu hơn (như Drive).
+  const hoverId = dnd.overId;
+  useEffect(() => {
+    if (!hoverId || expanded.has(hoverId) || !tree.get(hoverId)?.length) return;
+    const timer = setTimeout(
+      () => setExpanded((prev) => new Set([...prev, hoverId])),
+      700,
+    );
+    return () => clearTimeout(timer);
+  }, [hoverId, expanded, tree]);
   const rootActive = view === "folder" && (activeFolderId ?? rootId) === rootId;
   const rootOpen = expanded.has(rootId);
   const rootHasChildren = Boolean(tree.get(rootId)?.length);
@@ -235,7 +250,15 @@ function TreePanel({
               className="min-w-0"
             >
               <div
-                className={cn(ROW, active ? ROW_ACTIVE : ROW_IDLE)}
+                {...dnd.dragProps({ kind: "folder", folder })}
+                {...dnd.dropProps(folder.id)}
+                aria-busy={dnd.isMoving(folder.id) || undefined}
+                className={cn(
+                  ROW,
+                  active ? ROW_ACTIVE : ROW_IDLE,
+                  dnd.overId === folder.id && ROW_DROP,
+                  dnd.isMoving(folder.id) && "pointer-events-none opacity-50",
+                )}
                 style={{ paddingLeft: `${depth * INDENT_REM}rem` }}
               >
                 {chevron(folder.id, hasChildren, open)}
@@ -244,6 +267,7 @@ function TreePanel({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   title={folder.name}
+                  draggable={false}
                   className="flex min-w-0 flex-1 items-center gap-2 py-1.5 outline-none focus-visible:underline"
                 >
                   {active ? (
@@ -325,7 +349,14 @@ function TreePanel({
           aria-selected={rootActive}
           className="min-w-0"
         >
-          <div className={cn(ROW, rootActive ? ROW_ACTIVE : ROW_IDLE)}>
+          <div
+            {...dnd.dropProps(rootId)}
+            className={cn(
+              ROW,
+              rootActive ? ROW_ACTIVE : ROW_IDLE,
+              dnd.overId === rootId && ROW_DROP,
+            )}
+          >
             {chevron(rootId, rootHasChildren, rootOpen)}
             <Link
               href={LIBRARY_BASE}
