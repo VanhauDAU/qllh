@@ -540,6 +540,14 @@ type CorrectionContext = {
   reason: string;
   /** Sửa khi trả lời đối soát: thông báo đi theo `dispute.resolved`. */
   disputeId?: string;
+  /** Bảng điểm danh của lớp: chống ghi đè khi tab khác vừa lưu (409 `ATTENDANCE_STALE`). */
+  expectedAttendanceVersion?: number;
+  /**
+   * Bảng điểm danh của lớp: kết quả quá `edit_window_days` phải được giáo viên
+   * xác nhận là "sửa lịch sử" (giống `saveLessonAttendance`, Q03 M03).
+   */
+  requireHistoricalConfirm?: boolean;
+  historicalAdjustment?: boolean;
 };
 
 /**
@@ -556,6 +564,9 @@ export async function correctAttendanceRow({
   correction,
   reason,
   disputeId,
+  expectedAttendanceVersion,
+  requireHistoricalConfirm,
+  historicalAdjustment,
 }: CorrectionContext) {
   const probe = await tx.attendance.findFirst({
     where: { id: attendanceId, workspaceId },
@@ -576,6 +587,15 @@ export async function correctAttendanceRow({
           lesson.classroom.status !== "COMPLETED")
       )
         throw m03Error("ATTENDANCE_NOT_OPEN");
+      if (
+        expectedAttendanceVersion !== undefined &&
+        lesson.attendanceVersion !== expectedAttendanceVersion
+      )
+        throw m03Error(
+          "ATTENDANCE_STALE",
+          { current: lesson.attendanceVersion },
+          409,
+        );
       const before = await tx.attendance.findFirst({
         where: { id: attendanceId, workspaceId },
       });
@@ -613,6 +633,12 @@ export async function correctAttendanceRow({
         now.getTime() - before.firstRecordedAt.getTime() > editWindow * 86400000
           ? "HISTORY_ADJUSTED"
           : "CORRECTED";
+      if (
+        kind === "HISTORY_ADJUSTED" &&
+        requireHistoricalConfirm &&
+        !historicalAdjustment
+      )
+        throw m03Error("CORRECTION_REASON_REQUIRED", { historical: true });
       const updated = await tx.attendance.update({
         where: { id: attendanceId },
         data: {
@@ -672,6 +698,40 @@ export async function correctAttendanceRow({
         kind,
       };
     },
+  );
+}
+
+const correctInput = attendanceCorrectionSchema.extend({
+  reason: z.string().trim().min(1).max(1000),
+  historicalAdjustment: z.boolean().optional(),
+  expectedAttendanceVersion: z.number().int().min(0).optional(),
+});
+
+/**
+ * Sửa một ô đã lưu trên bảng điểm danh của lớp (ADR 0013, Q03/Q11). Giữ đúng
+ * quy tắc M03 8.7: bắt buộc lý do; quá hạn sửa thường thì giáo viên phải xác
+ * nhận "sửa lịch sử"; tăng `attendanceVersion` và gửi `attendance_corrected`.
+ */
+export async function correctAttendance(
+  actor: M02Actor,
+  attendanceId: string,
+  raw: unknown,
+) {
+  const input = correctInput.parse(raw);
+  const { reason, historicalAdjustment, expectedAttendanceVersion, ...rest } =
+    input;
+  return teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+    correctAttendanceRow({
+      tx,
+      workspaceId,
+      actor,
+      attendanceId,
+      correction: rest,
+      reason,
+      expectedAttendanceVersion,
+      requireHistoricalConfirm: true,
+      historicalAdjustment,
+    }),
   );
 }
 

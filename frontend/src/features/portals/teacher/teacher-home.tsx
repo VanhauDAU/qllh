@@ -282,7 +282,15 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   return (
     <div className="grid gap-4">
       {/* Realtime (ADR 0012): tải lại khi có thông báo liên quan. */}
-      <LiveRouterRefresh topics={["admissions", "absences", "attendance", "membership", "schedule"]} />
+      <LiveRouterRefresh
+        topics={[
+          "admissions",
+          "absences",
+          "attendance",
+          "membership",
+          "schedule",
+        ]}
+      />
       <HomeHero
         date={dayLabel.format(now)}
         greeting={t(greetingKey, { name: profile?.name ?? "" })}

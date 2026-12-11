@@ -6,7 +6,12 @@ import { RealtimeHub } from "./hub";
 import { createRealtimeStream, SSE_HEADERS } from "./sse";
 
 export { RealtimeHub, REALTIME_LIMITS, type RealtimeEvent } from "./hub";
-export { createRealtimeStream, SSE_HEADERS, SSE_TIMING, sseMessage } from "./sse";
+export {
+  createRealtimeStream,
+  SSE_HEADERS,
+  SSE_TIMING,
+  sseMessage,
+} from "./sse";
 
 const globalHub = globalThis as unknown as { qllhRealtimeHub?: RealtimeHub };
 
@@ -15,7 +20,8 @@ export function getRealtimeHub() {
   globalHub.qllhRealtimeHub ??= new RealtimeHub((options) =>
     listenChannels({
       ...options,
-      onError: (error) => logger.warn({ err: error }, "realtime listener error"),
+      onError: (error) =>
+        logger.warn({ err: error }, "realtime listener error"),
     }),
   );
   return globalHub.qllhRealtimeHub;
@@ -49,7 +55,6 @@ export async function openRealtimeResponse(request: Request) {
       }
     },
   });
-  if (!stream)
-    throw new DomainError("REALTIME_BUSY", undefined, 503);
+  if (!stream) throw new DomainError("REALTIME_BUSY", undefined, 503);
   return new Response(stream, { headers: SSE_HEADERS });
 }

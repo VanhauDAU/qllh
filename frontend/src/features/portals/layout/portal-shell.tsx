@@ -122,5 +122,9 @@ export function PortalShell({
     </PortalShellContext>
   );
   // Realtime (ADR 0012): chỉ giáo viên/học viên có thông báo; Admin không có chuông.
-  return portal === "admin" ? shell : <RealtimeProvider>{shell}</RealtimeProvider>;
+  return portal === "admin" ? (
+    shell
+  ) : (
+    <RealtimeProvider>{shell}</RealtimeProvider>
+  );
 }

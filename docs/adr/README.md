@@ -14,3 +14,4 @@
 | [0010](0010-email-policy-resend.md)             | Gửi email qua Resend, chỉ email thiết yếu (`EMAIL_POLICY`) giai đoạn đầu   |
 | [0011](0011-m05-assignments-grading.md)         | M05 (Proposed): bản đề bất biến, đối tượng giao, điểm chính thức đã trả    |
 | [0012](0012-realtime-sse-notifications.md)      | Realtime: SSE + LISTEN/NOTIFY, âm báo giọng Pinky, cài đặt theo thiết bị   |
+| [0013](0013-thay-nhat-ky-bang-nhan-xet.md)      | Thay nhật ký bằng Nhận xét · Chương trình · Tiến độ; Điểm danh nhập trực tiếp |

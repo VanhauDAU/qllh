@@ -36,13 +36,31 @@ async function signIn(page: Page) {
   ).toHaveCount(0);
 }
 async function audit(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        )
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   const report = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   expect(
     report.violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) })),
+      .map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map((n) => ({
+          target: n.target,
+          html: n.html,
+          reason: n.failureSummary,
+        })),
+      })),
   ).toEqual([]);
   expect(
     await page.evaluate(
@@ -116,6 +134,12 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
     await expect(
       page.getByRole("heading", { name: label, exact: true }),
     ).toBeVisible();
+    // Buổi đang học mở hộp nhắc điểm danh; đóng trước khi đo trang phía sau.
+    const lessonAlert = page.getByRole("dialog", {
+      name: /đang bắt đầu|即将开始/i,
+    });
+    if (await lessonAlert.isVisible())
+      await lessonAlert.getByRole("button", { name: /Đóng|关闭/ }).click();
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-tasks.png`,

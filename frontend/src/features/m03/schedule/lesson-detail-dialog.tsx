@@ -36,6 +36,7 @@ import {
   type TeacherLesson,
 } from "./schedule-parts";
 import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
+import { attendanceHref } from "@/features/m03/attendance/links";
 import { LessonNoteSection } from "./lesson-note";
 import { CATEGORY_STYLE, lessonCategory } from "./schedule-week";
 
@@ -153,15 +154,23 @@ export function LessonDetailDialog({
     },
   ];
 
+  // Nút chính (tô màu) là việc nên làm tiếp theo: vào phòng học, điểm danh,
+  // rồi tới thao tác đầu tiên của buổi; các nút còn lại là viền.
+  const primary = roomOpen
+    ? "room"
+    : attendanceOpen
+      ? "attendance"
+      : (main[0] ?? null);
+
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         closeLabel={t("modalClose")}
-        className="max-h-[90dvh] gap-0 overflow-y-auto p-0 sm:max-w-lg"
+        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl lg:max-w-4xl"
       >
         <DialogHeader
           className={cn(
-            "gap-2 border-b border-l-4 px-5 py-4",
+            "shrink-0 gap-1.5 border-b border-l-4 px-5 py-4 lg:px-6",
             CATEGORY_STYLE[
               lessonCategory({
                 cancelled: lesson.status === "CANCELLED",
@@ -188,14 +197,14 @@ export function LessonDetailDialog({
           </div>
           <DialogTitle
             className={cn(
-              "text-lg",
+              "pr-8 text-lg leading-snug",
               lesson.status === "CANCELLED" && "line-through",
             )}
           >
             {lesson.title || lesson.code}
           </DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{lesson.code}</span>
+            <span className="font-mono text-xs">{lesson.code}</span>
             <LessonStatusBadge status={lesson.status} />
             <LessonKindBadge kind={lesson.kind} />
             {live ? (
@@ -206,114 +215,122 @@ export function LessonDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 px-5 py-4">
-          <ul className="grid gap-2.5 text-sm">
-            {facts.map((fact, index) => (
-              <li key={index} className="flex items-start gap-3">
-                <fact.icon
-                  aria-hidden
-                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                />
-                <div className="min-w-0">{fact.value}</div>
-              </li>
-            ))}
-          </ul>
-          {lesson.cancelReason ? (
-            <p className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              <XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
-              <span>
-                {t("m03ScheduleCancelledBecause", {
-                  reason: lesson.cancelReason,
-                })}
-              </span>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="grid gap-5 px-5 py-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-6 lg:px-6 lg:py-5">
+            {/* Cột trái: buổi diễn ra khi nào, ở đâu và làm gì với nó. */}
+            <div className="grid content-start gap-4">
+              <ul className="grid gap-3 rounded-lg border bg-muted/30 p-3.5 text-sm">
+                {facts.map((fact, index) => (
+                  <li key={index} className="flex items-start gap-3">
+                    <fact.icon
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                    />
+                    <div className="min-w-0">{fact.value}</div>
+                  </li>
+                ))}
+              </ul>
+              {lesson.cancelReason ? (
+                <p className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  <XCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+                  <span>
+                    {t("m03ScheduleCancelledBecause", {
+                      reason: lesson.cancelReason,
+                    })}
+                  </span>
+                </p>
+              ) : null}
+              {lesson.plan ? (
+                <section className="grid gap-1">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
+                    <FileText aria-hidden className="size-3.5" />
+                    {t("m03SchedulePlan")}
+                  </h3>
+                  <p className="text-sm whitespace-pre-wrap">{lesson.plan}</p>
+                </section>
+              ) : null}
+              <div className="grid gap-2">
+                <div className="grid grid-cols-2 gap-2">
+                  {roomOpen ? (
+                    <a
+                      href={lesson.meetingUrl!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={cn(buttonVariants(), "col-span-2")}
+                    >
+                      <Video aria-hidden />
+                      {t("m03ScheduleOpenRoom")}
+                    </a>
+                  ) : null}
+                  {attendanceOpen ? (
+                    <Link
+                      href={attendanceHref(lesson.classId, lesson.id)}
+                      className={buttonVariants({
+                        variant:
+                          primary === "attendance" ? "default" : "outline",
+                      })}
+                    >
+                      <ClipboardCheck aria-hidden />
+                      {t("m03ScheduleTakeAttendance")}
+                    </Link>
+                  ) : null}
+                  {main.map((action) => (
+                    <Button
+                      key={action}
+                      variant={primary === action ? "default" : "outline"}
+                      onClick={() => onAction(action)}
+                    >
+                      {label(action, lesson, now)}
+                    </Button>
+                  ))}
+                  <Link
+                    href={`/giaovien/nhat-ky?lessonId=${encodeURIComponent(lesson.id)}`}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <NotebookPen aria-hidden />
+                    {t("navJournal")}
+                  </Link>
+                </div>
+                {attendanceLesson && !attendanceOpen ? (
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <ClipboardCheck aria-hidden className="size-3.5" />
+                    {t("m03ScheduleAttendanceNotYet")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Cột phải: phần giáo viên chuẩn bị cho buổi. */}
+            <div className="grid content-start gap-5 border-t pt-4 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+              <LessonNoteSection lessonId={lesson.id} editable={editable} />
+              <LessonDocumentsSection
+                lessonId={lesson.id}
+                lessonCode={lesson.code}
+                editable={editable && lesson.status !== "CANCELLED"}
+              />
+            </div>
+          </div>
+        </div>
+
+        {danger.length ? (
+          <DialogFooter className="m-0 shrink-0 flex-col items-stretch gap-2 border-t bg-muted/30 px-5 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-6">
+            <p className="text-xs text-muted-foreground sm:max-w-md">
+              {danger.includes("cancel")
+                ? t("m03ScheduleCancelExplain")
+                : t("m03ScheduleDeleteExplain")}
             </p>
-          ) : null}
-          {lesson.plan ? (
-            <section className="grid gap-1">
-              <h3 className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase">
-                <FileText aria-hidden className="size-3.5" />
-                {t("m03SchedulePlan")}
-              </h3>
-              <p className="text-sm whitespace-pre-wrap">{lesson.plan}</p>
-            </section>
-          ) : null}
-          <LessonNoteSection lessonId={lesson.id} editable={editable} />
-          <LessonDocumentsSection
-            lessonId={lesson.id}
-            lessonCode={lesson.code}
-            editable={editable && lesson.status !== "CANCELLED"}
-          />
-          <Link
-            href={`/giaovien/nhat-ky?lessonId=${encodeURIComponent(lesson.id)}`}
-            className={buttonVariants({ variant: "outline" })}
-          >
-            <NotebookPen aria-hidden />
-            {t("navJournal")}
-          </Link>
-          {roomOpen || attendanceOpen || main.length ? (
-            <div className="flex flex-wrap gap-2">
-              {roomOpen ? (
-                <a
-                  href={lesson.meetingUrl!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants()}
-                >
-                  <Video aria-hidden />
-                  {t("m03ScheduleOpenRoom")}
-                </a>
-              ) : null}
-              {attendanceOpen ? (
-                <Link
-                  href={`/giaovien/diem-danh/${lesson.id}`}
-                  className={buttonVariants({
-                    variant: roomOpen ? "outline" : "default",
-                  })}
-                >
-                  <ClipboardCheck aria-hidden />
-                  {t("m03ScheduleTakeAttendance")}
-                </Link>
-              ) : null}
-              {main.map((action) => (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {danger.map((action) => (
                 <Button
                   key={action}
-                  variant={
-                    !roomOpen && !attendanceOpen && action === main[0]
-                      ? "default"
-                      : "outline"
-                  }
+                  variant="outline"
+                  className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => onAction(action)}
                 >
                   {label(action, lesson, now)}
                 </Button>
               ))}
             </div>
-          ) : null}
-          {attendanceLesson && !attendanceOpen ? (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ClipboardCheck aria-hidden className="size-3.5" />
-              {t("m03ScheduleAttendanceNotYet")}
-            </p>
-          ) : null}
-        </div>
-
-        {danger.length ? (
-          <DialogFooter className="m-0 flex-col items-stretch gap-2 border-t bg-muted/30 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground sm:max-w-64">
-              {danger.includes("cancel")
-                ? t("m03ScheduleCancelExplain")
-                : t("m03ScheduleDeleteExplain")}
-            </p>
-            {danger.map((action) => (
-              <Button
-                key={action}
-                variant="outline"
-                className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => onAction(action)}
-              >
-                {label(action, lesson, now)}
-              </Button>
-            ))}
           </DialogFooter>
         ) : null}
       </DialogContent>
