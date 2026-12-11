@@ -21,11 +21,18 @@ RUN pnpm db:generate
 USER node
 CMD ["pnpm", "--filter", "@qllh/web", "dev"]
 
-FROM dependencies AS build
+# Mã nguồn + Prisma client: đủ cho worker/migrate (chạy TypeScript bằng tsx).
+FROM dependencies AS source
 COPY . .
-RUN pnpm build
+RUN pnpm db:generate
 
-FROM build AS tools
+# Chỉ build Next.js; typecheck các gói khác đã chạy trong CI.
+FROM source AS build
+RUN pnpm --filter @qllh/web build
+
+# worker/migrate không chứa bản build Next.js: mỗi lần deploy chỉ đổi lớp mã
+# nguồn vài chục MB thay vì thêm ~500 MB.
+FROM source AS tools
 USER node
 CMD ["pnpm", "db:migrate"]
 
@@ -40,7 +47,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=15s --timeout=5s CMD node -e "fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "frontend/server.js"]
 
-FROM build AS worker
+FROM source AS worker
 ENV NODE_ENV=production
 USER node
 EXPOSE 3001
