@@ -36,15 +36,15 @@ E2E hiện có kiểm giao diện Việt/Anh/Trung giản thể, Sáng/Tối/The
 
 Nhánh tạo từ `origin/dev` tại `7b069c0`, sau đó gộp `origin/dev` tại `41c3644`. Bảng dưới là kết quả **trên nhánh này**, không thay kết luận cổng production. Các ca E2E chạy trên web 3100, PostgreSQL và RustFS local; 10/16 PASS ở lượt đầu, sáu ca còn lại PASS khi chạy lại riêng desktop/mobile sau khi sửa test theo UI hiện tại và tương phản màu. Chưa có một lượt 16/16 duy nhất sau các sửa cuối.
 
-| Cổng                    | Kết quả           | Bằng chứng                                                                                                                 |
-| ----------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm lint`             | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
-| `pnpm typecheck`        | PASS              | 7 package                                                                                                                  |
-| `pnpm format:check`     | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                    |
-| `pnpm test`             | PASS              | 313/313                                                                                                                    |
-| `pnpm build`            | PASS              | Build production sau sửa giao diện                                                                                         |
-| `pnpm test:integration` | PASS              | 240/240, 29 file sau khi gộp `origin/dev`                                                                                  |
-| E2E M04                 | PASS theo từng ca | 10/16 lượt đầu; sáu ca desktop/mobile của Kho và Tài liệu buổi chạy lại 6/6. Ảnh `tests/e2e/screenshots/m04-acceptance-*`. |
+| Cổng                    | Kết quả           | Bằng chứng                                                                                                                                                         |
+| ----------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm lint`             | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                                                            |
+| `pnpm typecheck`        | PASS              | 7 package                                                                                                                                                          |
+| `pnpm format:check`     | PASS              | Chạy trên nhánh trước cập nhật tài liệu                                                                                                                            |
+| `pnpm test`             | PASS              | 313/313                                                                                                                                                            |
+| `pnpm build`            | PASS              | Build production sau sửa giao diện                                                                                                                                 |
+| `pnpm test:integration` | PASS              | 240/240, 29 file sau khi gộp `origin/dev`                                                                                                                          |
+| E2E M04                 | PASS theo từng ca | Sau merge `origin/dev`: 13/16 lượt đầy đủ; ba ca desktop lỗi tương phản màu đã sửa và chạy lại 3/3. Mobile 8/8 PASS. Ảnh `tests/e2e/screenshots/m04-acceptance-*`. |
 
 | Mã                 | Trạng thái | File test / lý do chưa PASS toàn bộ                                                                                                                                                          |
 | ------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
