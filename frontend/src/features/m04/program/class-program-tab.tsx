@@ -335,6 +335,7 @@ function SyllabusForm({
             placeholder={t("m04ProgramSyllabusPlaceholder")}
             className="max-h-[60vh]"
             onChange={(event) => autosave.update(event.target.value)}
+            onBlur={autosave.onBlur}
           />
           {value.length >= L.syllabusMax * 0.8 ? (
             <span className="justify-self-end text-xs text-amber-700 tabular-nums dark:text-amber-300">
