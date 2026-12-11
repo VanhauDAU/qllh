@@ -78,6 +78,11 @@ export async function createUpload(
   const name = sanitizeFileName(input.name);
   const check = checkExtension(name, purpose);
   if (!check.ok) throw m04Error(check.code);
+  if (
+    input.declaredMime.split(";", 1)[0]!.trim().toLowerCase() !==
+    check.mime.split(";", 1)[0]!.toLowerCase()
+  )
+    throw m04Error("TYPE_MISMATCH", { reason: "DECLARED_MIME" });
   const bytes = BigInt(input.bytes);
 
   const reserved = await teacherTransaction(
