@@ -117,13 +117,19 @@ function useNow() {
  * học (`?lessonId=`, dùng chung với huy hiệu ở tab Lịch học) chọn phạm vi;
  * mục "Tất cả" gợi ý buổi sắp tới và buổi vừa học. Không có thư mục, ghi chú
  * nội bộ hay lịch sử phiên bản.
+ *
+ * `fixedScope` (tab Chương trình): phạm vi do nơi nhúng chọn — "" là mọi tài
+ * liệu của lớp, còn lại là id buổi. Khi đó không có menu buổi, tiêu đề và gợi ý
+ * (tab Chương trình đã có cột buổi riêng).
  */
 export function MemberDocumentsList({
   membershipId,
   showClassFilter,
+  fixedScope,
 }: {
   membershipId?: string;
   showClassFilter: boolean;
+  fixedScope?: string;
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -147,7 +153,8 @@ export function MemberDocumentsList({
   useLiveRefresh(["documents"], () => list.refetch());
   const [open, setOpen] = useState<MemberDocument | null>(null);
   const [layout, setLayout] = useStoredLayout("qllh-student-docs-layout");
-  const selected = searchParams.get("lessonId") ?? "";
+  const embedded = fixedScope !== undefined;
+  const selected = fixedScope ?? searchParams.get("lessonId") ?? "";
   const data = list.data;
 
   const select = (value: string) => {
@@ -422,20 +429,20 @@ export function MemberDocumentsList({
       </a>
     ) : null;
 
-  // Cột của dạng Danh sách (từ md): Tên · Loại · (Buổi học) · Ngày chia sẻ ·
+  // Cột của dạng Danh sách (khung từ @2xl): Tên · Loại · (Buổi học) · Ngày chia sẻ ·
   // Dung lượng · Xem. Cột Buổi học chỉ có ở mục "Tất cả" (ở mục một buổi thì
   // đã biết buổi). Điện thoại xếp dọc trong ô Tên.
   const withWhere = !selected;
   const cols = withWhere
-    ? "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem] lg:grid-cols-[minmax(12rem,2fr)_7rem_minmax(0,1fr)_6.5rem_4.5rem_4.5rem]"
-    : "md:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem]";
+    ? "@2xl:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem] @3xl:grid-cols-[minmax(12rem,2fr)_7rem_minmax(0,1fr)_6.5rem_4.5rem_4.5rem]"
+    : "@2xl:grid-cols-[minmax(10rem,1fr)_7rem_6.5rem_4.5rem_4.5rem]";
   const listHeader = (
-    <div className="hidden items-center gap-1 border-b bg-muted/40 pr-2 text-xs font-medium text-muted-foreground md:flex">
+    <div className="hidden items-center gap-1 border-b bg-muted/40 pr-2 text-xs font-medium text-muted-foreground @2xl:flex">
       <div className={cn("grid min-w-0 flex-1 gap-3 py-2 pl-4", cols)}>
         <span>{t("m04LibraryColumnName")}</span>
         <span>{t("m04StudentDocsColumnType")}</span>
         {withWhere ? (
-          <span className="hidden lg:block">
+          <span className="hidden @3xl:block">
             {t("m04StudentDocsColumnLesson")}
           </span>
         ) : null}
@@ -494,7 +501,7 @@ export function MemberDocumentsList({
                   </span>
                 ) : null}
               </span>
-              <span className="truncate text-xs text-muted-foreground md:hidden">
+              <span className="truncate text-xs text-muted-foreground @2xl:hidden">
                 {mobileMeta}
               </span>
               {item.description ? (
@@ -511,12 +518,12 @@ export function MemberDocumentsList({
               ) : null}
             </span>
           </span>
-          <span className="hidden truncate text-sm md:block">
+          <span className="hidden truncate text-sm @2xl:block">
             {kindLabel(item)}
           </span>
           {withWhere ? (
             <span
-              className="hidden truncate text-sm text-muted-foreground lg:block"
+              className="hidden truncate text-sm text-muted-foreground @3xl:block"
               title={where ?? undefined}
             >
               {where}
@@ -525,19 +532,19 @@ export function MemberDocumentsList({
               ) : null}
             </span>
           ) : null}
-          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+          <span className="hidden text-sm text-muted-foreground tabular-nums @2xl:block">
             {formatDate(item.sharedAt, locale)}
           </span>
-          <span className="hidden text-sm text-muted-foreground tabular-nums md:block">
+          <span className="hidden text-sm text-muted-foreground tabular-nums @2xl:block">
             {sizeOf(item) ?? "—"}
           </span>
-          <span className="hidden w-fit items-center gap-1 justify-self-end rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground md:inline-flex">
+          <span className="hidden w-fit items-center gap-1 justify-self-end rounded-md px-2 py-1 text-sm text-muted-foreground group-hover/row:bg-muted group-hover/row:text-foreground @2xl:inline-flex">
             {external ? (
               <ExternalLink aria-hidden className="size-4" />
             ) : (
               <Eye aria-hidden className="size-4" />
             )}
-            <span className="sr-only xl:not-sr-only">
+            <span className="sr-only @3xl:not-sr-only">
               {external ? t("m04StudentDocsOpen") : t("m04StudentDocsView")}
             </span>
           </span>
@@ -642,7 +649,7 @@ export function MemberDocumentsList({
     </button>
   );
   const suggestions =
-    !selected && !query
+    !selected && !query && !embedded
       ? [
           upcoming
             ? suggestion(
@@ -662,7 +669,7 @@ export function MemberDocumentsList({
       : [];
 
   // ---- Tiêu đề vùng nội dung ---------------------------------------------
-  const heading = current ? (
+  const heading = embedded ? null : current ? (
     <div className="grid gap-0.5">
       <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
         {lessonName(current.lesson)}
@@ -753,6 +760,12 @@ export function MemberDocumentsList({
         <Skeleton className="h-40 rounded-xl" />
       </div>
     );
+  else if (embedded && selected && !current && !searching)
+    content = (
+      <p className="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
+        {t("m04StudentDocsLessonEmpty")}
+      </p>
+    );
   else if (selected && !current && selected !== SHARED && !searching)
     content = (
       <MascotNotice
@@ -770,6 +783,12 @@ export function MemberDocumentsList({
           </Button>
         }
       />
+    );
+  else if (embedded && !visible.length && !searching)
+    content = (
+      <p className="rounded-lg border border-dashed px-3 py-3 text-sm text-muted-foreground">
+        {t("m04LibraryStudentEmpty")}
+      </p>
     );
   else if (!visible.length)
     content = (
@@ -797,7 +816,9 @@ export function MemberDocumentsList({
             {visible.map(card)}
           </ul>
         ) : (
-          <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
+          // Cột chia theo bề rộng khung (container query), không theo màn
+          // hình: danh sách có thể nằm trong một cột hẹp (tab Chương trình).
+          <div className="@container relative overflow-hidden rounded-xl border bg-card shadow-xs">
             {listHeader}
             <ul className="divide-y">{visible.map(row)}</ul>
           </div>
@@ -805,7 +826,8 @@ export function MemberDocumentsList({
       </div>
     );
 
-  const hasMenu = Boolean(data && (lessons.length || shared.length));
+  const hasMenu =
+    !embedded && Boolean(data && (lessons.length || shared.length));
 
   return (
     <div className="grid gap-4">
@@ -825,7 +847,13 @@ export function MemberDocumentsList({
       >
         {hasMenu ? menu : null}
         <div className="grid min-w-0 gap-4">
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Nhúng trong tab Chương trình mà phạm vi rỗng: chỉ còn dòng báo trống. */}
+          <div
+            className={cn(
+              "flex flex-wrap items-center gap-2",
+              embedded && data && !scope.length && !query && "hidden",
+            )}
+          >
             <div className="relative min-w-48 flex-1">
               <label htmlFor={ids.q} className="sr-only">
                 {t("m04LibrarySearch")}

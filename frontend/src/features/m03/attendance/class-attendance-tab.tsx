@@ -32,6 +32,7 @@ import {
 import { Popover, PopoverContent } from "@qllh/ui/components/popover";
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
+import { BlobAvatar } from "@/components/blob-avatar";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { EmptyState } from "@/features/portals/shared/data-panel";
@@ -354,7 +355,9 @@ function Grid({
     : null;
 
   return (
-    <div className="space-y-4">
+    // Vùng có tên để trình đọc màn hình (và E2E) nhận ra ma trận ở cả bảng
+    // (màn rộng) lẫn danh sách buổi (điện thoại).
+    <section aria-label={t("m03AttendanceMatrix")} className="space-y-4">
       {readOnly && (
         <p className="rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
           {t("m03GridReadOnly")}
@@ -521,12 +524,10 @@ function Grid({
                     className="sticky left-0 z-10 bg-card p-3 text-left font-normal"
                   >
                     <div className="flex items-center gap-2.5">
-                      <span
-                        aria-hidden
-                        className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-                      >
-                        {initials(row.studentName)}
-                      </span>
+                      <BlobAvatar
+                        seed={row.studentName}
+                        className="size-8 shrink-0"
+                      />
                       <div className="min-w-0">
                         <Link
                           href={`/giaovien/hoc-vien/${encodeURIComponent(row.studentId)}`}
@@ -649,7 +650,10 @@ function Grid({
                   href={attendanceHref(classId, lesson.id)}
                   className={cn(
                     "flex items-center justify-between gap-3 p-3",
-                    lesson.state !== "open" && "opacity-60",
+                    // Làm nhạt bằng màu chữ phụ (đạt tương phản 4.5:1), không
+                    // dùng opacity: opacity kéo chữ muted xuống ~2.5:1.
+                    lesson.state !== "open" &&
+                      "bg-muted/30 text-muted-foreground",
                   )}
                 >
                   <span>
@@ -761,17 +765,9 @@ function Grid({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </section>
   );
 }
-
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(-2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 
 function ColumnHeader({
   lesson,
@@ -790,7 +786,9 @@ function ColumnHeader({
       scope="col"
       className={cn(
         "min-w-16 p-2 text-center align-top",
-        today && "bg-primary/10",
+        // Nền/chữ theo cặp accent: đạt 4.5:1 cả Sáng lẫn Tối (text-primary
+        // trên bg-primary/10 chỉ ~4.3:1).
+        today && "bg-accent",
         lesson.state === "cancelled" && "opacity-60",
       )}
     >
@@ -799,7 +797,7 @@ function ColumnHeader({
           href={href}
           className={cn(
             "rounded-md px-1 text-sm font-semibold hover:text-primary hover:underline",
-            today && "text-primary",
+            today && "text-accent-foreground",
             lesson.state === "cancelled" && "line-through",
           )}
           title={lesson.title ?? undefined}

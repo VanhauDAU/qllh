@@ -513,19 +513,20 @@ export async function reviewAbsence(
       if (!["PENDING", "APPROVED", "REJECTED"].includes(row.status))
         throw m03Error("ABSENCE_WINDOW_CLOSED");
       const changing = row.status !== "PENDING";
+      if (changing && !input.reason)
+        throw m03Error("CORRECTION_REASON_REQUIRED");
+      // Đổi quyết định chỉ được trước khi lưu điểm danh (thiết kế M03 mục
+      // 8.6); sau đó phải sửa điểm danh riêng — báo "quá hạn", không phải
+      // "thiếu lý do" (người dùng đã nhập lý do).
       if (
         changing &&
-        (!input.reason ||
-          (await tx.attendance.count({
-            where: {
-              roster: {
-                lessonId: row.lessonId,
-                membershipId: row.membershipId,
-              },
-            },
-          })))
+        (await tx.attendance.count({
+          where: {
+            roster: { lessonId: row.lessonId, membershipId: row.membershipId },
+          },
+        }))
       )
-        throw m03Error("CORRECTION_REASON_REQUIRED");
+        throw m03Error("ABSENCE_WINDOW_CLOSED");
       if (input.decision === "REJECTED" && !input.rejectReason)
         throw m03Error("CORRECTION_REASON_REQUIRED");
       const now = await dbNow(tx);

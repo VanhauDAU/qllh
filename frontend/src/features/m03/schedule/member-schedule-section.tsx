@@ -60,7 +60,6 @@ export type MemberLesson = {
   mode: "ONLINE" | "IN_PERSON";
   location: string | null;
   hasMeetingLink: boolean;
-  plan: string | null;
   kind: LessonKind;
   status: LessonStatus;
   cancelReason: string | null;
@@ -193,7 +192,7 @@ export function MemberScheduleSection({ membershipId }: MemberSectionProps) {
               ) : null}
               {documentCount.get(row.id) && row.status !== "CANCELLED" ? (
                 <QueryLink
-                  href={`?tab=tai-lieu&lessonId=${encodeURIComponent(row.id)}`}
+                  href={`?tab=chuong-trinh&buoi=${encodeURIComponent(row.id)}`}
                   aria-label={t("lessonTimelineDocuments", {
                     count: documentCount.get(row.id)!,
                   })}

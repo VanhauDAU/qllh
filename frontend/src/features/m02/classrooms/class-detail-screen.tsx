@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useReplaceLegacyTab } from "@/features/portals/shared/query-link";
 import { useTranslations } from "next-intl";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -26,7 +27,7 @@ import {
 } from "@/features/m02/accounts/shared";
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ClassFeedbackTab } from "@/features/m04/feedback/class-feedback-tab";
-import { ClassDocumentsTab } from "@/features/m04/library/class-documents-tab";
+import { ClassProgramTab } from "@/features/m04/program/class-program-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -74,6 +75,8 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab") ?? undefined;
   const tab = (rawTab && LEGACY_CLASS_TABS[rawTab]) || rawTab;
+  // Q09 (ADR 0013): `?tab=tai-lieu`, `?tab=nhat-ky` → đổi luôn URL sang tab mới.
+  useReplaceLegacyTab(LEGACY_CLASS_TABS);
   const section = searchParams.get("muc") ?? undefined;
   const [confirm, setConfirm] = useState<LifecycleAction | null>(null);
   const [preview, setPreview] = useState<CompletionPreview | null>(null);
@@ -248,10 +251,10 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
           readOnly={detail.status !== "ACTIVE" && detail.status !== "COMPLETED"}
         />
       )}
-      {active === "tai-lieu" && (
-        <ClassDocumentsTab
+      {active === "chuong-trinh" && (
+        <ClassProgramTab
           classId={classId}
-          readOnly={detail.status !== "ACTIVE"}
+          readOnly={detail.status === "ARCHIVED"}
         />
       )}
       {active === "cai-dat" && (
@@ -319,6 +322,11 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
               void load();
               void loadStats();
             }
+          } else {
+            // Lỗi (thường là STALE_VERSION do lớp vừa đổi ở nơi khác): tải lại
+            // để hộp xác nhận dùng version/trạng thái mới, bấm lại là được,
+            // không phải F5.
+            void load();
           }
           return result;
         }}

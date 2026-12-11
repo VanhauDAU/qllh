@@ -40,13 +40,22 @@ export type BoardStudent = {
   recent: RecentFeedback[];
 };
 
+export type LessonPlanBrief = {
+  title: string;
+  objectives: string;
+  steps: Array<{ title: string; minutes: number }>;
+  minutes: number;
+  content: string;
+};
+
 /** `GET /api/m04/lessons/[lessonId]/feedback`. */
 export type FeedbackBoard = {
   lesson: {
     id: string;
     code: string;
     title: string | null;
-    plan: string | null;
+    /** Tóm tắt giáo án (Q07: đọc từ LessonPlan); null = chưa soạn. */
+    plan: LessonPlanBrief | null;
     classId: string;
     className: string;
     startsAt: string;

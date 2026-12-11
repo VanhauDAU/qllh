@@ -76,6 +76,10 @@ export const m03Attendance = {
     m03AttendanceAbsenceCancelled: "Đã hủy",
     m03AttendanceReconfirm: "Buổi đã đổi giờ, cần xác nhận lại với giáo viên",
     m03AttendanceReconfirmAction: "Tôi vẫn báo vắng buổi này",
+    m03AttendanceReconfirmTeacher:
+      "Buổi đã đổi giờ — chờ học viên xác nhận lại",
+    m03AttendanceReconfirmApproved:
+      "Đã duyệt · buổi vừa đổi giờ. Chỉ cần làm gì nếu muốn từ chối.",
     m03AttendanceEditAbsence: "Sửa báo vắng",
     m03AttendanceWithdrawAbsence: "Rút báo vắng",
     m03AttendanceApproveAbsence: "Duyệt báo vắng",
@@ -315,6 +319,10 @@ export const m03Attendance = {
     m03AttendanceReconfirm:
       "Lesson time changed; confirm again with your teacher",
     m03AttendanceReconfirmAction: "I will still be absent",
+    m03AttendanceReconfirmTeacher:
+      "Lesson time changed — waiting for the student to reconfirm",
+    m03AttendanceReconfirmApproved:
+      "Approved · lesson time changed. No action needed unless you want to reject.",
     m03AttendanceEditAbsence: "Edit request",
     m03AttendanceWithdrawAbsence: "Withdraw request",
     m03AttendanceApproveAbsence: "Approve absence",
@@ -547,6 +555,8 @@ export const m03Attendance = {
     m03AttendanceAbsenceCancelled: "已取消",
     m03AttendanceReconfirm: "课程时间已变更，请重新向老师确认",
     m03AttendanceReconfirmAction: "这节课我仍需请假",
+    m03AttendanceReconfirmTeacher: "课次时间已变更，等待学员重新确认",
+    m03AttendanceReconfirmApproved: "已批准 · 课次时间刚变更。如需拒绝再操作。",
     m03AttendanceEditAbsence: "修改申请",
     m03AttendanceWithdrawAbsence: "撤回请假",
     m03AttendanceApproveAbsence: "批准请假",

@@ -54,7 +54,6 @@ export const m02Classrooms = {
     m02ClassroomsTabAttendance: "Điểm danh",
     m02ClassroomsTabFeedback: "Nhận xét",
     m02ClassroomsTabProgress: "Tiến độ",
-    m02ClassroomsTabMaterials: "Tài liệu",
     m02ClassroomsTabAssignments: "Bài tập",
     m02ClassroomsTabTuition: "Học phí",
     m02ClassroomsComing: "Sắp có",
@@ -110,6 +109,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "Tải lại",
     m02ClassroomsNext: "Trang tiếp",
     m02ClassroomsSaved: "Đã lưu khóa học.",
+    m02ClassroomsPartialSaved:
+      "Một phần thay đổi đã được lưu. Phần chưa lưu vẫn còn trong form — sửa rồi bấm Lưu để thử lại.",
     m02ClassroomsViewLabel: "Kiểu hiển thị",
     m02ClassroomsViewGrid: "Dạng thẻ",
     m02ClassroomsViewList: "Dạng danh sách",
@@ -260,6 +261,8 @@ export const m02Classrooms = {
     m02ClassroomsEditSchedule: "Sửa lịch",
     m02ClassroomsEditInfo: "Sửa thông tin",
     m02ClassroomsOpenMeeting: "Mở link học",
+    m02ClassroomsInfoMore: "Thông tin lớp",
+    m02ClassroomsInfoLess: "Thu gọn",
     m02ClassroomsActivateHint:
       "Lớp chuyển sang Đang hoạt động và có thể mở tuyển sinh. Sau bước này không đổi được khóa học của lớp.",
     m02ClassroomsDeleteHint: "Xóa vĩnh viễn lớp nháp này. Không thể hoàn tác.",
@@ -423,7 +426,6 @@ export const m02Classrooms = {
     m02ClassroomsTabAttendance: "Attendance",
     m02ClassroomsTabFeedback: "Feedback",
     m02ClassroomsTabProgress: "Progress",
-    m02ClassroomsTabMaterials: "Materials",
     m02ClassroomsTabAssignments: "Assignments",
     m02ClassroomsTabTuition: "Tuition",
     m02ClassroomsComing: "Coming soon",
@@ -478,6 +480,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "Reload",
     m02ClassroomsNext: "Next page",
     m02ClassroomsSaved: "Course saved.",
+    m02ClassroomsPartialSaved:
+      "Some changes were saved. The unsaved ones are still in the form — fix them and press Save to retry.",
     m02ClassroomsViewLabel: "View",
     m02ClassroomsViewGrid: "Cards",
     m02ClassroomsViewList: "List",
@@ -630,6 +634,8 @@ export const m02Classrooms = {
     m02ClassroomsEditSchedule: "Edit schedule",
     m02ClassroomsEditInfo: "Edit details",
     m02ClassroomsOpenMeeting: "Open meeting link",
+    m02ClassroomsInfoMore: "Class info",
+    m02ClassroomsInfoLess: "Show less",
     m02ClassroomsActivateHint:
       "The class becomes active and can open admissions. After this the course can no longer be changed.",
     m02ClassroomsDeleteHint:
@@ -796,7 +802,6 @@ export const m02Classrooms = {
     m02ClassroomsTabAttendance: "考勤",
     m02ClassroomsTabFeedback: "评语",
     m02ClassroomsTabProgress: "进度",
-    m02ClassroomsTabMaterials: "资料",
     m02ClassroomsTabAssignments: "作业",
     m02ClassroomsTabTuition: "学费",
     m02ClassroomsComing: "即将推出",
@@ -850,6 +855,8 @@ export const m02Classrooms = {
     m02ClassroomsRetry: "重新加载",
     m02ClassroomsNext: "下一页",
     m02ClassroomsSaved: "课程已保存。",
+    m02ClassroomsPartialSaved:
+      "部分更改已保存。未保存的内容仍在表单中——修改后点击保存重试。",
     m02ClassroomsViewLabel: "显示方式",
     m02ClassroomsViewGrid: "卡片",
     m02ClassroomsViewList: "列表",
@@ -991,6 +998,8 @@ export const m02Classrooms = {
     m02ClassroomsEditSchedule: "修改课表",
     m02ClassroomsEditInfo: "修改信息",
     m02ClassroomsOpenMeeting: "打开上课链接",
+    m02ClassroomsInfoMore: "班级信息",
+    m02ClassroomsInfoLess: "收起",
     m02ClassroomsActivateHint:
       "班级将变为进行中并可开放招生。之后无法再更换课程。",
     m02ClassroomsDeleteHint: "永久删除此草稿班级，无法撤销。",

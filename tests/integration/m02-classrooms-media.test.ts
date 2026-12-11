@@ -203,6 +203,9 @@ describe("M02 classrooms image", () => {
       workspaceId: teacher.workspaceId,
       classId,
     });
+    const versionBefore = (
+      await owner.classroom.findUniqueOrThrow({ where: { id: classId } })
+    ).version;
     await processClassImageAsset(reserved.id, {
       ownerUserId: teacher.userId,
       ownerRole: "TEACHER",
@@ -211,6 +214,12 @@ describe("M02 classrooms image", () => {
       ownerUserId: teacher.userId,
       ownerRole: "TEACHER",
     });
+    // Gắn ảnh bất đồng bộ không làm thao tác đang mở của giáo viên bị
+    // STALE_VERSION (audit BUG-03).
+    expect(
+      (await owner.classroom.findUniqueOrThrow({ where: { id: classId } }))
+        .version,
+    ).toBe(versionBefore);
     const asset = await owner.mediaAsset.findUniqueOrThrow({
       where: { id: reserved.id },
     });

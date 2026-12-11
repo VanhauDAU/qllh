@@ -14,6 +14,7 @@ import { m03Shared } from "./m03-shared";
 import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
 import { m04Feedback } from "./m04-feedback";
+import { m04Program } from "./m04-program";
 import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
@@ -2480,6 +2481,7 @@ function compose<L extends Locale>(locale: L) {
     ...m04Storage[locale],
     ...m04Library[locale],
     ...m04Feedback[locale],
+    ...m04Program[locale],
     ...teacherHome[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
@@ -2508,6 +2510,7 @@ export const messageParts = {
   m04Storage,
   m04Library,
   m04Feedback,
+  m04Program,
   teacherHome,
   centerSettings,
   studentPortal,

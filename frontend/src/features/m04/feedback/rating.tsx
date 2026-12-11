@@ -1,5 +1,4 @@
 "use client";
-import { PartyPopper, Smile, Sprout, ThumbsUp } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   feedbackRatings,
@@ -8,12 +7,14 @@ import {
 } from "@qllh/domain/client";
 import type { MessageKey } from "@qllh/i18n";
 import { cn } from "@qllh/ui/lib/utils";
+import { RATING_FACE } from "./rating-faces";
 
 /** Màu và biểu tượng của 4 mức (Q02) — một nguồn cho mọi màn hình nhận xét. */
 export const RATING_STYLE: Record<
   FeedbackRating,
   {
-    icon: typeof Smile;
+    /** Khuôn mặt nhiều màu (rating-faces.tsx). */
+    icon: (props: { className?: string }) => React.ReactElement;
     label: MessageKey;
     /** Viền + nền nhạt + chữ khi được chọn. */
     chosen: string;
@@ -22,27 +23,27 @@ export const RATING_STYLE: Record<
   }
 > = {
   NEEDS_EFFORT: {
-    icon: Sprout,
+    icon: RATING_FACE.NEEDS_EFFORT,
     label: "m04FbRating_NEEDS_EFFORT",
     chosen:
       "border-orange-500/70 bg-orange-500/10 text-orange-800 dark:text-orange-300",
     solid: "bg-orange-500",
   },
   OK: {
-    icon: Smile,
+    icon: RATING_FACE.OK,
     label: "m04FbRating_OK",
     chosen: "border-sky-500/70 bg-sky-500/10 text-sky-800 dark:text-sky-300",
     solid: "bg-sky-500",
   },
   GREAT: {
-    icon: ThumbsUp,
+    icon: RATING_FACE.GREAT,
     label: "m04FbRating_GREAT",
     chosen:
       "border-emerald-500/70 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
     solid: "bg-emerald-500",
   },
   EXCELLENT: {
-    icon: PartyPopper,
+    icon: RATING_FACE.EXCELLENT,
     label: "m04FbRating_EXCELLENT",
     chosen:
       "border-violet-500/70 bg-violet-500/10 text-violet-800 dark:text-violet-300",
@@ -67,11 +68,14 @@ export function RatingBadge({
         className,
       )}
     >
-      <style.icon aria-hidden className="size-3.5" />
+      <style.icon className="size-4" />
       {t(style.label)}
     </span>
   );
 }
+
+/** Góc bung của các tia khi chọn một mức (hoạt họa ở rating-motion.css). */
+const SPARKS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /**
  * Bốn mức dạng nút lớn (dễ chạm trên điện thoại): 2 cột trên màn hẹp, 4 cột
@@ -93,6 +97,7 @@ export function RatingPicker({
     <div
       role="radiogroup"
       aria-label={label}
+      data-has-value={value !== null}
       className="grid grid-cols-2 gap-2 sm:grid-cols-4"
     >
       {feedbackRatings.map((rating) => {
@@ -105,16 +110,35 @@ export function RatingPicker({
             role="radio"
             aria-checked={chosen}
             disabled={disabled}
+            data-rating={rating}
+            data-chosen={chosen}
             onClick={() => onChange(chosen ? null : rating)}
             className={cn(
-              "flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-medium transition-colors sm:min-h-16 sm:flex-col sm:gap-1",
+              "fb-rate flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-medium sm:min-h-24 sm:flex-col sm:gap-1.5",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
               chosen
                 ? style.chosen
                 : "border-transparent bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <style.icon aria-hidden className="size-5" />
+            <span aria-hidden className="fb-rate-icon">
+              <style.icon className="size-8 sm:size-10" />
+              {/* Tia bung ra mỗi lần chọn (gắn lại khi chọn lại). */}
+              {chosen
+                ? SPARKS.map((angle, i) => (
+                    <span
+                      key={angle}
+                      className="fb-rate-spark"
+                      style={
+                        {
+                          "--a": `${angle}deg`,
+                          "--d": `${i % 2 ? 18 : 26}px`,
+                        } as React.CSSProperties
+                      }
+                    />
+                  ))
+                : null}
+            </span>
             {t(style.label)}
           </button>
         );

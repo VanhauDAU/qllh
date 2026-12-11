@@ -19,7 +19,6 @@ import {
   NativeSelectOption,
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
-import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { FormField, UrlInput } from "@/features/m02/classrooms/form-fields";
 import { normalizeUrl, urlError } from "@/features/m02/classrooms/form-logic";
@@ -96,7 +95,6 @@ export function LessonDialog({
   const [startLocal, setStartLocal] = useState("19:00");
   const [duration, setDuration] = useState("90");
   const [title, setTitle] = useState("");
-  const [plan, setPlan] = useState("");
   const [lessonMode, setLessonMode] = useState<"ONLINE" | "IN_PERSON">(
     "ONLINE",
   );
@@ -128,14 +126,12 @@ export function LessonDialog({
         ),
       );
       setTitle(editing.title ?? "");
-      setPlan(editing.plan ?? "");
       setLessonMode(editing.mode);
       setMeetingUrl(editing.meetingUrl ?? "");
       setLocation(editing.location ?? "");
     } else {
       setLocalDate("");
       setTitle("");
-      setPlan("");
       if (mode.type === "create" && mode.makeupFor) {
         setStartLocal(mode.makeupFor.localOrigin.startLocal);
         setDuration(
@@ -171,7 +167,6 @@ export function LessonDialog({
         ? { durationMin: Number(duration) }
         : {}),
       ...(title !== (lesson.title ?? "") ? { title } : {}),
-      ...(plan !== (lesson.plan ?? "") ? { plan } : {}),
       ...(lessonMode !== lesson.mode ? { mode: lessonMode } : {}),
       // Chỉ gửi trường đã đổi: gửi lại link cũ cũng bị tính là "đổi link".
       ...(lessonMode === "ONLINE" && nextUrl !== (lesson.meetingUrl ?? "")
@@ -221,7 +216,6 @@ export function LessonDialog({
         startLocal,
         durationMin: Number(duration),
         title: title || undefined,
-        plan: plan || undefined,
         pastReason: reason.trim() || undefined,
       };
       const result = await apiRequest(`/api/m03/classes/${classId}/lessons`, {
@@ -329,20 +323,7 @@ export function LessonDialog({
               setImpact(null);
             }}
           />
-          <div className="grid gap-1.5">
-            <label htmlFor={`${reasonId}-plan`} className="text-sm font-medium">
-              {t("m03SchedulePlan")}
-            </label>
-            <Textarea
-              id={`${reasonId}-plan`}
-              maxLength={2000}
-              value={plan}
-              onChange={(event) => {
-                setPlan(event.target.value);
-                setImpact(null);
-              }}
-            />
-          </div>
+          {/* Q07: giáo án soạn ở tab Chương trình của lớp, không ở đây. */}
           {editing ? (
             <LessonPlaceFields
               mode={lessonMode}
@@ -374,7 +355,6 @@ export function LessonDialog({
                         editing.localOrigin.endLocal,
                       ) ||
                     title !== (editing.title ?? "") ||
-                    plan !== (editing.plan ?? "") ||
                     lessonMode !== editing.mode ||
                     nextUrl !== (editing.meetingUrl ?? "") ||
                     location.trim() !== (editing.location ?? "")

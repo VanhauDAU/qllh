@@ -113,6 +113,14 @@ const FIELD_SECTION: Record<string, SettingsSectionId> = {
 };
 
 /**
+ * Bản nháp chưa lưu xong, giữ qua lần remount (tab remount theo version sau
+ * khi tải lại). Lưu gồm nhiều lệnh tuần tự (đổi khóa, thông tin, sĩ số, ghi
+ * chú); một lệnh lỗi giữa chừng thì phần trước đã lưu, phần sau phải còn
+ * nguyên trong form để sửa và thử lại (audit BUG-07).
+ */
+const keptDrafts = new Map<string, Draft>();
+
+/**
  * Cài đặt lớp chia mục (mục lục bên trái) với một thanh "Lưu thay đổi" chung,
  * thay cho nhiều nút Lưu rải rác. Remount theo version sau mỗi lần lưu.
  */
@@ -133,7 +141,13 @@ export function SettingsTab({
     SECTIONS.find((item) => item.id === section)?.id ?? "thong-tin";
   const errorText = useErrorText();
   const initial = useMemo(() => fromDetail(detail), [detail]);
-  const [draft, setDraft] = useState<Draft>(initial);
+  const [draft, setDraft] = useState<Draft>(() => {
+    // Lần lưu trước lỗi giữa chừng: khôi phục phần đang nhập. So với `initial`
+    // mới, phần đã lưu không còn là thay đổi; chỉ phần chưa lưu được gửi lại.
+    const kept = keptDrafts.get(detail.id);
+    keptDrafts.delete(detail.id);
+    return kept ?? initial;
+  });
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -184,7 +198,9 @@ export function SettingsTab({
       return;
     }
     setSaving(true);
+    keptDrafts.delete(detail.id);
     let version = detail.version;
+    let committed = false;
     const step = async (
       run: boolean,
       path: string,
@@ -197,9 +213,16 @@ export function SettingsTab({
         body,
       });
       if (!result.ok) {
-        toast.error(errorText(result.code));
+        // Không báo "đã lưu" khi chỉ một phần thành công.
+        toast.error(
+          errorText(result.code),
+          committed
+            ? { description: t("m02ClassroomsPartialSaved") }
+            : undefined,
+        );
         return false;
       }
+      committed = true;
       if (typeof result.data?.version === "number")
         version = result.data.version;
       return true;
@@ -235,6 +258,9 @@ export function SettingsTab({
       }));
     setSaving(false);
     if (ok) toast.success(t("m02ClassroomsSaved"));
+    // Lỗi: giữ form để thử lại. Tải lại (để lấy version mới / dữ liệu người
+    // khác vừa sửa) sẽ remount tab, nên gửi bản nháp sang lần mount sau.
+    else keptDrafts.set(detail.id, draft);
     onSaved();
   }
 

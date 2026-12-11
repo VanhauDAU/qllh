@@ -379,6 +379,15 @@ export const m02Admissions = {
     m02AdmissionsMoreOptionsHintNoMessage: "Học phí riêng, vượt hàng chờ",
     m02AdmissionsOutcome_ADDED: "Đã thêm vào lớp",
     m02AdmissionsOutcome_CONSENT_REQUIRED: "Cần đồng ý của người giám hộ",
+    m02AdmissionsOutcome_NOT_PROCESSED: "Chưa xử lý",
+    m02AdmissionsRetryUnfinished:
+      "Thử lại {count, plural, other {# người}} chưa xong",
+    m02AdmissionsUnfinishedHint:
+      "Một lô gửi bị lỗi nên còn {count, plural, other {# người}} chưa được thêm. Bấm thử lại để gửi tiếp đúng những người này; người đã thêm sẽ không bị tạo trùng.",
+    m02AdmissionsPasted:
+      "Đã dán {added, plural, other {# người}}{skipped, plural, =0 {} other {, bỏ qua # email trùng}}.",
+    m02AdmissionsExistingLoadError:
+      "Chưa tải được danh sách học viên. Đây không phải danh sách rỗng — hãy thử lại trước khi tạo tài khoản mới.",
   },
   en: {
     m02AdmissionsTabApplications: "Applications",
@@ -764,6 +773,15 @@ export const m02Admissions = {
     m02AdmissionsMoreOptionsHintNoMessage: "Custom fee, waitlist bypass",
     m02AdmissionsOutcome_ADDED: "Added",
     m02AdmissionsOutcome_CONSENT_REQUIRED: "Guardian consent needed",
+    m02AdmissionsOutcome_NOT_PROCESSED: "Not processed",
+    m02AdmissionsRetryUnfinished:
+      "Retry {count, plural, one {# unfinished person} other {# unfinished people}}",
+    m02AdmissionsUnfinishedHint:
+      "A batch failed, so {count, plural, one {# person was} other {# people were}} not added. Retry to send only these people; anyone already added won't be duplicated.",
+    m02AdmissionsPasted:
+      "Pasted {added, plural, one {# person} other {# people}}{skipped, plural, =0 {} one {, skipped # duplicate email} other {, skipped # duplicate emails}}.",
+    m02AdmissionsExistingLoadError:
+      "Couldn't load the student list. This doesn't mean it's empty — try again before creating new accounts.",
   },
   "zh-CN": {
     m02AdmissionsTabApplications: "报名申请",
@@ -1117,5 +1135,13 @@ export const m02Admissions = {
     m02AdmissionsMoreOptionsHintNoMessage: "单独学费、跳过候补",
     m02AdmissionsOutcome_ADDED: "已加入",
     m02AdmissionsOutcome_CONSENT_REQUIRED: "需要监护人同意",
+    m02AdmissionsOutcome_NOT_PROCESSED: "未处理",
+    m02AdmissionsRetryUnfinished: "重试未完成的 {count} 人",
+    m02AdmissionsUnfinishedHint:
+      "有一批发送失败，还有 {count} 人未加入。点击重试只发送这些人；已加入的人不会重复创建。",
+    m02AdmissionsPasted:
+      "已粘贴 {added} 人{skipped, plural, =0 {} other {，跳过 # 个重复邮箱}}。",
+    m02AdmissionsExistingLoadError:
+      "学员列表加载失败。这并不表示列表为空——请先重试，再决定是否创建新账号。",
   },
 } as const;

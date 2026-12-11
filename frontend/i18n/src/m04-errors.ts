@@ -54,6 +54,19 @@ export const m04Errors = {
     err_FEEDBACK_INVALID: "Nội dung nhận xét không hợp lệ.",
     err_FEEDBACK_ATTENDANCE_REQUIRED:
       "Cần lưu điểm danh của buổi trước khi gửi nhận xét.",
+    err_LESSON_PLAN_INVALID: "Nội dung giáo án không hợp lệ hoặc quá dài.",
+    err_LESSON_PLAN_STALE:
+      "Giáo án vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
+    err_LESSON_PLAN_LOCKED:
+      "Buổi đã hủy hoặc lớp đã kết thúc nên chương trình chỉ xem được.",
+    err_LESSON_PLAN_SOURCE_EMPTY: "Buổi được chọn chưa có giáo án để dùng.",
+    err_PLAN_TEMPLATE_NOT_FOUND: "Không tìm thấy mẫu giáo án.",
+    err_PLAN_TEMPLATE_LIMIT:
+      "Đã đủ 30 mẫu giáo án. Hãy xóa bớt mẫu cũ trước khi lưu mẫu mới.",
+    err_PLAN_TEMPLATE_STALE:
+      "Mẫu vừa được sửa ở nơi khác. Hãy tải lại để xem bản mới nhất.",
+    err_SYLLABUS_STALE:
+      "Tổng quan lớp vừa được sửa ở nơi khác. Đã tải lại bản mới nhất.",
   },
   en: {
     err_FILE_TYPE_BLOCKED:
@@ -106,6 +119,19 @@ export const m04Errors = {
     err_FEEDBACK_INVALID: "The feedback content is invalid.",
     err_FEEDBACK_ATTENDANCE_REQUIRED:
       "Save the lesson attendance before sending feedback.",
+    err_LESSON_PLAN_INVALID: "The lesson plan is invalid or too long.",
+    err_LESSON_PLAN_STALE:
+      "The lesson plan was just changed elsewhere. The latest version has been loaded.",
+    err_LESSON_PLAN_LOCKED:
+      "The lesson was cancelled or the class has ended, so the program is read-only.",
+    err_LESSON_PLAN_SOURCE_EMPTY: "The selected lesson has no plan to use yet.",
+    err_PLAN_TEMPLATE_NOT_FOUND: "Lesson plan template not found.",
+    err_PLAN_TEMPLATE_LIMIT:
+      "You already have 30 templates. Delete an old one before saving a new one.",
+    err_PLAN_TEMPLATE_STALE:
+      "The template was just changed elsewhere. Reload to see the latest version.",
+    err_SYLLABUS_STALE:
+      "The class overview was just changed elsewhere. The latest version has been loaded.",
   },
   "zh-CN": {
     err_FILE_TYPE_BLOCKED:
@@ -148,5 +174,13 @@ export const m04Errors = {
     err_FEEDBACK_EMPTY: "发送前请先选择评价等级。",
     err_FEEDBACK_INVALID: "评语内容无效。",
     err_FEEDBACK_ATTENDANCE_REQUIRED: "发送评语前需要先保存本课次考勤。",
+    err_LESSON_PLAN_INVALID: "教案内容无效或过长。",
+    err_LESSON_PLAN_STALE: "教案刚在别处被修改，已加载最新版本。",
+    err_LESSON_PLAN_LOCKED: "课次已取消或班级已结束，课程计划只能查看。",
+    err_LESSON_PLAN_SOURCE_EMPTY: "所选课次还没有可用的教案。",
+    err_PLAN_TEMPLATE_NOT_FOUND: "找不到教案模板。",
+    err_PLAN_TEMPLATE_LIMIT: "模板已达 30 个上限，请先删除旧模板再保存新模板。",
+    err_PLAN_TEMPLATE_STALE: "模板刚在别处被修改，请重新加载查看最新版本。",
+    err_SYLLABUS_STALE: "班级概览刚在别处被修改，已加载最新版本。",
   },
 } as const;

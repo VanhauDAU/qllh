@@ -119,6 +119,7 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
   if (info.project.name === "mobile")
     await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
+  let alertDismissed = false;
   const baseURL = info.project.use.baseURL ?? "http://localhost:3200";
   for (const [locale, theme] of [
     ["vi", "light"],
@@ -134,21 +135,40 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
     await expect(
       page.getByRole("heading", { name: label, exact: true }),
     ).toBeVisible();
-    // Buổi đang học mở hộp nhắc điểm danh; đóng trước khi đo trang phía sau.
+    // Buổi fixture đang diễn ra nên lần đầu vào cổng, hộp nhắc điểm danh hiện
+    // (tải bất đồng bộ). Chờ nó hiện, đóng và chờ đóng hẳn trước khi đo trang
+    // phía sau; đã đóng thì trình duyệt này không hiện lại.
     const lessonAlert = page.getByRole("dialog", {
       name: /đang bắt đầu|即将开始/i,
     });
-    if (await lessonAlert.isVisible())
+    if (!alertDismissed) {
+      await expect(lessonAlert).toBeVisible({ timeout: 15_000 });
       await lessonAlert.getByRole("button", { name: /Đóng|关闭/ }).click();
+      await expect(lessonAlert).toBeHidden();
+      alertDismissed = true;
+    }
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-tasks.png`,
       fullPage: true,
     });
     await page.goto(`/giaovien/lop-hoc/${classId}?tab=diem-danh`);
-    await expect(
-      page.getByText(locale === "vi" ? "Ma trận chuyên cần" : "考勤表"),
-    ).toBeVisible();
+    // Ma trận là vùng có tên (không phụ thuộc chữ tiêu đề hiển thị). Màn rộng:
+    // bảng có học viên dẫn tới hồ sơ; điện thoại: danh sách buổi để điểm danh.
+    const matrix = page.getByRole("region", {
+      name: locale === "vi" ? "Ma trận chuyên cần" : "考勤表",
+    });
+    await expect(matrix).toBeVisible();
+    if (info.project.name === "desktop") {
+      await expect(matrix.getByRole("table")).toBeVisible();
+      await expect(
+        matrix.locator(`a[href="/giaovien/hoc-vien/${studentId}"]`),
+      ).toBeVisible();
+    } else {
+      await expect(
+        matrix.locator(`a[href*="${lessonId}"]`).filter({ visible: true }),
+      ).not.toHaveCount(0);
+    }
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-matrix.png`,
@@ -169,8 +189,12 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       ).toBeVisible();
       await page.goto("/giaovien/diem-danh");
       await expect(page.getByRole("link", { name: "Cập nhật" })).toBeVisible();
+      // Tỉ lệ có mặt hiện bằng vòng biểu đồ có nhãn (img), không phải chữ.
       await expect(
-        page.getByText("1/1 có mặt").filter({ visible: true }).first(),
+        page
+          .getByRole("img", { name: "1/1 có mặt" })
+          .filter({ visible: true })
+          .first(),
       ).toBeVisible();
       // Tên học viên trong buổi là link tới hồ sơ; còn thay đổi chưa lưu thì
       // hỏi trước, chọn "Rời trang" thì mở đúng hồ sơ học viên đó.
@@ -183,12 +207,22 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
         "href",
         `/giaovien/hoc-vien/${studentId}`,
       );
-      await page.getByRole("radio").nth(1).click();
+      // Trang vừa chuyển hướng có thể chưa hydrate: bấm tới khi lựa chọn thật
+      // sự được ghi nhận (có thay đổi chưa lưu) rồi mới rời trang.
+      const otherMark = page.getByRole("radio").nth(1);
+      await expect(async () => {
+        await otherMark.click();
+        await expect(otherMark).toBeChecked({ timeout: 1_000 });
+      }).toPass();
       await studentLink.click();
       const leave = page.getByRole("dialog");
       await leave.getByRole("button", { name: "Tiếp tục điểm danh" }).click();
       await expect(leave).toBeHidden();
-      await expect(page).toHaveURL(new RegExp(`/diem-danh/${lessonId}$`));
+      // URL cũ /giaovien/diem-danh/<buổi> chuyển sang tab Điểm danh của lớp
+      // (ADR 0013); ở lại đúng buổi đang điểm danh.
+      await expect(page).toHaveURL(
+        new RegExp(`/lop-hoc/${classId}\\?tab=diem-danh&buoi=${lessonId}$`),
+      );
       await studentLink.click();
       await leave.getByRole("button", { name: "Rời trang" }).click();
       await expect(page).toHaveURL(
@@ -199,7 +233,9 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       ).toBeVisible();
       // Ma trận chuyên cần của lớp cũng dẫn tên học viên tới hồ sơ.
       await page.goto(`/giaovien/lop-hoc/${classId}?tab=diem-danh`);
-      await expect(page.getByText("Ma trận chuyên cần")).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: "Ma trận chuyên cần" }),
+      ).toBeVisible();
       await expect(
         page.locator(`a[href="/giaovien/hoc-vien/${studentId}"]`),
       ).not.toHaveCount(0);

@@ -238,6 +238,15 @@ export const m04ErrorCodes = [
   "FEEDBACK_EMPTY",
   "FEEDBACK_INVALID",
   "FEEDBACK_ATTENDANCE_REQUIRED",
+  // Chương trình: giáo án, mẫu, tổng quan lớp (ADR 0013)
+  "LESSON_PLAN_INVALID",
+  "LESSON_PLAN_STALE",
+  "LESSON_PLAN_LOCKED",
+  "LESSON_PLAN_SOURCE_EMPTY",
+  "PLAN_TEMPLATE_NOT_FOUND",
+  "PLAN_TEMPLATE_LIMIT",
+  "PLAN_TEMPLATE_STALE",
+  "SYLLABUS_STALE",
   // Chung
   "STALE_VERSION",
   "IDEMPOTENCY_CONFLICT",
@@ -294,6 +303,12 @@ export const M04_EVENTS = {
   /** Payload như `feedbackSent` — gửi lại bản đã sửa. */
   feedbackUpdated: "m04.feedback.updated",
   feedbackHidden: "m04.feedback.hidden",
+  // --- Chương trình (ADR 0013) — chỉ audit, không thông báo ---
+  lessonPlanCopied: "m04.lesson_plan.copied",
+  lessonPlanTemplateApplied: "m04.lesson_plan.template_applied",
+  planTemplateCreated: "m04.plan_template.created",
+  planTemplateUpdated: "m04.plan_template.updated",
+  planTemplateDeleted: "m04.plan_template.deleted",
 } as const;
 export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 

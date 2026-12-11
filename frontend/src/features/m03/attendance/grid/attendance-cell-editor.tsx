@@ -1,12 +1,10 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ExternalLink, History, PencilLine } from "lucide-react";
+import { ExternalLink, History, Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
-import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
-import { cn } from "@qllh/ui/lib/utils";
 import { MinuteField, StatusSegment, type Mark } from "../status";
 import {
   suggestedMark,
@@ -16,16 +14,13 @@ import {
 } from "./grid-logic";
 import type { CorrectionInput } from "./use-attendance-editing";
 
-const REASONS = [
-  "m03GridReasonMistake",
-  "m03GridReasonStudentReport",
-  "m03GridReasonJoinedLate",
-] as const;
-
 /**
  * Nội dung popover của một ô. Hai chế độ:
  * - nháp (ô chưa lưu): đổi trạng thái/phút muộn/ghi chú, áp dụng ngay vào nháp;
- * - sửa (ô đã lưu): bắt buộc lý do, có xác nhận "sửa lịch sử" khi quá hạn.
+ * - sửa (ô đã lưu): không hỏi lý do — gửi lý do chuẩn (chủ dự án chốt
+ *   12/12/2026, server M03 vẫn bắt buộc có lý do); xác nhận "sửa lịch sử"
+ *   khi quá hạn.
+ * Gọn: 4 trạng thái lưới 2×2, ghi chú cho học viên chỉ mở khi cần.
  */
 export function AttendanceCellEditor({
   lesson,
@@ -62,7 +57,7 @@ export function AttendanceCellEditor({
   const [note, setNote] = useState(
     (saved ? cell.studentNote : draft?.studentNote) ?? "",
   );
-  const [reason, setReason] = useState("");
+  const [noteOpen, setNoteOpen] = useState(Boolean(note));
   const [historical, setHistorical] = useState(false);
   const [needsHistorical, setNeedsHistorical] = useState(cell.historical);
   const [busy, setBusy] = useState(false);
@@ -89,7 +84,7 @@ export function AttendanceCellEditor({
       status,
       lateMinutes,
       studentNote: note,
-      reason,
+      reason: t("m03GridDefaultReason"),
       historicalAdjustment: historical,
     });
     setBusy(false);
@@ -97,10 +92,12 @@ export function AttendanceCellEditor({
     else if (result) onClose();
   }
 
+  const changed = saved && !unchanged;
+
   return (
     <div className="grid gap-3">
-      <div>
-        <p className="font-semibold">{studentName}</p>
+      <div className="min-w-0">
+        <p className="truncate font-semibold">{studentName}</p>
         <p className="text-xs text-muted-foreground">
           {lesson.code} ·{" "}
           {format.dateTime(new Date(lesson.startsAt), {
@@ -110,14 +107,9 @@ export function AttendanceCellEditor({
             hour: "2-digit",
             minute: "2-digit",
           })}
+          {saved ? ` · ${t("m03GridSavedShort")}` : ""}
         </p>
       </div>
-      {saved && (
-        <p className="flex gap-2 rounded-lg bg-muted/60 p-2 text-xs text-muted-foreground">
-          <PencilLine aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {t("m03GridCorrectHint")}
-        </p>
-      )}
       <StatusSegment
         value={status}
         onChange={(mark) => {
@@ -125,6 +117,7 @@ export function AttendanceCellEditor({
           if (!saved) onDraft({ ...entry(), status: mark });
         }}
         label={t("m03AttendanceMatrix")}
+        className="grid-cols-2"
       />
       {status === "LATE" && (
         <MinuteField
@@ -134,112 +127,86 @@ export function AttendanceCellEditor({
           onChange={setLateMinutes}
         />
       )}
-      <label className="grid gap-1 text-xs font-medium">
-        {t("m03GridStudentNote")}
-        <Textarea
-          rows={2}
-          maxLength={1000}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          className="min-h-14 text-sm"
-        />
-        <span className="font-normal text-muted-foreground">
-          {t("m03GridStudentNoteHint")}
-        </span>
-      </label>
-      {saved && (
-        <div className="grid gap-2">
-          <label className="grid gap-1 text-xs font-medium">
-            {t("m03GridReason")}
-            <Input
-              value={reason}
-              maxLength={1000}
-              onChange={(event) => setReason(event.target.value)}
-              aria-required
-            />
-          </label>
-          <div className="flex flex-wrap gap-1.5">
-            {REASONS.map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setReason(t(key))}
-                className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs transition-colors hover:bg-muted",
-                  reason === t(key) && "border-primary text-primary",
-                )}
-              >
-                {t(key)}
-              </button>
-            ))}
-          </div>
-          {needsHistorical && (
-            <label className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
-              <input
-                type="checkbox"
-                checked={historical}
-                onChange={(event) => setHistorical(event.target.checked)}
-                className="mt-0.5"
-              />
-              <History aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-              {t("m03GridHistorical")}
-            </label>
-          )}
-        </div>
+      {noteOpen ? (
+        <label className="grid gap-1 text-xs font-medium">
+          <span>
+            {t("m03GridStudentNote")}{" "}
+            <span className="font-normal text-muted-foreground">
+              · {t("m03GridStudentNoteHint")}
+            </span>
+          </span>
+          <Textarea
+            rows={2}
+            maxLength={1000}
+            value={note}
+            autoFocus={!note}
+            onChange={(event) => setNote(event.target.value)}
+            className="min-h-14 text-sm"
+          />
+        </label>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setNoteOpen(true)}
+          className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <Plus aria-hidden className="size-3.5" />
+          {t("m03GridAddNote")}
+        </button>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+      {changed && needsHistorical && (
+        <label className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+          <input
+            type="checkbox"
+            checked={historical}
+            onChange={(event) => setHistorical(event.target.checked)}
+            className="mt-0.5"
+          />
+          <History aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {t("m03GridHistorical")}
+        </label>
+      )}
+      <div className="flex items-center justify-between gap-2 border-t pt-3">
         <Link
           href={detailHref}
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-primary hover:underline"
         >
           <ExternalLink aria-hidden className="size-3.5" />
-          {t("m03GridOpenLesson")}
+          {t("m03GridOpenLessonShort")}
         </Link>
-        <div className="flex gap-2">
-          {saved ? (
-            <>
-              <Button variant="ghost" size="sm" onClick={onClose}>
-                {t("actionCancel")}
-              </Button>
+        {saved ? (
+          <Button
+            size="sm"
+            disabled={busy || unchanged || (needsHistorical && !historical)}
+            onClick={() => void submitCorrection()}
+          >
+            {t("m03GridSaveCorrection")}
+          </Button>
+        ) : (
+          <div className="flex gap-2">
+            {draft && (
               <Button
-                size="sm"
-                disabled={
-                  busy ||
-                  unchanged ||
-                  !reason.trim() ||
-                  (needsHistorical && !historical)
-                }
-                onClick={() => void submitCorrection()}
-              >
-                {t("m03GridSaveCorrection")}
-              </Button>
-            </>
-          ) : (
-            <>
-              {draft && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    onDraft(null);
-                    onClose();
-                  }}
-                >
-                  {t("m03GridClearMark")}
-                </Button>
-              )}
-              <Button
+                variant="ghost"
                 size="sm"
                 onClick={() => {
-                  onDraft(entry());
+                  onDraft(null);
                   onClose();
                 }}
               >
-                {t("m03GridApply")}
+                {t("m03GridClearMark")}
               </Button>
-            </>
-          )}
-        </div>
+            )}
+            <Button
+              size="sm"
+              onClick={() => {
+                onDraft(entry());
+                onClose();
+              }}
+            >
+              {t("m03GridApply")}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
