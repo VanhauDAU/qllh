@@ -37,7 +37,7 @@ import type { M01Actor } from "../../m01/shared";
 import type { M02Actor } from "../../m02/shared";
 import {
   m04Error,
-  signalProgramChanged,
+  signalClassChanged,
   studentReadTransaction,
   teacherTransaction,
 } from "../shared";
@@ -191,7 +191,13 @@ async function writePlan(
     content,
   );
   // Đồng bộ realtime: tab/thiết bị khác và học viên đang mở Chương trình.
-  await signalProgramChanged(tx, workspaceId, lesson.classId, actor.id);
+  await signalClassChanged(
+    tx,
+    "program_changed",
+    workspaceId,
+    lesson.classId,
+    actor.id,
+  );
   return row;
 }
 
@@ -744,7 +750,13 @@ export async function saveClassSyllabus(
           .catch(() => {
             throw m04Error("SYLLABUS_STALE", undefined, 409);
           });
-        await signalProgramChanged(tx, workspaceId, klass.id, actor.id);
+        await signalClassChanged(
+          tx,
+          "program_changed",
+          workspaceId,
+          klass.id,
+          actor.id,
+        );
         return { version: row.version, updatedAt: row.updatedAt };
       }
       const updated = await tx.classSyllabus.updateMany({
@@ -764,7 +776,13 @@ export async function saveClassSyllabus(
       const row = await tx.classSyllabus.findUniqueOrThrow({
         where: { classId: klass.id },
       });
-      await signalProgramChanged(tx, workspaceId, klass.id, actor.id);
+      await signalClassChanged(
+        tx,
+        "program_changed",
+        workspaceId,
+        klass.id,
+        actor.id,
+      );
       return { version: row.version, updatedAt: row.updatedAt };
     },
   );

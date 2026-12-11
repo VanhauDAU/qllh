@@ -36,7 +36,7 @@ jobs:
   # thẳng trên runner (đã có node_modules) thay vì dựng image development.
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -66,6 +66,15 @@ jobs:
       # Các bài integration tự gọi hàm dispatch để kiểm tra số thông báo mới.
       # Worker realtime sẽ xử lý cùng outbox ngay khi INSERT, gây race với test.
       - run: pnpm test:integration --exclude tests/integration/foundation.test.ts
+      # Deploy lỗi thì server quay về image trước nhưng giữ migration đã chạy:
+      # PR có migration mới phải để mã của nhánh đích chạy được trên schema mới.
+      - name: Rollback rehearsal (previous code on new schema)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          bash scripts/rollback-rehearsal.sh FETCH_HEAD
       - name: Start worker
         env:
           # E2E tạo link mời bằng cùng khóa; worker khởi động trước bước E2E.

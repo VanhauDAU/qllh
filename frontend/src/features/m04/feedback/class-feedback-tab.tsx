@@ -42,6 +42,7 @@ import {
   type GridMatrix,
 } from "@/features/m03/attendance/grid/grid-logic";
 import { MARK_STYLE, MARKS, type Mark } from "@/features/m03/attendance/status";
+import { AttendanceConflicts } from "@/features/m03/attendance/attendance-conflicts";
 import { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
 import { attendanceHref } from "@/features/m03/attendance/links";
 import {
@@ -154,7 +155,7 @@ function LessonFeedback({
   const reloadBoard = board.refetch;
   const reloadSummary = summary.refetch;
   const reloadMatrixCb = useCallback(() => reloadMatrix(), [reloadMatrix]);
-  const editing = useAttendanceEditing(reloadMatrixCb);
+  const editing = useAttendanceEditing(reloadMatrixCb, matrix.lessons);
   const drafts = useFeedbackDrafts(lesson.id, reloadBoard);
   const reloadAll = useCallback(
     () => Promise.all([reloadMatrix(), reloadBoard(), reloadSummary()]),
@@ -316,6 +317,13 @@ function LessonFeedback({
       ) : readOnly ? (
         <Notice>{t("m04FbReadOnly")}</Notice>
       ) : null}
+
+      <AttendanceConflicts
+        editing={editing}
+        lessons={matrix.lessons}
+        rows={matrix.rows}
+        readOnly={readOnly}
+      />
 
       {!data ? (
         <MascotLoader active />

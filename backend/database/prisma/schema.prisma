@@ -1829,6 +1829,8 @@ model AttendanceDraft {
   /// membershipId → { status, lateMinutes?, earlyLeaveMinutes?, studentNote? }
   payload        Json
   basedOnVersion Int
+  /// Tăng mỗi lần lưu nháp; client gửi `expectedDraftVersion` để không ghi đè thiết bị khác.
+  version        Int      @default(1)
   updatedById    String
   updatedAt      DateTime @updatedAt @db.Timestamptz
 

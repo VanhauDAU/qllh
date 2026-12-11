@@ -41,6 +41,7 @@ import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import type { ClassTabProps } from "../shared/coming";
 import { AttendanceCellEditor } from "./grid/attendance-cell-editor";
+import { AttendanceConflicts } from "./attendance-conflicts";
 import {
   WINDOW_SIZE,
   cellEditable,
@@ -99,7 +100,7 @@ function AttendanceTable({ classId, readOnly }: ClassTabProps) {
   );
   const { refetch } = matrix;
   const reload = useCallback(() => refetch(), [refetch]);
-  const editing = useAttendanceEditing(reload);
+  const editing = useAttendanceEditing(reload, matrix.data?.lessons);
   // Không tự tải lại khi còn dấu nháp chưa gửi lên server (tránh ghi đè).
   useLiveRefresh(["attendance", "absences"], reload, {
     enabled: !editing.hasUnsynced,
@@ -462,6 +463,13 @@ function Grid({
           </DropdownMenu>
         </div>
       </div>
+
+      <AttendanceConflicts
+        editing={editing}
+        lessons={lessons}
+        rows={rows}
+        readOnly={readOnly}
+      />
 
       {/* Số liệu gọn */}
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground">

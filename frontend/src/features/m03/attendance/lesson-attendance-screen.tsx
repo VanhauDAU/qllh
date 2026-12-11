@@ -42,23 +42,36 @@ import {
   MARKS,
   MARK_STYLE,
   MinuteField,
-  StatusBadge,
   StatusSegment,
   type Mark,
 } from "./status";
+import {
+  AttendanceConflictNotice,
+  type ConflictRow,
+} from "./attendance-conflicts";
+import {
+  changedIds,
+  draftKey,
+  keptKey,
+  mergeMarks,
+  parseMarks,
+  remoteDraft,
+  sameMark,
+  type Entry,
+  type KeptMarks,
+  type LocalDraft,
+  type Marks,
+} from "./draft-merge";
+import {
+  clearDraftBackup,
+  readDraftBackup,
+  writeDraftBackup,
+} from "@/lib/autosave/draft-backup";
 import {
   AttendancePrivateNoteDialog,
   type PrivateNote,
 } from "./attendance-private-note";
 
-type Entry = {
-  membershipId: string;
-  status: Mark;
-  lateMinutes: number | null;
-  earlyLeaveMinutes: number | null;
-  studentNote: string | null;
-  exceptionReason?: string | null;
-};
 type Roster = {
   membershipId: string;
   studentId: string;
@@ -94,8 +107,9 @@ type Payload = {
   };
   roster: Roster[];
   draft: {
-    payload: Record<string, Entry>;
+    payload: unknown;
     basedOnVersion: number;
+    version: number;
     updatedAt: string;
   } | null;
 };
@@ -118,7 +132,24 @@ const defaults = (data: Payload) =>
         exceptionReason: r.exceptionReason,
       },
     ]),
-  ) as Record<string, Entry>;
+  ) as Marks;
+/** Nháp server còn hiệu lực (dựa trên đúng phiên bản điểm danh hiện tại). */
+const validDraft = (data: Payload): Marks =>
+  data.draft?.basedOnVersion === data.lesson.attendanceVersion
+    ? parseMarks(data.draft.payload)
+    : {};
+/** Chỉ những học viên khác mặc định/bản đã lưu — đúng nội dung của nháp. */
+const changesOf = (data: Payload, entries: Marks): Marks => {
+  const official = defaults(data);
+  return Object.fromEntries(
+    changedIds(official, entries).flatMap((id) =>
+      entries[id] ? [[id, entries[id]]] : [],
+    ),
+  );
+};
+/** Ô hai nơi chấm khác nhau, chờ giáo viên chọn; `entries` đang giữ bản của mình. */
+type Conflict = { kind: "draft" | "saved"; ids: string[]; theirs: Marks };
+const MERGE_RETRIES = 3;
 const meaningful = (entry: Entry) => ({
   membershipId: entry.membershipId,
   status: entry.status,
@@ -147,14 +178,15 @@ export function LessonAttendanceScreen({
   const format = useFormatter();
   const errorText = useErrorText();
   const [data, setData] = useState<Payload | null>(null);
-  const [entries, setEntries] = useState<Record<string, Entry>>({});
-  const [base, setBase] = useState("");
+  const [entries, setEntries] = useState<Marks>({});
+  /** Nội dung lúc mở/gộp gần nhất: khác đi thì hỏi trước khi rời trang. */
+  const [base, setBase] = useState<Marks>({});
   const [error, setError] = useState<string | null>(null);
   const [draftTime, setDraftTime] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [stale, setStale] = useState<Payload | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   /** Đích đang chờ xác nhận rời trang khi còn thay đổi chưa lưu. */
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const [voidId, setVoidId] = useState<string | null>(null);
@@ -163,35 +195,241 @@ export function LessonAttendanceScreen({
   const [query, setQuery] = useState("");
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const listRef = useRef<HTMLOListElement>(null);
-  const loaded = useRef(false);
   /** Đã chọn rời trang trong hộp xác nhận: không hỏi lại bằng `beforeunload`. */
   const leaving = useRef(false);
-  const load = useCallback(
-    async (replace = true) => {
-      const r = await apiRequest<Payload>(
-        `/api/m03/lessons/${lessonId}/attendance`,
-      );
-      if (!r.ok) {
-        setError(errorText(r.code));
-        return;
-      }
-      setError(null);
-      if (!replace) {
-        setStale(r.data);
-        return;
-      }
-      setData(r.data);
-      const next = { ...defaults(r.data), ...(r.data.draft?.payload ?? {}) };
-      setEntries(next);
-      setBase(JSON.stringify(next));
-      setDraftTime(r.data.draft?.updatedAt ?? null);
-      loaded.current = true;
+  // Bản mới nhất cho các lệnh bất đồng bộ (tự lưu nháp, gộp xung đột).
+  const latest = useRef({ data, entries, conflict });
+  useEffect(() => {
+    latest.current = { data, entries, conflict };
+  });
+  /** Nháp server mà máy này đã thấy: gốc để gộp và `expectedDraftVersion`. */
+  const synced = useRef<{
+    version: number;
+    marks: Marks;
+    /** Nháp trên server dựa trên bản điểm danh cũ: phải ghi lại. */
+    outdated?: boolean;
+  }>({ version: 0, marks: {} });
+  /**
+   * Gốc so sánh lúc phát sinh xung đột đang chờ chọn. Bản sao trên máy giữ gốc
+   * này để tải lại trang vẫn hỏi, không biến thành "đã chọn bản của tôi".
+   */
+  const origin = useRef<Omit<LocalDraft, "entries"> | null>(null);
+  /** Các lệnh lưu nháp chạy lần lượt, request cũ không tới sau request mới. */
+  const queue = useRef<Promise<boolean>>(Promise.resolve(true));
+  const commit = useCallback(
+    (next: { data?: Payload; entries: Marks; conflict: Conflict | null }) => {
+      latest.current = { ...latest.current, ...next };
+      if (next.data) setData(next.data);
+      setEntries(next.entries);
+      setConflict(next.conflict);
     },
-    [lessonId, errorText],
+    [],
   );
+  const load = useCallback(async () => {
+    const r = await apiRequest<Payload>(
+      `/api/m03/lessons/${lessonId}/attendance`,
+    );
+    if (!r.ok) {
+      setError(errorText(r.code));
+      return;
+    }
+    setError(null);
+    const official = defaults(r.data);
+    const marks = validDraft(r.data);
+    synced.current = { version: r.data.draft?.version ?? 0, marks };
+    // Nháp dựa trên bản điểm danh cũ: không tự áp lên kết quả mới hơn, đưa ô
+    // khác nhau ra cho giáo viên chọn.
+    const outdated =
+      r.data.draft &&
+      r.data.draft.basedOnVersion !== r.data.lesson.attendanceVersion
+        ? parseMarks(r.data.draft.payload)
+        : {};
+    const ids = Object.keys(outdated).filter(
+      (id) => official[id] && !sameMark(official[id], outdated[id]),
+    );
+    if (ids.length) synced.current.outdated = true;
+    const server = { ...official, ...marks };
+    let next = { ...server };
+    ids.forEach((id) => {
+      next[id] = outdated[id]!;
+    });
+    let found: Conflict | null = ids.length
+      ? { kind: "saved", ids, theirs: official }
+      : null;
+    // Phần chấm chưa kịp lên server (mất mạng, tải lại trang, hoặc còn xung
+    // đột chưa chọn). Chỉ lấy học viên có trong danh sách server vừa trả về.
+    const version = r.data.lesson.attendanceVersion;
+    const onRoster = (from: Marks) =>
+      Object.fromEntries(Object.entries(from).filter(([id]) => official[id]));
+    const local = readDraftBackup<LocalDraft>(draftKey(lessonId))?.value;
+    const kept = readDraftBackup<KeptMarks>(keptKey(lessonId))?.value;
+    const late: Marks = {};
+    const keep = (id: string, entry: Entry | null | undefined) => {
+      if (entry && official[id] && !sameMark(official[id], entry))
+        late[id] = entry;
+    };
+    if (kept && kept.version < version)
+      Object.entries(kept.marks).forEach(([id, entry]) => keep(id, entry));
+    if (local && local.version !== version)
+      changedIds(local.base, local.entries).forEach((id) =>
+        keep(id, local.entries[id]),
+      );
+    origin.current = local
+      ? {
+          version: local.version,
+          draftVersion: local.draftVersion,
+          base: local.base,
+        }
+      : null;
+    if (local && local.version === version) {
+      const { merged, conflicts } = mergeMarks(
+        { ...official, ...onRoster(local.base) },
+        { ...official, ...onRoster(local.entries) },
+        server,
+      );
+      next = merged;
+      if (conflicts.length)
+        found = { kind: "draft", ids: conflicts, theirs: server };
+    }
+    const lateIds = Object.keys(late);
+    if (lateIds.length) {
+      next = { ...next, ...late };
+      found = {
+        kind: "saved",
+        ids: [...new Set([...(found?.ids ?? []), ...lateIds])],
+        theirs: server,
+      };
+    }
+    if (!found) origin.current = null;
+    if (local && changedIds(server, next).length)
+      toast.info(t("autosaveRestored"));
+    commit({ data: r.data, entries: next, conflict: found });
+    setBase(next);
+    setDraftTime(r.data.draft?.updatedAt ?? null);
+  }, [commit, lessonId, errorText, t]);
   useEffect(() => {
     void load();
   }, [load]);
+  /**
+   * Buổi vừa được lưu chính thức ở nơi khác: lấy bản mới, giữ mọi thay đổi
+   * chưa lưu của giáo viên; ô hai bên khác nhau thì để giáo viên chọn.
+   */
+  const adoptSaved = useCallback(async () => {
+    const r = await apiRequest<Payload>(
+      `/api/m03/lessons/${lessonId}/attendance`,
+    );
+    const { data: previous, entries: mine } = latest.current;
+    if (!r.ok || !previous) {
+      if (!r.ok) toast.error(errorText(r.code));
+      return;
+    }
+    const marks = validDraft(r.data);
+    const theirs = { ...defaults(r.data), ...marks };
+    // Nháp đã lên server thì người lưu chính thức đã thấy (server kiểm phiên
+    // bản nháp): chỉ phần chấm thêm sau đó mới là "chưa lưu" của máy này.
+    const { merged, conflicts } = mergeMarks(
+      { ...defaults(previous), ...synced.current.marks },
+      mine,
+      theirs,
+    );
+    if (conflicts.length)
+      origin.current ??= {
+        version: previous.lesson.attendanceVersion,
+        draftVersion: synced.current.version,
+        base: synced.current.marks,
+      };
+    synced.current = { version: r.data.draft?.version ?? 0, marks };
+    commit({
+      data: r.data,
+      entries: merged,
+      conflict: conflicts.length
+        ? { kind: "saved", ids: conflicts, theirs }
+        : null,
+    });
+    setBase(theirs);
+    toast.info(t("m03GridStale"));
+  }, [commit, errorText, lessonId, t]);
+  /** Thiết bị khác vừa lưu nháp: gộp theo từng học viên. False = cần chọn. */
+  const adoptDraft = useCallback(
+    (details: Record<string, unknown> | undefined) => {
+      const { data: current, entries: mine } = latest.current;
+      if (!current) return true;
+      const official = defaults(current);
+      const remote = remoteDraft(details, current.lesson.attendanceVersion);
+      const theirs = { ...official, ...remote.marks };
+      const { merged, conflicts } = mergeMarks(
+        { ...official, ...synced.current.marks },
+        mine,
+        theirs,
+      );
+      if (conflicts.length)
+        origin.current ??= {
+          version: current.lesson.attendanceVersion,
+          draftVersion: synced.current.version,
+          base: synced.current.marks,
+        };
+      synced.current = remote;
+      commit({
+        entries: merged,
+        conflict: conflicts.length
+          ? { kind: "draft", ids: conflicts, theirs }
+          : null,
+      });
+      return conflicts.length === 0;
+    },
+    [commit],
+  );
+  const sendDraft = useCallback(async () => {
+    for (let attempt = 0; attempt <= MERGE_RETRIES; attempt += 1) {
+      const { data: current, entries: mine, conflict } = latest.current;
+      if (!current || conflict) return false;
+      const marks = changesOf(current, mine);
+      if (
+        !synced.current.outdated &&
+        !changedIds(synced.current.marks, marks).length
+      )
+        return true;
+      const result = await apiRequest<{ version: number; updatedAt: string }>(
+        `/api/m03/lessons/${lessonId}/attendance/draft`,
+        {
+          method: "PUT",
+          body: {
+            basedOnVersion: current.lesson.attendanceVersion,
+            expectedDraftVersion: synced.current.version,
+            entries: Object.values(marks).map(meaningful),
+          },
+        },
+      );
+      if (result.ok) {
+        synced.current = { version: result.data.version, marks };
+        setDraftTime(result.data.updatedAt);
+        if (
+          !changedIds(marks, changesOf(current, latest.current.entries)).length
+        )
+          clearDraftBackup(draftKey(lessonId));
+        return true;
+      }
+      if (result.code === "ATTENDANCE_STALE") {
+        await adoptSaved();
+        return false;
+      }
+      if (result.code !== "ATTENDANCE_DRAFT_STALE") {
+        toast.error(errorText(result.code));
+        return false;
+      }
+      if (!adoptDraft(result.details)) {
+        toast.warning(t("m03ConflictToast"));
+        return false;
+      }
+      if (attempt === 0) toast.info(t("m03GridDraftMerged"));
+    }
+    return false;
+  }, [adoptDraft, adoptSaved, errorText, lessonId, t]);
+  /** Lưu nháp sau các lệnh đang chờ. True = nháp trên server đã đủ. */
+  const pushDraft = useCallback(() => {
+    queue.current = queue.current.then(sendDraft);
+    return queue.current;
+  }, [sendDraft]);
   // Chỉ vá ghi chú nội bộ trong dữ liệu đang xem — không đụng bảng đang chấm.
   const setPrivateNote = useCallback(
     (membershipId: string, note: PrivateNote) =>
@@ -212,7 +450,12 @@ export function LessonAttendanceScreen({
       ),
     [],
   );
-  const dirty = loaded.current && JSON.stringify(entries) !== base;
+  const dirty = changedIds(base, entries).length > 0;
+  /** Có ô khác bản đã lưu chính thức (kể cả nháp khôi phục từ lần trước). */
+  const unsaved = useMemo(
+    () => !!data && changedIds(defaults(data), entries).length > 0,
+    [data, entries],
+  );
   useEffect(() => {
     const before = (event: BeforeUnloadEvent) => {
       if (dirty && !leaving.current) {
@@ -263,39 +506,66 @@ export function LessonAttendanceScreen({
       };
     });
   useEffect(() => {
-    if (!dirty || !data || stale) return;
-    const timer = window.setTimeout(async () => {
-      const result = await apiRequest<{ updatedAt: string }>(
-        `/api/m03/lessons/${lessonId}/attendance/draft`,
-        {
-          method: "PUT",
-          body: {
-            basedOnVersion: data.lesson.attendanceVersion,
-            entries: Object.values(entries).map(meaningful),
-          },
-        },
-      );
-      if (result.ok) setDraftTime(result.data.updatedAt);
-    }, 1800);
+    if (!data || conflict) return;
+    if (
+      !synced.current.outdated &&
+      !changedIds(synced.current.marks, changesOf(data, entries)).length
+    )
+      return;
+    const timer = window.setTimeout(() => void pushDraft(), 1800);
     return () => window.clearTimeout(timer);
-  }, [dirty, data, entries, lessonId, stale]);
-  function acceptStale() {
-    if (!stale) return;
-    const latest = defaults(stale);
-    setData(stale);
-    setBase(JSON.stringify(latest));
-    setEntries((previous) => ({ ...latest, ...previous }));
-    setStale(null);
+  }, [conflict, data, entries, pushDraft]);
+  // Bản sao trên máy cho tới khi nháp lên server.
+  useEffect(() => {
+    if (!data) return;
+    const marks = changesOf(data, entries);
+    if (!conflict && !changedIds(synced.current.marks, marks).length) {
+      clearDraftBackup(draftKey(lessonId));
+      return;
+    }
+    const from = origin.current ?? {
+      version: data.lesson.attendanceVersion,
+      draftVersion: synced.current.version,
+      base: synced.current.marks,
+    };
+    writeDraftBackup<LocalDraft>(
+      draftKey(lessonId),
+      { ...from, entries: marks },
+      from.version,
+    );
+  }, [conflict, data, entries, lessonId]);
+  function resolveConflict(choice: "mine" | "server") {
+    if (!conflict) return;
+    origin.current = null;
+    clearDraftBackup(keptKey(lessonId));
+    const next = { ...entries };
+    if (choice === "server")
+      conflict.ids.forEach((id) => {
+        const mark = conflict.theirs[id];
+        if (mark) next[id] = mark;
+      });
+    commit({ entries: next, conflict: null });
   }
   async function save(historicalAdjustment = false) {
     if (!data) return;
     setSaving(true);
+    // Chờ lệnh lưu nháp đang gửi để không đua với lần lưu chính thức.
+    await queue.current;
+    const current = latest.current;
+    if (current.conflict || current.data !== data) {
+      setSaving(false);
+      setConfirmOpen(false);
+      return;
+    }
     const result = await apiRequest<{ attendanceVersion: number }>(
       `/api/m03/lessons/${lessonId}/attendance`,
       {
         body: {
           expectedAttendanceVersion: data.lesson.attendanceVersion,
-          entries: eligible.map((r) => meaningful(entries[r.membershipId]!)),
+          expectedDraftVersion: synced.current.version,
+          entries: eligible.map((r) =>
+            meaningful(current.entries[r.membershipId]!),
+          ),
           reason: reason.trim() || undefined,
           historicalAdjustment,
         },
@@ -303,32 +573,37 @@ export function LessonAttendanceScreen({
     );
     setSaving(false);
     if (!result.ok) {
-      if (result.code === "ATTENDANCE_STALE") void load(false);
-      else toast.error(errorText(result.code));
+      if (result.code === "ATTENDANCE_STALE") {
+        setConfirmOpen(false);
+        await adoptSaved();
+      } else if (result.code === "ATTENDANCE_DRAFT_STALE") {
+        // Thiết bị khác vừa chấm thêm mà màn này chưa thấy: gộp, để giáo viên
+        // xem lại rồi mới lưu chính thức.
+        setConfirmOpen(false);
+        toast.warning(
+          t(
+            adoptDraft(result.details)
+              ? "m03GridSaveMergedFirst"
+              : "m03ConflictToast",
+          ),
+        );
+      } else toast.error(errorText(result.code));
       return;
     }
     setConfirmOpen(false);
     setReason("");
     toast.success(t("m03AttendanceSaved"));
+    clearDraftBackup(draftKey(lessonId));
+    clearDraftBackup(keptKey(lessonId));
     await load();
   }
   async function leaveWithDraft() {
     if (!data) return;
-    const result = await apiRequest(
-      `/api/m03/lessons/${lessonId}/attendance/draft`,
-      {
-        method: "PUT",
-        body: {
-          basedOnVersion: data.lesson.attendanceVersion,
-          entries: Object.values(entries).map(meaningful),
-        },
-      },
-    );
-    if (!result.ok) {
-      toast.error(errorText(result.code));
+    if (!(await pushDraft())) {
+      setLeaveTo(null);
       return;
     }
-    setBase(JSON.stringify(entries));
+    setBase(entries);
     leaving.current = true;
     window.location.href = leaveTo ?? backHref;
   }
@@ -411,7 +686,7 @@ export function LessonAttendanceScreen({
   const total = eligible.length;
   const attended = counts.PRESENT + counts.LATE;
   const rate = total ? Math.round((attended * 100) / total) : null;
-  const canSave = !saving && !stale && total > 0 && (!recorded || dirty);
+  const canSave = !saving && !conflict && total > 0 && (!recorded || unsaved);
   const needle = query.trim().toLowerCase();
   const visible = counted.filter(
     (r) =>
@@ -544,45 +819,27 @@ export function LessonAttendanceScreen({
         </div>
       </header>
 
-      {data.draft && data.draft.basedOnVersion !== lesson.attendanceVersion && (
-        <p
-          className="rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm"
-          role="alert"
-        >
-          {t("m03AttendanceDraftStale")}
-        </p>
-      )}
-      {stale && (
-        <div
-          role="alert"
-          className="space-y-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-4 text-sm"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-medium">{t("m03AttendanceStale")}</p>
-            <Button size="sm" onClick={acceptStale}>
-              {t("m03AttendanceReload")}
-            </Button>
-          </div>
-          <ul className="space-y-1">
-            {stale.roster
-              .filter(
-                (r) =>
-                  r.attendance?.status !==
-                  data.roster.find((x) => x.membershipId === r.membershipId)
-                    ?.attendance?.status,
-              )
-              .map((r) => (
-                <li key={r.membershipId} className="flex items-center gap-2">
-                  {r.studentName}: {t("m03AttendanceDiff")}
-                  {r.attendance ? (
-                    <StatusBadge status={r.attendance.status} />
-                  ) : (
-                    t("m03AttendancePending")
-                  )}
-                </li>
-              ))}
-          </ul>
-        </div>
+      {conflict && (
+        <AttendanceConflictNotice
+          kind={conflict.kind}
+          code={lesson.code}
+          rows={conflict.ids.flatMap((id): ConflictRow[] => {
+            const row = data.roster.find((r) => r.membershipId === id);
+            const mine = entries[id];
+            const theirs = conflict.theirs[id];
+            return row && mine && theirs
+              ? [
+                  {
+                    membershipId: id,
+                    studentName: row.studentName,
+                    mine,
+                    theirs,
+                  },
+                ]
+              : [];
+          })}
+          onResolve={resolveConflict}
+        />
       )}
 
       <section className="overflow-hidden rounded-2xl border bg-card shadow-xs">
@@ -891,10 +1148,10 @@ export function LessonAttendanceScreen({
               aria-hidden
               className={cn(
                 "size-2 shrink-0 rounded-full",
-                dirty || !recorded ? "bg-amber-500" : "bg-emerald-500",
+                unsaved || !recorded ? "bg-amber-500" : "bg-emerald-500",
               )}
             />
-            {dirty
+            {unsaved
               ? t("m03AttendanceUnsavedChanges")
               : recorded
                 ? t("m03AttendanceAllSaved")
@@ -902,7 +1159,7 @@ export function LessonAttendanceScreen({
           </p>
           <p className="text-xs text-muted-foreground">
             {t("m03AttendancePresentOf", { present: attended, total })}
-            {draftTime && dirty
+            {draftTime && unsaved
               ? ` · ${t("m03AttendanceDraftSaved", {
                   time: format.dateTime(new Date(draftTime), {
                     timeStyle: "short",
@@ -999,7 +1256,7 @@ export function LessonAttendanceScreen({
             <Button
               variant="ghost"
               onClick={() => {
-                setBase(JSON.stringify(entries));
+                setBase(entries);
                 leaving.current = true;
                 window.location.href = leaveTo ?? backHref;
               }}

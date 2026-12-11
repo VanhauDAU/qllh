@@ -96,9 +96,9 @@ export function LessonPlanPanel({
   const query = useApiQuery<LessonPlanData>(
     `/api/m04/lessons/${encodeURIComponent(lessonId)}/plan`,
   );
-  // Giáo án vừa lưu ở tab/thiết bị khác: tải lại; editor tự quyết có áp hay
+  // Giáo án vừa lưu, hoặc buổi vừa dời/hủy ở tab/thiết bị khác: tải lại; editor tự quyết có áp hay
   // không (đang soạn dở thì giữ bản đang soạn — `useVersionedAutosave`).
-  useLiveRefresh(["program"], () => query.refetch());
+  useLiveRefresh(["program", "schedule"], () => query.refetch());
   const [epoch, setEpoch] = useState(0);
   const reload = async () => {
     await query.refetch();

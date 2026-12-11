@@ -32,6 +32,7 @@ import {
 import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
@@ -116,6 +117,9 @@ export function ClassScheduleTab({
   const lessons = useApiQuery<ClassLessons>(
     `/api/m03/classes/${classId}/lessons`,
   );
+  // Lịch vừa đổi ở tab/thiết bị khác: hiện ngay (hộp thoại đang mở vẫn có khóa
+  // phiên bản ở server).
+  useLiveRefresh(["schedule"], () => lessons.refetch());
   const data = lessons.data ?? null;
   const error = !data && lessons.error ? errorText(lessons.error.code) : null;
   const load = () => lessons.refetch();

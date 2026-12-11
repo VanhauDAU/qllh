@@ -146,6 +146,7 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, KindSpec>> = {
 export const SYNC_CATEGORY = "SYNC";
 export const SYNC_KINDS: Readonly<Record<string, readonly RealtimeTopic[]>> = {
   program_changed: ["program"],
+  schedule_changed: ["schedule"],
 };
 
 export function isSyncSignal(signal: { category: string }) {

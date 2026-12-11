@@ -28,12 +28,19 @@ const entry = z.object({
 });
 const saveInput = z.object({
   expectedAttendanceVersion: z.number().int().min(0),
+  /**
+   * Phiên bản nháp người lưu đang thấy. Gửi kèm thì không lưu chính thức (và
+   * xóa nháp) khi thiết bị khác vừa chấm thêm mà người lưu chưa thấy.
+   */
+  expectedDraftVersion: z.number().int().min(0).optional(),
   entries: z.array(entry).max(2000),
   reason: z.string().trim().min(1).max(1000).optional(),
   historicalAdjustment: z.boolean().optional(),
 });
 const draftInput = z.object({
   basedOnVersion: z.number().int().min(0),
+  /** Phiên bản nháp client đang giữ; 0 = chưa có nháp. */
+  expectedDraftVersion: z.number().int().min(0),
   entries: z.array(entry).max(2000),
 });
 const voidInput = z.object({ reason: z.string().trim().min(1).max(1000) });
@@ -171,6 +178,7 @@ export async function getLessonAttendance(actor: M02Actor, lessonId: string) {
           ? {
               payload: draft.payload,
               basedOnVersion: draft.basedOnVersion,
+              version: draft.version,
               updatedAt: draft.updatedAt,
             }
           : null,
@@ -179,6 +187,38 @@ export async function getLessonAttendance(actor: M02Actor, lessonId: string) {
   );
 }
 
+/**
+ * Nháp hiện tại khác phiên bản client đang giữ: 409 kèm nội dung nháp mới nhất
+ * để client gộp theo từng học viên (không mất dấu của thiết bị nào).
+ */
+function assertDraftVersion(
+  draft: {
+    version: number;
+    payload: Prisma.JsonValue;
+    basedOnVersion: number;
+  } | null,
+  expected: number,
+) {
+  if ((draft?.version ?? 0) === expected) return;
+  throw m03Error(
+    "ATTENDANCE_DRAFT_STALE",
+    {
+      version: draft?.version ?? 0,
+      payload: draft?.payload ?? {},
+      basedOnVersion: draft?.basedOnVersion ?? null,
+    },
+    409,
+  );
+}
+
+/**
+ * Tự lưu nháp điểm danh (AUD3-01). Khóa hàng `Lesson` để các lệnh lưu nháp và
+ * lưu chính thức của cùng buổi chạy lần lượt, rồi kiểm tra hai phiên bản:
+ * - `basedOnVersion` phải là `attendanceVersion` hiện tại — nháp gửi muộn sau
+ *   khi buổi đã lưu chính thức bị từ chối (`ATTENDANCE_STALE`);
+ * - `expectedDraftVersion` (0 = chưa có nháp) phải là phiên bản nháp hiện tại —
+ *   thiết bị khác vừa lưu, hoặc request tới sai thứ tự (`ATTENDANCE_DRAFT_STALE`).
+ */
 export async function saveAttendanceDraft(
   actor: M02Actor,
   lessonId: string,
@@ -189,6 +229,7 @@ export async function saveAttendanceDraft(
     actor,
     { write: true },
     async ({ tx, workspaceId }) => {
+      await tx.$queryRaw`SELECT id FROM "Lesson" WHERE id = ${lessonId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
       const lesson = await lessonFor(tx, workspaceId, lessonId);
       // Cùng quy tắc lớp với lưu buổi: lớp nháp/lưu trữ không nhận nháp.
       if (
@@ -197,25 +238,33 @@ export async function saveAttendanceDraft(
         !classAllows("attendance", lesson.classroom.status)
       )
         throw m03Error("ATTENDANCE_NOT_OPEN");
+      if (lesson.attendanceVersion !== input.basedOnVersion)
+        throw m03Error(
+          "ATTENDANCE_STALE",
+          { current: lesson.attendanceVersion },
+          409,
+        );
+      const current = await tx.attendanceDraft.findFirst({
+        where: { workspaceId, lessonId },
+      });
+      assertDraftVersion(current, input.expectedDraftVersion);
       const payload = Object.fromEntries(
         input.entries.map((e) => [e.membershipId, e]),
       );
-      const draft = await tx.attendanceDraft.upsert({
-        where: { lessonId },
-        create: {
-          lessonId,
-          workspaceId,
-          payload,
-          basedOnVersion: input.basedOnVersion,
-          updatedById: actor.id,
-        },
-        update: {
-          payload,
-          basedOnVersion: input.basedOnVersion,
-          updatedById: actor.id,
-        },
-      });
-      return { updatedAt: draft.updatedAt };
+      const data = {
+        payload,
+        basedOnVersion: input.basedOnVersion,
+        updatedById: actor.id,
+      };
+      const draft = current
+        ? await tx.attendanceDraft.update({
+            where: { lessonId },
+            data: { ...data, version: { increment: 1 } },
+          })
+        : await tx.attendanceDraft.create({
+            data: { ...data, lessonId, workspaceId },
+          });
+      return { version: draft.version, updatedAt: draft.updatedAt };
     },
   );
 }
@@ -248,6 +297,13 @@ export async function saveLessonAttendance(
               "ATTENDANCE_STALE",
               { current: lesson.attendanceVersion },
               409,
+            );
+          if (input.expectedDraftVersion !== undefined)
+            assertDraftVersion(
+              await tx.attendanceDraft.findFirst({
+                where: { workspaceId, lessonId },
+              }),
+              input.expectedDraftVersion,
             );
           if (!classAllows("attendance", lesson.classroom.status))
             throw m03Error("ATTENDANCE_NOT_OPEN");

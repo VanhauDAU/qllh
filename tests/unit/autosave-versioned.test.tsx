@@ -14,9 +14,11 @@ const { AUTOSAVE_IDLE_MS } =
 const { useVersionedAutosave } =
   await import("../../frontend/src/lib/autosave/use-versioned-autosave");
 const {
+  activateDraftScope,
   clearDraftBackups,
+  clearScopedDraftBackups,
+  purgeExpiredDraftBackups,
   isTransientSaveError,
-  listDraftBackups,
   readDraftBackup,
   writeDraftBackup,
 } = await import("../../frontend/src/lib/autosave/draft-backup");
@@ -30,6 +32,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
     {children}
   </NextIntlClientProvider>
 );
+
+const teacher = { userId: "u1", workspaceId: "w1" };
 
 type Sent = { value: string; expectedVersion: number };
 const sent: Sent[] = [];
@@ -77,6 +81,7 @@ describe("useVersionedAutosave — bảo vệ bản nháp (giáo án, tổng qua
     vi.useFakeTimers();
     sent.length = 0;
     localStorage.clear();
+    activateDraftScope(teacher);
     server = { value: "server", version: 5 };
     respond = (call) => ({
       ok: true,
@@ -245,17 +250,41 @@ describe("useVersionedAutosave — bảo vệ bản nháp (giáo án, tổng qua
 });
 
 describe("draft-backup", () => {
-  beforeEach(() => localStorage.clear());
+  const other = { userId: "u2", workspaceId: "w2" };
+  beforeEach(() => {
+    localStorage.clear();
+    activateDraftScope(teacher);
+  });
 
-  it("expires old copies and lists by prefix", () => {
-    const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
-    writeDraftBackup("attendance:A", { m1: 1 }, 1, old);
-    writeDraftBackup("attendance:B", { m1: 2 }, 3);
-    writeDraftBackup("feedback:B", {}, 0);
-    expect(listDraftBackups("attendance:").map((row) => row.key)).toEqual([
-      "attendance:B",
+  it("stores copies under the signed-in account and workspace", () => {
+    writeDraftBackup("lesson-plan:L1", "x", 1);
+    expect(Object.keys(localStorage)).toEqual([
+      "qllh:draft:w1:u1:lesson-plan:L1",
     ]);
-    expect(readDraftBackup("attendance:A")).toBeNull();
+  });
+
+  it("removes the previous account's copies when another account signs in", () => {
+    localStorage.setItem("other", "1");
+    localStorage.setItem("qllh:draft:lesson-plan:L0", "bản kiểu cũ");
+    writeDraftBackup("lesson-plan:L1", "bí mật", 1);
+    activateDraftScope(other);
+    expect(readDraftBackup("lesson-plan:L1")).toBeNull();
+    expect(Object.keys(localStorage)).toEqual(["other"]);
+  });
+
+  it("keeps the copies when the same account signs in again", () => {
+    writeDraftBackup("lesson-plan:L1", "đang soạn", 1);
+    activateDraftScope(teacher);
+    expect(readDraftBackup("lesson-plan:L1")?.value).toBe("đang soạn");
+  });
+
+  it("expires old copies", () => {
+    const old = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    writeDraftBackup("attendance:A", {}, 1, old);
+    writeDraftBackup("attendance:B", {}, 3);
+    purgeExpiredDraftBackups();
+    expect(localStorage.length).toBe(1);
+    expect(readDraftBackup("attendance:B")).not.toBeNull();
   });
 
   it("clears every copy on sign-out but leaves other app keys", () => {
@@ -263,15 +292,23 @@ describe("draft-backup", () => {
     writeDraftBackup("lesson-plan:L1", "x", 1);
     writeDraftBackup("syllabus:C1", "y", 1);
     clearDraftBackups();
-    expect(localStorage.length).toBe(1);
-    expect(localStorage.getItem("other")).toBe("1");
+    expect(Object.keys(localStorage)).toEqual(["other"]);
+    writeDraftBackup("syllabus:C1", "y", 1);
+    clearScopedDraftBackups();
+    expect(Object.keys(localStorage)).toEqual(["other"]);
   });
 
-  it("tells transient and permanent save errors apart", () => {
-    expect(isTransientSaveError("NETWORK_ERROR")).toBe(true);
-    expect(isTransientSaveError("HTTP_503")).toBe(true);
-    expect(isTransientSaveError("RATE_LIMITED")).toBe(true);
-    expect(isTransientSaveError("LESSON_PLAN_LOCKED")).toBe(false);
-    expect(isTransientSaveError("HTTP_403")).toBe(false);
+  it("keeps copies for errors that can be retried, including an expired session", () => {
+    for (const code of [
+      "NETWORK_ERROR",
+      "HTTP_503",
+      "RATE_LIMITED",
+      "INTERNAL_ERROR",
+      "MAINTENANCE_MODE",
+      "UNAUTHENTICATED",
+    ])
+      expect(isTransientSaveError(code)).toBe(true);
+    for (const code of ["LESSON_PLAN_LOCKED", "HTTP_403", "ACCOUNT_NOT_ACTIVE"])
+      expect(isTransientSaveError(code)).toBe(false);
   });
 });

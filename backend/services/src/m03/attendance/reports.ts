@@ -85,7 +85,12 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
       const [drafts, absences] = await Promise.all([
         tx.attendanceDraft.findMany({
           where: { workspaceId, lessonId: { in: lessonIds } },
-          select: { lessonId: true, payload: true, basedOnVersion: true },
+          select: {
+            lessonId: true,
+            payload: true,
+            basedOnVersion: true,
+            version: true,
+          },
         }),
         tx.absenceRequest.findMany({
           where: {
@@ -234,7 +239,11 @@ export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
               (a) => a.lessonId === lesson.id && a.status === "PENDING",
             ).length,
             draft: draft
-              ? { payload: draft.payload, basedOnVersion: draft.basedOnVersion }
+              ? {
+                  payload: draft.payload,
+                  basedOnVersion: draft.basedOnVersion,
+                  version: draft.version,
+                }
               : null,
           };
         }),

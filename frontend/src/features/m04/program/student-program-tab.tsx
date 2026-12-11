@@ -30,12 +30,17 @@ export function StudentProgramTab({ membershipId }: { membershipId: string }) {
   const query = useApiQuery<MemberProgram>(
     `/api/m04/me/classes/${encodeURIComponent(membershipId)}/program`,
   );
-  // Giáo viên sửa giáo án/tổng quan lớp: tự cập nhật (gộp nhịp tự lưu của
-  // giáo viên — chờ lâu hơn mặc định để không tải lại liên tục khi đang gõ).
-  useLiveRefresh(["documents", "program"], () => query.refetch(), {
-    delayMs: 3000,
-  });
-  const data = query.data ?? null;
+  // Giáo viên sửa giáo án/tổng quan lớp, dời/hủy/công bố buổi, hoặc đổi trạng
+  // thái học của học viên: tự cập nhật (gộp nhịp tự lưu của giáo viên — chờ lâu
+  // hơn mặc định để không tải lại liên tục khi đang gõ).
+  useLiveRefresh(
+    ["documents", "program", "schedule", "membership"],
+    () => query.refetch(),
+    { delayMs: 3000 },
+  );
+  // Vừa mất quyền xem lớp: không để lại bản đã tải trước đó trên màn hình.
+  const data =
+    query.error?.code === "MEMBERSHIP_NOT_FOUND" ? null : (query.data ?? null);
   if (!data && query.error)
     return (
       <MascotNotice

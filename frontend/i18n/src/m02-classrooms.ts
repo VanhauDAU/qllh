@@ -112,7 +112,15 @@ export const m02Classrooms = {
     m02ClassroomsPartialSaved:
       "Một phần thay đổi đã được lưu. Phần chưa lưu vẫn còn trong form — sửa rồi bấm Lưu để thử lại.",
     m02ClassroomsSettingsConflict:
-      "Lớp vừa được sửa ở nơi khác. Đã cập nhật bản mới nhất; {count, plural, other {# mục}} bạn đang sửa trùng với thay đổi đó vẫn giữ giá trị của bạn — xem lại trước khi lưu.",
+      "Lớp vừa được sửa ở nơi khác. {count} mục bạn đang sửa cũng vừa bị đổi — chọn giá trị muốn giữ rồi lưu.",
+    m02ClassroomsConflictTitle: "{count} mục vừa được sửa ở nơi khác",
+    m02ClassroomsConflictHint:
+      "Còn {count} mục cần chọn giá trị muốn giữ trước khi lưu.",
+    m02ClassroomsConflictReady: "Đã chọn xong. Bấm Lưu thay đổi để ghi lại.",
+    m02ClassroomsConflictBase: "Lúc bạn bắt đầu sửa:",
+    m02ClassroomsConflictServer: "Hiện đang lưu",
+    m02ClassroomsConflictMine: "Bạn đang soạn",
+    m02ClassroomsConflictEmpty: "(để trống)",
     m02ClassroomsSettingsKept: "Đã khôi phục các thay đổi chưa lưu của bạn.",
     m02ClassroomsViewLabel: "Kiểu hiển thị",
     m02ClassroomsViewGrid: "Dạng thẻ",
@@ -486,7 +494,16 @@ export const m02Classrooms = {
     m02ClassroomsPartialSaved:
       "Some changes were saved. The unsaved ones are still in the form — fix them and press Save to retry.",
     m02ClassroomsSettingsConflict:
-      "This class was just changed elsewhere. The latest version is loaded; {count, plural, one {# field} other {# fields}} you were also editing keep your value — review before saving.",
+      "This class was just changed elsewhere. {count, plural, one {# item} other {# items}} you were editing also changed — choose which value to keep, then save.",
+    m02ClassroomsConflictTitle:
+      "{count, plural, one {# item was} other {# items were}} just changed elsewhere",
+    m02ClassroomsConflictHint:
+      "{count, plural, one {# item still needs} other {# items still need}} a choice before saving.",
+    m02ClassroomsConflictReady: "All chosen. Press Save changes to apply.",
+    m02ClassroomsConflictBase: "When you started editing:",
+    m02ClassroomsConflictServer: "Currently saved",
+    m02ClassroomsConflictMine: "Your draft",
+    m02ClassroomsConflictEmpty: "(empty)",
     m02ClassroomsSettingsKept: "Your unsaved changes were restored.",
     m02ClassroomsViewLabel: "View",
     m02ClassroomsViewGrid: "Cards",
@@ -864,7 +881,14 @@ export const m02Classrooms = {
     m02ClassroomsPartialSaved:
       "部分更改已保存。未保存的内容仍在表单中——修改后点击保存重试。",
     m02ClassroomsSettingsConflict:
-      "该班级刚在别处被修改，已加载最新版本；您同时在改的 {count} 项仍保留您的内容——请检查后再保存。",
+      "该班级刚在别处被修改，您正在编辑的 {count} 项也已变更——请选择要保留的内容后再保存。",
+    m02ClassroomsConflictTitle: "{count} 项刚在别处被修改",
+    m02ClassroomsConflictHint: "还有 {count} 项需要选择后才能保存。",
+    m02ClassroomsConflictReady: "已全部选择，请点击保存更改。",
+    m02ClassroomsConflictBase: "您开始编辑时：",
+    m02ClassroomsConflictServer: "当前已保存",
+    m02ClassroomsConflictMine: "您的草稿",
+    m02ClassroomsConflictEmpty: "（空）",
     m02ClassroomsSettingsKept: "已恢复您尚未保存的更改。",
     m02ClassroomsViewLabel: "显示方式",
     m02ClassroomsViewGrid: "卡片",

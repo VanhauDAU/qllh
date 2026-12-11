@@ -63,6 +63,8 @@ export const m03Shared = {
     err_JOIN_NOT_ALLOWED: "Bạn hiện không thể vào buổi học này.",
     err_NO_MEETING_LINK: "Buổi học chưa có link học trực tuyến.",
     err_ATTENDANCE_NOT_OPEN: "Chưa thể điểm danh buổi học này.",
+    err_ATTENDANCE_DRAFT_STALE:
+      "Thiết bị khác vừa chấm điểm danh buổi này. Hãy xem lại rồi lưu.",
     err_ATTENDANCE_STALE:
       "Điểm danh vừa được cập nhật ở nơi khác. Hãy tải lại để xem bản mới nhất.",
     err_ROSTER_MISMATCH:
@@ -144,6 +146,8 @@ export const m03Shared = {
     err_JOIN_NOT_ALLOWED: "You can't join this lesson right now.",
     err_NO_MEETING_LINK: "This lesson has no online meeting link yet.",
     err_ATTENDANCE_NOT_OPEN: "Attendance can't be taken for this lesson yet.",
+    err_ATTENDANCE_DRAFT_STALE:
+      "Another device just marked this lesson. Review, then save again.",
     err_ATTENDANCE_STALE:
       "Attendance was just updated elsewhere. Reload to see the latest version.",
     err_ROSTER_MISMATCH:
@@ -221,6 +225,7 @@ export const m03Shared = {
     err_JOIN_NOT_ALLOWED: "你目前无法进入该课次。",
     err_NO_MEETING_LINK: "该课次尚未设置线上会议链接。",
     err_ATTENDANCE_NOT_OPEN: "该课次暂时不能点名。",
+    err_ATTENDANCE_DRAFT_STALE: "另一台设备刚修改了本课点名，请核对后再保存。",
     err_ATTENDANCE_STALE: "点名记录刚在别处更新，请刷新查看最新版本。",
     err_ROSTER_MISMATCH: "点名名单与该课次的学员不一致。",
     err_CORRECTION_REASON_REQUIRED: "修改点名结果需要填写原因。",
