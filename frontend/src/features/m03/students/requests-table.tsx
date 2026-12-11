@@ -36,7 +36,7 @@ export type RequestRow = {
   classLabel: string;
 };
 
-const kindLabel = {
+export const kindLabel = {
   PAUSE: "m03StudentsRequestPause",
   RETURN: "m03StudentsRequestReturn",
   WITHDRAW: "m03StudentsRequestWithdraw",
@@ -149,70 +149,96 @@ export function RequestsTable({ rows }: { rows: RequestRow[] }) {
         </TableBody>
       </Table>
       {review ? (
-        <ActionDialog
-          open
-          onOpenChange={(open) => !open && setReview(null)}
-          title={t(
-            review.decision === "approve"
-              ? "m03StudentsApproveTitle"
-              : "m03StudentsRejectTitle",
-            {
-              kind: t(kindLabel[review.row.kind]).toLowerCase(),
-              name: review.row.studentName,
-            },
-          )}
-          description={t(
-            review.decision === "approve"
-              ? review.row.kind === "PAUSE"
-                ? "m03StudentsPauseHint"
-                : review.row.kind === "RETURN"
-                  ? "m03StudentsReturnHint"
-                  : "m03StudentsWithdrawHint"
-              : "m03StudentsRejectHint",
-          )}
-          submitLabel={t(
-            review.decision === "approve"
-              ? "m03StudentsApprove"
-              : "m03StudentsReject",
-          )}
-          destructive={review.decision === "reject"}
-          successText={t("m03StudentsReviewed")}
-          onSubmit={async (form) => {
-            const result = await apiRequest(
-              `/api/m03/membership-requests/${review.row.id}/${review.decision}`,
-              {
-                body: {
-                  expectedVersion: review.row.version,
-                  reviewReason: String(form.get("reason") ?? ""),
-                  ...(review.decision === "approve" &&
-                  review.row.kind === "PAUSE"
-                    ? { keepSeat: form.get("keepSeat") === "on" }
-                    : {}),
-                },
-              },
-            );
-            if (result.ok) router.refresh();
-            return result;
-          }}
-        >
-          {review.decision === "approve" && review.row.kind === "PAUSE" ? (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                name="keepSeat"
-                defaultChecked
-                className="mt-0.5 size-4 accent-primary"
-              />
-              <span>
-                <span className="font-medium">{t("m03StudentsKeepSeat")}</span>
-                <span className="block text-muted-foreground">
-                  {t("m03StudentsKeepSeatHint")}
-                </span>
-              </span>
-            </label>
-          ) : null}
-        </ActionDialog>
+        <ReviewRequestDialog
+          request={review.row}
+          studentName={review.row.studentName}
+          decision={review.decision}
+          onClose={() => setReview(null)}
+          onDone={() => router.refresh()}
+        />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Hộp thoại duyệt/từ chối một yêu cầu của học viên; dùng ở tab Yêu cầu và ở
+ * Tổng quan của trang chi tiết học viên.
+ */
+export function ReviewRequestDialog({
+  request,
+  studentName,
+  decision,
+  onClose,
+  onDone,
+}: {
+  request: Pick<RequestRow, "id" | "kind" | "version">;
+  studentName: string;
+  decision: "approve" | "reject";
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const t = useTranslations();
+  return (
+    <ActionDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t(
+        decision === "approve"
+          ? "m03StudentsApproveTitle"
+          : "m03StudentsRejectTitle",
+        {
+          kind: t(kindLabel[request.kind]).toLowerCase(),
+          name: studentName,
+        },
+      )}
+      description={t(
+        decision === "approve"
+          ? request.kind === "PAUSE"
+            ? "m03StudentsPauseHint"
+            : request.kind === "RETURN"
+              ? "m03StudentsReturnHint"
+              : "m03StudentsWithdrawHint"
+          : "m03StudentsRejectHint",
+      )}
+      submitLabel={t(
+        decision === "approve" ? "m03StudentsApprove" : "m03StudentsReject",
+      )}
+      destructive={decision === "reject"}
+      successText={t("m03StudentsReviewed")}
+      onSubmit={async (form) => {
+        const result = await apiRequest(
+          `/api/m03/membership-requests/${request.id}/${decision}`,
+          {
+            body: {
+              expectedVersion: request.version,
+              reviewReason: String(form.get("reason") ?? ""),
+              ...(decision === "approve" && request.kind === "PAUSE"
+                ? { keepSeat: form.get("keepSeat") === "on" }
+                : {}),
+            },
+          },
+        );
+        if (result.ok) onDone();
+        return result;
+      }}
+    >
+      {decision === "approve" && request.kind === "PAUSE" ? (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="keepSeat"
+            defaultChecked
+            className="mt-0.5 size-4 accent-primary"
+          />
+          <span>
+            <span className="font-medium">{t("m03StudentsKeepSeat")}</span>
+            <span className="block text-muted-foreground">
+              {t("m03StudentsKeepSeatHint")}
+            </span>
+          </span>
+        </label>
+      ) : null}
+    </ActionDialog>
   );
 }
