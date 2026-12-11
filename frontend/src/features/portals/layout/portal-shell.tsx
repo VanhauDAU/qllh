@@ -67,7 +67,11 @@ export function PortalShell({
           <a className="skip-link" href="#portal-content">
             {t("shellSkipToContent")}
           </a>
-          <PortalSidebar portal={portal} workspaceName={workspaceName} />
+          <PortalSidebar
+            portal={portal}
+            user={user}
+            workspaceName={workspaceName}
+          />
           <SidebarInset className="min-w-0 bg-transparent">
             <header className="sticky top-0 z-20 px-2 pt-2 md:pl-0">
               <div className="flex h-14 items-center gap-2 rounded-xl border bg-card/90 px-2 shadow-xs backdrop-blur md:px-3">
@@ -81,11 +85,14 @@ export function PortalShell({
                   <LocaleSwitcher />
                   <ThemeSwitcher initialTheme={initialTheme} />
                   <MascotSoundToggle />
+                  {/* Máy tính: tài khoản nằm ở thẻ cuối sidebar; điện thoại mới cần nút này. */}
                   <Separator
                     orientation="vertical"
-                    className="mx-1 my-4 hidden sm:block"
+                    className="mx-1 my-4 hidden sm:block md:hidden"
                   />
-                  <UserMenu portal={portal} user={user} />
+                  <div className="md:hidden">
+                    <UserMenu portal={portal} user={user} />
+                  </div>
                 </div>
               </div>
             </header>
