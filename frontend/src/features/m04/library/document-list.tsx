@@ -34,6 +34,7 @@ import { FOLDER_DOT, FolderActionsMenu } from "./folder-tree";
 import { useLibraryDnd, type DragPayload } from "./library-dnd";
 import { useLibraryLayout } from "./library-layout";
 import {
+  CardPreview,
   DocumentStatusBadge,
   FormatTile,
   LIBRARY_BASE,
@@ -580,21 +581,7 @@ export function DocumentList({
                   )}
                 >
                   <div className="relative flex aspect-[4/3] items-center justify-center border-b bg-muted/50">
-                    {row.current?.thumbAssetId ? (
-                      // Ảnh thu nhỏ qua route tệp có kiểm quyền.
-                      <img
-                        src={`/api/m04/files/${row.current.thumbAssetId}`}
-                        alt=""
-                        loading="lazy"
-                        draggable={false}
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <FormatTile
-                        group={group}
-                        className="size-14 rounded-2xl bg-background shadow-xs [&_svg]:size-7"
-                      />
-                    )}
+                    <CardPreview version={row.current} group={group} />
                     {row.status !== "READY" ? (
                       <span className="absolute bottom-2 left-2">
                         <DocumentStatusBadge status={row.status} />

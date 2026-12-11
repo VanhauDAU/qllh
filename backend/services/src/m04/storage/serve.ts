@@ -33,6 +33,8 @@ export type ServedObject =
 type ServableAsset = {
   id: string;
   status: string;
+  purpose: string;
+  objectKey: string;
   derivedObjectKey: string | null;
   detectedMime: string | null;
   bytes: bigint | null;
@@ -44,6 +46,8 @@ type ServableAsset = {
 const ASSET_SELECT = {
   id: true,
   status: true,
+  purpose: true,
+  objectKey: true,
   derivedObjectKey: true,
   detectedMime: true,
   bytes: true,
@@ -158,11 +162,19 @@ async function loadServable(
   workspaceId: string,
   assetId: string,
 ) {
-  const asset = await tx.mediaAsset.findFirst({
+  const row = await tx.mediaAsset.findFirst({
     where: { id: assetId, workspaceId, deletedAt: null },
     select: ASSET_SELECT,
   });
-  if (!asset) throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  if (!row) throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  // Ảnh thu nhỏ được máy chủ tự tạo thẳng vào vùng đã xác minh: key gốc chính
+  // là key phục vụ. Bản ghi cũ chưa có `derivedObjectKey` thì dùng key gốc
+  // (chỉ với DOCUMENT_THUMB; tệp tải lên khác chưa xác minh không bao giờ đọc
+  // từ key gốc).
+  const asset =
+    row.purpose === "DOCUMENT_THUMB" && !row.derivedObjectKey
+      ? { ...row, derivedObjectKey: row.objectKey }
+      : row;
   const settings = await readM04Settings(tx, ["storage.signed_url_seconds"]);
   return {
     asset: asset as ServableAsset,
