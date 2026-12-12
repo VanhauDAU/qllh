@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { m05IdSchema } from "./m05";
+export const gradeVersion = z.number().int().nonnegative();
+export const gradeReturn = z.object({
+  expectedVersion: gradeVersion,
+  changeReason: z.string().trim().max(1000).optional(),
+});
+export const gradeDraft = z.object({
+  gradeId: m05IdSchema.nullable(),
+  expectedVersion: gradeVersion,
+  score: z.number().finite().nullable(),
+  passed: z.boolean().nullable(),
+  feedback: z.string().max(10000),
+});
+export const privateNote = z.object({
+  expectedVersion: gradeVersion,
+  body: z.string().max(5000),
+});
+export const bulkReturn = z.object({
+  items: z
+    .array(gradeReturn.extend({ gradeId: m05IdSchema }))
+    .min(1)
+    .max(500),
+});
+export const reviewResponse = z.object({
+  response: z.string().trim().min(1).max(2000),
+});
+export const memberReview = z.object({
+  membershipId: m05IdSchema,
+  assignmentId: m05IdSchema,
+  body: z.string().trim().min(1).max(2000).optional(),
+});
+export const finalDraft = z.object({
+  id: m05IdSchema.nullable(),
+  expectedVersion: gradeVersion,
+  comment: z.string().max(5000),
+  score: z.number().finite().nullable(),
+  maxScore: z.number().finite().nullable(),
+  passed: z.boolean().nullable(),
+});
+export function gradingCsv(rows: readonly (readonly string[])[]) {
+  const cell = (value: string) =>
+    '"' +
+    (/^[=+@\-\t\r\n]|^\s+[=+@-]/u.test(value) ? "'" : "") +
+    value.replaceAll('"', '""') +
+    '"';
+  return (
+    "\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n"
+  );
+}
