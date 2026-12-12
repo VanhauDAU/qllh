@@ -46,6 +46,8 @@ import {
   m04EmailsForOutbox,
   m04NotificationsForOutbox,
   runM04ShareStarts,
+  M05_QUEUES,
+  runM05ScheduledPublish,
   emailPolicy,
   shouldEmailEvent,
   cleanupExpiredOAuthStates,
@@ -288,6 +290,16 @@ if (!m04Ready)
   logger.error(
     { queues: m04Queues },
     "M04 queues missing: run `pnpm --filter @qllh/backend infra:init`",
+  );
+
+const m05Queues = Object.values(M05_QUEUES);
+const m05Ready = (
+  await Promise.all(m05Queues.map((name) => boss.getQueue(name)))
+).every(Boolean);
+if (!m05Ready)
+  logger.error(
+    { queues: m05Queues },
+    "M05 queues missing: run `pnpm --filter @qllh/backend infra:init`",
   );
 
 const policy = emailPolicy();
@@ -547,6 +559,17 @@ if (m04Ready) {
   });
 }
 
+if (m05Ready) {
+  // Công bố bài tập đã hẹn giờ (thiết kế M05 mục 8.2, 13).
+  await boss.work(M05_QUEUES.assignmentPublish, async (jobs) => {
+    const result = await runM05ScheduledPublish(
+      `job:${jobs[0]?.id ?? "assignment-publish"}`,
+    );
+    if (result.published || result.failed)
+      logger.info(result, "M05 scheduled assignments published");
+  });
+}
+
 await boss.work("email", async (jobs) => {
   for (const job of jobs) {
     const data = mailSchema.parse(job.data);
@@ -714,6 +737,13 @@ const shareStartsTimer = setInterval(() => {
     });
 }, 60_000);
 shareStartsTimer.unref();
+const assignmentPublishTimer = setInterval(() => {
+  if (m05Ready)
+    void boss.send(M05_QUEUES.assignmentPublish, null, {
+      singletonKey: M05_QUEUES.assignmentPublish,
+    });
+}, 60_000);
+assignmentPublishTimer.unref();
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
@@ -743,6 +773,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(reminderTimer);
     clearInterval(storageTimer);
     clearInterval(shareStartsTimer);
+    clearInterval(assignmentPublishTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

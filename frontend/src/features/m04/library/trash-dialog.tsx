@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CalendarDays, Users } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, ClipboardList, Users } from "lucide-react";
 import { toast } from "@qllh/ui/components/sonner";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { apiRequest, useErrorText, type ApiResult } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
+import { assignmentHref } from "@/features/m05/shared/links";
 import { hasUsage, useInUseText } from "./document-actions";
 import type { DetailView } from "./document-detail";
 import type { DocumentRowView } from "./types";
@@ -17,6 +19,7 @@ type Places = {
   row: DocumentRowView;
   shares: Usage["shares"];
   lessons: Usage["lessons"];
+  assignments: Usage["assignments"];
 };
 
 /** Nơi đang chặn vào thùng rác (thiết kế 8.6), cùng quy tắc `blockingUsage`. */
@@ -29,14 +32,15 @@ function blocking(row: DocumentRowView, usage: Usage): Places {
         (share.state === "ACTIVE" || share.state === "SCHEDULED"),
     ),
     lessons: usage.lessons,
+    assignments: usage.assignments,
   };
 }
 
 /**
  * "Chuyển vào thùng rác" kiểu "gỡ rồi xóa": liệt kê nơi tài liệu đang dùng
  * (chia sẻ cho lớp, gắn vào buổi) với ô tick — mặc định chọn hết — để gỡ và
- * chuyển vào thùng rác trong một lần. Nhật ký đã đăng không gỡ ở đây được (phải
- * sửa nhật ký) nên chỉ hiện kèm liên kết. Tài liệu còn nơi chưa gỡ thì giữ lại
+ * chuyển vào thùng rác trong một lần. Đề bài tập đã giao không gỡ ở đây được
+ * (phải sửa đề) nên chỉ hiện kèm liên kết. Tài liệu còn nơi chưa gỡ thì giữ lại
  * và báo rõ.
  */
 export function TrashDialog({
@@ -80,10 +84,12 @@ export function TrashDialog({
   }, [rows]);
 
   const used = (places ?? []).filter(
-    (item) => item.shares.length || item.lessons.length,
+    (item) =>
+      item.shares.length || item.lessons.length || item.assignments.length,
   );
   const stuck = used.filter(
     (item) =>
+      item.assignments.length > 0 ||
       item.shares.some((share) => kept.has(`s:${share.id}`)) ||
       item.lessons.some((lesson) => kept.has(`l:${lesson.id}`)),
   );
@@ -229,6 +235,28 @@ export function TrashDialog({
                     `${lesson.className} · ${formatDate(lesson.lessonStartsAt, locale)}`,
                   ),
                 )}
+                {item.assignments.map((assignment) => (
+                  <li key={`a:${assignment.id}:${assignment.versionId}`}>
+                    <Link
+                      href={assignmentHref(assignment.id, "de-bai")}
+                      className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-muted/60"
+                    >
+                      <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">
+                        <ClipboardList aria-hidden />
+                      </span>
+                      <span className="grid min-w-0 flex-1">
+                        <span className="truncate text-sm font-medium">
+                          {t("m04LibraryTrashAssignment", {
+                            name: `${assignment.code} · ${assignment.title}`,
+                          })}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {t("m04LibraryTrashAssignmentHint")}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </section>
           ))}

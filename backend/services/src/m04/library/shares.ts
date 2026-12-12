@@ -477,7 +477,7 @@ export async function revokeShare(
   );
 }
 
-/** Nơi trong lớp đang dùng chia sẻ (buổi gắn qua chia sẻ). */
+/** Nơi trong lớp đang dùng tệp: buổi gắn qua chia sẻ, đề bài (F-02). */
 async function shareLocations(
   scope: Scope,
   share: { id: string; versionId: string; classId: string },
@@ -485,6 +485,10 @@ async function shareLocations(
   const usage = await versionUsage(scope, [share.versionId]);
   return {
     lessons: usage.lessons.filter((row) => row.classId === share.classId),
+    // Học viên được giao vẫn mở được tệp qua đề bài sau khi thu hồi chia sẻ.
+    assignments: usage.assignments.filter(
+      (row) => row.classId === share.classId,
+    ),
   };
 }
 

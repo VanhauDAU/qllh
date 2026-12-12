@@ -1,0 +1,292 @@
+/**
+ * Phần dùng chung của M05-02 (soạn, giao, quản lý bài tập; thiết kế mục 8.1–8.9).
+ * Mọi hàm nhận `scope` của một transaction đã kiểm quyền (giáo viên hoặc worker
+ * của đúng workspace).
+ */
+import type { Prisma } from "@qllh/database";
+import {
+  classAllows,
+  DomainError,
+  m05LinkSchema,
+  type AssignmentContentFacts,
+  type AssignmentContentInput,
+  type AssignmentFileState,
+  type M05Link,
+} from "@qllh/domain";
+import {
+  versionSelect,
+  versionSummary,
+  type VersionSummary,
+} from "../../m04/library/common";
+import { lockWorkspaceShared } from "../shared/context";
+import { m05Error } from "../shared/errors";
+import { readM05Settings } from "../shared/settings";
+
+export type Tx = Prisma.TransactionClient;
+export type Scope = { tx: Tx; workspaceId: string };
+/** Người thực hiện; worker công bố theo hẹn dùng `actorId = null`. */
+export type Doer = { actorId: string | null; requestId: string };
+
+export async function loadClass({ tx, workspaceId }: Scope, classId: string) {
+  const row = await tx.classroom.findFirst({
+    where: { id: classId, workspaceId },
+    select: { id: true, code: true, name: true, status: true, timezone: true },
+  });
+  if (!row) throw new DomainError("CLASS_NOT_FOUND", undefined, 404);
+  return row;
+}
+
+/** Soạn/giao/đóng/mở bài chỉ khi lớp đang dạy (M05-D15). */
+export function assertClassOpen(status: string) {
+  if (!classAllows("assignments", status))
+    throw new DomainError("CLASS_STATE_INVALID", undefined, 409, {
+      classStatus: status,
+    });
+}
+
+/** Khóa SHARE: lớp không kết thúc giữa chừng (coordinator M02 khóa UPDATE). */
+export async function lockClassShared(
+  { tx, workspaceId }: Scope,
+  classId: string,
+) {
+  await lockWorkspaceShared({ tx, workspaceId });
+  await tx.$queryRaw`SELECT 1 FROM "Classroom"
+    WHERE "workspaceId" = ${workspaceId} AND id = ${classId} FOR SHARE`;
+  return loadClass({ tx, workspaceId }, classId);
+}
+
+export function assertExpected(current: number, expected: number) {
+  if (current !== expected)
+    throw m05Error("ASSIGNMENT_DRAFT_STALE", { currentVersion: current });
+}
+
+// ---------------------------------------------------------------------------
+// Giới hạn
+// ---------------------------------------------------------------------------
+
+export async function assignmentLimits(tx: Tx) {
+  const values = await readM05Settings(tx, [
+    "assignment.max_files",
+    "assignment.max_file_bytes",
+    "assignment.max_total_bytes",
+    "assignment.max_links",
+    "assignment.max_body_chars",
+    "grading.max_score_limit",
+  ]);
+  return {
+    maxFiles: values["assignment.max_files"],
+    maxFileBytes: values["assignment.max_file_bytes"],
+    maxTotalBytes: values["assignment.max_total_bytes"],
+    maxLinks: values["assignment.max_links"],
+    maxBodyChars: values["assignment.max_body_chars"],
+    maxScore: values["grading.max_score_limit"],
+  };
+}
+export type AssignmentLimits = Awaited<ReturnType<typeof assignmentLimits>>;
+
+// ---------------------------------------------------------------------------
+// Tệp đề bài = phiên bản tài liệu kho (M05-D08)
+// ---------------------------------------------------------------------------
+
+const fileSelect = {
+  ...versionSelect,
+  document: {
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      trashedAt: true,
+      purgedAt: true,
+      currentVersionId: true,
+    },
+  },
+} satisfies Prisma.DocumentVersionSelect;
+
+export type AssignmentFile = {
+  versionId: string;
+  documentId: string;
+  documentCode: string;
+  name: string;
+  caption: string;
+  fileState: AssignmentFileState;
+  bytes: number | null;
+  /** Kho đã có phiên bản mới hơn bản đang gắn. */
+  outdated: boolean;
+  version: VersionSummary;
+};
+
+function toFile(
+  row: Prisma.DocumentVersionGetPayload<{ select: typeof fileSelect }>,
+  caption: string,
+): AssignmentFile {
+  const version = versionSummary(row);
+  return {
+    versionId: row.id,
+    documentId: row.document.id,
+    documentCode: row.document.code,
+    name: row.document.name,
+    caption,
+    fileState:
+      row.document.trashedAt || row.document.purgedAt
+        ? "TRASHED"
+        : version.state,
+    // Liên kết ngoài không chiếm dung lượng.
+    bytes: version.group === "LINK" ? null : version.bytes,
+    outdated:
+      row.document.currentVersionId !== null &&
+      row.document.currentVersionId !== row.id,
+    version,
+  };
+}
+
+/** Tệp của một bản đề theo thứ tự hiển thị. */
+export async function revisionFiles(
+  { tx, workspaceId }: Scope,
+  revisionId: string,
+) {
+  const rows = await tx.assignmentAttachment.findMany({
+    where: { workspaceId, revisionId },
+    orderBy: [{ position: "asc" }, { id: "asc" }],
+    select: { caption: true, docVersion: { select: fileSelect } },
+  });
+  return rows.map((row) => toFile(row.docVersion, row.caption ?? ""));
+}
+
+/** Phiên bản giáo viên vừa chọn; không thuộc workspace → báo tệp không dùng được. */
+export async function filesByVersion(
+  { tx, workspaceId }: Scope,
+  versionIds: readonly string[],
+) {
+  if (!versionIds.length) return new Map<string, AssignmentFile>();
+  const rows = await tx.documentVersion.findMany({
+    where: { workspaceId, id: { in: [...versionIds] } },
+    select: fileSelect,
+  });
+  return new Map(rows.map((row) => [row.id, toFile(row, "")]));
+}
+
+// ---------------------------------------------------------------------------
+// Bản đề
+// ---------------------------------------------------------------------------
+
+export function readLinks(value: unknown): M05Link[] {
+  const parsed = m05LinkSchema.array().safeParse(value);
+  return parsed.success ? parsed.data : [];
+}
+
+type RevisionRow = {
+  title: string;
+  body: string;
+  links: Prisma.JsonValue;
+  gradeMode: AssignmentContentFacts["grade"]["mode"];
+  maxScore: Prisma.Decimal | null;
+};
+
+export function contentFacts(
+  revision: RevisionRow,
+  files: AssignmentFile[],
+): AssignmentContentFacts {
+  return {
+    title: revision.title,
+    body: revision.body,
+    links: readLinks(revision.links),
+    files: files.map((file) => ({ state: file.fileState, bytes: file.bytes })),
+    grade: {
+      mode: revision.gradeMode,
+      maxScore: revision.maxScore === null ? null : Number(revision.maxScore),
+    },
+  };
+}
+
+/** Ghi nội dung và tệp của một bản đề còn nháp. */
+export async function writeRevision(
+  { tx, workspaceId }: Scope,
+  revisionId: string,
+  input: Pick<
+    AssignmentContentInput,
+    "title" | "body" | "links" | "gradeMode" | "maxScore" | "attachments"
+  >,
+) {
+  await tx.assignmentRevision.update({
+    where: { id: revisionId },
+    data: {
+      title: input.title,
+      body: input.body,
+      links: input.links as Prisma.InputJsonValue,
+      gradeMode: input.gradeMode,
+      maxScore: input.maxScore,
+      version: { increment: 1 },
+    },
+  });
+  const existing = await tx.assignmentAttachment.findMany({
+    where: { workspaceId, revisionId },
+    select: { id: true, versionId: true, caption: true, position: true },
+  });
+  const wanted = new Set(input.attachments.map((row) => row.versionId));
+  const removed = existing.filter((row) => !wanted.has(row.versionId));
+  if (removed.length)
+    await tx.assignmentAttachment.deleteMany({
+      where: { workspaceId, id: { in: removed.map((row) => row.id) } },
+    });
+  const byVersion = new Map(existing.map((row) => [row.versionId, row]));
+  for (const [position, row] of input.attachments.entries()) {
+    const caption = row.caption || null;
+    const current = byVersion.get(row.versionId);
+    if (!current)
+      await tx.assignmentAttachment.create({
+        data: {
+          workspaceId,
+          revisionId,
+          versionId: row.versionId,
+          caption,
+          position,
+        },
+      });
+    else if (current.position !== position || current.caption !== caption)
+      await tx.assignmentAttachment.update({
+        where: { id: current.id },
+        data: { caption, position },
+      });
+  }
+}
+
+/** Bài đã có bản chấm (nháp hoặc đã trả): khóa chế độ và thang (M05-D10). */
+export async function hasGrades(
+  { tx, workspaceId }: Scope,
+  assignmentId: string,
+) {
+  const grade = await tx.gradeRevision.findFirst({
+    where: { workspaceId, attempt: { revision: { assignmentId } } },
+    select: { id: true },
+  });
+  return grade !== null;
+}
+
+// ---------------------------------------------------------------------------
+// Học viên
+// ---------------------------------------------------------------------------
+
+export const memberSelect = {
+  id: true,
+  alias: true,
+  status: true,
+  student: {
+    select: {
+      id: true,
+      code: true,
+      user: { select: { name: true } },
+    },
+  },
+} satisfies Prisma.MembershipSelect;
+
+export function memberDto(
+  row: Prisma.MembershipGetPayload<{ select: typeof memberSelect }>,
+) {
+  return {
+    membershipId: row.id,
+    studentId: row.student.id,
+    studentCode: row.student.code,
+    name: row.alias ?? row.student.user?.name ?? row.student.code,
+    status: row.status,
+  };
+}

@@ -204,6 +204,10 @@ export const M05_EVENTS = {
   // --- Đề bài (chỉ audit trừ khi ghi "→ thông báo") ---
   assignmentCreated: "m05.assignment.created",
   assignmentDraftSaved: "m05.assignment.draft-saved",
+  /** Đổi loại, buổi, hình thức nộp của bài đã công bố. */
+  assignmentUpdated: "m05.assignment.updated",
+  /** Bỏ bản sửa đề chưa đăng. */
+  assignmentRevisionDiscarded: "m05.assignment.revision-discarded",
   /** → thông báo. Payload: { workspaceId, classId, assignmentId, targetIds[] } */
   assignmentPublished: "m05.assignment.published",
   assignmentScheduled: "m05.assignment.scheduled",

@@ -22,6 +22,7 @@ import {
   assertLibraryVersion,
   libraryEvent,
   loadDocument,
+  lockLibrary,
   versionSelect,
   versionState,
   type Scope,
@@ -168,7 +169,7 @@ export async function makeVersionCurrent(
 
 /**
  * Bỏ phiên bản: không phải hiện tại và không còn tham chiếu (chia sẻ chưa thu
- * hồi, buổi, nhật ký) → `VERSION_IN_USE`. Tệp được xóa vật lý trừ khi phiên bản
+ * hồi, buổi, đề bài tập) → `VERSION_IN_USE`. Tệp được xóa vật lý trừ khi phiên bản
  * từng được đăng/giữ lúc kết thúc lớp (STORAGE-044).
  */
 export async function removeVersion(
@@ -181,6 +182,8 @@ export async function removeVersion(
     { write: true },
     async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
+      // Cùng khóa với công bố bài tập: không bỏ tệp đúng lúc đề đang lên lớp.
+      await lockLibrary(tx, workspaceId);
       const document = await loadDocument(scope, documentId, {
         trashed: false,
       });
@@ -191,10 +194,15 @@ export async function removeVersion(
       if (versionState({ ...version, asset: version.asset }) === "PROCESSING")
         throw m04Error("VERSION_IN_USE", { reason: "PROCESSING" });
       const usage = await versionUsage(scope, [version.id]);
-      if (usage.shares.length || usage.lessons.length)
+      if (
+        usage.shares.length ||
+        usage.lessons.length ||
+        usage.assignments.length
+      )
         throw m04Error("VERSION_IN_USE", {
           shares: usage.shares.map((row) => row.className),
           lessons: usage.lessons.map((row) => row.lessonCode),
+          assignments: usage.assignments.map((row) => row.code),
         });
       const now = await dbNow(tx);
       await tx.documentVersion.update({

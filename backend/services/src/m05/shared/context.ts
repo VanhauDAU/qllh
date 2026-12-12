@@ -23,9 +23,19 @@ export { memberTransaction, type MemberScope } from "../../m03/shared/context";
 type Scope = { tx: Prisma.TransactionClient; workspaceId: string };
 
 /**
- * Khóa bài để đổi trạng thái/đề/hạn. Thứ tự cố định Lớp (SHARE) → Bài (UPDATE):
- * coordinator của M02 khóa lớp FOR UPDATE trước khi đụng tới bài, nên khóa
- * ngược thứ tự sẽ deadlock với vào lớp/kết thúc lớp. Không có bài → 404.
+ * Khóa đầu tiên của mọi lệnh ghi M05. Các INSERT sau đó đều chạm khóa ngoại tới
+ * Workspace; coordinator M02 giữ Workspace FOR UPDATE rồi mới khóa lớp, nên lấy
+ * khóa này muộn sẽ deadlock với vào lớp, tạm nghỉ, kết thúc lớp.
+ */
+export async function lockWorkspaceShared({ tx, workspaceId }: Scope) {
+  await tx.$queryRaw`SELECT 1 FROM "Workspace"
+    WHERE id = ${workspaceId} FOR KEY SHARE`;
+}
+
+/**
+ * Khóa bài để đổi trạng thái/đề/hạn. Thứ tự cố định Workspace (KEY SHARE) → Lớp
+ * (SHARE) → Bài (UPDATE): coordinator của M02 khóa lớp FOR UPDATE trước khi đụng
+ * tới bài, nên khóa ngược thứ tự sẽ deadlock. Không có bài → 404.
  */
 export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
   const found = await tx.assignment.findFirst({
@@ -33,6 +43,7 @@ export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
     select: { classId: true },
   });
   if (!found) throw m05Error("ASSIGNMENT_NOT_FOUND");
+  await lockWorkspaceShared({ tx, workspaceId });
   await tx.$queryRaw`SELECT 1 FROM "Classroom"
     WHERE "workspaceId" = ${workspaceId} AND id = ${found.classId} FOR SHARE`;
   await tx.$queryRaw`SELECT 1 FROM "Assignment"
@@ -48,8 +59,8 @@ export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
 
 /**
  * Khóa một học viên được giao bài (gia hạn riêng, yêu cầu nộp lại, trả kết
- * quả). Cùng thứ tự với `m05_member_lock` phía học viên: Bài (SHARE) → Đối
- * tượng (UPDATE) → Bài nộp (UPDATE).
+ * quả). Cùng thứ tự với `m05_member_lock` phía học viên: Workspace (KEY SHARE)
+ * → Bài (SHARE) → Đối tượng (UPDATE) → Bài nộp (UPDATE).
  */
 export async function lockTarget({ tx, workspaceId }: Scope, id: string) {
   const found = await tx.assignmentTarget.findFirst({
@@ -57,6 +68,7 @@ export async function lockTarget({ tx, workspaceId }: Scope, id: string) {
     select: { assignmentId: true },
   });
   if (!found) throw m05Error("TARGET_NOT_FOUND");
+  await lockWorkspaceShared({ tx, workspaceId });
   await tx.$queryRaw`SELECT 1 FROM "Assignment"
     WHERE "workspaceId" = ${workspaceId} AND id = ${found.assignmentId} FOR SHARE`;
   await tx.$queryRaw`SELECT 1 FROM "AssignmentTarget"
