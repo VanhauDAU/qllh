@@ -8,3 +8,4 @@ export * from "./m04-lesson-plan-rules";
 export * from "./class-access-rules";
 export * from "./m05-deadline";
 export * from "./m05-grade";
+export * from "./m05-assignment-rules";

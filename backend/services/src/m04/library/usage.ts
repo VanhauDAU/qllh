@@ -1,6 +1,6 @@
 /**
  * "Nơi dùng" của phiên bản (thiết kế 8.6, 8.9, `DOCUMENT-055`): chia sẻ còn
- * hiệu lực theo lớp, buổi đang gắn. Dùng cho tab
+ * hiệu lực theo lớp, buổi đang gắn, đề bài tập đang dùng (M05, F-03). Dùng cho tab
  * "Chia sẻ và nơi dùng", chặn thùng rác (`DOCUMENT_IN_USE`) và bỏ phiên bản
  * (`VERSION_IN_USE`).
  */
@@ -41,10 +41,87 @@ export type LessonUsage = {
   pending: boolean;
 };
 
+/** Bài tập đã giao mà đề (bản hiện hành hoặc bản đã có người nộp) dùng tệp. */
+export type AssignmentUsage = {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  classId: string;
+  classCode: string;
+  className: string;
+  versionId: string;
+};
+
 export type VersionUsage = {
   shares: ShareUsage[];
   lessons: LessonUsage[];
+  assignments: AssignmentUsage[];
 };
+
+/**
+ * Bài nháp không tính: thiếu tệp thì không công bố được, giáo viên thấy ngay
+ * trong trình soạn. Bài đã thu hồi chỉ còn giữ tệp khi có người đã nộp.
+ */
+async function assignmentUsage(
+  { tx, workspaceId }: Scope,
+  versionIds: string[],
+): Promise<AssignmentUsage[]> {
+  const rows = await tx.assignmentAttachment.findMany({
+    where: {
+      workspaceId,
+      versionId: { in: versionIds },
+      revision: {
+        is: {
+          OR: [
+            {
+              currentOf: { is: { status: { in: ["PUBLISHED", "CLOSED"] } } },
+            },
+            { attempts: { some: {} } },
+          ],
+        },
+      },
+    },
+    select: {
+      versionId: true,
+      revision: {
+        select: {
+          title: true,
+          number: true,
+          assignment: {
+            select: {
+              id: true,
+              code: true,
+              status: true,
+              classId: true,
+              classroom: { select: { code: true, name: true } },
+            },
+          },
+        },
+      },
+    },
+    orderBy: { revision: { number: "desc" } },
+  });
+  const seen = new Set<string>();
+  return rows.flatMap((row) => {
+    const { assignment, title } = row.revision;
+    const key = `${assignment.id}:${row.versionId}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [
+      {
+        id: assignment.id,
+        code: assignment.code,
+        title,
+        status: assignment.status,
+        classId: assignment.classId,
+        classCode: assignment.classroom.code,
+        className: assignment.classroom.name,
+        versionId: row.versionId,
+      },
+    ];
+  });
+}
 
 export async function versionUsage(
   { tx, workspaceId }: Scope,
@@ -52,9 +129,9 @@ export async function versionUsage(
   options: { includeRevoked?: boolean } = {},
 ): Promise<VersionUsage> {
   const ids = [...new Set(versionIds)];
-  if (!ids.length) return { shares: [], lessons: [] };
+  if (!ids.length) return { shares: [], lessons: [], assignments: [] };
   const now = await dbNow(tx);
-  const [shares, lessons] = await Promise.all([
+  const [shares, lessons, assignments] = await Promise.all([
     tx.documentShare.findMany({
       where: {
         workspaceId,
@@ -82,8 +159,10 @@ export async function versionUsage(
         },
       },
     }),
+    assignmentUsage({ tx, workspaceId }, ids),
   ]);
   return {
+    assignments,
     shares: shares.map((share) => ({
       id: share.id,
       versionId: share.versionId,
@@ -118,15 +197,19 @@ export async function versionUsage(
   };
 }
 
-/** Những gì chặn vào thùng rác (8.6): chia sẻ chưa hết hạn, buổi đang gắn. */
+/** Những gì chặn vào thùng rác (8.6): chia sẻ chưa hết hạn, buổi, đề bài. */
 export function blockingUsage(usage: VersionUsage) {
   const shares = usage.shares.filter(
     (share) => share.state === "ACTIVE" || share.state === "SCHEDULED",
   );
   return {
-    blocked: shares.length > 0 || usage.lessons.length > 0,
+    blocked:
+      shares.length > 0 ||
+      usage.lessons.length > 0 ||
+      usage.assignments.length > 0,
     shares,
     lessons: usage.lessons,
+    assignments: usage.assignments,
   };
 }
 
@@ -162,5 +245,6 @@ export function usageDetails(usage: ReturnType<typeof blockingUsage>) {
       lessonCode: row.lessonCode,
       classCode: row.classCode,
     })),
+    assignments: usage.assignments.map((row) => ({ code: row.code })),
   };
 }

@@ -35,9 +35,9 @@ export const m04Errors = {
     err_NAME_CONFLICT: "Đã có mục cùng tên trong thư mục này.",
     err_LIBRARY_LIMIT_REACHED: "Kho tài liệu đã đạt giới hạn số lượng.",
     err_VERSION_IN_USE:
-      "Phiên bản đang được chia sẻ hoặc gắn vào buổi học nên chưa xóa được.",
+      "Phiên bản đang được chia sẻ, gắn vào buổi học hoặc dùng trong bài tập nên chưa xóa được.",
     err_DOCUMENT_IN_USE:
-      "Tài liệu đang được chia sẻ hoặc gắn vào buổi học nên chưa xóa được.",
+      "Tài liệu đang được chia sẻ, gắn vào buổi học hoặc dùng trong bài tập nên chưa xóa được.",
     err_SHARE_NOT_FOUND: "Không tìm thấy lượt chia sẻ.",
     err_SHARE_EXISTS: "Phiên bản này đã được chia sẻ cho lớp.",
     err_SHARE_NOT_ALLOWED: "Không thể chia sẻ cho lớp này lúc này.",
@@ -101,9 +101,9 @@ export const m04Errors = {
       "An item with the same name already exists in this folder.",
     err_LIBRARY_LIMIT_REACHED: "The library has reached its item limit.",
     err_VERSION_IN_USE:
-      "This version is shared or attached to a lesson and cannot be deleted yet.",
+      "This version is shared, attached to a lesson or used in an assignment and cannot be deleted yet.",
     err_DOCUMENT_IN_USE:
-      "This document is shared or attached to a lesson and cannot be deleted yet.",
+      "This document is shared, attached to a lesson or used in an assignment and cannot be deleted yet.",
     err_SHARE_NOT_FOUND: "Share not found.",
     err_SHARE_EXISTS: "This version is already shared with the class.",
     err_SHARE_NOT_ALLOWED: "Sharing with this class is not possible right now.",
@@ -160,8 +160,10 @@ export const m04Errors = {
     err_ROOT_IMMUTABLE: "根文件夹不能重命名、移动或删除。",
     err_NAME_CONFLICT: "此文件夹中已有同名项目。",
     err_LIBRARY_LIMIT_REACHED: "资料库已达到数量上限。",
-    err_VERSION_IN_USE: "该版本正在共享或已附加到课次，暂时无法删除。",
-    err_DOCUMENT_IN_USE: "该资料正在共享或已附加到课次，暂时无法删除。",
+    err_VERSION_IN_USE:
+      "该版本正在共享、已附加到课次或用于作业，暂时无法删除。",
+    err_DOCUMENT_IN_USE:
+      "该资料正在共享、已附加到课次或用于作业，暂时无法删除。",
     err_SHARE_NOT_FOUND: "未找到该共享。",
     err_SHARE_EXISTS: "该版本已共享给此班级。",
     err_SHARE_NOT_ALLOWED: "目前无法共享给此班级。",

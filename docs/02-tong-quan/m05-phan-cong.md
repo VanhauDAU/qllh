@@ -124,12 +124,13 @@ Chủ dự án coi giao diện là phần quan trọng nhất của PR. Màn r�
 
 ## 8. Giao việc cho Codex (dán nguyên văn)
 
-### 8.1 `feat/m05-submissions` — chỉ dán khi `feat/m05-foundation` đã vào `dev`
+### 8.1 `feat/m05-submissions` — đã xong (PR 150)
 
 ```text
 Bạn làm phần "Bài nộp của học viên" (M05-03) trong repo QLLH.
 
-Trước tiên kiểm tra PR feat/m05-foundation đã merge vào dev. Nếu chưa, dừng và báo lại.
+Nền M05 đã vào dev (PR 149, commit 5c3ce37). Claude đang làm song song nhánh
+feat/m05-assignments (giáo viên soạn và giao bài); bạn không phải chờ nhánh đó.
 
 ĐỌC TRƯỚC
 1. AGENTS.md, docs/HUONG-DAN-AI.md, docs/01-phan-tich/quy-tac-luu-tru-v1.md
@@ -137,16 +138,37 @@ Trước tiên kiểm tra PR feat/m05-foundation đã merge vào dev. Nếu chư
 3. docs/02-tong-quan/m05-thiet-ke-chi-tiet.md — nhất là 5.3, 7.2, 8.4–8.7, 8.14, 11,
    12.5, 12.8, 13, 15.2 và các quyết định Q01–Q15 ở mục 18
 4. docs/adr/0011, 0012, 0013
+5. docs/02-tong-quan/m05-nhat-ky-claude.md — chỗ nền làm khác thiết kế ban đầu
+6. Mã nền: backend/services/src/m05/shared, backend/domain/src/m05*.ts,
+   frontend/src/features/m05/shared, tests/integration/m05-foundation.test.ts (ví dụ gọi
+   đúng từng hàm), tests/support/m05-fixtures.ts
 
 CHUẨN BỊ
 - git fetch, rồi: git worktree add ../QLLH-m05-submissions -b feat/m05-submissions origin/dev
 - Sao chép backend/.env và frontend/.env từ thư mục gốc, không commit. VIRUS_SCANNER=none
-- Web chạy cổng 3100, E2E_PORT=3100. Không chạy worker. Không migrate reset. Không seed.
+- Web chạy cổng 3100: đặt E2E_PORT=3100, BETTER_AUTH_URL và NEXT_PUBLIC_APP_URL
+  =http://localhost:3100, nếu không sẽ không đăng nhập được. Kho tệp local đã cho phép
+  cổng 3000, 3100, 3200. Database local đã có bảng M05, không cần chạy migration.
+- Không chạy worker. Không migrate reset. Không seed. Test xong phải dọn fixture của mình.
+
+NỀN ĐÃ CÓ, DÙNG LẠI, KHÔNG VIẾT BẢN THỨ HAI (phân công mục 4)
+- Đọc: memberAssignments, memberAssignmentDetail, memberSubmission trong
+  studentReadTransaction. Học viên không truy vấn bảng M05 trực tiếp, RLS trả rỗng.
+- Ghi: trong memberTransaction, bọc withM05Errors, đúng thứ tự lockMemberAssignment →
+  canSubmit → openMemberDraft / saveMemberDraft / detachMemberFile / submitMemberDraft.
+- Tải và mở tệp: route /api/m05/me/uploads/** và /api/m05/me/files/[assetId] đã xong,
+  guard và hook đã đăng ký. Giao diện chỉ dùng FileUploader với purpose SUBMISSION_FILE,
+  context { membershipId, assignmentId }. Phải mở nháp trước khi cho chọn tệp.
+- Giáo viên: lockTarget, recordM05, readM05Settings, signalAssignment.
+- Link: features/m05/shared/links.ts. Ghi âm: features/m05/shared/recording.ts.
+- Khi trang chạy được: thêm href cho navAssignments ở portals/navigation/student.ts, bỏ
+  cờ coming của tab bai-tap ở m03/student/student-class-tabs.tsx. Chưa đụng tab ket-qua.
+- Claude làm phần bài tập trong tab Chương trình, cả phía học viên.
 
 LÀM
 1. Service backend/services/src/m05/submissions và API theo bảng sở hữu file:
    - tạo và tự lưu nháp bài làm (văn bản thuần ≤20.000 ký tự, ≤5 liên kết https)
-   - tải tệp bài nộp qua pipeline M04: ≤5 tệp, ≤50 MB/tệp, tổng ≤150 MB
+   - gắn/gỡ tệp bài nộp: ≤5 tệp, ≤50 MB/tệp, tổng ≤150 MB (giới hạn đọc từ cấu hình)
    - nộp, thay bài trước hạn (≤20 lần), nộp muộn một lần khi được phép
    - giáo viên gia hạn riêng, yêu cầu nộp lại, hủy yêu cầu nộp lại
    Nộp là một transaction khóa bài nộp. Tệp chưa sẵn sàng thì không nộp; bài cũ vẫn còn
@@ -155,8 +177,12 @@ LÀM
    - menu Bài tập /hocvien/bai-tap và tab Bài tập trong lớp, dùng cùng một danh sách
    - trang bài /hocvien/bai-tap/[assignmentId]: đề, bài làm, nộp, lịch sử lần nộp
    - ghi âm bằng MediaRecorder, tối đa 10 phút, nghe lại trước khi dùng (Q05)
-3. Hộp thoại Gia hạn và Yêu cầu nộp lại cho giáo viên, đặt ở features/m05/submissions để
-   trang bài của giáo viên (nhánh của Claude) gọi.
+3. Hộp thoại cho giáo viên ở features/m05/submissions để trang bài của giáo viên (nhánh
+   của Claude) gọi. Giữ đúng tên và props, mỗi tệp một component:
+   - extend-due-dialog.tsx: ExtendDueDialog { assignmentId, targets: { id, studentName,
+     dueAt }[], timeZone, open, onOpenChange, onDone } — nhận nhiều học viên cùng lúc
+   - resubmit-dialog.tsx: ResubmitDialog { targetId, studentName, timeZone, open,
+     onOpenChange, onDone }
 
 UI/UX — phần quan trọng nhất, đọc mục 5.1 của phân công trước khi vẽ màn
 Người dùng là học viên, nhiều em nhỏ tuổi, dùng điện thoại. Làm màn 375 px trước.
@@ -200,12 +226,13 @@ pnpm lint, typecheck, format:check, test, build, test:integration và E2E của 
 có ảnh chụp, mã SRS, test đã chạy/chưa chạy, chỗ lệch thiết kế. Báo cáo bằng tiếng Việt.
 ```
 
-### 8.2 `feat/m05-grading` — chỉ dán khi `feat/m05-submissions` đã vào `dev`
+### 8.2 `feat/m05-grading` — dán khi `feat/m05-assignments` đã vào `dev`
 
 ```text
 Bạn làm phần "Chấm điểm và kết quả" (M05-04, M05-07) trong repo QLLH.
 
-Trước tiên kiểm tra PR feat/m05-submissions đã merge vào dev. Nếu chưa, dừng và báo lại.
+Trước tiên kiểm tra PR feat/m05-submissions và feat/m05-assignments đã merge vào dev. Nếu
+chưa, dừng và báo lại.
 
 ĐỌC TRƯỚC
 1. AGENTS.md, docs/01-phan-tich/quy-tac-luu-tru-v1.md
@@ -213,6 +240,7 @@ Trước tiên kiểm tra PR feat/m05-submissions đã merge vào dev. Nếu ch�
 3. docs/02-tong-quan/m05-thiet-ke-chi-tiet.md — nhất là 5.4, 7.3, 8.10–8.12, 8.14, 8.15,
    12.3–12.5, 12.8, 13, 15 và Q01–Q15 ở mục 18
 4. docs/adr/0011, 0012, 0013
+5. docs/02-tong-quan/m05-nhat-ky-claude.md — mục "Đề bài": thứ tự khóa và cờ giao diện
 
 CHUẨN BỊ
 - git worktree add ../QLLH-m05-grading -b feat/m05-grading origin/dev
@@ -229,6 +257,9 @@ LÀM
 2. Giao diện giáo viên: menu Chấm bài /giaovien/cham-bai, màn chấm, chế độ Bảng điểm trong
    tab Bài tập của lớp (?tab=bai-tap&xem=bang-diem), ô Bài tập trong tab Nhận xét, tab Bài
    tập/kết quả ở hồ sơ học viên.
+   Chỗ nối đã có sẵn: đổi GRADING_ENABLED thành true ở features/m05/shared/links.ts thì nút
+   Chấm/Xem ở tab Bài nộp, lối vào Chấm bài ở trang Bài tập và nút chọn Bảng điểm tự hiện.
+   Đây là dòng duy nhất được sửa trong file nền.
 3. Giao diện học viên: phần Kết quả trên trang bài, menu Kết quả /hocvien/ket-qua, tab Kết
    quả trong lớp.
 

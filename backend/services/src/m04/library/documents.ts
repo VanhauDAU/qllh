@@ -725,6 +725,8 @@ async function trashDocumentIn(
   release?: Release,
 ) {
   const { tx, workspaceId } = scope;
+  // Cùng khóa với công bố bài tập: không bỏ tệp đúng lúc đề đang lên lớp.
+  await lockLibrary(tx, workspaceId);
   const document = await loadDocument(scope, documentId, { trashed: false });
   const versions = await documentAssetIds(scope, document.id);
   if (release)

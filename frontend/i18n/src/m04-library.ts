@@ -179,6 +179,7 @@ export const m04Library = {
     m04LibraryInUseText: "Chưa bỏ được vì đang dùng ở: {places}.",
     m04LibraryInUseClass: "lớp {name}",
     m04LibraryInUseLesson: "buổi {code}",
+    m04LibraryInUseAssignment: "bài tập {code}",
     m04LibraryEmptyTitle: "Kho tài liệu còn trống",
     m04LibraryEmptyHint:
       "Bấm “Tải lên” hoặc kéo tệp vào đây. Sau đó chia sẻ cho lớp để học viên xem được.",
@@ -297,6 +298,8 @@ export const m04Library = {
     m04LibraryShareRevokeImpact:
       "{students, plural, =0 {Lớp chưa có học viên.} other {# học viên sẽ không còn thấy tài liệu này.}} {lessons, plural, =0 {} other {Tài liệu sẽ bị gỡ khỏi # buổi học.}}",
     m04LibraryShareRevokeReasonHint: "Lý do được ghi vào nhật ký hoạt động.",
+    m04LibraryShareRevokeAssignments:
+      "{count, plural, other {Học viên được giao vẫn mở được tệp qua # bài tập}}: {codes}.",
     m04LibraryShareRevoked: "Đã thu hồi chia sẻ",
     m04LibraryShareSwitch: "Đổi sang phiên bản mới",
     m04LibraryShareSwitchTitle: "Đổi phiên bản cho “{name}”",
@@ -345,6 +348,9 @@ export const m04Library = {
     m04LibraryShareDonePartial:
       "Đã tạo {created} chia sẻ, bỏ qua {skipped} (đã có hoặc chưa sẵn sàng).",
     m04LibraryUsedInLessons: "Buổi học dùng tài liệu",
+    m04LibraryUsedInAssignments: "Bài tập dùng tài liệu",
+    m04LibraryUsedInAssignmentsHint:
+      "Học viên được giao bài mở được tệp này qua đề bài.",
     m04LibraryUsedInLessonsHint:
       "Mở buổi học trên trang Lịch dạy, mục “Tài liệu buổi” để gắn tài liệu.",
     m04LibraryNoLessons: "Chưa gắn vào buổi học nào",
@@ -457,6 +463,8 @@ export const m04Library = {
     m04LibraryTrashRevokeClassHint:
       "Học viên của lớp không xem được tài liệu này nữa",
     m04LibraryTrashDetachLesson: "Gỡ khỏi buổi {name}",
+    m04LibraryTrashAssignment: "Đang dùng trong bài tập {name}",
+    m04LibraryTrashAssignmentHint: "Hãy thay tệp trong đề bài trước",
     m04LibraryTrashKeptHint:
       "{count, plural, =1 {Còn nơi chưa gỡ nên tài liệu này sẽ được giữ lại.} other {# tài liệu còn nơi chưa gỡ sẽ được giữ lại.}}",
     m04LibraryNew: "Mới",
@@ -654,6 +662,7 @@ export const m04Library = {
     m04LibraryInUseText: "Can't remove it yet; it is used in: {places}.",
     m04LibraryInUseClass: "class {name}",
     m04LibraryInUseLesson: "lesson {code}",
+    m04LibraryInUseAssignment: "assignment {code}",
     m04LibraryEmptyTitle: "Your library is empty",
     m04LibraryEmptyHint:
       "Click “Upload” or drop files here, then share them with a class so students can see them.",
@@ -773,6 +782,8 @@ export const m04Library = {
       "{students, plural, =0 {The class has no students.} one {# student will no longer see this document.} other {# students will no longer see this document.}} {lessons, plural, =0 {} one {It is removed from # lesson.} other {It is removed from # lessons.}}",
     m04LibraryShareRevokeReasonHint:
       "The reason is recorded in the activity log.",
+    m04LibraryShareRevokeAssignments:
+      "{count, plural, one {Assigned students can still open the file from # assignment} other {Assigned students can still open the file from # assignments}}: {codes}.",
     m04LibraryShareRevoked: "Share revoked",
     m04LibraryShareSwitch: "Switch to the new version",
     m04LibraryShareSwitchTitle: "Switch version for “{name}”",
@@ -822,6 +833,9 @@ export const m04Library = {
     m04LibraryShareDonePartial:
       "Created {created} shares, skipped {skipped} (already shared or not ready).",
     m04LibraryUsedInLessons: "Lessons using this document",
+    m04LibraryUsedInAssignments: "Assignments using this document",
+    m04LibraryUsedInAssignmentsHint:
+      "Assigned students can open this file from the assignment.",
     m04LibraryUsedInLessonsHint:
       "Open a lesson on the Teaching schedule page and use “Lesson materials” to attach documents.",
     m04LibraryNoLessons: "Not attached to any lesson",
@@ -935,6 +949,8 @@ export const m04Library = {
     m04LibraryTrashRevokeClass: "Stop sharing with {name}",
     m04LibraryTrashRevokeClassHint: "Students in this class lose access",
     m04LibraryTrashDetachLesson: "Remove from lesson {name}",
+    m04LibraryTrashAssignment: "Used in assignment {name}",
+    m04LibraryTrashAssignmentHint: "Replace the file in the assignment first",
     m04LibraryTrashKeptHint:
       "{count, plural, =1 {Some places are not removed, so this document will be kept.} other {# documents with places not removed will be kept.}}",
     m04LibraryNew: "New",
@@ -1125,6 +1141,7 @@ export const m04Library = {
     m04LibraryInUseText: "暂时无法移除，正在用于：{places}。",
     m04LibraryInUseClass: "班级 {name}",
     m04LibraryInUseLesson: "课次 {code}",
+    m04LibraryInUseAssignment: "作业 {code}",
     m04LibraryEmptyTitle: "资料库还是空的",
     m04LibraryEmptyHint:
       "点击“上传”或把文件拖到这里，然后共享给班级，学员即可查看。",
@@ -1233,6 +1250,8 @@ export const m04Library = {
     m04LibraryShareRevokeImpact:
       "{students, plural, =0 {该班级还没有学员。} other {# 名学员将不再看到此资料。}}{lessons, plural, =0 {} other {资料将从 # 个课次中移除。}}",
     m04LibraryShareRevokeReasonHint: "原因会记录在操作日志中。",
+    m04LibraryShareRevokeAssignments:
+      "{count, plural, other {被布置的学员仍可通过 # 个作业打开该文件}}：{codes}。",
     m04LibraryShareRevoked: "已撤回共享",
     m04LibraryShareSwitch: "切换到新版本",
     m04LibraryShareSwitchTitle: "为“{name}”切换版本",
@@ -1280,6 +1299,8 @@ export const m04Library = {
     m04LibraryShareDonePartial:
       "已创建 {created} 个共享，跳过 {skipped} 个（已共享或尚不可用）。",
     m04LibraryUsedInLessons: "使用此资料的课次",
+    m04LibraryUsedInAssignments: "使用此资料的作业",
+    m04LibraryUsedInAssignmentsHint: "被布置作业的学员可以在题目中打开此文件。",
     m04LibraryUsedInLessonsHint:
       "在“教学日程”页面打开课次，在“课次资料”中附加资料。",
     m04LibraryNoLessons: "尚未附加到任何课次",
@@ -1383,6 +1404,8 @@ export const m04Library = {
     m04LibraryTrashRevokeClass: "取消与班级 {name} 的共享",
     m04LibraryTrashRevokeClassHint: "该班学员将无法再查看此资料",
     m04LibraryTrashDetachLesson: "从课次 {name} 移除",
+    m04LibraryTrashAssignment: "正用于作业 {name}",
+    m04LibraryTrashAssignmentHint: "请先在题目中更换该文件",
     m04LibraryTrashKeptHint:
       "{count, plural, other {仍有未移除位置的 # 份资料将被保留。}}",
     m04LibraryNew: "新建",

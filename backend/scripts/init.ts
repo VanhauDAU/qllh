@@ -23,6 +23,7 @@ for (const queueName of [
   "m04-storage-daily",
   // M04 worker: báo chia sẻ vừa bắt đầu (mỗi phút).
   "m04-share-starts",
+  "m05-assignment-publish",
 ]) {
   await boss.createQueue(queueName, {
     retryLimit: 5,

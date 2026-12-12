@@ -23,12 +23,17 @@ import type { DocumentRowView, FolderView } from "./types";
 type UsageDetails = {
   shares?: Array<string | { className: string }>;
   lessons?: Array<string | { lessonCode: string }>;
+  assignments?: Array<string | { code: string }>;
 };
 
 /** Có danh sách nơi đang dùng trong chi tiết lỗi hay không. */
 export function hasUsage(details: unknown): details is UsageDetails {
   const value = details as UsageDetails | undefined;
-  return Boolean(value?.shares?.length || value?.lessons?.length);
+  return Boolean(
+    value?.shares?.length ||
+    value?.lessons?.length ||
+    value?.assignments?.length,
+  );
 }
 
 /** Câu "nơi dùng" khi không bỏ được (`DOCUMENT_IN_USE`, `VERSION_IN_USE`). */
@@ -43,6 +48,9 @@ export function useInUseText() {
       ),
       ...(details?.lessons ?? []).map((row) =>
         t("m04LibraryInUseLesson", { code: pick(row, "lessonCode") }),
+      ),
+      ...(details?.assignments ?? []).map((row) =>
+        t("m04LibraryInUseAssignment", { code: pick(row, "code") }),
       ),
     ];
     return t("m04LibraryInUseText", { places: parts.join(", ") });

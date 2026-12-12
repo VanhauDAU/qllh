@@ -98,6 +98,13 @@ export type DetailView = DocumentRowView & {
       shareId: string | null;
       pending: boolean;
     }>;
+    assignments: Array<{
+      id: string;
+      code: string;
+      title: string;
+      className: string;
+      versionId: string;
+    }>;
   };
   note: { body: string; version: number } | null;
   todos: Array<

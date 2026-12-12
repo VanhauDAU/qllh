@@ -17,6 +17,7 @@ import type { FeedbackBoard } from "@/features/m04/feedback/types";
 import { useSendLessonFeedback } from "@/features/m04/feedback/use-send-lesson-feedback";
 import { useFeedbackDrafts } from "@/features/m04/feedback/use-feedback-drafts";
 import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
+import { LessonAssignmentsSection } from "@/features/m05/assignments/lesson-assignments-section";
 import type { LessonPlanData } from "@/features/m04/program/types";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { apiQueryKey, useApiQuery } from "@/lib/api-query";
@@ -388,6 +389,15 @@ function TeachingContent({
                 lessonCode={lesson.code}
                 editable={materialsEditable && online}
                 compact
+              />
+            </div>
+            <div className={teachingCard}>
+              <LessonAssignmentsSection
+                classId={classroom.id}
+                lessonId={lesson.id}
+                lessonCode={lesson.code}
+                editable={materialsEditable && online}
+                divided={false}
               />
             </div>
             <div className={teachingCard}>

@@ -16,6 +16,7 @@ import {
   classAllows,
   classSyllabusSaveSchema,
   DomainError,
+  effectiveDue,
   emptyLessonPlan,
   lessonPlanApplyTemplateSchema,
   lessonPlanCopySchema,
@@ -28,6 +29,7 @@ import {
   lessonPlanTemplateUpdateSchema,
   LESSON_PLAN_LIMITS,
   M04_EVENTS,
+  submissionLabel,
   type LessonPlanContent,
   type LessonPlanStep,
 } from "@qllh/domain";
@@ -35,6 +37,11 @@ import { z } from "zod";
 import { writeAudit } from "../../m01/shared";
 import type { M01Actor } from "../../m01/shared";
 import type { M02Actor } from "../../m02/shared";
+import { dbNow } from "../../m05/shared/context";
+import {
+  memberAssignments,
+  memberDeadlineState,
+} from "../../m05/shared/member-access";
 import {
   m04Error,
   signalClassChanged,
@@ -827,6 +834,22 @@ export async function getMyProgram(actor: M01Actor, membershipId: string) {
       throw new DomainError("MEMBERSHIP_NOT_FOUND", undefined, 404);
     const rows = await tx.$queryRaw<MemberPlanRow[]>`
       SELECT * FROM member_lesson_plans(${id})`;
+    // Bài tập buổi (M05 Q03): hàm SQL chỉ trả bài học viên này được giao.
+    const now = await dbNow(tx);
+    const assignments = (await memberAssignments(tx, id)).map((row) => {
+      const state = memberDeadlineState(row, 0);
+      return {
+        id: row.assignmentId,
+        lessonId: row.lessonId,
+        title: row.title,
+        kind: row.kind,
+        dueAt: effectiveDue(state.target, state.assignment, state.openResubmit),
+        label: submissionLabel(
+          { ...state, late: row.late, returned: row.currentReturned },
+          now,
+        ),
+      };
+    });
     return {
       class: { id: syllabus.classId, name: syllabus.className },
       overview: syllabus.overview,
@@ -849,6 +872,9 @@ export async function getMyProgram(actor: M01Actor, membershipId: string) {
           timezone: row.timezone,
           status: row.status,
           plan: row.hasPlan && !empty ? content : null,
+          assignments: assignments.flatMap(({ lessonId, ...item }) =>
+            lessonId === row.lessonId ? [item] : [],
+          ),
         };
       }),
     };

@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowRightLeft,
   CalendarDays,
+  ClipboardList,
   MoreHorizontal,
   Pencil,
   Share2,
@@ -28,6 +29,7 @@ import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import { assignmentHref } from "@/features/m05/shared/links";
 import { ShareStateBadge } from "./library-parts";
 import type { DetailView } from "./document-detail";
 
@@ -52,6 +54,7 @@ type SwitchPreview = {
 type Impact = {
   students: number;
   lessons: Array<{ lessonCode: string }>;
+  assignments: Array<{ id: string; code: string; title: string }>;
 };
 
 /** `datetime-local` theo giờ máy cho giá trị mặc định của ô nhập. */
@@ -262,6 +265,39 @@ export function DocumentShares({
           />
         )}
       </DataPanel>
+      {detail.usage.assignments.length ? (
+        <DataPanel
+          title={t("m04LibraryUsedInAssignments")}
+          description={t("m04LibraryUsedInAssignmentsHint")}
+        >
+          <ul className="divide-y">
+            {detail.usage.assignments.map((assignment) => (
+              <li key={`${assignment.id}:${assignment.versionId}`}>
+                <Link
+                  href={assignmentHref(assignment.id)}
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
+                >
+                  <ClipboardList
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {assignment.code} · {assignment.title}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                      {assignment.className} ·{" "}
+                      {t("m04LibraryVersionNumber", {
+                        number: numberOf.get(assignment.versionId) ?? 0,
+                      })}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </DataPanel>
+      ) : null}
       {editing ? (
         <EditShareDialog
           share={{ ...editing, label: editing.className }}
@@ -411,7 +447,19 @@ export function RevokeDialog({
           body: { reason: String(form.get("reason") ?? "") },
         })
       }
-    />
+    >
+      {impact?.assignments.length ? (
+        <p
+          role="status"
+          className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
+        >
+          {t("m04LibraryShareRevokeAssignments", {
+            count: impact.assignments.length,
+            codes: impact.assignments.map((row) => row.code).join(", "),
+          })}
+        </p>
+      ) : null}
+    </ActionDialog>
   );
 }
 

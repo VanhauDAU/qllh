@@ -608,6 +608,7 @@ function PlanEditor({
             editable={writable}
           />
           <LessonAssignmentsSection
+            classId={lesson.classId}
             lessonId={lesson.id}
             lessonCode={lesson.code}
             editable={writable}

@@ -91,10 +91,7 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
     id: item.id,
     label: t(item.label),
     icon: item.icon,
-    badge:
-      "coming" in item || item.id === "bai-tap"
-        ? t("m02ClassroomsComing")
-        : undefined,
+    badge: "coming" in item ? t("m02ClassroomsComing") : undefined,
   }));
   const active = pickTab(tabs, tab);
   const activeTab = CLASS_TABS.find((item) => item.id === active)!;
