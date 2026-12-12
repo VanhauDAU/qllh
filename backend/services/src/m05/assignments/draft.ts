@@ -62,6 +62,7 @@ import {
   configDifferences,
   draftSettings,
   pendingRelease,
+  pendingSchedule,
   releaseAttachments,
   releasePreview,
   sameContent,
@@ -90,7 +91,11 @@ export async function assertLesson(
   const count = await tx.assignment.count({
     where: {
       workspaceId,
-      lessonId,
+      classId,
+      OR: [
+        { lessonId },
+        { releases: { some: { ...pendingSchedule, lessonId } } },
+      ],
       ...(assignmentId ? { id: { not: assignmentId } } : {}),
     },
   });
