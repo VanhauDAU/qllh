@@ -598,8 +598,10 @@ if (m05Ready) {
   await boss.work(M05_QUEUES.reminders, async (jobs) => {
     const result = await runM05ReminderSweep(
       `job:${jobs[0]?.id ?? "assignment-reminders"}`,
+      (failure) => logger.warn(failure, "M05 due reminder failed"),
     );
-    if (result.assignments) logger.info(result, "M05 due reminders sent");
+    if (result.assignments) logger.info(result, "M05 due reminder sweep");
+    return result;
   });
 }
 
