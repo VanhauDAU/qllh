@@ -1,8 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { text as readStream } from "node:stream/consumers";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import type { Prisma } from "@qllh/database";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { M05_EVENTS, PROGRAM_PUBLICATION_LIMITS } from "@qllh/domain";
 import {
   assignmentTodos,
+  bucket,
+  storage,
+  serveMemberAssignmentFile,
   cancelLesson,
   changeAssignmentDue,
   deleteAssignment,
@@ -17,6 +31,8 @@ import {
   deleteDraftLesson,
   getAssignmentEditor,
   listNotifications,
+  lockUser,
+  releaseAccountLock,
   m05CleanupForOutbox,
   m05NotificationsForOutbox,
   provisionTeacher,
@@ -40,6 +56,9 @@ import {
   cancelSubmissionAgain,
   requestSubmissionAgain,
 } from "../../backend/services/src/m05/submissions/teacher";
+import * as m05Context from "../../backend/services/src/m05/shared/context";
+import * as reminderDelivery from "../../backend/services/src/m05/worker/notify";
+import * as workerContext from "../../backend/services/src/m05/worker/common";
 import {
   cleanupFixtures,
   fixtureAdmin,
@@ -213,6 +232,34 @@ async function setWorkspace(status: "ACTIVE" | "LOCKED") {
     where: { id: teacher.workspaceId },
     data: { status },
   });
+}
+
+/** Giữ giao dịch ghi mở tới khi thấy worker chờ khóa trong PostgreSQL. */
+async function whileWorkerWaits<T>(
+  prepare: (tx: Prisma.TransactionClient) => Promise<void>,
+  run: () => Promise<T>,
+  write: (tx: Prisma.TransactionClient) => Promise<void>,
+) {
+  let job: Promise<T> | undefined;
+  await owner.$transaction(async (tx) => {
+    await prepare(tx);
+    const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`
+      SELECT pg_backend_pid() AS pid`;
+    job = run();
+    void job.catch(() => {});
+    await expect
+      .poll(async () => {
+        const [{ blocked }] = await owner.$queryRaw<[{ blocked: boolean }]>`
+        SELECT EXISTS (
+          SELECT 1 FROM pg_stat_activity
+          WHERE datname = current_database() AND ${pid} = ANY(pg_blocking_pids(pid))
+        ) AS blocked`;
+        return blocked;
+      })
+      .toBe(true);
+    await write(tx);
+  });
+  return job!;
 }
 
 beforeAll(async () => {
@@ -549,7 +596,7 @@ describe("nhắc hạn", () => {
     ]);
   });
 
-  it("bài đã đóng, workspace khóa, Admin tắt: không nhắc", async () => {
+  it("bài đã đóng và Admin tắt: không nhắc", async () => {
     const student = await makeStudent();
     const dueAt = later(HOUR - 2 * MINUTE);
     await fixture([student], { dueAt, status: "CLOSED" });
@@ -557,12 +604,6 @@ describe("nhắc hạn", () => {
     expect(await kinds(student.actor.id)).toEqual([]);
 
     await fixture([student], { dueAt });
-    await setWorkspace("LOCKED");
-    try {
-      await runM05ReminderSweep("it:locked");
-    } finally {
-      await setWorkspace("ACTIVE");
-    }
     const key = "assignment.reminders_enabled";
     await owner.systemSettingOverride.deleteMany({ where: { key } });
     const off = await owner.systemSettingOverride.create({
@@ -582,6 +623,238 @@ describe("nhắc hạn", () => {
     }
     await runM05ReminderSweep("it:on");
     expect(await kinds(student.actor.id)).toEqual(["assignment_due_1h"]);
+  });
+
+  it("một bài lỗi, hai bài còn lại được nhắc; sau 5 phút chỉ bù bài lỗi", async () => {
+    const student = await makeStudent();
+    let now = later(3 * DAY);
+    const clock = vi
+      .spyOn(m05Context, "dbNow")
+      .mockImplementation(async () => now);
+    const dueAt = new Date(now.getTime() + HOUR - 2 * MINUTE);
+    const rows = [
+      (await fixture([student], { dueAt })).assignment,
+      (await fixture([student], { dueAt })).assignment,
+      (await fixture([student], { dueAt })).assignment,
+    ].sort((a, b) => a.id.localeCompare(b.id));
+    const failedId = rows[0]!.id;
+    const notified = async () =>
+      (await inbox(student.actor.id)).map((n) => n.targetId).sort();
+    const onFailure = vi.fn();
+    const send = reminderDelivery.notifyM05;
+    const error = Object.assign(
+      new Error("Thông tin kiểm thử không được ghi log"),
+      { code: "P2034" },
+    );
+    const delivery = vi.spyOn(reminderDelivery, "notifyM05");
+    try {
+      delivery.mockRejectedValue(error);
+      await expect(
+        runM05ReminderSweep("it:all-failed", onFailure),
+      ).rejects.toThrow("M05_REMINDERS_ALL_FAILED");
+      expect(onFailure).toHaveBeenCalledTimes(3);
+      expect(await notified()).toEqual([]);
+      onFailure.mockClear();
+
+      delivery.mockImplementation((tx, input) =>
+        input.targetId === failedId ? Promise.reject(error) : send(tx, input),
+      );
+      expect(await runM05ReminderSweep("it:partial", onFailure)).toEqual({
+        assignments: 2,
+        failed: 1,
+        due24h: 0,
+        due1h: 2,
+      });
+      expect(onFailure.mock.calls).toEqual([
+        [{ assignmentId: failedId, errorCode: "P2034" }],
+      ]);
+      expect(await notified()).toEqual(
+        rows
+          .slice(1)
+          .map((row) => row.id)
+          .sort(),
+      );
+
+      delivery.mockRestore();
+      now = new Date(now.getTime() + 5 * MINUTE);
+      expect(await runM05ReminderSweep("it:retry")).toEqual({
+        assignments: 3,
+        failed: 0,
+        due24h: 0,
+        due1h: 1,
+      });
+      expect(await notified()).toEqual(rows.map((row) => row.id).sort());
+    } finally {
+      delivery.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("đổi hạn giữa hai lượt nhắc dùng khóa trùng của hạn mới", async () => {
+    const student = await makeStudent();
+    const now = later(4 * DAY);
+    const clock = vi.spyOn(m05Context, "dbNow").mockResolvedValue(now);
+    try {
+      const dueAt = new Date(now.getTime() + HOUR - 2 * MINUTE);
+      const { assignment, targets } = await fixture([student], { dueAt });
+      await runM05ReminderSweep("it:original-due");
+      const newDue = new Date(dueAt.getTime() + 5 * MINUTE);
+      await changeAssignmentDue(actor(), assignment.id, {
+        expectedVersion: assignment.version,
+        dueAt: newDue,
+      });
+      clock.mockResolvedValue(new Date(now.getTime() + 5 * MINUTE));
+      expect((await runM05ReminderSweep("it:changed-due")).due1h).toBe(1);
+      expect((await runM05ReminderSweep("it:changed-due-again")).due1h).toBe(0);
+      expect(
+        new Set((await inbox(student.actor.id)).map((n) => n.outboxEventId)),
+      ).toEqual(
+        new Set([
+          `m05-reminder:${targets[0]!.id}:${dueAt.getTime()}`,
+          `m05-reminder:${targets[0]!.id}:${newDue.getTime()}`,
+        ]),
+      );
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it.each(["nộp bài", "đổi hạn", "thu hồi", "rời lớp"] as const)(
+    "đọc lại sau khi học viên hoặc giáo viên %s trong lúc quét",
+    async (operation) => {
+      const student = await makeStudent();
+      const now = later(5 * DAY);
+      const clock = vi.spyOn(m05Context, "dbNow").mockResolvedValue(now);
+      try {
+        const { assignment, targets } = await fixture([student], {
+          dueAt: new Date(now.getTime() + HOUR - 2 * MINUTE),
+        });
+        const targetId = targets[0]!.id;
+        const draft = await m05Attempt(owner, { targetId, state: "DRAFT" });
+        await whileWorkerWaits(
+          async (tx) => {
+            if (operation === "rời lớp") {
+              await tx.$queryRaw`SELECT 1 FROM "Workspace"
+              WHERE id = ${teacher.workspaceId} FOR UPDATE`;
+            } else {
+              await tx.$queryRaw`SELECT 1 FROM "Workspace"
+              WHERE id = ${teacher.workspaceId} FOR KEY SHARE`;
+              await tx.$queryRaw`SELECT 1 FROM "Assignment"
+              WHERE id = ${assignment.id} FOR UPDATE`;
+            }
+          },
+          () => runM05ReminderSweep("it:pending-reminder"),
+          async (tx) => {
+            switch (operation) {
+              case "nộp bài":
+                await tx.submissionAttempt.update({
+                  where: { id: draft.id },
+                  data: { state: "SUBMITTED", submittedAt: now },
+                });
+                await tx.submission.update({
+                  where: { id: draft.submissionId },
+                  data: { currentAttemptId: draft.id, draftAttemptId: null },
+                });
+                break;
+              case "đổi hạn":
+                await tx.assignment.update({
+                  where: { id: assignment.id },
+                  data: { dueAt: new Date(now.getTime() + 2 * HOUR) },
+                });
+                break;
+              case "thu hồi":
+                await tx.assignment.update({
+                  where: { id: assignment.id },
+                  data: {
+                    status: "WITHDRAWN",
+                    withdrawnAt: now,
+                    withdrawReason: "Giao nhầm",
+                  },
+                });
+                break;
+              case "rời lớp":
+                await tx.membership.update({
+                  where: { id: student.membershipId },
+                  data: { status: "WITHDRAWN", endedAt: now },
+                });
+                break;
+            }
+          },
+        );
+        expect(await kinds(student.actor.id)).toEqual([]);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it("mở khóa không gửi lại mốc đã qua và vẫn nhắc mốc mới", async () => {
+    const student = await makeStudent();
+    const admin = {
+      id: await fixtureAdmin(suffix),
+      role: "ADMIN" as const,
+      requestId: ids.requestId,
+    };
+    await owner.user.update({
+      where: { id: teacher.userId },
+      data: { status: "ACTIVE", emailVerified: true },
+    });
+    const lock = await lockUser(admin, {
+      userId: teacher.userId,
+      kind: "MANUAL",
+      reason: "Kiểm tra nhắc hạn",
+    });
+    try {
+      const old = (
+        await fixture([student], { dueAt: later(HOUR - 2 * MINUTE) })
+      ).assignment;
+      expect((await runM05ReminderSweep("it:locked")).due1h).toBe(0);
+      await releaseAccountLock(admin, {
+        lockId: lock.lockId,
+        reason: "Kết thúc kiểm tra",
+      });
+      const fresh = (await fixture([student], { dueAt: later(HOUR + MINUTE) }))
+        .assignment;
+      const clock = vi
+        .spyOn(m05Context, "dbNow")
+        .mockResolvedValue(later(2 * MINUTE));
+      try {
+        await runM05ReminderSweep("it:unlocked");
+        const notified = (await inbox(student.actor.id)).map((n) => n.targetId);
+        expect(notified).not.toContain(old.id);
+        expect(notified).toEqual([fresh.id]);
+      } finally {
+        clock.mockRestore();
+      }
+    } finally {
+      await setWorkspace("ACTIVE");
+      await owner.accountLock.delete({ where: { id: lock.lockId } });
+    }
+  });
+
+  it("quét hết hơn một trang ứng viên và không nhắc trùng", async () => {
+    const student = await makeStudent();
+    const now = later(6 * DAY);
+    const dueAt = new Date(now.getTime() + HOUR - MINUTE);
+    const generated = new Set<string>();
+    for (let i = 0; i < 101; i += 1)
+      generated.add((await fixture([student], { dueAt })).assignment.id);
+
+    const clock = vi.spyOn(m05Context, "dbNow").mockResolvedValue(now);
+    try {
+      expect(await runM05ReminderSweep("it:pages")).toEqual({
+        assignments: 101,
+        failed: 0,
+        due24h: 0,
+        due1h: 101,
+      });
+      expect((await runM05ReminderSweep("it:pages-retry")).due1h).toBe(0);
+      expect(
+        new Set((await inbox(student.actor.id)).map((n) => n.targetId)),
+      ).toEqual(generated);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 
@@ -1019,15 +1292,201 @@ describe("dọn dẹp", () => {
     await m05Attempt(owner, { targetId, assetIds: [dropped, shared] });
     expect(await submitted(targetId)).toBe(0);
     await m05Attempt(owner, { targetId, assetIds: [shared] });
-    await m05Attempt(owner, {
+    const retained = await m05Attempt(owner, {
       targetId: targets[1]!.id,
       assetIds: [otherFile],
     });
+    await requestSubmissionAgain(actor(), targets[1]!.id, {
+      dueAt: null,
+      reason: "Giữ lần nộp cũ",
+    });
+    expect(await submitted(targets[1]!.id)).toBe(0);
+    expect(
+      await owner.submissionAttempt.findUniqueOrThrow({
+        where: { id: retained.id },
+      }),
+    ).toMatchObject({ state: "RETAINED" });
     expect(await submitted(targetId)).toBe(1);
     expect(await submitted(targetId)).toBe(0);
     expect(await status(dropped)).toBe("ORPHANED");
     for (const id of [shared, graded, otherFile])
       expect(await status(id)).toBe("READY");
+  });
+
+  it("đua với gắn tệp chữa: tệp của bản chấm cũ vẫn tải được", async () => {
+    const student = await makeStudent();
+    const { targets } = await fixture([student]);
+    const first = await m05Attempt(owner, { targetId: targets[0]!.id });
+    const oldGrade = await m05Grade(owner, {
+      attemptId: first.id,
+      teacherId: teacher.userId,
+      state: "DRAFT",
+    });
+    const correction = await m05Asset(owner, {
+      workspaceId: teacher.workspaceId,
+      createdById: teacher.userId,
+      purpose: "GRADE_FILE",
+    });
+    const key = correction.derivedObjectKey!;
+    const bytes = "Tệp chữa của bản chấm thứ nhất";
+    await storage.send(
+      new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes }),
+    );
+    try {
+      await whileWorkerWaits(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM "Workspace"
+            WHERE id = ${teacher.workspaceId} FOR KEY SHARE`;
+          await tx.$queryRaw`SELECT 1 FROM "GradeRevision"
+            WHERE id = ${oldGrade.id} FOR UPDATE`;
+          await tx.$queryRaw`SELECT 1 FROM "MediaAsset"
+            WHERE id = ${correction.id} FOR UPDATE`;
+        },
+        () => cleanupM05Workspace(teacher.workspaceId, "it:attach-grade-file"),
+        async (tx) => {
+          await tx.gradeAttachment.create({
+            data: {
+              workspaceId: teacher.workspaceId,
+              gradeRevisionId: oldGrade.id,
+              assetId: correction.id,
+              position: 0,
+            },
+          });
+          await tx.gradeRevision.update({
+            where: { id: oldGrade.id },
+            data: { state: "RETURNED", returnedAt: new Date() },
+          });
+        },
+      );
+      await m05Grade(owner, { attemptId: first.id, teacherId: teacher.userId });
+      await cleanupM05Workspace(
+        teacher.workspaceId,
+        "it:attach-grade-file-again",
+      );
+      expect(await status(correction.id)).toBe("READY");
+      const file = await serveMemberAssignmentFile(
+        student.actor,
+        {
+          membershipId: student.membershipId,
+          assetId: correction.id,
+        },
+        { mode: "attachment", range: null },
+      );
+      expect(file.kind).toBe("stream");
+      if (file.kind === "stream")
+        expect(await readStream(file.body)).toBe(bytes);
+    } finally {
+      await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    }
+  });
+
+  it("đua với bản chấm đầu tiên của lần nộp vừa bị thay", async () => {
+    const student = await makeStudent();
+    const { targets } = await fixture([student]);
+    const targetId = targets[0]!.id;
+    const file = await asset(student);
+    const first = await m05Attempt(owner, { targetId, assetIds: [file] });
+    await m05Attempt(owner, { targetId });
+    await whileWorkerWaits(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Workspace" WHERE id = ${teacher.workspaceId} FOR KEY SHARE`;
+        await tx.$queryRaw`SELECT 1 FROM "AssignmentTarget" WHERE id = ${targetId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT 1 FROM "MediaAsset" WHERE id = ${file} FOR UPDATE`;
+      },
+      () => submitted(targetId),
+      async (tx) => {
+        // Mô phỏng giao dịch chấm bắt đầu trước lúc phát hiện tệp thừa.
+        await tx.gradeRevision.create({
+          data: {
+            workspaceId: teacher.workspaceId,
+            attemptId: first.id,
+            number: 1,
+            mode: "NUMERIC",
+            maxScore: 10,
+            graderId: teacher.userId,
+          },
+        });
+      },
+    );
+    expect(await status(file)).toBe("READY");
+    expect(await submitted(targetId)).toBe(0);
+  });
+
+  it("giữ nháp khi giáo viên mở lại bài trong lúc worker chờ khóa", async () => {
+    const student = await makeStudent();
+    const { assignment, targets } = await fixture([student]);
+    const file = await asset(student);
+    const draft = await m05Attempt(owner, {
+      targetId: targets[0]!.id,
+      state: "DRAFT",
+      assetIds: [file],
+    });
+    await setAssignmentStatus(owner, assignment.id, "CLOSED");
+    await owner.assignment.update({
+      where: { id: assignment.id },
+      data: { closedAt: later(-31 * DAY) },
+    });
+    await whileWorkerWaits(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "Workspace" WHERE id = ${teacher.workspaceId} FOR KEY SHARE`;
+        await tx.$queryRaw`SELECT 1 FROM "Classroom" WHERE id = ${classId} FOR SHARE`;
+        await tx.$queryRaw`SELECT 1 FROM "Assignment" WHERE id = ${assignment.id} FOR UPDATE`;
+      },
+      () => cleanupM05Workspace(teacher.workspaceId, "it:reopen"),
+      async (tx) => {
+        await tx.assignment.update({
+          where: { id: assignment.id },
+          data: { status: "PUBLISHED", closedAt: null, closeReason: null },
+        });
+      },
+    );
+    expect(
+      (
+        await owner.submission.findUniqueOrThrow({
+          where: { id: draft.submissionId },
+        })
+      ).draftAttemptId,
+    ).toBe(draft.id);
+    expect(await status(file)).toBe("READY");
+  });
+
+  it("một nháp dọn lỗi không chặn nháp sau", async () => {
+    const student = await makeStudent();
+    const drafts = [];
+    for (let i = 0; i < 2; i += 1) {
+      const { assignment, targets } = await fixture([student]);
+      drafts.push(
+        await m05Attempt(owner, { targetId: targets[0]!.id, state: "DRAFT" }),
+      );
+      await setAssignmentStatus(owner, assignment.id, "CLOSED");
+      await owner.assignment.update({
+        where: { id: assignment.id },
+        data: { closedAt: later(-31 * DAY) },
+      });
+    }
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const lock = vi
+      .spyOn(workerContext, "lockActiveWorkspace")
+      .mockRejectedValueOnce(new Error("Test failure"));
+    try {
+      expect(
+        (await cleanupM05Workspace(teacher.workspaceId, "it:draft-failure"))
+          .drafts,
+      ).toBe(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(
+        (await cleanupM05Workspace(teacher.workspaceId, "it:draft-retry"))
+          .drafts,
+      ).toBe(1);
+      expect(
+        await owner.submissionAttempt.count({
+          where: { id: { in: drafts.map((row) => row.id) } },
+        }),
+      ).toBe(0);
+    } finally {
+      lock.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it("hằng ngày: nháp của bài đóng quá 30 ngày, tệp đã gỡ khỏi nháp", async () => {
@@ -1098,6 +1557,7 @@ it("11 · dọn tệp đồng thời với nộp bài: bài đã nộp luôn đ�
     const [gone, kept] = [await asset(), await asset()];
     await m05Attempt(owner, {
       targetId: targets[0]!.id,
+      state: round % 2 === 0 ? "DRAFT" : "SUBMITTED",
       assetIds: [gone, kept],
     });
     const base = { membershipId: student.membershipId };
@@ -1172,7 +1632,10 @@ it("11 · dọn tệp đồng thời với nộp bài: bài đã nộp luôn đ�
     await owner.workspaceUsage.findUniqueOrThrow({
       where: { workspaceId: ws },
     }),
-  ).toMatchObject({ readyBytes: total - 20_000n });
+  ).toMatchObject({
+    readyBytes: total - 20_000n,
+    submissionBytes: total - 20_000n,
+  });
 }, 120_000);
 
 it("thay bài sau khi giáo viên hủy yêu cầu nộp lại vẫn tính vào số lần thay", async () => {
