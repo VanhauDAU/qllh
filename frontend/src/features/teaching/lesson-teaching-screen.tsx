@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -21,6 +21,7 @@ import { LessonAssignmentsSection } from "@/features/m05/assignments/lesson-assi
 import type { LessonPlanData } from "@/features/m04/program/types";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { apiQueryKey, useApiQuery } from "@/lib/api-query";
+import { useOnline } from "@/lib/use-online";
 import { PlanPanel } from "./plan-panel";
 import { StudentRoster } from "./student-roster";
 import { TeachingHeader } from "./teaching-header";
@@ -56,15 +57,6 @@ const sections = [
   },
 ] as const;
 
-function listenOnline(change: () => void) {
-  window.addEventListener("online", change);
-  window.addEventListener("offline", change);
-  return () => {
-    window.removeEventListener("online", change);
-    window.removeEventListener("offline", change);
-  };
-}
-
 export function LessonTeachingScreen({
   lessonId,
   initialNow,
@@ -73,11 +65,7 @@ export function LessonTeachingScreen({
   initialNow: number;
 }) {
   const t = useTranslations();
-  const online = useSyncExternalStore(
-    listenOnline,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   const query = useApiQuery<FinishLessonDetail>(
     `/api/m03/lessons/${encodeURIComponent(lessonId)}`,
     { networkMode: "always" },

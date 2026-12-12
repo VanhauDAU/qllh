@@ -729,6 +729,23 @@ test("TM-08 — quyền thao tác theo trạng thái buổi và lớp", async ({
   await expect(markGroup(page)).toHaveCount(0);
 });
 
+test("chỉ báo mất kết nối khi không tới được máy chủ", async ({ page }) => {
+  await signIn(page);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, "onLine", { get: () => false }),
+  );
+  const probe = page.waitForResponse(/\/health\/live$/);
+  await openLesson(page);
+  await probe;
+  const notice = page.getByRole("status").filter({ hasText: "Mất kết nối" });
+  await expect(markGroup(page)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.context().setOffline(true);
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await page.context().setOffline(false);
+  await expect(notice).toHaveCount(0, { timeout: 20_000 });
+});
+
 async function audit(page: Page) {
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
