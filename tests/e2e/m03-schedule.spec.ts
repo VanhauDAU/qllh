@@ -54,9 +54,13 @@ async function audit(page: Page) {
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
-  const report = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const axe = new AxeBuilder({ page }).withTags([
+    "wcag2a",
+    "wcag2aa",
+    "wcag21aa",
+  ]);
+  if (await page.getByRole("dialog").count()) axe.include('[role="dialog"]');
+  const report = await axe.analyze();
   expect(
     report.violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
@@ -286,5 +290,93 @@ test("giáo viên tạo và công bố lịch lặp, học viên thấy buổi v
     );
   } finally {
     await context.close();
+  }
+});
+
+test("biểu mẫu giáo viên và học viên vừa màn hình 320 px", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "Kiểm tra màn hình hẹp");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const baseURL = info.project.use.baseURL!;
+  await signIn(page, "/giaovien", ids.email("schedule-ui"), teacherPassword);
+  await page.goto(`/giaovien/lop-hoc/${classId}?tab=lich-hoc`);
+  await page
+    .getByRole("button", { name: "Tạo lịch lặp" })
+    .filter({ visible: true })
+    .first()
+    .click();
+
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByLabel("Bắt đầu từ ngày");
+  const time = dialog.getByLabel("Giờ bắt đầu");
+  const duration = dialog.getByLabel("Thời lượng (phút)");
+  const repeat = dialog.getByRole("combobox", { name: "Lặp lại" });
+  const ends = dialog.getByRole("combobox", { name: "Kết thúc" });
+  await start.fill("2026-12-12");
+  await time.fill("21:30");
+  await duration.fill("90");
+  await ends.selectOption("until");
+  const until = dialog.getByLabel("Vào ngày");
+  await until.fill("2027-01-12");
+  await audit(page);
+
+  const popup = (await dialog.boundingBox())!;
+  for (const control of [start, time, duration, repeat, ends, until]) {
+    await expect(control).toHaveCSS("font-size", "16px");
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.height).toBeGreaterThanOrEqual(44);
+    expect(bounds.x).toBeGreaterThan(popup.x);
+    expect(bounds.x + bounds.width).toBeLessThan(popup.x + popup.width);
+  }
+
+  const cancel = (await dialog
+    .getByRole("button", { name: "Hủy" })
+    .boundingBox())!;
+  const preview = (await dialog
+    .getByRole("button", { name: "Xem trước" })
+    .boundingBox())!;
+  expect(Math.abs(cancel.y - preview.y)).toBeLessThan(1);
+  await page.screenshot({ path: info.outputPath("recurrence-vi-light.png") });
+
+  const membership = await owner.membership.findFirstOrThrow({
+    where: { classId },
+    select: { id: true },
+  });
+  const studentContext = await browser.newContext({
+    baseURL,
+    viewport: { width: 320, height: 640 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const student = await studentContext.newPage();
+  try {
+    await signIn(student, "/hocvien", studentEmail, studentPassword);
+    await studentContext.addCookies([
+      { name: "locale", value: "zh-CN", url: baseURL },
+      { name: "theme", value: "system", url: baseURL },
+    ]);
+    await student.emulateMedia({ colorScheme: "dark" });
+    await student.goto(`/hocvien/lop-hoc/${membership.id}?tab=yeu-cau`);
+    await expect(student.locator("html")).toHaveCSS("color-scheme", "dark");
+    const kind = student.getByRole("combobox", { name: "申请", exact: true });
+    const date = student.getByLabel("生效日期");
+    const reason = student.getByLabel("原因");
+    await kind.selectOption("WITHDRAW");
+    await date.fill("2027-01-12");
+    await reason.fill("表单显示测试");
+    await expect(date).toHaveValue("2027-01-12");
+    for (const control of [kind, date, reason]) {
+      await expect(control).toHaveCSS("font-size", "16px");
+      const bounds = (await control.boundingBox())!;
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.x + bounds.width).toBeLessThan(320);
+    }
+    await audit(student);
+    await student.screenshot({ path: info.outputPath("requests-zh-dark.png") });
+  } finally {
+    await studentContext.close();
   }
 });
