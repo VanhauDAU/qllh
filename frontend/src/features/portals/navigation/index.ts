@@ -38,6 +38,18 @@ export function isActiveLink(pathname: string, link: NavLink) {
   );
 }
 
+/** Các mục được hiện: nhóm thu/mở ẩn mục chưa có chức năng, nhóm thường giữ "Sắp có". */
+export function visibleItems(section: NavSection): NavLink[] {
+  return section.icon
+    ? section.items.filter((item) => item.href)
+    : section.items;
+}
+
+/** Nhóm thu/mở chỉ có nghĩa khi còn từ hai mục; ít hơn thì hiện thẳng mục đó. */
+export function isCollapsibleSection(section: NavSection) {
+  return !!section.icon && visibleItems(section).length > 1;
+}
+
 /** Mọi mục theo thứ tự hiển thị: menu chính, chân sidebar, menu tài khoản. */
 export function allLinks(navigation: PortalNavigation): NavLink[] {
   return [
@@ -57,7 +69,10 @@ export function findActiveTrail(
 ): { section?: NavSection; parent?: NavLink; item?: NavLink } {
   const sectionOf = (link: NavLink) =>
     navigation.sections.find(
-      (section) => section.label && section.items.includes(link),
+      (section) =>
+        section.label &&
+        (!section.icon || isCollapsibleSection(section)) &&
+        section.items.includes(link),
     );
   for (const link of allLinks(navigation)) {
     if (isActiveHref(pathname, link.href))

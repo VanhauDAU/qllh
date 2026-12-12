@@ -247,6 +247,8 @@ test("tạo, soạn tự lưu, công bố, đổi hạn, sửa đề, đóng và
   test.setTimeout(180_000);
   await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
 
+  // Menu giáo viên chia nhóm thu/mở: mở nhóm rồi mới thấy mục Bài tập.
+  await page.getByRole("button", { name: "Học liệu & bài tập" }).click();
   await page.getByRole("link", { name: "Bài tập", exact: true }).click();
   await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
   await page.getByRole("button", { name: "Tạo bài tập" }).first().click();
