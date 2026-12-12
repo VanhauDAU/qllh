@@ -56,7 +56,12 @@ import { LessonPicker } from "./lesson-picker";
 import { FeedbackStateBadge, STATE_DOT } from "./rating";
 import { StudentFeedbackEditor } from "./student-feedback-editor";
 import { BlobAvatar } from "@/components/blob-avatar";
-import type { ClassFeedbackSummary, FeedbackBoard } from "./types";
+import { confirmFeedback, type ConfirmedFeedback } from "./send-review";
+import type {
+  BoardStudent,
+  ClassFeedbackSummary,
+  FeedbackBoard,
+} from "./types";
 import { useFeedbackDrafts } from "./use-feedback-drafts";
 import { useSendLessonFeedback } from "./use-send-lesson-feedback";
 
@@ -165,10 +170,10 @@ function LessonFeedback({
   useLiveRefresh(["attendance", "absences"], reloadAll, {
     enabled: !editing.hasUnsynced && !drafts.hasUnsynced,
   });
-  const [confirm, setConfirm] = useState<{
-    ids: string[] | null;
-    count: number;
-  } | null>(null);
+  /** Nội dung chốt lúc mở hộp xác nhận: đổi sau đó thì phải xem lại. */
+  const [confirm, setConfirm] = useState<ConfirmedFeedback[] | null>(null);
+  const askToSend = (rows: readonly BoardStudent[]) =>
+    setConfirm(confirmFeedback(rows, drafts.contentFor));
 
   const lessonIndex = matrix.lessons.findIndex((item) => item.id === lesson.id);
   const rowsById = useMemo(
@@ -184,7 +189,10 @@ function LessonFeedback({
     drafts,
     editing,
     reloadMatrix,
-    reloadFeedback: () => Promise.all([reloadBoard(), reloadSummary()]),
+    readBoard: async () => {
+      const [fresh] = await Promise.all([reloadBoard(), reloadSummary()]);
+      return fresh.isSuccess ? fresh.data : undefined;
+    },
     onSettled: () => setConfirm(null),
   });
 
@@ -212,14 +220,12 @@ function LessonFeedback({
       ];
     }),
   );
-  const sendableIds = students
-    .filter((student) =>
-      feedbackSendable(
-        states.get(student.membershipId)!,
-        drafts.contentFor(student).rating,
-      ),
-    )
-    .map((student) => student.membershipId);
+  const sendable = students.filter((student) =>
+    feedbackSendable(
+      states.get(student.membershipId)!,
+      drafts.contentFor(student).rating,
+    ),
+  );
   const sentCount = students.filter((s) => s.feedback.sent).length;
   const index = students.findIndex((s) => s.membershipId === selectedId);
   const selected = index >= 0 ? students[index]! : null;
@@ -261,12 +267,12 @@ function LessonFeedback({
   const sendAllButton = (
     <Button
       size="lg"
-      disabled={!editable || !sendableIds.length || sending}
-      onClick={() => setConfirm({ ids: null, count: sendableIds.length })}
-      title={sendableIds.length ? undefined : t("m04FbSendNone")}
+      disabled={!editable || !sendable.length || sending}
+      onClick={() => askToSend(sendable)}
+      title={sendable.length ? undefined : t("m04FbSendNone")}
     >
       <Send aria-hidden />
-      {t("m04FbSendAll", { count: sendableIds.length })}
+      {t("m04FbSendAll", { count: sendable.length })}
     </Button>
   );
 
@@ -341,9 +347,7 @@ function LessonFeedback({
                 onChange={(patch) => drafts.update(selected, patch)}
                 onRetry={() => drafts.retry(selected)}
                 onResolve={(choice) => drafts.resolve(selected, choice)}
-                onSend={() =>
-                  setConfirm({ ids: [selected.membershipId], count: 1 })
-                }
+                onSend={() => askToSend([selected])}
               />
             ) : (
               <LessonOverview
@@ -358,7 +362,7 @@ function LessonFeedback({
                   rated: students.filter((s) => drafts.contentFor(s).rating)
                     .length,
                   sent: sentCount,
-                  sendable: sendableIds.length,
+                  sendable: sendable.length,
                 }}
                 distribution={data.stats.distribution}
                 plan={data.lesson.plan}
@@ -436,7 +440,7 @@ function LessonFeedback({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t("m04FbConfirmTitle", { count: confirm?.count ?? 0 })}
+              {t("m04FbConfirmTitle", { count: confirm?.length ?? 0 })}
             </AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <span className="block">
@@ -482,7 +486,7 @@ function LessonFeedback({
               disabled={sending}
               onClick={(event) => {
                 event.preventDefault();
-                void send(confirm?.ids ?? null);
+                if (confirm) void send(confirm);
               }}
             >
               {attendanceUnsaved

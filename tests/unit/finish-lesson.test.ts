@@ -10,6 +10,12 @@ import {
   type FinishLessonDetail,
   type FinishStep,
 } from "../../frontend/src/features/teaching/finish-lesson-logic";
+import {
+  lessonReview,
+  reviewChanges,
+} from "../../frontend/src/features/teaching/finish-lesson-review";
+import { prepareFeedbackSend } from "../../frontend/src/features/m04/feedback/send-review";
+import { attendanceGap } from "../../frontend/src/features/m03/schedule/complete-lesson-dialog";
 
 const now = Date.parse("2026-12-12T12:30:00Z");
 const classroom = { id: "class", name: "Lớp", code: "L1", status: "ACTIVE" };
@@ -180,6 +186,11 @@ function setup() {
     failureCode: () => "NETWORK_ERROR",
   };
   const update = vi.fn<Parameters<typeof runFinishLesson>[2]>();
+  /** Bản giáo viên đang thấy trên màn. */
+  const seen = () =>
+    structuredClone(
+      lessonReview(matrix, 0, {}, board, (student) => student.feedback),
+    );
   const run = (
     patch: Partial<Parameters<typeof runFinishLesson>[1]> = {},
     report = update,
@@ -187,7 +198,8 @@ function setup() {
     runFinishLesson(
       ops,
       {
-        requestedIds: ["member"],
+        reviewed: seen(),
+        sendFeedback: true,
         reason: "",
         attendanceConflict: () => false,
         feedbackConflict: false,
@@ -197,7 +209,7 @@ function setup() {
       },
       report,
     );
-  return { matrix, board, detail, ops, update, run };
+  return { matrix, board, detail, ops, update, run, seen };
 }
 
 describe("kết thúc buổi", () => {
@@ -220,7 +232,7 @@ describe("kết thúc buổi", () => {
         expect.objectContaining({ status: "error" }),
       ]);
       const afterReopen = vi.fn<Parameters<typeof runFinishLesson>[2]>();
-      expect(await run({}, afterReopen)).toBe(true);
+      expect(await run({}, afterReopen)).toBe("done");
       expect(ops.flush).toHaveBeenCalledTimes(step === "flush" ? 2 : 1);
       expect(ops.save).toHaveBeenCalledTimes(step === "attendance" ? 2 : 1);
       expect(ops.send).toHaveBeenCalledTimes(step === "feedback" ? 2 : 1);
@@ -243,7 +255,7 @@ describe("kết thúc buổi", () => {
       return { ok: false, code: "NETWORK_ERROR" };
     });
     expect(await run()).toBe(false);
-    expect(await run()).toBe(true);
+    expect(await run()).toBe("done");
     expect(ops.send).toHaveBeenCalledTimes(1);
   });
 
@@ -267,7 +279,7 @@ describe("kết thúc buổi", () => {
       status: "error",
       code: "FINISH_LESSON_CHANGED",
     });
-    expect(await run({ requestedIds: [] })).toBe(true);
+    expect(await run({ sendFeedback: false })).toBe("done");
     expect(ops.complete.mock.calls[1]?.[0].version).toBe(4);
     expect(ops.send).toHaveBeenCalledTimes(1);
   });
@@ -282,8 +294,8 @@ describe("kết thúc buổi", () => {
         details: { reason: "STALE_VERSION" },
       };
     });
-    expect(await run()).toBe(true);
-    expect(await run()).toBe(true);
+    expect(await run()).toBe("done");
+    expect(await run()).toBe("done");
     expect(ops.complete).toHaveBeenCalledTimes(1);
   });
 
@@ -327,7 +339,7 @@ describe("kết thúc buổi", () => {
     expect(await run({ reason: "  ", now: earlyNow })).toBe(false);
     expect(ops.save).not.toHaveBeenCalled();
     expect(await run({ reason: " Đã dạy hết nội dung ", now: earlyNow })).toBe(
-      true,
+      "done",
     );
     expect(ops.complete).toHaveBeenCalledWith(
       expect.anything(),
@@ -338,7 +350,7 @@ describe("kết thúc buổi", () => {
   it("lớp không có học viên chỉ đánh dấu đã dạy", async () => {
     const { matrix, ops, run, update } = setup();
     matrix.rows = [];
-    expect(await run()).toBe(true);
+    expect(await run()).toBe("done");
     expect(ops.flush).not.toHaveBeenCalled();
     expect(ops.save).not.toHaveBeenCalled();
     expect(ops.send).not.toHaveBeenCalled();
@@ -361,7 +373,7 @@ describe("kết thúc buổi", () => {
 
   it("giữ nhận xét ở trạng thái sẵn sàng khi bỏ chọn gửi", async () => {
     const { board, ops, run } = setup();
-    expect(await run({ requestedIds: [] })).toBe(true);
+    expect(await run({ sendFeedback: false })).toBe("done");
     expect(ops.save).toHaveBeenCalledOnce();
     expect(ops.send).not.toHaveBeenCalled();
     expect(board.students[0]?.feedback.state).toBe("READY");
@@ -385,5 +397,139 @@ describe("kết thúc buổi", () => {
         message: "Có thêm nhận xét",
       })).ids,
     ).toEqual(["member"]);
+  });
+
+  it("D13: dừng trước khi lưu điểm danh nếu nhận xét đã đổi ở máy khác, gửi đúng bản mới sau khi xem lại", async () => {
+    const { board, ops, run, seen, update } = setup();
+    const reviewed = seen();
+    const feedback = board.students[0]!.feedback;
+    feedback.message = "Sửa ở máy B";
+    feedback.version = 2;
+    expect(await run({ reviewed })).toBe(false);
+    expect(update).toHaveBeenLastCalledWith("attendance", {
+      status: "error",
+      code: "FINISH_REVIEW_CHANGED",
+    });
+    expect(ops.save).not.toHaveBeenCalled();
+    expect(ops.send).not.toHaveBeenCalled();
+    expect(reviewChanges(reviewed, seen(), { feedback: true })).toMatchObject([
+      { name: "An", roster: null, feedback: { message: "Sửa ở máy B" } },
+    ]);
+    expect(await run()).toBe("done");
+    expect(ops.send).toHaveBeenCalledExactlyOnceWith([
+      { membershipId: "member", expectedVersion: 2 },
+    ]);
+  });
+
+  it("D13: không báo đổi vì chính lần lưu nháp của mình", async () => {
+    const { board, ops, run, seen } = setup();
+    const reviewed = seen();
+    ops.flush.mockImplementationOnce(async () => {
+      board.students[0]!.feedback.version = 5;
+      return true;
+    });
+    expect(await run({ reviewed })).toBe("done");
+    expect(ops.send).toHaveBeenCalledWith([
+      { membershipId: "member", expectedVersion: 5 },
+    ]);
+  });
+
+  it("D13: bị sửa đúng lúc gửi thì dừng; chỉ lệch phiên bản thì gửi tiếp", async () => {
+    const changed = setup();
+    changed.ops.send.mockImplementationOnce(async () => {
+      changed.board.students[0]!.feedback.message = "Vừa sửa";
+      return { ok: false, code: "FEEDBACK_PREVIEW_CHANGED" };
+    });
+    expect(await changed.run()).toBe(false);
+    expect(changed.update).toHaveBeenLastCalledWith("feedback", {
+      status: "error",
+      code: "FINISH_REVIEW_CHANGED",
+    });
+    expect(changed.ops.complete).not.toHaveBeenCalled();
+
+    const same = setup();
+    same.ops.send.mockImplementationOnce(async () => {
+      same.board.students[0]!.feedback.version = 3;
+      return { ok: false, code: "FEEDBACK_PREVIEW_CHANGED" };
+    });
+    expect(await same.run()).toBe("done");
+    expect(same.ops.send).toHaveBeenLastCalledWith([
+      { membershipId: "member", expectedVersion: 3 },
+    ]);
+  });
+
+  it("D13: thêm hoặc bớt học viên cũng hỏi lại trước khi lưu điểm danh", async () => {
+    const added = setup();
+    const before = added.seen();
+    added.matrix.rows.push({
+      ...structuredClone(added.matrix.rows[0]!),
+      membershipId: "new",
+      studentName: "Bình",
+    });
+    expect(await added.run({ reviewed: before })).toBe(false);
+    expect(added.ops.save).not.toHaveBeenCalled();
+    expect(
+      reviewChanges(before, added.seen(), { feedback: false }),
+    ).toMatchObject([{ name: "Bình", roster: "added", mark: "PRESENT" }]);
+
+    const removed = setup();
+    const full = removed.seen();
+    removed.matrix.rows[0]!.cells[0]!.eligible = false;
+    expect(await removed.run({ reviewed: full })).toBe(false);
+    expect(
+      reviewChanges(full, removed.seen(), { feedback: false }),
+    ).toMatchObject([{ name: "An", roster: "removed" }]);
+    expect(removed.ops.complete).not.toHaveBeenCalled();
+  });
+
+  it("D13: không gửi nhận xét thì nhận xét đổi không chặn kết thúc buổi", async () => {
+    const { board, ops, run, seen } = setup();
+    const reviewed = seen();
+    board.students[0]!.feedback.message = "Sửa ở máy B";
+    expect(await run({ reviewed, sendFeedback: false })).toBe("done");
+    expect(ops.send).not.toHaveBeenCalled();
+  });
+
+  it("buổi đã kết thúc ở máy khác: nói rõ còn phần chưa lưu hoặc chưa gửi", async () => {
+    const { detail, ops, run } = setup();
+    detail.lesson.status = "COMPLETED";
+    expect(await run()).toBe("elsewhere");
+    expect(ops.save).not.toHaveBeenCalled();
+    expect(ops.send).not.toHaveBeenCalled();
+    expect(ops.complete).not.toHaveBeenCalled();
+  });
+
+  it("tab Nhận xét: mục đã gửi bị bỏ qua, mục đã đổi được nêu tên", () => {
+    const { board } = setup();
+    const { rating, tags, customTags, message } = board.students[0]!.feedback;
+    const content = { rating, tags, customTags, message };
+    const confirmed = [{ membershipId: "member", studentName: "An", content }];
+    expect(prepareFeedbackSend(confirmed, board)).toEqual({
+      changed: [],
+      items: [{ membershipId: "member", expectedVersion: 1 }],
+    });
+    board.students[0]!.feedback.sent = {
+      ...content,
+      sentAt: time.endsAt,
+      sendCount: 1,
+    };
+    expect(prepareFeedbackSend(confirmed, board).items).toEqual([]);
+    board.students[0]!.feedback.message = "Khác";
+    expect(prepareFeedbackSend(confirmed, board).changed).toEqual(["An"]);
+  });
+
+  it("D11: chỉ báo chưa điểm danh khi buổi có học viên còn thiếu", () => {
+    const { matrix } = setup();
+    expect(attendanceGap(matrix, "lesson")).toEqual({
+      count: 1,
+      none: true,
+      open: true,
+    });
+    matrix.lessons[0]!.state = "upcoming";
+    expect(attendanceGap(matrix, "lesson")?.open).toBe(false);
+    matrix.rows[0]!.cells[0]!.status = "PRESENT";
+    expect(attendanceGap(matrix, "lesson")).toBeNull();
+    matrix.rows = [];
+    expect(attendanceGap(matrix, "lesson")).toBeNull();
   });
 });

@@ -15,6 +15,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@qllh/ui/components/alert-dialog";
+import {
+  confirmFeedback,
+  type ConfirmedFeedback,
+} from "@/features/m04/feedback/send-review";
 import { StudentFeedbackEditor } from "@/features/m04/feedback/student-feedback-editor";
 import type { BoardStudent } from "@/features/m04/feedback/types";
 import type { useFeedbackDrafts } from "@/features/m04/feedback/use-feedback-drafts";
@@ -89,8 +93,11 @@ export function StudentFeedbackSheet({
     (student) => student.membershipId === sheet.selectedId,
   );
   const selected = students[index];
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const confirm = Boolean(selected && selected.membershipId === confirmId);
+  /** Nội dung chốt lúc mở hộp xác nhận: đổi sau đó thì phải xem lại. */
+  const [confirmed, setConfirmed] = useState<ConfirmedFeedback | null>(null);
+  const confirm = Boolean(
+    selected && selected.membershipId === confirmed?.membershipId,
+  );
   const sendButton = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLDivElement>(null);
 
@@ -99,7 +106,7 @@ export function StudentFeedbackSheet({
     if (!student || flow.sending) return;
     heading.current?.focus();
     void drafts.flush();
-    setConfirmId(null);
+    setConfirmed(null);
     sheet.step(student.membershipId);
   }
 
@@ -108,7 +115,7 @@ export function StudentFeedbackSheet({
       open={Boolean(selected)}
       onClose={() => {
         if (flow.sending) return;
-        setConfirmId(null);
+        setConfirmed(null);
         void drafts.flush();
         sheet.close();
       }}
@@ -172,14 +179,16 @@ export function StudentFeedbackSheet({
                   document.activeElement instanceof HTMLElement
                     ? document.activeElement
                     : null;
-                setConfirmId(selected.membershipId);
+                setConfirmed(
+                  confirmFeedback([selected], drafts.contentFor)[0]!,
+                );
               }}
             />
           </div>
           <AlertDialog
             open={confirm}
             onOpenChange={(open) => {
-              if (!open && !flow.sending) setConfirmId(null);
+              if (!open && !flow.sending) setConfirmed(null);
             }}
           >
             <AlertDialogContent
@@ -211,9 +220,10 @@ export function StudentFeedbackSheet({
                 <AlertDialogAction
                   disabled={flow.sending || !canSend}
                   onClick={() => {
-                    void flow
-                      .send([selected.membershipId])
-                      .finally(() => setConfirmId(null));
+                    if (confirmed)
+                      void flow
+                        .send([confirmed])
+                        .finally(() => setConfirmed(null));
                   }}
                 >
                   {flow.sending

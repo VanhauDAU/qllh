@@ -75,14 +75,15 @@ describe("nhận xét theo buổi — quy tắc (ADR 0013, Q01/Q02)", () => {
     ).toBe(false);
   });
 
-  it("gửi: danh sách học viên hoặc tất cả", () => {
-    expect(feedbackSendSchema.safeParse({ all: true }).success).toBe(true);
-    expect(
-      feedbackSendSchema.safeParse({ membershipIds: ["m1"] }).success,
-    ).toBe(true);
-    expect(feedbackSendSchema.safeParse({ membershipIds: [] }).success).toBe(
-      false,
-    );
+  it("gửi: từng học viên kèm phiên bản đã xem, không gửi trùng hay gửi gộp", () => {
+    const ok = (value: unknown) => feedbackSendSchema.safeParse(value).success;
+    const item = { membershipId: "m1", expectedVersion: 2 };
+    expect(ok({ items: [item] })).toBe(true);
+    expect(ok({ items: [item, item] })).toBe(false);
+    expect(ok({ items: [{ membershipId: "m1" }] })).toBe(false);
+    expect(ok({ items: [] })).toBe(false);
+    expect(ok({ all: true })).toBe(false);
+    expect(ok({ membershipIds: ["m1"] })).toBe(false);
   });
 
   it("trạng thái suy ra: Chưa nhận xét → Nháp → Sẵn sàng → Đã gửi → Có sửa", () => {

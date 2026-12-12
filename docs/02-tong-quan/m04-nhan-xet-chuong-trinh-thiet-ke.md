@@ -197,6 +197,7 @@ model LessonFeedback {
   - `m04.feedback.sent` ở lần đầu;
   - `m04.feedback.updated` ở các lần sau.
 - “Gửi tất cả” chỉ gửi những bản **Sẵn sàng** và **Có sửa chưa gửi**.
+- Chỉ gửi đúng nội dung đã xác nhận (Audit 06, D13): `POST …/feedback/send` nhận `{ items: [{ membershipId, expectedVersion }] }`. Một bản lệch phiên bản hoặc học viên đã rời danh sách thì cả lô dừng với `FEEDBACK_PREVIEW_CHANGED` (409, `details.membershipIds`). Không còn lệnh gửi gộp `{ all: true }`.
 - Lesson hook `m04.feedback`: khi hủy buổi thì đặt `hiddenAt`; khôi phục buổi thì bỏ `hiddenAt`. Buổi nháp có nhận xét không xóa được (phụ thuộc).
 - Workspace bị khóa: chỉ đọc.
 
