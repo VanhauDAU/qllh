@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { FileClock, MessageSquare } from "lucide-react";
 import { feedbackState } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
+import { cn } from "@qllh/ui/lib/utils";
 import { BlobAvatar } from "@/components/blob-avatar";
 import { AttendanceRow } from "@/features/m03/attendance/grid/attendance-row";
 import type {
@@ -14,6 +15,7 @@ import type {
 import type { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
 import {
   FeedbackStateBadge,
+  RATING_STYLE,
   RatingPicker,
   ratingPatch,
 } from "@/features/m04/feedback/rating";
@@ -49,10 +51,11 @@ export function StudentRosterRow({
   const content = student ? drafts.contentFor(student) : null;
   const state =
     student && content ? feedbackState(content, student.feedback.sent) : null;
+  const RatingIcon = content?.rating ? RATING_STYLE[content.rating].icon : null;
   return (
-    <li className="grid min-w-0 gap-1 py-2">
+    <li className="grid min-w-0 gap-2 py-3">
       <div className="flex min-w-0 items-center gap-2">
-        <BlobAvatar seed={row.studentName} className="size-9 shrink-0" />
+        <BlobAvatar seed={row.studentName} className="size-10 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-tight font-semibold [overflow-wrap:anywhere]">
             {row.studentName}
@@ -70,8 +73,8 @@ export function StudentRosterRow({
         </div>
         {student && state ? (
           <Button
-            variant="ghost"
-            className="min-h-11 gap-1 px-2 text-xs"
+            variant="outline"
+            className="min-h-11 shrink-0 gap-1.5 rounded-full px-3 text-xs"
             aria-label={t("teachOpenFeedback", {
               name: row.studentName,
             })}
@@ -80,7 +83,11 @@ export function StudentRosterRow({
               onOpenFeedback(row.membershipId, event.currentTarget)
             }
           >
-            <MessageSquare aria-hidden />
+            {RatingIcon ? (
+              <RatingIcon className="size-5" />
+            ) : (
+              <MessageSquare aria-hidden className="text-muted-foreground" />
+            )}
             {t("navLessonFeedback")}
             <FeedbackStateBadge
               state={state}
@@ -92,7 +99,16 @@ export function StudentRosterRow({
           <span aria-hidden className="h-11 w-24 shrink-0" />
         ) : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1",
+          // Chưa tới giờ và chưa có gì để xem: không chừa dòng trống.
+          lesson.state !== "open" &&
+            !cell.status &&
+            !content?.rating &&
+            "hidden",
+        )}
+      >
         <div className="min-w-0 flex-[1_1_15rem]">
           <AttendanceRow
             classId={classId}

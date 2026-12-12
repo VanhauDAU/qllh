@@ -114,11 +114,14 @@ export function LessonNoteSection({
         aria-label={t("m03ScheduleNote")}
         className="flex flex-wrap items-center justify-between gap-2"
       >
-        <p className="text-sm text-muted-foreground">{t("teachNoNote")}</p>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <StickyNote aria-hidden className="size-4 shrink-0" />
+          {t("teachNoNote")}
+        </p>
         {editable ? (
           <Button
-            variant="outline"
-            className="min-h-11"
+            variant="secondary"
+            className="min-h-11 rounded-xl"
             onClick={() => setComposing(true)}
           >
             {t("teachWriteNote")}

@@ -23,7 +23,7 @@ import { apiQueryKey, useApiQuery } from "@/lib/api-query";
 import { PlanPanel } from "./plan-panel";
 import { StudentRoster } from "./student-roster";
 import { TeachingHeader } from "./teaching-header";
-import { SectionFailure } from "./teaching-section-state";
+import { SectionFailure, teachingCard } from "./teaching-section-state";
 import { FinishLessonDialog } from "./finish-lesson-dialog";
 import {
   feedbackForFinish,
@@ -247,7 +247,7 @@ function TeachingContent({
   return (
     <div
       className={cn(
-        "min-w-0 space-y-4 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-16",
+        "min-w-0 space-y-3 sm:space-y-4 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-16",
         // Khay mở rộng vẫn chừa chỗ để cuộn tới dòng cuối.
         "[body:has(#m04-upload-tray-list)_&]:pb-[calc(45dvh+4rem+env(safe-area-inset-bottom))] md:[body:has(#m04-upload-tray-list)_&]:pb-[calc(60vh+3rem)]",
       )}
@@ -291,7 +291,7 @@ function TeachingContent({
       >
         <nav
           aria-label={t("teachSections")}
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t bg-card pb-[env(safe-area-inset-bottom)] md:static md:border-t-0 md:bg-transparent md:pb-2 lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:static md:mt-3 md:gap-1 md:rounded-2xl md:border md:bg-card md:p-1 md:shadow-xs md:backdrop-blur-none lg:hidden"
         >
           {sections.map(({ id, label, icon: Icon, panel }) => (
             <Button
@@ -301,13 +301,20 @@ function TeachingContent({
               aria-controls={panel}
               onClick={() => setSection(id)}
               className={cn(
-                "h-auto min-h-12 min-w-0 flex-col gap-0.5 rounded-none px-1 py-1 text-center text-xs leading-tight whitespace-normal motion-reduce:transition-none md:flex-row md:gap-2",
+                "h-auto min-h-12 min-w-0 flex-col gap-0.5 rounded-xl px-1 py-1.5 text-center text-[11px] leading-tight whitespace-normal hover:bg-transparent motion-reduce:transition-none md:min-h-11 md:flex-row md:gap-2 md:text-sm dark:hover:bg-transparent",
                 id === section
-                  ? "bg-accent font-semibold text-accent-foreground"
+                  ? "font-semibold text-primary hover:text-primary md:bg-accent md:text-accent-foreground md:hover:bg-accent"
                   : "text-muted-foreground",
               )}
             >
-              <Icon aria-hidden />
+              <span
+                className={cn(
+                  "flex h-7 w-12 items-center justify-center rounded-full md:size-auto [&_svg]:size-5 md:[&_svg]:size-4",
+                  id === section && "bg-accent md:bg-transparent",
+                )}
+              >
+                <Icon aria-hidden />
+              </span>
               {t(label)}
             </Button>
           ))}
@@ -325,7 +332,7 @@ function TeachingContent({
       {lessonError ? (
         <SectionFailure code={lessonError} retry={reloadLesson} />
       ) : null}
-      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div
           id="teach-students"
           className={cn("min-w-0 lg:block", section !== "students" && "hidden")}
@@ -348,7 +355,7 @@ function TeachingContent({
         </div>
         <div
           className={cn(
-            "min-w-0 lg:block lg:space-y-5 lg:border-l lg:pl-5",
+            "min-w-0 lg:block lg:space-y-4",
             section === "students" && "hidden",
           )}
         >
@@ -371,21 +378,25 @@ function TeachingContent({
           <div
             id="teach-materials"
             className={cn(
-              "min-w-0 space-y-4 lg:block lg:border-t lg:pt-4",
+              "min-w-0 space-y-3 sm:space-y-4 lg:block",
               section !== "materials" && "hidden",
             )}
           >
-            <LessonDocumentsSection
-              lessonId={lesson.id}
-              lessonCode={lesson.code}
-              editable={materialsEditable && online}
-              compact
-            />
-            <LessonNoteSection
-              lessonId={lesson.id}
-              editable={materialsEditable}
-              online={online}
-            />
+            <div className={teachingCard}>
+              <LessonDocumentsSection
+                lessonId={lesson.id}
+                lessonCode={lesson.code}
+                editable={materialsEditable && online}
+                compact
+              />
+            </div>
+            <div className={teachingCard}>
+              <LessonNoteSection
+                lessonId={lesson.id}
+                editable={materialsEditable}
+                online={online}
+              />
+            </div>
           </div>
         </div>
       </div>

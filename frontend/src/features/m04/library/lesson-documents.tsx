@@ -252,9 +252,9 @@ export function LessonDocumentsSection({
                 disabled={busy}
                 render={
                   <Button
-                    variant="ghost"
+                    variant={compact ? "secondary" : "ghost"}
                     size="sm"
-                    className={compact ? "min-h-11" : "min-h-9"}
+                    className={compact ? "min-h-11 rounded-xl px-3" : "min-h-9"}
                   />
                 }
               >
@@ -316,7 +316,9 @@ export function LessonDocumentsSection({
                 key={item.id}
                 className={cn(
                   "flex min-w-0 items-center gap-2 py-1.5",
-                  compact ? "border-b" : "rounded-lg border bg-card px-2",
+                  compact
+                    ? "border-b last:border-b-0"
+                    : "rounded-lg border bg-card px-2",
                 )}
               >
                 <FormatTile group={item.version.group} className="size-9" />

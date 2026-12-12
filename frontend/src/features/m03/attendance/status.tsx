@@ -138,7 +138,8 @@ export function StatusSegment({
         );
       }}
       className={cn(
-        "grid grid-cols-4 gap-0.5 rounded-xl border bg-muted/50 p-0.5",
+        "grid grid-cols-4 gap-0.5 rounded-xl p-0.5",
+        compact ? "bg-muted/60" : "border bg-muted/50",
         className,
       )}
     >
@@ -159,7 +160,7 @@ export function StatusSegment({
             className={cn(
               "flex flex-col items-center justify-center gap-0.5 rounded-[10px] text-[0.7rem] font-medium motion-safe:transition-colors",
               compact
-                ? "min-h-11 min-w-0 px-0.5 leading-tight"
+                ? "min-h-11 min-w-0 text-[11px] leading-tight tracking-tight"
                 : "min-h-10 px-2 sm:flex-row sm:gap-1.5 sm:text-xs",
               "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
               chosen
@@ -168,7 +169,7 @@ export function StatusSegment({
             )}
           >
             <c.icon aria-hidden className="size-4 shrink-0" />
-            <span className={compact ? "text-center" : "whitespace-nowrap"}>
+            <span className="text-center min-[360px]:whitespace-nowrap">
               {t(c.short)}
             </span>
           </button>

@@ -128,7 +128,7 @@ export function AttendanceRow({
           <Button
             variant="ghost"
             size="icon"
-            className="size-11 shrink-0"
+            className="-mr-2 size-11 shrink-0 text-muted-foreground"
             aria-label={t("m04FbEditAttendance", { name: studentName })}
             onClick={() => openEditor(null)}
           >

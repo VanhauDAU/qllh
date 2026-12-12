@@ -15,8 +15,9 @@ import {
   AlertDialogTitle,
 } from "@qllh/ui/components/alert-dialog";
 import { cn } from "@qllh/ui/lib/utils";
-import { MARKS, MARK_STYLE, type Mark } from "@/features/m03/attendance/status";
+import type { Mark } from "@/features/m03/attendance/status";
 import { useErrorText } from "@/lib/api-client";
+import { AttendanceTiles } from "./attendance-tiles";
 import { SectionFailure, SectionLoading } from "./teaching-section-state";
 import { FINISH_STEPS, finishBlock } from "./finish-lesson-logic";
 import type { useFinishLesson } from "./use-finish-lesson";
@@ -150,23 +151,7 @@ function FinishForm({
                 )}
               </p>
               {counts ? (
-                <ul className="flex flex-wrap gap-1.5">
-                  {MARKS.map((mark) => {
-                    const style = MARK_STYLE[mark];
-                    return (
-                      <li
-                        key={mark}
-                        className={cn(
-                          "flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs tabular-nums",
-                          style.color,
-                        )}
-                      >
-                        <style.icon aria-hidden className="size-3" />
-                        {t(style.short)} {counts[mark]}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <AttendanceTiles counts={counts} label={t("m04FbAttendance")} />
               ) : null}
             </div>
             {eligible ? (

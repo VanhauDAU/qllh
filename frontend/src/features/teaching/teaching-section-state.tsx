@@ -6,6 +6,10 @@ import { Skeleton } from "@qllh/ui/components/skeleton";
 import { useErrorText } from "@/lib/api-client";
 import { MascotNotice } from "@/features/mascot";
 
+/** Khối nền chung của trang buổi. */
+export const teachingCard =
+  "min-w-0 rounded-2xl border bg-card p-3 text-card-foreground shadow-xs sm:p-4";
+
 export function SectionFailure({
   code,
   retry,

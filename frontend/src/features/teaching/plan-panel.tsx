@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Clock, PencilLine } from "lucide-react";
+import { ChevronDown, Clock, PencilLine, Target } from "lucide-react";
 import { lessonPlanIsEmpty } from "@qllh/domain/client";
 import { cn } from "@qllh/ui/lib/utils";
 import { Button } from "@qllh/ui/components/button";
@@ -11,7 +11,11 @@ import { LessonPlanPanel } from "@/features/m04/program/lesson-plan-editor";
 import type { LessonPlanData, Program } from "@/features/m04/program/types";
 import { useApiQuery } from "@/lib/api-query";
 import { timedPlanSteps } from "./teaching-logic";
-import { SectionFailure, SectionLoading } from "./teaching-section-state";
+import {
+  SectionFailure,
+  SectionLoading,
+  teachingCard,
+} from "./teaching-section-state";
 import { usePlanStepChecks } from "./use-plan-step-checks";
 import { TeachingSheet } from "./teaching-sheet";
 
@@ -61,7 +65,10 @@ export function PlanPanel({
     : [];
 
   return (
-    <section className="min-w-0 space-y-3" aria-labelledby="teach-plan-title">
+    <section
+      className={cn(teachingCard, "space-y-3")}
+      aria-labelledby="teach-plan-title"
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2
           id="teach-plan-title"
@@ -73,8 +80,8 @@ export function PlanPanel({
         </h2>
         {plan?.writable && !readOnly ? (
           <Button
-            variant="outline"
-            className="min-h-11"
+            variant="secondary"
+            className="min-h-11 rounded-xl"
             ref={edit}
             onClick={() => setOpen(true)}
           >
@@ -98,8 +105,9 @@ export function PlanPanel({
             </h3>
           ) : null}
           {plan.plan.objectives.trim() ? (
-            <div>
-              <h3 className="mb-1 text-sm font-medium">
+            <div className="rounded-xl bg-muted/60 p-3">
+              <h3 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+                <Target aria-hidden className="size-3.5" />
                 {t("m04ProgramObjectives")}
               </h3>
               <p className="text-sm whitespace-pre-line [overflow-wrap:anywhere]">
@@ -108,19 +116,23 @@ export function PlanPanel({
             </div>
           ) : null}
           {steps.length ? (
-            <ol aria-label={t("m04ProgramSteps")} className="divide-y border-y">
+            <ol aria-label={t("m04ProgramSteps")} className="grid gap-1.5">
               {steps.map((step, position) => (
                 <li
                   key={step.index}
                   className={cn(
-                    "min-w-0",
-                    nextStep === step.index && "bg-primary/5",
+                    "min-w-0 rounded-xl border",
+                    nextStep === step.index
+                      ? "border-primary/40 bg-accent/60"
+                      : Object.hasOwn(checked, step.index)
+                        ? "border-transparent bg-muted/60"
+                        : "",
                   )}
                 >
-                  <label className="flex min-h-11 cursor-pointer items-start gap-3 px-2 py-2">
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 p-3">
                     <input
                       type="checkbox"
-                      className="mt-1 size-4 shrink-0 accent-primary"
+                      className="mt-0.5 size-5 shrink-0 accent-primary"
                       aria-label={t("teachPlanMarkStep", {
                         number: position + 1,
                       })}
@@ -132,15 +144,21 @@ export function PlanPanel({
                     />
                     <span
                       id={`teach-step-${step.index}`}
-                      className="grid min-w-0 gap-1"
+                      className="grid min-w-0 flex-1 gap-1"
                     >
                       {nextStep === step.index ? (
-                        <span className="text-xs font-medium text-primary">
+                        <span className="text-xs font-semibold text-accent-foreground">
                           {t("teachPlanCurrentStep")}
                         </span>
                       ) : null}
                       {step.title.trim() ? (
-                        <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                        <span
+                          className={cn(
+                            "text-sm font-medium [overflow-wrap:anywhere]",
+                            Object.hasOwn(checked, step.index) &&
+                              "text-muted-foreground line-through",
+                          )}
+                        >
                           {step.title}
                         </span>
                       ) : null}
@@ -170,9 +188,13 @@ export function PlanPanel({
             </ol>
           ) : null}
           {details.length ? (
-            <details className="border-b">
-              <summary className="min-h-11 cursor-pointer content-center text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+            <details className="group rounded-xl border px-3">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 {t("teachPlanDetails")}
+                <ChevronDown
+                  aria-hidden
+                  className="size-4 text-muted-foreground group-open:rotate-180"
+                />
               </summary>
               <dl className="grid gap-3 pb-3">
                 {details.map(({ key, value }) => (

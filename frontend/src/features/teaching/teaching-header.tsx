@@ -44,6 +44,13 @@ const confirmation = {
   delete: "teachDeleteNotice",
 } as const;
 
+const COUNTDOWN_TONE = {
+  teachStartsIn: "text-sky-800 dark:text-sky-300",
+  teachTimeLeft: "text-primary",
+  teachOvertime: "text-amber-800 dark:text-amber-300",
+  teachNotMarked: "text-amber-800 dark:text-amber-300",
+} as const;
+
 export function TeachingHeader({
   lesson,
   classroom,
@@ -96,6 +103,17 @@ export function TeachingHeader({
     year: "numeric",
     timeZone: lesson.timezone,
   });
+  const shortDay = formatter.dateTime(new Date(lesson.startsAt), {
+    weekday: "short",
+    day: "numeric",
+    month: "numeric",
+    timeZone: lesson.timezone,
+  });
+  const startsAt = Date.parse(lesson.startsAt);
+  const progress =
+    lesson.status === "SCHEDULED" && now >= startsAt
+      ? Math.min(1, (now - startsAt) / (Date.parse(lesson.endsAt) - startsAt))
+      : null;
   const range = `${time.time(lesson.startsAt, lesson.timezone)}–${time.time(lesson.endsAt, lesson.timezone)}`;
   const location =
     lesson.mode === "ONLINE"
@@ -125,26 +143,29 @@ export function TeachingHeader({
           buttonVariants({
             variant: primary === "room" ? "default" : "outline",
           }),
-          "h-auto min-h-11 max-w-28 px-2 text-center text-xs leading-tight whitespace-normal sm:max-w-none sm:text-sm motion-reduce:transition-none",
+          "h-11 rounded-xl px-3 motion-reduce:transition-none",
+          primary === "room" ? "" : "bg-card max-sm:w-11 max-sm:px-0",
         )}
       >
-        <Video aria-hidden className="hidden sm:block" />
-        {t("m03ScheduleOpenRoom")}
+        <Video aria-hidden />
+        <span className={primary === "room" ? undefined : "max-sm:sr-only"}>
+          {t("m03ScheduleOpenRoom")}
+        </span>
       </a>
     ) : null;
 
   return (
-    <div className="sticky top-16 z-10 min-w-0 border-b bg-background">
-      <header className="grid min-w-0 gap-1 py-2 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-5">
+    <div className="sticky top-16 z-10 -mx-1 -mt-3 min-w-0 bg-background px-1 py-3">
+      <header className="relative grid min-w-0 gap-2 overflow-hidden rounded-2xl border bg-card bg-linear-to-br from-primary/15 via-primary/5 to-transparent p-3 text-card-foreground shadow-xs sm:px-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-x-5 lg:gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <BackButton
             fallbackHref="/giaovien/lich-day"
             fallbackLabel={t("navSchedule")}
-            className="mb-0 size-11 shrink-0 justify-center px-0 shadow-none [&>span:first-child]:bg-transparent [&>span:last-child]:sr-only"
+            className="mb-0 size-11 shrink-0 justify-center bg-card px-0 shadow-none [&>span:first-child]:bg-transparent [&>span:last-child]:sr-only"
           />
           <div className="min-w-0 flex-1">
             <h1
-              className="truncate text-base leading-tight font-semibold sm:text-xl"
+              className="line-clamp-2 text-base leading-snug font-semibold [overflow-wrap:anywhere] sm:line-clamp-1 sm:text-xl"
               title={classroom.name}
             >
               {classroom.name}
@@ -157,8 +178,6 @@ export function TeachingHeader({
               {lesson.title ? ` · ${lesson.title}` : ""}
             </p>
           </div>
-          {/* Có dòng đếm giờ bên dưới thì không cần thêm nhãn "Đã lên lịch". */}
-          {countdown ? null : <LessonStatusBadge status={lesson.status} />}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t("m03ScheduleActionsFor", { code: lesson.code })}
@@ -225,28 +244,46 @@ export function TeachingHeader({
           </DropdownMenu>
         </div>
         <div className="flex min-w-0 items-center justify-between gap-2 lg:contents">
-          <div className="min-w-0 text-xs leading-tight text-muted-foreground sm:text-sm lg:col-start-1 lg:row-start-2">
+          <div className="grid min-w-0 justify-items-start gap-1 text-sm leading-tight sm:flex sm:flex-wrap sm:items-center sm:gap-x-3 lg:col-start-1 lg:row-start-2 lg:pl-13">
             <p
-              className="font-medium text-foreground tabular-nums"
+              className="font-medium tabular-nums"
               title={t("m03ScheduleTimezoneNote", {
                 timezone: lesson.timezone,
               })}
             >
               <span className="whitespace-nowrap">{range}</span>
-              <span className="block sm:inline">
-                <span aria-hidden className="hidden sm:inline">
+              <span className="text-muted-foreground">
+                {/* Phòng học chỉ mở đúng ngày học: nhường chỗ của ngày cho nút. */}
+                {roomLink ? null : (
+                  <span className="whitespace-nowrap sm:hidden">
+                    {" "}
+                    · {shortDay}
+                  </span>
+                )}
+                <span className="hidden sm:inline">
                   {" "}
-                  ·{" "}
+                  · {day} · {location}
                 </span>
-                {day}
               </span>
-              <span className="hidden truncate sm:inline"> · {location}</span>
             </p>
+            {/* Có dòng đếm giờ thì không cần thêm nhãn "Đã lên lịch". */}
             {countdown ? (
-              <p aria-live="off" className="tabular-nums">
+              <p
+                aria-live="off"
+                className={cn(
+                  "inline-flex items-center gap-1.5 text-xs font-medium tabular-nums",
+                  COUNTDOWN_TONE[countdown.key],
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="size-2 shrink-0 rounded-full bg-current"
+                />
                 {t(countdown.key, { count: countdown.count })}
               </p>
-            ) : null}
+            ) : (
+              <LessonStatusBadge status={lesson.status} />
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-3">
             {roomLink}
@@ -254,7 +291,7 @@ export function TeachingHeader({
               <Button
                 ref={mainButton}
                 disabled={busy || !online}
-                className="h-auto min-h-11 max-w-28 px-2 text-center text-xs leading-tight whitespace-normal motion-reduce:transition-none sm:max-w-none sm:px-3 sm:text-sm"
+                className="h-11 rounded-xl px-4 motion-reduce:transition-none"
                 onClick={() => run(primary, "main")}
               >
                 {busy ? (
@@ -270,6 +307,20 @@ export function TeachingHeader({
             ) : null}
           </div>
         </div>
+        {progress !== null ? (
+          <span
+            aria-hidden
+            className="absolute inset-x-0 bottom-0 h-1 bg-primary/10"
+          >
+            <span
+              className={cn(
+                "block h-full rounded-r-full",
+                progress === 1 ? "bg-amber-500" : "bg-primary",
+              )}
+              style={{ width: `${progress * 100}%` }}
+            />
+          </span>
+        ) : null}
       </header>
       {children}
       <AlertDialog

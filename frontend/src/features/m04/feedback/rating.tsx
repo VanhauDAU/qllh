@@ -169,6 +169,14 @@ export const STATE_DOT: Record<FeedbackState, string> = {
   CHANGED: "bg-orange-500",
 };
 
+const STATE_TEXT: Record<FeedbackState, string> = {
+  EMPTY: "text-muted-foreground",
+  DRAFT: "text-amber-700 dark:text-amber-300",
+  READY: "text-sky-700 dark:text-sky-300",
+  SENT: "text-emerald-700 dark:text-emerald-300",
+  CHANGED: "text-orange-700 dark:text-orange-300",
+};
+
 const STATE_ICON = {
   EMPTY: Circle,
   DRAFT: Pencil,
@@ -203,16 +211,9 @@ export function FeedbackStateBadge({
       )}
     >
       {compact ? (
-        <span className="relative inline-flex">
-          <Icon aria-hidden className="size-3.5" />
-          <span
-            aria-hidden
-            className={cn(
-              "absolute -top-0.5 -right-0.5 size-1.5 rounded-full",
-              STATE_DOT[state],
-            )}
-          />
-        </span>
+        state === "EMPTY" ? null : (
+          <Icon aria-hidden className={cn("size-3.5", STATE_TEXT[state])} />
+        )
       ) : (
         <span
           aria-hidden

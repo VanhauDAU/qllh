@@ -116,7 +116,8 @@ Bấm xác nhận chạy lần lượt: đẩy nháp → lưu điểm danh → g
 - Từ `lg` trở lên: hai cột. Dưới `lg`: một cột với 3 nút Học viên, Giáo án, Tài liệu (Tài liệu gồm cả ghi chú).
 - Dưới `md`: thanh menu đáy của cổng **ẩn ở trang này**, 3 nút nằm ở đó. Khoảng `md`–`lg`: 3 nút dính dưới đầu trang.
 - Đổi nút **không gỡ** nội dung khỏi trang (ẩn bằng CSS), không mất phần đang nhập.
-- Đầu trang trên điện thoại tối đa hai hàng.
+- Đầu trang trên điện thoại: một thẻ nền bạc hà nhạt, hai hàng (tên lớp; giờ và nút chính), vạch tiến độ buổi ở đáy. Tên lớp dài được xuống dòng thứ hai.
+- Mỗi phần nằm trong một thẻ nền riêng (`teachingCard`). Số liệu điểm danh là bốn ô đều nhau, cùng thứ tự với bốn nút chấm; nhãn không xuống dòng từ 360px.
 - Mỗi học viên hai hàng: tên và nút Nhận xét; 4 trạng thái. 4 mặt đánh giá chỉ nằm trong Sheet.
 
 ## 7. Lối vào

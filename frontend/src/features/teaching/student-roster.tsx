@@ -2,7 +2,14 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ClipboardCheck, FileClock, LoaderCircle } from "lucide-react";
+import {
+  CalendarX2,
+  ClipboardCheck,
+  FileClock,
+  LoaderCircle,
+  Search,
+  UsersRound,
+} from "lucide-react";
 import { classAllows } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
@@ -23,7 +30,6 @@ import {
   type GridMatrix,
 } from "@/features/m03/attendance/grid/grid-logic";
 import type { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
-import { MARKS, MARK_STYLE } from "@/features/m03/attendance/status";
 import { AbsenceReviewPanel } from "@/features/m03/attendance/teacher-absences";
 import {
   useLessonTime,
@@ -39,7 +45,36 @@ import {
 } from "./student-feedback-sheet";
 import { StudentRosterRow } from "./student-roster-row";
 import { TeachingSheet } from "./teaching-sheet";
-import { SectionFailure, SectionLoading } from "./teaching-section-state";
+import { AttendanceTiles } from "./attendance-tiles";
+import {
+  SectionFailure,
+  SectionLoading,
+  teachingCard,
+} from "./teaching-section-state";
+
+function RosterNotice({
+  icon: Icon,
+  children,
+}: {
+  icon: typeof UsersRound;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        teachingCard,
+        "flex flex-col items-center gap-3 py-10 text-center",
+      )}
+    >
+      <span className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-foreground">
+        <Icon aria-hidden className="size-6" />
+      </span>
+      <p className="max-w-sm text-sm wrap-break-word text-muted-foreground">
+        {children}
+      </p>
+    </div>
+  );
+}
 
 export function StudentRoster({
   lesson,
@@ -106,13 +141,13 @@ export function StudentRoster({
 
   if (lesson.status === "DRAFT")
     return (
-      <p className="text-sm text-muted-foreground">{t("teachDraftRoster")}</p>
+      <RosterNotice icon={UsersRound}>{t("teachDraftRoster")}</RosterNotice>
     );
   if (lesson.status === "CANCELLED")
     return (
-      <p className="text-sm wrap-break-word text-muted-foreground">
+      <RosterNotice icon={CalendarX2}>
         {lesson.cancelReason || t("m03LessonCancelled")}
-      </p>
+      </RosterNotice>
     );
   if (matrixError && (!matrix || !column))
     return <SectionFailure code={matrixError} retry={reloadRecords} />;
@@ -145,8 +180,11 @@ export function StudentRoster({
         : null;
 
   return (
-    <section className="min-w-0 space-y-3" aria-labelledby="teach-roster-title">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+    <section
+      className={cn(teachingCard, "space-y-3")}
+      aria-labelledby="teach-roster-title"
+    >
+      <div className="flex min-w-0 items-center justify-between gap-3">
         <div>
           <h2
             ref={heading}
@@ -155,6 +193,14 @@ export function StudentRoster({
             className="text-base font-semibold"
           >
             {t("navStudents")}
+            {rows.length ? (
+              <span
+                aria-hidden
+                className="ml-1.5 font-normal text-muted-foreground tabular-nums"
+              >
+                {rows.length}
+              </span>
+            ) : null}
           </h2>
           {status ? (
             <p className="text-xs text-muted-foreground">{status}</p>
@@ -163,8 +209,8 @@ export function StudentRoster({
         {(attendanceOpen && summary.ready) || saving ? (
           <Button
             ref={saveButton}
-            variant="outline"
-            className="min-h-11"
+            variant="secondary"
+            className="min-h-11 shrink-0 rounded-xl"
             disabled={!canSave || saving}
             onClick={() => setConfirm(true)}
           >
@@ -178,32 +224,13 @@ export function StudentRoster({
         ) : null}
       </div>
       {column.state === "open" && rows.length ? (
-        <ul
-          className="flex flex-wrap gap-1.5"
-          aria-label={t("m04FbAttendance")}
-        >
-          {MARKS.map((mark) => {
-            const style = MARK_STYLE[mark];
-            return (
-              <li
-                key={mark}
-                className={cn(
-                  "flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs tabular-nums",
-                  style.color,
-                )}
-              >
-                <style.icon aria-hidden className="size-3" /> {t(style.short)}{" "}
-                {counts[mark]}
-              </li>
-            );
-          })}
-        </ul>
+        <AttendanceTiles counts={counts} label={t("m04FbAttendance")} />
       ) : null}
       {column.pendingAbsences > 0 && recordsAllowed ? (
         <Button
           ref={absenceButton}
           variant="outline"
-          className="min-h-11 max-w-full whitespace-normal"
+          className="h-auto min-h-11 w-full justify-start rounded-xl border-amber-500/50 bg-amber-500/10 text-left whitespace-normal text-amber-800 hover:bg-amber-500/15 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-300"
           disabled={!online}
           onClick={() => setAbsences(true)}
         >
@@ -226,17 +253,23 @@ export function StudentRoster({
         <SectionFailure code={matrixError} retry={reloadRecords} />
       ) : null}
       {rows.length > 10 ? (
-        <Input
-          value={search}
-          className="min-h-11"
-          type="search"
-          aria-label={t("teachSearchStudent")}
-          placeholder={t("teachSearchStudent")}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            value={search}
+            className="min-h-11 rounded-xl bg-muted/50 pl-9"
+            type="search"
+            aria-label={t("teachSearchStudent")}
+            placeholder={t("teachSearchStudent")}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
       ) : null}
       {filtered.length ? (
-        <ul className="divide-y border-y">
+        <ul className="-mb-2 divide-y">
           {filtered.map((row) => (
             <StudentRosterRow
               key={row.membershipId}
