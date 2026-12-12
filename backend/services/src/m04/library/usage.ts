@@ -67,6 +67,26 @@ async function assignmentUsage(
   { tx, workspaceId }: Scope,
   versionIds: string[],
 ): Promise<AssignmentUsage[]> {
+  const assignment = {
+    select: {
+      id: true,
+      code: true,
+      status: true,
+      classId: true,
+      classroom: { select: { code: true, name: true } },
+    },
+  } as const;
+  const pending = await tx.assignmentReleaseAttachment.findMany({
+    where: {
+      workspaceId,
+      versionId: { in: versionIds },
+      release: { status: "PENDING" },
+    },
+    select: {
+      versionId: true,
+      release: { select: { title: true, assignment } },
+    },
+  });
   const rows = await tx.assignmentAttachment.findMany({
     where: {
       workspaceId,
@@ -88,22 +108,20 @@ async function assignmentUsage(
         select: {
           title: true,
           number: true,
-          assignment: {
-            select: {
-              id: true,
-              code: true,
-              status: true,
-              classId: true,
-              classroom: { select: { code: true, name: true } },
-            },
-          },
+          assignment,
         },
       },
     },
     orderBy: { revision: { number: "desc" } },
   });
   const seen = new Set<string>();
-  return rows.flatMap((row) => {
+  return [
+    ...rows,
+    ...pending.map(({ versionId, release }) => ({
+      versionId,
+      revision: release,
+    })),
+  ].flatMap((row) => {
     const { assignment, title } = row.revision;
     const key = `${assignment.id}:${row.versionId}`;
     if (seen.has(key)) return [];

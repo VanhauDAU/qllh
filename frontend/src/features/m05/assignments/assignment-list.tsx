@@ -15,6 +15,8 @@ export const rowHref = (row: Pick<AssignmentRowView, "id" | "stage">) =>
     : assignmentHref(row.id);
 
 /** Thanh "18/20 đã nộp" kèm số chưa chấm. */
+import { scheduleFailure } from "./schedule-feedback";
+
 export function SubmissionProgress({
   counts,
   className,
@@ -66,6 +68,9 @@ export function AssignmentList({
     <ul className="divide-y">
       {rows.map((row) => {
         const Icon = KIND_ICON[row.kind];
+        const failure = row.publishFailureReasons.length
+          ? scheduleFailure(row.publishFailureReasons)
+          : null;
         const issued = row.stage === "OPEN" || row.stage === "CLOSED";
         const remaining =
           row.stage === "OPEN" ? text.remaining(row.dueAt, now) : null;
@@ -142,6 +147,14 @@ export function AssignmentList({
                         ),
                       })
                     : text.due(row.dueAt, row.class.timezone)}
+                  {failure ? (
+                    <span className="block font-medium">
+                      {t(failure.message)}{" "}
+                      <span className="underline underline-offset-2">
+                        {t(failure.action)}
+                      </span>
+                    </span>
+                  ) : null}
                   {remaining ? (
                     <span
                       className={cn(

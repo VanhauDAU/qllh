@@ -120,13 +120,16 @@ export async function classCounts(
 // Danh sách
 // ---------------------------------------------------------------------------
 
+import { pendingSchedule, scheduledAssignments } from "./release-store";
+
 const rowSelect = {
   id: true,
   code: true,
   kind: true,
   scope: true,
   status: true,
-  scheduledPublishAt: true,
+  releases: { where: pendingSchedule, select: { publishAt: true }, take: 1 },
+  publishFailureReasons: true,
   publishedAt: true,
   dueAt: true,
   allowLate: true,
@@ -146,6 +149,7 @@ function rowDto(
   row: Prisma.AssignmentGetPayload<{ select: typeof rowSelect }>,
   counts: AssignmentCounts,
 ) {
+  const scheduledPublishAt = row.releases[0]?.publishAt ?? null;
   return {
     id: row.id,
     code: row.code,
@@ -153,8 +157,9 @@ function rowDto(
     title: row.currentRevision?.title ?? row.draftRevision?.title ?? "",
     kind: row.kind,
     scope: row.scope,
-    stage: assignmentStage(row),
-    scheduledPublishAt: row.scheduledPublishAt,
+    stage: assignmentStage({ ...row, scheduledPublishAt }),
+    scheduledPublishAt,
+    publishFailureReasons: row.publishFailureReasons,
     publishedAt: row.publishedAt,
     dueAt: row.dueAt,
     allowLate: row.allowLate,
@@ -171,8 +176,8 @@ function rowDto(
 export type AssignmentRow = ReturnType<typeof rowDto>;
 
 const stageWhere: Record<AssignmentStage, Prisma.AssignmentWhereInput> = {
-  DRAFT: { status: "DRAFT", scheduledPublishAt: null },
-  SCHEDULED: { status: "DRAFT", scheduledPublishAt: { not: null } },
+  DRAFT: { status: "DRAFT", NOT: scheduledAssignments },
+  SCHEDULED: { status: "DRAFT", ...scheduledAssignments },
   OPEN: { status: "PUBLISHED" },
   CLOSED: { status: "CLOSED" },
   WITHDRAWN: { status: "WITHDRAWN" },

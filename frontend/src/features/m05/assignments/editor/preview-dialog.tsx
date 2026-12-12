@@ -23,11 +23,15 @@ export function PreviewDialog({
   files,
   timeZone,
   onOpenChange,
+  scheduled = false,
+  finalFocus,
 }: {
   value: DraftValue;
   files: AssignmentFileView[];
   timeZone: string;
   onOpenChange: (open: boolean) => void;
+  scheduled?: boolean;
+  finalFocus?: () => HTMLElement | null;
 }) {
   const t = useTranslations();
   const text = useAssignmentText();
@@ -36,10 +40,17 @@ export function PreviewDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
         closeLabel={t("modalClose")}
+        finalFocus={finalFocus}
         className="flex max-h-[90dvh] flex-col gap-4 p-4 sm:max-w-3xl sm:p-5"
       >
         <DialogHeader>
-          <DialogTitle>{t("m05AssignmentsPreview")}</DialogTitle>
+          <DialogTitle>
+            {t(
+              scheduled
+                ? "m05AssignmentsViewSchedule"
+                : "m05AssignmentsPreview",
+            )}
+          </DialogTitle>
           <DialogDescription>
             {t("m05AssignmentsPreviewHint")}
           </DialogDescription>
@@ -56,7 +67,7 @@ export function PreviewDialog({
               size="sm"
               variant={phone === on ? "outline" : "ghost"}
               aria-pressed={phone === on}
-              className={cn("min-h-9", phone === on && "bg-background")}
+              className={cn("min-h-11", phone === on && "bg-background")}
               onClick={() => setPhone(on)}
             >
               <Icon aria-hidden />

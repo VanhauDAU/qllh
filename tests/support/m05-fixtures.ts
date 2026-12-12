@@ -33,6 +33,8 @@ export async function cleanupM05(owner: Owner, workspaceIds: string[]) {
       "Submission",
       "AssignmentDueChange",
       "AssignmentTarget",
+      "AssignmentReleaseAttachment",
+      "AssignmentRelease",
       "AssignmentAttachment",
       "AssignmentRevision",
       "Assignment",

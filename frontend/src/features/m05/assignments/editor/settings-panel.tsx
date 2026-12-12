@@ -27,15 +27,18 @@ import { MemberChecklist } from "./member-checklist";
 type Change = (patch: Partial<DraftValue>) => void;
 
 function Panel({
+  sectionId,
   title,
   children,
 }: {
+  sectionId?: string;
   title: string;
   children: React.ReactNode;
 }) {
   const id = useId();
   return (
     <section
+      id={sectionId}
       aria-labelledby={id}
       className={cn(card, "grid grid-cols-1 gap-3 p-4")}
     >
@@ -204,10 +207,12 @@ function GradingPanel({
 
 export function SettingsPanel({
   editor,
+  focusPrefix,
   value,
   onChange,
 }: {
   editor: AssignmentEditorView;
+  focusPrefix?: string;
   value: DraftValue;
   onChange: Change;
 }) {
@@ -232,7 +237,10 @@ export function SettingsPanel({
   const active = editor.members.filter((member) => member.status === "ACTIVE");
   return (
     <div className="grid min-w-0 grid-cols-1 content-start gap-4">
-      <Panel title={t("m05AssignmentsAudience")}>
+      <Panel
+        sectionId={focusPrefix && `${focusPrefix}-audience`}
+        title={t("m05AssignmentsAudience")}
+      >
         <ChoiceGroup
           label={t("m05AssignmentsAudience")}
           value={value.scope}
@@ -255,7 +263,10 @@ export function SettingsPanel({
           />
         )}
       </Panel>
-      <Panel title={t("m05AssignmentsDue")}>
+      <Panel
+        sectionId={focusPrefix && `${focusPrefix}-due`}
+        title={t("m05AssignmentsDue")}
+      >
         <DueField
           label={t("m05AssignmentsDue")}
           hideLabel
@@ -312,7 +323,10 @@ export function SettingsPanel({
             ))}
           </NativeSelect>
         </div>
-        <div className="grid gap-1.5">
+        <div
+          id={focusPrefix && `${focusPrefix}-lesson`}
+          className="grid gap-1.5"
+        >
           <label htmlFor={`${ids}-lesson`} className="text-sm font-medium">
             {t("m05AssignmentsLesson")}
           </label>

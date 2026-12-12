@@ -38,6 +38,9 @@ export function ActionDialog({
   reasonHint,
   successText,
   size = "default",
+  compactScroll = false,
+  finalFocus,
+  submitDisabled = false,
   children,
   onSubmit,
 }: {
@@ -52,6 +55,9 @@ export function ActionDialog({
   /** `false`: không hiện toast (nơi gọi tự hiện kết quả chi tiết hơn). */
   successText?: React.ReactNode | false;
   size?: "default" | "wide";
+  compactScroll?: boolean;
+  finalFocus?: () => HTMLElement | null;
+  submitDisabled?: boolean;
   children?: React.ReactNode;
   onSubmit: (form: FormData) => Promise<ApiResult>;
 }) {
@@ -60,16 +66,22 @@ export function ActionDialog({
   const router = useRouter();
   const reasonId = useId();
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending || submitDisabled) return;
+    setError(null);
     setPending(true);
     const result = await onSubmit(new FormData(event.currentTarget));
     setPending(false);
     // Kết quả hiện bằng toast; lỗi giữ hộp thoại mở để sửa và thử lại.
     if (!result.ok) {
       // `HANDLED`: onSubmit đã tự báo lỗi chi tiết hơn (ví dụ nơi đang dùng).
-      if (result.code !== "HANDLED") toast.error(errorText(result.code));
+      if (result.code !== "HANDLED") {
+        if (compactScroll) setError(errorText(result.code));
+        else toast.error(errorText(result.code));
+      }
       return;
     }
     if (successText !== false) toast.success(successText ?? t("actionDone"));
@@ -78,13 +90,21 @@ export function ActionDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!pending) onOpenChange(next);
+      }}
+    >
       <DialogContent
         closeLabel={t("modalClose")}
+        finalFocus={finalFocus}
         className={
-          size === "wide"
-            ? "max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-xl"
-            : "max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-md"
+          compactScroll
+            ? "flex max-h-[90dvh] flex-col gap-4 overflow-hidden p-4 sm:max-w-lg sm:p-5 [&_button]:min-h-11"
+            : size === "wide"
+              ? "max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-xl"
+              : "max-h-[90dvh] gap-5 overflow-y-auto p-5 sm:max-w-md"
         }
       >
         <DialogHeader>
@@ -93,8 +113,17 @@ export function ActionDialog({
             <DialogDescription>{description}</DialogDescription>
           ) : null}
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-5">
-          <FieldGroup className="gap-4">
+        <form
+          onSubmit={submit}
+          className={
+            compactScroll ? "flex min-h-0 flex-col gap-4" : "grid gap-5"
+          }
+        >
+          <FieldGroup
+            className={
+              compactScroll ? "min-h-0 gap-4 overflow-y-auto p-1" : "gap-4"
+            }
+          >
             {children}
             {reason ? (
               <Field>
@@ -114,7 +143,14 @@ export function ActionDialog({
               </Field>
             ) : null}
           </FieldGroup>
-          <DialogFooter className="-mx-5 -mb-5 px-5">
+          {error ? (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <DialogFooter
+            className={compactScroll ? "shrink-0 gap-2" : "-mx-5 -mb-5 px-5"}
+          >
             <DialogClose render={<Button type="button" variant="outline" />}>
               {t("actionCancel")}
             </DialogClose>
@@ -126,7 +162,7 @@ export function ActionDialog({
                   ? "text-[color-mix(in_srgb,var(--destructive)_88%,var(--foreground))]"
                   : undefined
               }
-              disabled={pending}
+              disabled={pending || submitDisabled}
             >
               {pending ? t("formSaving") : submitLabel}
             </Button>

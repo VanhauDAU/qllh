@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Award, Plus } from "lucide-react";
@@ -16,6 +16,8 @@ import {
 import { AssignmentsBrowser } from "./assignments-browser";
 import { CreateAssignmentDialog } from "./create-dialog";
 import type { AssignmentRowView } from "./types";
+
+import { scheduleFailure } from "./schedule-feedback";
 
 export type TodosView = {
   totals: { ungraded: number; gradeDrafts: number; disputes: number };
@@ -54,6 +56,7 @@ export function AssignmentsScreen({ todos }: { todos: TodosView }) {
 /** "Việc cần làm": hẹn đăng không thành, bài chờ chấm, kết quả chưa trả, đề nghị. */
 function Todos({ todos }: { todos: TodosView }) {
   const t = useTranslations();
+  const headingId = useId();
   const { totals, publishFailed } = todos;
   const links = [
     ...publishFailed.items.map((item) => ({
@@ -82,27 +85,37 @@ function Todos({ todos }: { todos: TodosView }) {
   ].filter(Boolean);
   return (
     <section
-      aria-labelledby="assignment-todos"
+      aria-labelledby={headingId}
       className="mb-4 flex flex-col gap-3 rounded-xl border border-amber-300/70 bg-amber-50 p-4 sm:flex-row sm:items-center dark:border-amber-500/30 dark:bg-amber-500/10"
     >
       <span className="hidden size-10 shrink-0 place-items-center rounded-lg bg-amber-200/60 text-amber-900 sm:grid dark:bg-amber-400/15 dark:text-amber-200">
         <Award aria-hidden className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 id="assignment-todos" className="font-semibold">
+        <h2 id={headingId} className="font-semibold">
           {t("m05AssignmentsTodoTitle")}
         </h2>
         <p className="text-sm">{parts.join(" · ")}</p>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          {links.map(({ item, href }) => (
-            <Link
-              key={item.id}
-              href={href}
-              className="max-w-full truncate underline underline-offset-2"
-            >
-              {item.title || item.code}
-            </Link>
-          ))}
+          {links.map(({ item, href }) => {
+            const failure = item.publishFailureReasons.length
+              ? scheduleFailure(item.publishFailureReasons)
+              : null;
+            return (
+              <Link
+                key={item.id}
+                href={href}
+                className="flex min-h-11 max-w-full flex-wrap items-center gap-x-1.5 break-words underline underline-offset-2"
+              >
+                <span>{item.title || item.code}</span>
+                {failure ? (
+                  <span>
+                    · {t(failure.message)} {t(failure.action)}
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
         </p>
       </div>
       {GRADING_ENABLED && todos.items.length ? (

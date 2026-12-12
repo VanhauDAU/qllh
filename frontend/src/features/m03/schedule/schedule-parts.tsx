@@ -215,6 +215,7 @@ export function ReasonDialog({
   onDone,
   finalFocus,
   teaching = false,
+  unavailable = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -230,6 +231,7 @@ export function ReasonDialog({
   onDone: () => void;
   finalFocus?: () => HTMLElement | null;
   teaching?: boolean;
+  unavailable?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -239,7 +241,7 @@ export function ReasonDialog({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || unavailable) return;
     setPending(true);
     const result = await onSubmit(reason.trim());
     setPending(false);
@@ -302,7 +304,9 @@ export function ReasonDialog({
             <Button
               type="submit"
               variant={destructive ? "destructive" : "default"}
-              disabled={pending || (reasonRequired && !reason.trim())}
+              disabled={
+                pending || unavailable || (reasonRequired && !reason.trim())
+              }
             >
               {teaching && pending ? t("formSaving") : submitLabel}
             </Button>

@@ -113,9 +113,25 @@ export const assignmentDiscardSchema = z.object({
   draftToken,
 });
 
-export const assignmentScheduleSchema = z.object({
+export const assignmentReleaseCommandSchema = z.object({
   expectedVersion: version,
+  draftToken: draftToken.unwrap(),
+  releaseId: m05IdSchema.nullable(),
+});
+
+export const assignmentDeleteSchema = assignmentVersionSchema.extend({
+  draftToken,
+  releaseId: m05IdSchema.nullable().optional(),
+});
+
+export const assignmentScheduleSchema = assignmentReleaseCommandSchema.extend({
   publishAt: when,
+});
+
+export const assignmentPublishSchema = assignmentVersionSchema.extend({
+  draftToken,
+  releaseId: m05IdSchema.nullable().optional(),
+  source: z.enum(["DRAFT", "SCHEDULED"]).optional(),
 });
 
 export const assignmentReviseSchema = z
@@ -173,8 +189,24 @@ export const assignmentWithdrawSchema = z.object({
   reason: m05ReasonSchema,
 });
 
+const assignmentSettingsKeys = [
+  "kind",
+  "scope",
+  "membershipIds",
+  "lessonId",
+  "dueAt",
+  "allowLate",
+  "allowedForms",
+  "notifyOnPublish",
+] as const;
+export const assignmentRecoverySchema = z.object({
+  fields: z.array(z.enum(assignmentSettingsKeys)),
+  settings: z.object(settingFields),
+});
+
 export const assignmentCopySchema = z.object({
   classId: m05IdSchema.optional(),
+  recoveryReleaseId: m05IdSchema.optional(),
 });
 
 export const assignmentAddTargetsSchema = z.object({

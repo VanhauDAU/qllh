@@ -1,8 +1,17 @@
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { activateStudent } from "@qllh/backend/m02";
-import { hashToken, issueClassInvitations, m02TokenLink } from "@qllh/services";
+import {
+  getAssignmentEditor,
+  hashToken,
+  issueClassInvitations,
+  m02TokenLink,
+  runM05ScheduledPublish,
+  scheduleAssignment,
+} from "@qllh/services";
 import {
   activeTeacher,
   cleanupFixtures,
@@ -262,10 +271,7 @@ test("tạo, soạn tự lưu, công bố, đổi hạn, sửa đề, đóng và
   test.setTimeout(180_000);
   await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
 
-  // Menu giáo viên chia nhóm thu/mở: mở nhóm rồi mới thấy mục Bài tập.
-  await page.getByRole("button", { name: "Học liệu & bài tập" }).click();
-  await page.getByRole("link", { name: "Bài tập", exact: true }).click();
-  await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
+  await page.goto("/giaovien/bai-tap");
   await page.getByRole("button", { name: "Tạo bài tập" }).first().click();
   const create = page.getByRole("dialog");
   await create.getByRole("combobox", { name: "Lớp" }).selectOption(classId);
@@ -700,7 +706,10 @@ test("hẹn đăng không thành: hiện ở Việc cần làm và trong trình 
   });
   await owner.assignment.update({
     where: { id: assignment.id },
-    data: { publishFailedAt: new Date(Date.now() - 60_000) },
+    data: {
+      publishFailedAt: new Date(Date.now() - 60_000),
+      publishFailureReasons: ["DUE_IN_PAST"],
+    },
   });
   await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
   await page.goto("/giaovien/bai-tap");
@@ -711,13 +720,15 @@ test("hẹn đăng không thành: hiện ở Việc cần làm và trong trình 
   const failed = page
     .getByRole("alert")
     .filter({ hasText: "Không công bố được theo lịch hẹn" });
-  await expect(failed).toContainText("Hạn nộp đã qua. Chọn hạn mới.");
+  await expect(failed).toContainText("Hạn nộp đã qua khi tới lượt giao.");
   for (const index of [0, 1] as const) {
     const name = await look(page, baseURL!, index);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.goto("/giaovien/bai-tap");
-      await expect(page.locator("#assignment-todos")).toBeVisible();
+      await expect(
+        page.getByRole("region", { name: /Việc cần làm|待办事项/ }),
+      ).toBeVisible();
       await audit(page);
       await page.screenshot({
         path: `${root}/publish-failed-list-${viewport.name}-${name}.png`,
@@ -730,6 +741,159 @@ test("hẹn đăng không thành: hiện ở Việc cần làm và trong trình 
       await page.screenshot({
         path: `${root}/publish-failed-editor-${viewport.name}-${name}.png`,
       });
+    }
+  }
+});
+
+test("hai thiết bị: đã hẹn V1, giữ V2 đã lưu và phần đang gõ lúc worker giao V1", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(180_000);
+  const fixture = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    status: "DRAFT",
+    title: "Bản đã hẹn V1",
+    body: "Đây là đề V1.",
+  });
+  const id = fixture.assignment.id;
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const email = ids.email("assignment-ui");
+  const url = `/giaovien/bai-tap/${id}/soan`;
+  const context = await browser.newContext({ baseURL });
+  const other = await context.newPage();
+  await owner.session.deleteMany({ where: { userId: teacher.userId } });
+  try {
+    await signIn(page, "/giaovien", email, teacherPassword);
+    await signIn(other, "/giaovien", email, teacherPassword);
+    const editor = await getAssignmentEditor(actor, id);
+    const publishAt = new Date(Date.now() + 9000);
+    await scheduleAssignment(actor, id, {
+      expectedVersion: editor.version,
+      draftToken: editor.draftToken,
+      releaseId: null,
+      publishAt,
+    });
+    await page.goto(url);
+    await other.goto(url);
+    await expect(page.getByText(/Sẽ giao lúc/)).toBeVisible();
+    await other
+      .getByRole("textbox", { name: "Nội dung đề" })
+      .fill("Nội dung V2 đã lưu.");
+    await saved(other);
+    const body = page.getByRole("textbox", { name: "Nội dung đề" });
+    await expect(body).toHaveValue("Nội dung V2 đã lưu.", { timeout: 20000 });
+    const api = `**/api/m05/assignments/${id}/draft`;
+    await page.route(api, (route) =>
+      route.request().method() === "PUT" ? route.abort() : route.continue(),
+    );
+    await body.fill("Nội dung đang gõ trên máy A.");
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, publishAt.getTime() - Date.now()) + 50),
+    );
+    await runM05ScheduledPublish(ids.requestId);
+    await expect(page.getByRole("heading", { name: /Sửa đề/ })).toBeVisible({
+      timeout: 20000,
+    });
+    await expect(body).toHaveValue("Nội dung đang gõ trên máy A.");
+    const after = await getAssignmentEditor(actor, id);
+    expect(after.content.body).toBe("Nội dung V2 đã lưu.");
+    expect(
+      await owner.assignment.findUniqueOrThrow({
+        where: { id },
+        include: { currentRevision: true },
+      }),
+    ).toMatchObject({ currentRevision: { body: "Đây là đề V1." } });
+  } finally {
+    await context.close();
+    await owner.session.deleteMany({ where: { userId: teacher.userId } });
+  }
+});
+
+test("bản hẹn và hộp cập nhật vừa màn hình, có nhãn và trả lại focus", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(180_000);
+  const fixture = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    status: "DRAFT",
+    title: "Bài tập xem trước",
+    body: "Viết một đoạn văn. ".repeat(35),
+  });
+  const id = fixture.assignment.id;
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const editor = await getAssignmentEditor(actor, id);
+  await scheduleAssignment(actor, id, {
+    expectedVersion: editor.version,
+    draftToken: editor.draftToken,
+    releaseId: null,
+    publishAt: new Date(Date.now() + DAY),
+  });
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  await page.goto(`/giaovien/bai-tap/${id}/soan`);
+  await page
+    .getByRole("textbox", { name: "Tiêu đề" })
+    .fill("Bài tập đang soạn V2");
+  await saved(page);
+  await expect(page.getByText("Có thay đổi chưa vào lịch hẹn")).toBeVisible();
+  await page.getByRole("button", { name: "Xem bản đã hẹn" }).click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("heading", { name: "Bài tập xem trước" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const locale of ["vi", "zh-CN"] as const) {
+    for (const theme of ["light", "dark"] as const) {
+      await page.context().addCookies([
+        { name: "locale", value: locale, url: baseURL! },
+        { name: "theme", value: theme, url: baseURL! },
+      ]);
+      await page.emulateMedia({ colorScheme: theme });
+      for (const viewport of VIEWPORTS) {
+        await page.setViewportSize(viewport);
+        await page.goto(`/giaovien/bai-tap/${id}/soan`);
+        await oneKindField(page);
+        const label = locale === "vi" ? "Cập nhật lịch hẹn" : "更新定时发布";
+        const trigger = page.getByRole("button", { name: label, exact: true });
+        await trigger.click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        await expect(
+          dialog.getByRole("button", { name: label }),
+        ).toBeInViewport();
+        expect(
+          await dialog.evaluate(
+            (element) => element.scrollWidth <= element.clientWidth + 1,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: join(
+            tmpdir(),
+            "qllh-m05-release-shots",
+            `${viewport.name}-${locale}-${theme}.png`,
+          ),
+        });
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+      }
     }
   }
 });

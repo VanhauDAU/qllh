@@ -8,6 +8,11 @@ import { registerCompletionEffect } from "../../m02/shared/completion";
 import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
 import { classCounts } from "./queries";
+import {
+  pendingSchedule,
+  scheduledAssignments,
+  stopRelease,
+} from "./release-store";
 
 registerCompletionEffect({
   key: "m05.assignments",
@@ -21,7 +26,7 @@ registerCompletionEffect({
           workspaceId,
           classId,
           status: "DRAFT",
-          scheduledPublishAt: { not: null },
+          ...scheduledAssignments,
         },
       }),
       classCounts(tx, workspaceId, classId),
@@ -40,44 +45,51 @@ registerCompletionEffect({
         classId,
         OR: [
           { status: "PUBLISHED" },
-          { status: "DRAFT", scheduledPublishAt: { not: null } },
+          { status: "DRAFT", ...scheduledAssignments },
         ],
       },
-      select: { id: true, status: true, scheduledPublishAt: true },
+      select: {
+        id: true,
+        status: true,
+        releases: {
+          where: pendingSchedule,
+          select: { id: true, publishAt: true, assignmentId: true },
+        },
+      },
       orderBy: { id: "asc" },
     });
     for (const row of rows) {
-      const open = row.status === "PUBLISHED";
+      if (row.status === "DRAFT") {
+        for (const release of row.releases)
+          await stopRelease(
+            { tx, workspaceId },
+            { ...release, classId },
+            { actorId, requestId },
+            "CANCELLED",
+            ["CLASS_COMPLETED"],
+            false,
+          );
+        continue;
+      }
       await tx.assignment.update({
         where: { id: row.id },
         data: {
-          ...(open
-            ? {
-                status: "CLOSED",
-                closedAt: now,
-                closeReason: "CLASS_COMPLETED",
-              }
-            : { scheduledPublishAt: null, scheduledById: null }),
+          status: "CLOSED",
+          closedAt: now,
+          closeReason: "CLASS_COMPLETED",
           version: { increment: 1 },
         },
       });
       await recordM05(tx, {
-        event: open
-          ? M05_EVENTS.assignmentClosed
-          : M05_EVENTS.assignmentUnscheduled,
+        event: M05_EVENTS.assignmentClosed,
         actorId,
         workspaceId,
         requestId,
         targetType: "Assignment",
         targetId: row.id,
-        ...(open
-          ? {}
-          : { before: { publishAt: row.scheduledPublishAt!.toISOString() } }),
         after: { closeReason: "CLASS_COMPLETED" },
       });
-      await signalAssignment(tx, row.id, "assignments_changed", {
-        teacherOnly: !open,
-      });
+      await signalAssignment(tx, row.id, "assignments_changed");
     }
   },
 });
