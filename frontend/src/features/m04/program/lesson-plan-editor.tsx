@@ -1,21 +1,19 @@
 "use client";
 import { useEffect, useId, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
-  AlertCircle,
   BookOpenCheck,
-  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Copy,
+  Eye,
   FileStack,
-  Loader2,
   Lock,
   MoreHorizontal,
   NotebookText,
   PackageOpen,
-  PencilLine,
   Printer,
   Save,
   Target,
@@ -23,7 +21,12 @@ import {
 import {
   LESSON_PLAN_LIMITS as L,
   lessonPlanIsEmpty,
+  programPublicContent,
+  programPublicIsEmpty,
+  programReleaseDueAt,
+  sameProgramPublicContent,
   type LessonPlanContent,
+  type ProgramPublicContent,
 } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import {
@@ -36,11 +39,17 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@qllh/ui/components/tabs";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { MascotNotice } from "@/features/mascot";
 import { apiRequest, useErrorText } from "@/lib/api-client";
-import { useApiQuery } from "@/lib/api-query";
+import { apiQueryKey, useApiQuery } from "@/lib/api-query";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { LessonAssignmentsSection } from "@/features/m05/assignments/lesson-assignments-section";
 import { LessonDocumentsSection } from "../library/lesson-documents";
@@ -50,16 +59,46 @@ import {
   SaveTemplateDialog,
 } from "./plan-dialogs";
 import { PlanStepsEditor } from "./plan-steps";
-import { card, PlanView } from "./plan-view";
+import { card, InternalPlanView, PublicContentPreview } from "./plan-view";
 import { lessonPlanPrintHtml, printHtml } from "./print-plan";
-import type { LessonPlanData, ProgramLesson } from "./types";
-import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { HistoryPanel } from "./publication/history-panel";
 import {
-  type SaveStatus,
-  useVersionedAutosave,
-} from "@/lib/autosave/use-versioned-autosave";
+  PublicationBar,
+  PublicationCta,
+  type PublicationFacts,
+} from "./publication/publication-bar";
+import {
+  ReleaseDialog,
+  type ReleaseKind,
+  type ReleaseRequest,
+} from "./publication/release-dialog";
+import type { TimingMode } from "./publication/timing-fields";
+import { SaveIndicator } from "./save-indicator";
+import type { LessonPlanData, ProgramLesson, ProgramPolicy } from "./types";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 
 type Plan = LessonPlanData["plan"];
+type FlushRef = { current: (() => Promise<boolean>) | null };
+/** Chưa tải được cài đặt của lớp (soạn nhúng ở trang dạy): không gợi ý mốc. */
+const MANUAL_POLICY: ProgramPolicy = {
+  defaultMode: "MANUAL",
+  defaultOffsetMinutes: null,
+  version: 0,
+};
+const VIEWS = ["edit", "student", "history"] as const;
+type View = (typeof VIEWS)[number];
+const viewLabel = {
+  edit: "m04PubTabEdit",
+  student: "m04PubTabStudent",
+  history: "m04PubTabHistory",
+} as const;
+/** Nhãn ngắn cho điện thoại, để ba tab vừa một hàng không bị cắt chữ. */
+const viewShort = {
+  edit: "m04PubTabEdit",
+  student: "m04PubTabStudentShort",
+  history: "m04PubTabHistoryShort",
+} as const;
 
 const pick = (plan: Plan): LessonPlanContent => ({
   title: plan.title,
@@ -79,6 +118,8 @@ const pick = (plan: Plan): LessonPlanContent => ({
 export function LessonPlanPanel({
   lessonId,
   lessons,
+  policy = MANUAL_POLICY,
+  flushRef,
   onChanged,
   onStep,
   readOnly = false,
@@ -87,11 +128,15 @@ export function LessonPlanPanel({
   onUnsynced,
 }: {
   lessonId: string;
-  /** Tab chỉ đọc (lớp lưu trữ): khóa cả khi server cho ghi. */
-  readOnly?: boolean;
+  policy?: ProgramPolicy;
+  /** Nơi dùng gọi để lưu nốt phần đang gõ (trước khi công bố hàng loạt). */
+  flushRef?: FlushRef;
+  /** Nhúng trong trang dạy (ADR 0014): chỉ trạng thái công bố và các ô soạn. */
   embedded?: boolean;
   copyAvailable?: boolean;
   onUnsynced?: (unsynced: boolean) => void;
+  /** Tab chỉ đọc (lớp lưu trữ): khóa cả khi server cho ghi. */
+  readOnly?: boolean;
   lessons: readonly ProgramLesson[];
   /** Giáo án đã lưu: làm mới danh sách buổi (chấm "đã soạn"). */
   onChanged: () => unknown;
@@ -151,7 +196,10 @@ export function LessonPlanPanel({
           : query.data
       }
       lessons={lessons}
+      policy={policy}
+      flushRef={flushRef}
       reload={reload}
+      refetch={() => query.refetch()}
       onSaved={onChanged}
       onStep={onStep}
       embedded={embedded}
@@ -164,7 +212,10 @@ export function LessonPlanPanel({
 function PlanEditor({
   data,
   lessons,
+  policy,
+  flushRef,
   reload,
+  refetch,
   onSaved,
   onStep,
   embedded,
@@ -176,7 +227,12 @@ function PlanEditor({
   copyAvailable: boolean;
   onUnsynced?: (unsynced: boolean) => void;
   lessons: readonly ProgramLesson[];
+  policy: ProgramPolicy;
+  flushRef?: FlushRef;
+  /** Tải lại và dựng lại form. */
   reload: () => Promise<void>;
+  /** Tải lại trạng thái công bố, giữ nguyên form. */
+  refetch: () => Promise<unknown>;
   onSaved: () => unknown;
   onStep?: { prev: (() => void) | null; next: (() => void) | null };
 }) {
@@ -210,16 +266,57 @@ function PlanEditor({
     // Bản vừa tải lại qua realtime (máy khác vừa lưu): áp khi không soạn dở.
     remote: { value: pick(data.plan), version: data.plan.version },
   });
+  const plan = autosave.value;
+  const set = (patch: Partial<LessonPlanContent>) =>
+    autosave.update({ ...plan, ...patch });
+  const [dialog, setDialog] = useState<"apply" | "save" | "copy" | null>(null);
+  const queryClient = useQueryClient();
+  const [view, setView] = useState<View>("edit");
+  const [release, setRelease] = useState<ReleaseRequest | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const unsynced =
     autosave.saving || autosave.conflict || autosave.status === "error";
   useEffect(() => {
     onUnsynced?.(unsynced);
   }, [onUnsynced, unsynced]);
   useEffect(() => () => onUnsynced?.(false), [onUnsynced]);
-  const plan = autosave.value;
-  const set = (patch: Partial<LessonPlanContent>) =>
-    autosave.update({ ...plan, ...patch });
-  const [dialog, setDialog] = useState<"apply" | "save" | "copy" | null>(null);
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = autosave.flush;
+    return () => {
+      flushRef.current = null;
+    };
+  }, [autosave.flush, flushRef]);
+
+  // Trạng thái công bố tính từ chữ đang gõ: sửa phần nội bộ không làm hiện
+  // "có sửa đổi chưa công bố" (6.3).
+  const { publication } = data;
+  const { currentContent, pendingContent } = publication;
+  const facts: PublicationFacts = {
+    lesson,
+    publication,
+    changed:
+      currentContent !== null &&
+      !sameProgramPublicContent(plan, currentContent),
+    pendingDiffers:
+      pendingContent !== null &&
+      !sameProgramPublicContent(plan, pendingContent),
+    block:
+      data.publishBlock ??
+      (programPublicIsEmpty(plan) ? "EMPTY_PUBLIC_CONTENT" : null),
+  };
+  const openRelease = (kind: ReleaseKind, mode?: TimingMode) =>
+    setRelease({
+      kind,
+      lessonIds: [lesson.id],
+      timing: releaseTiming(kind, mode, data, policy),
+    });
+  const toggleSchedule = () => {
+    setScheduleOpen((open) => !open);
+    document
+      .getElementById(`${ids}-bar`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
   const empty = lessonPlanIsEmpty(plan);
   const lessonMinutes = Math.round(
     (Date.parse(lesson.endsAt) - Date.parse(lesson.startsAt)) / 60_000,
@@ -257,18 +354,23 @@ function PlanEditor({
     return true;
   };
 
-  const print = async () => {
-    await autosave.flush();
+  /** `student`: đúng bản đã công bố, không có phần nội bộ. */
+  const print = async (student: ProgramPublicContent | null) => {
+    if (!student) await autosave.flush();
     const ok = printHtml(
       lessonPlanPrintHtml({
-        plan,
+        plan: student
+          ? { ...programPublicContent(student), steps: [], teacherNote: "" }
+          : plan,
         className: `${lesson.classCode} · ${lesson.className}`,
         lessonLabel: `${lesson.code}${lesson.title ? ` · ${lesson.title}` : ""}`,
         dateLabel: when,
-        includeTeacherNote: true,
+        includeTeacherNote: !student,
         lang: locale,
         labels: {
-          heading: t("m04ProgramPrintHeading"),
+          heading: t(
+            student ? "m04PubPrintStudentHeading" : "m04ProgramPrintHeading",
+          ),
           objectives: t("m04ProgramObjectives"),
           steps: t("m04ProgramSteps"),
           content: t("m04ProgramContent"),
@@ -317,18 +419,178 @@ function PlanEditor({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuItem disabled={empty} onClick={() => void print()}>
+        <DropdownMenuItem disabled={empty} onClick={() => void print(null)}>
           <Printer />
-          {t("m04ProgramPrint")}
+          {t("m04PubPrintInternal")}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!currentContent}
+          onClick={() => void print(currentContent)}
+        >
+          <Printer />
+          {t("m04PubPrintStudent")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
+  const fields = writable ? (
+    <div
+      onBlur={autosave.onBlur}
+      className={cn(
+        "grid grid-cols-1 items-start gap-4",
+        !embedded && "xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+      )}
+    >
+      <PlanGroup
+        id={`${ids}-public`}
+        icon={Eye}
+        title={t("m04PubBarTitle")}
+        hint={t("m04PubGroupPublicHint")}
+      >
+        <Field
+          id={`${ids}-title`}
+          label={t("m04ProgramTitle")}
+          value={plan.title}
+          max={L.titleMax}
+        >
+          <Input
+            id={`${ids}-title`}
+            value={plan.title}
+            maxLength={L.titleMax}
+            placeholder={lesson.title ?? t("m04ProgramTitlePlaceholder")}
+            className="min-h-11 text-base font-medium"
+            onChange={(event) => set({ title: event.target.value })}
+          />
+        </Field>
+        <Field
+          id={`${ids}-objectives`}
+          icon={Target}
+          label={t("m04ProgramObjectives")}
+          value={plan.objectives}
+          max={L.objectivesMax}
+        >
+          <Textarea
+            id={`${ids}-objectives`}
+            value={plan.objectives}
+            maxLength={L.objectivesMax}
+            rows={3}
+            placeholder={t("m04ProgramObjectivesPlaceholder")}
+            className="max-h-72"
+            onChange={(event) => set({ objectives: event.target.value })}
+          />
+        </Field>
+        <Field
+          id={`${ids}-prep`}
+          icon={PackageOpen}
+          label={t("m04ProgramPreparation")}
+          value={plan.preparation}
+          max={L.preparationMax}
+        >
+          <Textarea
+            id={`${ids}-prep`}
+            value={plan.preparation}
+            maxLength={L.preparationMax}
+            rows={3}
+            placeholder={t("m04ProgramPreparationPlaceholder")}
+            className="max-h-72"
+            onChange={(event) => set({ preparation: event.target.value })}
+          />
+        </Field>
+        <Field
+          id={`${ids}-content`}
+          icon={NotebookText}
+          label={t("m04ProgramContent")}
+          value={plan.content}
+          max={L.contentMax}
+        >
+          <Textarea
+            id={`${ids}-content`}
+            value={plan.content}
+            maxLength={L.contentMax}
+            rows={6}
+            placeholder={t("m04ProgramContentPlaceholder")}
+            className="max-h-[60vh]"
+            onChange={(event) => set({ content: event.target.value })}
+          />
+        </Field>
+        <Field
+          id={`${ids}-student`}
+          icon={ClipboardList}
+          label={t("m04ProgramStudentNotes")}
+          value={plan.studentNotes}
+          max={L.studentNotesMax}
+        >
+          <Textarea
+            id={`${ids}-student`}
+            value={plan.studentNotes}
+            maxLength={L.studentNotesMax}
+            rows={4}
+            placeholder={t("m04ProgramStudentNotesPlaceholder")}
+            className="max-h-80"
+            onChange={(event) => set({ studentNotes: event.target.value })}
+          />
+        </Field>
+      </PlanGroup>
+      <PlanGroup
+        id={`${ids}-internal`}
+        icon={Lock}
+        title={t("m04PubGroupInternal")}
+        hint={t("m04PubGroupInternalHint")}
+      >
+        <div className="grid gap-1.5">
+          <p className="flex items-center gap-1.5 text-sm font-medium">
+            <BookOpenCheck
+              aria-hidden
+              className="size-4 text-muted-foreground"
+            />
+            {t("m04ProgramSteps")}
+          </p>
+          <PlanStepsEditor
+            steps={plan.steps}
+            disabled={false}
+            lessonMinutes={lessonMinutes}
+            onChange={(steps) => set({ steps })}
+          />
+        </div>
+        <Field
+          id={`${ids}-private`}
+          icon={Lock}
+          label={t("m04ProgramTeacherNote")}
+          value={plan.teacherNote}
+          max={L.teacherNoteMax}
+        >
+          <Textarea
+            id={`${ids}-private`}
+            value={plan.teacherNote}
+            maxLength={L.teacherNoteMax}
+            rows={3}
+            placeholder={t("m04ProgramTeacherNotePlaceholder")}
+            className="max-h-80"
+            onChange={(event) => set({ teacherNote: event.target.value })}
+          />
+        </Field>
+      </PlanGroup>
+    </div>
+  ) : empty ? (
+    <MascotNotice
+      variant="empty"
+      density="compact"
+      title={t("m04ProgramNoPlan")}
+    />
+  ) : (
+    <>
+      <section className={cn(card, "p-4")}>
+        <PublicContentPreview content={plan} />
+      </section>
+      <InternalPlanView plan={plan} />
+    </>
+  );
+
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-4",
+        "grid min-w-0 grid-cols-1 gap-4",
         embedded ? "[&_button]:min-h-11" : "pb-20 lg:pb-0",
       )}
     >
@@ -353,7 +615,7 @@ function PlanEditor({
               ) : null}
             </p>
             <h2 className="mt-0.5 text-lg leading-snug font-semibold break-words">
-              {lessonName}
+              {plan.title.trim() || lessonName}
             </h2>
             <p className="text-sm text-muted-foreground first-letter:uppercase">
               {when}
@@ -410,213 +672,75 @@ function PlanEditor({
         <AutosaveConflictNotice onResolve={autosave.resolve} />
       ) : null}
 
-      {writable ? (
-        <div
-          onBlur={autosave.onBlur}
-          className={cn(
-            "grid min-w-0 grid-cols-1 gap-4",
-            !embedded && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
-          )}
-        >
-          <section
-            aria-labelledby={`${ids}-plan`}
-            className={cn(
-              "grid min-w-0 content-start gap-4",
-              !embedded && cn(card, "p-4"),
-            )}
-          >
-            <h3 id={`${ids}-plan`} className="sr-only">
-              {t("m04ProgramPlanHeading")}
-            </h3>
-            <Field
-              id={`${ids}-title`}
-              label={t("m04ProgramTitle")}
-              value={plan.title}
-              max={L.titleMax}
-            >
-              <Input
-                id={`${ids}-title`}
-                value={plan.title}
-                maxLength={L.titleMax}
-                placeholder={lesson.title ?? t("m04ProgramTitlePlaceholder")}
-                className="min-h-11 text-base font-medium"
-                onChange={(event) => set({ title: event.target.value })}
-              />
-            </Field>
-            <Field
-              id={`${ids}-objectives`}
-              icon={Target}
-              label={t("m04ProgramObjectives")}
-              value={plan.objectives}
-              max={L.objectivesMax}
-            >
-              <Textarea
-                id={`${ids}-objectives`}
-                value={plan.objectives}
-                maxLength={L.objectivesMax}
-                rows={3}
-                placeholder={t("m04ProgramObjectivesPlaceholder")}
-                className="max-h-72"
-                onChange={(event) => set({ objectives: event.target.value })}
-              />
-            </Field>
-            <div className="grid gap-1.5">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                <BookOpenCheck
-                  aria-hidden
-                  className="size-4 text-muted-foreground"
-                />
-                {t("m04ProgramSteps")}
-              </p>
-              <PlanStepsEditor
-                steps={plan.steps}
-                disabled={false}
-                lessonMinutes={lessonMinutes}
-                onChange={(steps) => set({ steps })}
-              />
-            </div>
-            <Field
-              id={`${ids}-content`}
-              icon={NotebookText}
-              label={t("m04ProgramContent")}
-              value={plan.content}
-              max={L.contentMax}
-            >
-              <Textarea
-                id={`${ids}-content`}
-                value={plan.content}
-                maxLength={L.contentMax}
-                rows={6}
-                placeholder={t("m04ProgramContentPlaceholder")}
-                className="max-h-[60vh]"
-                onChange={(event) => set({ content: event.target.value })}
-              />
-            </Field>
-          </section>
-
-          <div className="grid min-w-0 content-start gap-4">
-            <section
-              className={cn("grid min-w-0 gap-4", !embedded && cn(card, "p-4"))}
-            >
-              <Field
-                id={`${ids}-prep`}
-                icon={PackageOpen}
-                label={t("m04ProgramPreparation")}
-                value={plan.preparation}
-                max={L.preparationMax}
-              >
-                <Textarea
-                  id={`${ids}-prep`}
-                  value={plan.preparation}
-                  maxLength={L.preparationMax}
-                  rows={3}
-                  placeholder={t("m04ProgramPreparationPlaceholder")}
-                  className="max-h-72"
-                  onChange={(event) => set({ preparation: event.target.value })}
-                />
-              </Field>
-              <Field
-                id={`${ids}-student`}
-                icon={ClipboardList}
-                label={t("m04ProgramStudentNotes")}
-                hint={t("m04ProgramStudentNotesHint")}
-                value={plan.studentNotes}
-                max={L.studentNotesMax}
-              >
-                <Textarea
-                  id={`${ids}-student`}
-                  aria-describedby={`${ids}-student-hint`}
-                  value={plan.studentNotes}
-                  maxLength={L.studentNotesMax}
-                  rows={4}
-                  placeholder={t("m04ProgramStudentNotesPlaceholder")}
-                  className="max-h-80"
-                  onChange={(event) =>
-                    set({ studentNotes: event.target.value })
-                  }
-                />
-              </Field>
-            </section>
-            <section
-              className={cn(
-                "grid min-w-0 gap-2",
-                !embedded &&
-                  cn(card, "border-dashed bg-muted/30 p-4 dark:bg-muted/10"),
-              )}
-            >
-              <Field
-                id={`${ids}-private`}
-                icon={Lock}
-                label={t("m04ProgramTeacherNote")}
-                hint={t("m04ProgramTeacherNoteHint")}
-                value={plan.teacherNote}
-                max={L.teacherNoteMax}
-              >
-                <Textarea
-                  id={`${ids}-private`}
-                  aria-describedby={`${ids}-private-hint`}
-                  value={plan.teacherNote}
-                  maxLength={L.teacherNoteMax}
-                  rows={3}
-                  placeholder={t("m04ProgramTeacherNotePlaceholder")}
-                  className="max-h-80 bg-background"
-                  onChange={(event) => set({ teacherNote: event.target.value })}
-                />
-              </Field>
-            </section>
-          </div>
-        </div>
-      ) : empty ? (
-        <MascotNotice
-          variant="empty"
-          density="compact"
-          title={t("m04ProgramNoPlan")}
+      <div id={`${ids}-bar`}>
+        <PublicationBar
+          facts={facts}
+          scheduleOpen={scheduleOpen}
+          scheduleId={`${ids}-schedule`}
+          blockId={`${ids}-block`}
+          onToggleSchedule={toggleSchedule}
+          onRelease={openRelease}
         />
+      </div>
+
+      {embedded ? (
+        fields
       ) : (
-        <div className="grid gap-4">
-          <PlanView plan={plan} />
-          {plan.teacherNote.trim() ? (
+        <Tabs value={view} onValueChange={(next) => setView(next as View)}>
+          <TabsList className="w-full group-data-[orientation=horizontal]/tabs:h-11 sm:w-fit">
+            {VIEWS.map((key) => (
+              <TabsTrigger
+                key={key}
+                value={key}
+                className="px-2 text-muted-foreground sm:flex-none sm:px-4"
+              >
+                <span className="sm:hidden">{t(viewShort[key])}</span>
+                <span className="max-sm:hidden">{t(viewLabel[key])}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="edit" className="grid grid-cols-1 gap-4 pt-2">
+            {fields}
             <section
-              className={cn(
-                card,
-                "border-dashed bg-muted/30 p-4 dark:bg-muted/10",
-              )}
+              aria-labelledby={`${ids}-materials`}
+              className={cn(card, "grid gap-4 p-4")}
             >
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-                <Lock aria-hidden className="size-4 text-muted-foreground" />
-                {t("m04ProgramTeacherNote")}
+              <h3 id={`${ids}-materials`} className="text-base font-semibold">
+                {t("m04ProgramMaterials")}
               </h3>
-              <p className="text-sm break-words whitespace-pre-line">
-                {plan.teacherNote}
+              <LessonDocumentsSection
+                lessonId={lesson.id}
+                lessonCode={lesson.code}
+                editable={writable}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("m04PubDocumentsNote")}
               </p>
+              <LessonAssignmentsSection
+                classId={lesson.classId}
+                lessonId={lesson.id}
+                lessonCode={lesson.code}
+                editable={writable}
+              />
             </section>
-          ) : null}
-        </div>
+          </TabsContent>
+          <TabsContent value="student" className="pt-2">
+            <StudentView
+              draft={plan}
+              published={currentContent}
+              hidden={publication.visibility === "HIDDEN"}
+            />
+          </TabsContent>
+          <TabsContent value="history" className="pt-2">
+            <HistoryPanel
+              url={`${base}/publications`}
+              timezone={lesson.timezone}
+            />
+          </TabsContent>
+        </Tabs>
       )}
 
-      {!embedded ? (
-        <section
-          aria-labelledby={`${ids}-materials`}
-          className={cn(card, "grid gap-4 p-4")}
-        >
-          <h3 id={`${ids}-materials`} className="text-base font-semibold">
-            {t("m04ProgramMaterials")}
-          </h3>
-          <LessonDocumentsSection
-            lessonId={lesson.id}
-            lessonCode={lesson.code}
-            editable={writable}
-          />
-          <LessonAssignmentsSection
-            classId={lesson.classId}
-            lessonId={lesson.id}
-            lessonCode={lesson.code}
-            editable={writable}
-          />
-        </section>
-      ) : null}
-
-      {/* Màn hẹp: thanh nổi — trạng thái lưu, buổi trước/sau. Đặt trên menu đáy của cổng. */}
+      {/* Màn hẹp: thanh nổi — buổi trước/sau, trạng thái lưu, nút công bố. Đặt trên menu đáy của cổng. */}
       {!embedded && onStep ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 md:bottom-4 md:justify-end md:px-6 lg:hidden">
           <div className="pointer-events-auto flex items-center gap-1 rounded-full border bg-background/95 p-1 shadow-lg backdrop-blur">
@@ -631,7 +755,7 @@ function PlanEditor({
               <ChevronLeft />
             </Button>
             {/* Luôn có mã buổi (biết đang ở đâu); trạng thái lưu hiện bên dưới khi có. */}
-            <span className="flex min-w-28 flex-col items-center px-1 leading-tight">
+            <span className="flex min-w-20 flex-col items-center px-1 leading-tight">
               <span className="text-sm font-medium tabular-nums">
                 {lesson.code}
               </span>
@@ -652,8 +776,50 @@ function PlanEditor({
             >
               <ChevronRight />
             </Button>
+            <PublicationCta
+              compact
+              facts={facts}
+              scheduleOpen={scheduleOpen}
+              scheduleId={`${ids}-schedule`}
+              describedBy={`${ids}-block`}
+              onToggleSchedule={toggleSchedule}
+              onRelease={openRelease}
+            />
           </div>
         </div>
+      ) : null}
+
+      {release ? (
+        <ReleaseDialog
+          classId={lesson.classId}
+          timezone={lesson.timezone}
+          policy={policy}
+          request={release}
+          subtitle={`${lesson.code} · ${plan.title.trim() || lessonName}`}
+          loadItems={async () => {
+            if (!(await autosave.flush())) return null;
+            const latest = await apiRequest<LessonPlanData>(base);
+            return latest.ok
+              ? [
+                  {
+                    lessonId: lesson.id,
+                    expectedDraftVersion: latest.data.plan.version,
+                    expectedPublicationVersion: latest.data.publication.version,
+                    expectedLessonVersion: latest.data.lesson.version,
+                  },
+                ]
+              : null;
+          }}
+          onClose={() => setRelease(null)}
+          onDone={() => {
+            setScheduleOpen(false);
+            void refetch();
+            void onSaved();
+            void queryClient.invalidateQueries({
+              queryKey: apiQueryKey(`${base}/publications`),
+            });
+          }}
+        />
       ) : null}
 
       {writable ? (
@@ -704,6 +870,137 @@ function PlanEditor({
         </>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Thời điểm chọn sẵn khi mở hộp công bố: đổi lịch thì theo lịch đang có; công
+ * bố thì theo cài đặt của lớp, trừ khi mốc đó đã qua thì chọn "ngay".
+ */
+function releaseTiming(
+  kind: ReleaseKind,
+  mode: TimingMode | undefined,
+  { lesson, publication: { pending } }: LessonPlanData,
+  policy: ProgramPolicy,
+): ReleaseRequest["timing"] {
+  if (mode) return { mode };
+  if (kind === "RESCHEDULE" && pending) {
+    if (pending.mode !== "FIXED_TIME" || !pending.dueAt)
+      return { mode: pending.mode, offset: pending.offsetMinutes ?? undefined };
+    const due = new Date(pending.dueAt);
+    const part = (options: Intl.DateTimeFormatOptions) =>
+      new Intl.DateTimeFormat("en-CA", {
+        ...options,
+        timeZone: lesson.timezone,
+      }).format(due);
+    return {
+      mode: "FIXED_TIME",
+      date: part({ year: "numeric", month: "2-digit", day: "2-digit" }),
+      time: part({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+    };
+  }
+  if (kind !== "PUBLISH" || policy.defaultMode === "MANUAL") return undefined;
+  const due = programReleaseDueAt(
+    { mode: policy.defaultMode, offsetMinutes: policy.defaultOffsetMinutes },
+    { startsAt: new Date(lesson.startsAt), status: lesson.status },
+  );
+  return due && due.getTime() <= Date.now() ? { mode: "NOW" } : undefined;
+}
+
+/** Nhóm trường có nhãn ai xem được: mắt = học viên, khóa = chỉ giáo viên. */
+function PlanGroup({
+  id,
+  icon: Icon,
+  title,
+  hint,
+  children,
+}: {
+  id: string;
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-labelledby={id}
+      aria-describedby={`${id}-hint`}
+      className={cn(card, "grid min-w-0 content-start")}
+    >
+      <header className="grid gap-0.5 border-b px-4 py-3">
+        <h3 id={id} className="flex items-center gap-2 text-base font-semibold">
+          <Icon aria-hidden className="size-4 text-muted-foreground" />
+          {title}
+        </h3>
+        <p id={`${id}-hint`} className="text-sm text-muted-foreground">
+          {hint}
+        </p>
+      </header>
+      <div className="grid min-w-0 gap-4 p-4">{children}</div>
+    </section>
+  );
+}
+
+/** Giáo viên xem đúng những gì học viên thấy: bản đã công bố hoặc bản soạn. */
+function StudentView({
+  draft,
+  published,
+  hidden,
+}: {
+  draft: ProgramPublicContent;
+  published: ProgramPublicContent | null;
+  hidden: boolean;
+}) {
+  const t = useTranslations();
+  const [choice, setChoice] = useState<"published" | "draft">("published");
+  const current = published ? choice : "draft";
+  return (
+    <section className={cn(card, "grid gap-4 p-4")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {published ? (
+          <div
+            role="group"
+            aria-label={t("m04PubViewMode")}
+            className="flex rounded-lg bg-muted p-0.5"
+          >
+            {(["published", "draft"] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={current === key}
+                onClick={() => setChoice(key)}
+                className={cn(
+                  "min-h-9 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+                  current === key &&
+                    "bg-background text-foreground shadow-xs dark:bg-card",
+                )}
+              >
+                {t(
+                  key === "published"
+                    ? "m04PubViewPublished"
+                    : "m04PubViewDraft",
+                )}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h3 className="text-sm font-semibold">{t("m04PubViewDraft")}</h3>
+        )}
+        {current === "draft" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed px-2.5 py-1 text-xs text-muted-foreground">
+            <Lock aria-hidden className="size-3.5" />
+            {t("m04PubTeacherOnly")}
+          </span>
+        ) : hidden ? (
+          <span className="text-sm text-muted-foreground">
+            {t("m04PubViewHiddenNote")}
+          </span>
+        ) : null}
+      </div>
+      <PublicContentPreview
+        content={current === "draft" ? draft : published!}
+      />
+    </section>
   );
 }
 
@@ -761,64 +1058,5 @@ function Field({
       </div>
       {children}
     </div>
-  );
-}
-
-/** Trạng thái tự lưu: Đang lưu… / Đã lưu / Lỗi. */
-export function SaveIndicator({
-  status,
-  onRetry,
-}: {
-  status: SaveStatus | null;
-  /** Lỗi mạng/máy chủ: chạm để gửi lại. */
-  onRetry?: () => void;
-}) {
-  const t = useTranslations();
-  if (!status) return null;
-  const view = {
-    // Đang gõ: chưa gửi gì, chỉ báo sẽ tự lưu khi dừng tay.
-    pending: { icon: PencilLine, text: "m04ProgramEditing", spin: false },
-    saving: { icon: Loader2, text: "m04ProgramSaving", spin: true },
-    saved: { icon: Check, text: "m04ProgramSaved", spin: false },
-    error: { icon: AlertCircle, text: "m04ProgramSaveError", spin: false },
-    conflict: {
-      icon: AlertCircle,
-      text: "autosaveConflictStatus",
-      spin: false,
-    },
-  }[status];
-  if (status === "error" && onRetry)
-    return (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="inline-flex min-h-6 items-center gap-1 text-xs whitespace-nowrap text-destructive underline-offset-2 hover:underline"
-      >
-        <AlertCircle aria-hidden className="size-3.5" />
-        <span role="status">{t("m04ProgramSaveError")}</span>
-        <span aria-hidden>·</span>
-        {t("autosaveRetry")}
-      </button>
-    );
-  return (
-    <span
-      role="status"
-      className={cn(
-        "inline-flex items-center gap-1 text-xs whitespace-nowrap",
-        status === "error"
-          ? "text-destructive"
-          : status === "conflict"
-            ? "text-amber-700 dark:text-amber-300"
-            : status === "saved"
-              ? "text-emerald-700 dark:text-emerald-400"
-              : "text-muted-foreground",
-      )}
-    >
-      <view.icon
-        aria-hidden
-        className={cn("size-3.5", view.spin && "animate-spin")}
-      />
-      {t(view.text as "m04ProgramSaving")}
-    </span>
   );
 }

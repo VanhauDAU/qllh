@@ -5,4 +5,5 @@ export * from "./storage/index";
 export * from "./library/index";
 export * from "./feedback/index";
 export * from "./lesson-plan/index";
+export * from "./program-publication/index";
 export * from "./worker/index";

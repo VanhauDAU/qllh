@@ -6,7 +6,7 @@ M05 do hai agent làm: **Claude** và **Codex**. Cả hai đọc tài liệu nà
 
 1. `AGENTS.md` và [quy tắc lưu trữ V1](../01-phan-tich/quy-tac-luu-tru-v1.md).
 2. [ADR 0011](../adr/0011-m05-assignments-grading.md) và [thiết kế M05](m05-thiet-ke-chi-tiet.md), gồm Q01–Q15 ở mục 18.
-3. [ADR 0012](../adr/0012-realtime-sse-notifications.md), [ADR 0013](../adr/0013-thay-nhat-ky-bang-nhan-xet.md) và [thiết kế Nhận xét · Chương trình](m04-nhan-xet-chuong-trinh-thiet-ke.md) (mục 0 "mỗi việc một nơi", mục 4.1 tự lưu, mục 7.1 quyền theo trạng thái lớp).
+3. [ADR 0012](../adr/0012-realtime-sse-notifications.md), [ADR 0013](../adr/0013-thay-nhat-ky-bang-nhan-xet.md) và [thiết kế Nhận xét · Chương trình](m04-nhan-xet-chuong-trinh-thiet-ke.md) (mục 0 "mỗi việc một nơi", mục 4.1 tự lưu, mục 7.1 quyền theo trạng thái lớp); [ADR 0015](../adr/0015-cong-bo-chuong-trinh-snapshot.md): học viên chỉ đọc bản giáo án đã công bố, không đọc `LessonPlan`.
 4. Tài liệu này; quy ước code của [M02 mục 5](m02-phan-cong.md#5-quy-ước-code-cả-hai-bên), [M03 mục 5](m03-phan-cong.md#5-quy-ước-code-bổ-sung-cho-m03), [M04 mục 5](m04-phan-cong.md#5-quy-ước-code-bổ-sung-cho-m04) vẫn áp dụng, trừ các đoạn về nhật ký và Tiptap đã bỏ.
 
 ## 1. Chia việc

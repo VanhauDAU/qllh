@@ -16,6 +16,7 @@ import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
 import { m04Feedback } from "./m04-feedback";
 import { m04Program } from "./m04-program";
+import { m04Publication } from "./m04-publication";
 import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
@@ -2494,6 +2495,7 @@ function compose<L extends Locale>(locale: L) {
     ...m05Assignments[locale],
     ...m05Submissions[locale],
     ...m05Grading[locale],
+    ...m04Publication[locale],
     ...teacherHome[locale],
     ...teachingMessages[locale],
     ...centerSettings[locale],

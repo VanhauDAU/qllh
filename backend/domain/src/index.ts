@@ -13,6 +13,7 @@ export * from "./m05-deadline";
 export * from "./m05-grade";
 export * from "./m05-assignment-rules";
 export * from "./m05-assignments";
+export * from "./m04-program-publication";
 export * from "./integrations";
 export * from "./class-access-rules";
 import { locales, type Locale, type Theme } from "./constants";

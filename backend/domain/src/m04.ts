@@ -251,6 +251,19 @@ export const m04ErrorCodes = [
   "PLAN_TEMPLATE_LIMIT",
   "PLAN_TEMPLATE_STALE",
   "SYLLABUS_STALE",
+  // Công bố chương trình (ADR 0015)
+  "PROGRAM_PUBLICATION_STALE",
+  "PROGRAM_LESSON_STALE",
+  "PROGRAM_POLICY_STALE",
+  "PROGRAM_EMPTY_PUBLIC_CONTENT",
+  "PROGRAM_RELEASE_TIME_PASSED",
+  "PROGRAM_NOT_PUBLISHABLE",
+  "PROGRAM_PENDING_EXISTS",
+  "PROGRAM_NO_PENDING",
+  "PROGRAM_NO_PUBLICATION",
+  "PROGRAM_PREVIEW_EXPIRED",
+  "PROGRAM_PREVIEW_MISMATCH",
+  "PROGRAM_BATCH_INVALID",
   // Chung
   "STALE_VERSION",
   "IDEMPOTENCY_CONFLICT",
@@ -313,6 +326,22 @@ export const M04_EVENTS = {
   planTemplateCreated: "m04.plan_template.created",
   planTemplateUpdated: "m04.plan_template.updated",
   planTemplateDeleted: "m04.plan_template.deleted",
+  // --- Công bố chương trình (ADR 0015) — chỉ audit; cũng là lịch sử công bố.
+  // Metadata: ID, số bản, mốc, lý do; không có nội dung giáo án.
+  programPublished: "m04.program.publication.published",
+  programScheduled: "m04.program.publication.scheduled",
+  programRescheduled: "m04.program.publication.rescheduled",
+  programPendingReplaced: "m04.program.publication.pending_replaced",
+  programPendingCancelled: "m04.program.publication.pending_cancelled",
+  programReleaseFailed: "m04.program.publication.release_failed",
+  programHidden: "m04.program.publication.hidden",
+  programShown: "m04.program.publication.shown",
+  programMigrated: "m04.program.publication.migrated",
+  syllabusPublished: "m04.program.syllabus.published",
+  syllabusHidden: "m04.program.syllabus.hidden",
+  syllabusShown: "m04.program.syllabus.shown",
+  syllabusMigrated: "m04.program.syllabus.migrated",
+  programPolicyUpdated: "m04.program.policy.updated",
 } as const;
 export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 

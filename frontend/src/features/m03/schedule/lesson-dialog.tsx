@@ -42,6 +42,7 @@ type Impact = {
   lessons: Array<{ id: string; code: string }>;
   skippedExceptions: number;
   affectedAbsences: number;
+  impact: { programReleasesDueNow?: number };
 };
 
 /** Phút giữa hai giờ "HH:MM" (qua nửa đêm thì cộng 24 giờ). */
@@ -400,6 +401,13 @@ export function LessonDialog({
                 count: impact.lessons.length,
                 skipped: impact.skippedExceptions,
                 absences: impact.affectedAbsences,
+              })}
+            </Warning>
+          ) : null}
+          {impact?.impact.programReleasesDueNow ? (
+            <Warning>
+              {t("m03ScheduleProgramDueNow", {
+                count: impact.impact.programReleasesDueNow,
               })}
             </Warning>
           ) : null}

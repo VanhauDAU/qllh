@@ -29,7 +29,7 @@ import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
 import { LoadError } from "@/features/m02/classrooms/list-parts";
-import { SaveIndicator } from "@/features/m04/program/lesson-plan-editor";
+import { SaveIndicator } from "@/features/m04/program/save-indicator";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import {
   BackButton,

@@ -171,6 +171,8 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, KindSpec>> = {
  */
 export const SYNC_CATEGORY = "SYNC";
 export const SYNC_KINDS: Readonly<Record<string, readonly RealtimeTopic[]>> = {
+  // Bản soạn đổi: chỉ giáo viên nhận (ADR 0015); cùng màn hình cần làm mới.
+  program_draft_changed: ["program"],
   program_changed: ["program"],
   schedule_changed: ["schedule"],
   assignments_changed: ["assignments"],

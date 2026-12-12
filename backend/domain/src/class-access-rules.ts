@@ -5,6 +5,7 @@
  * | Việc                       | Lớp                 | Buổi                                   |
  * |----------------------------|---------------------|----------------------------------------|
  * | Giáo án, tổng quan lớp     | DRAFT, ACTIVE       | khác CANCELLED (soạn trước được)       |
+ * | Công bố cho học viên       | ACTIVE              | SCHEDULED/COMPLETED đã công bố lịch    |
  * | Điểm danh, nhận xét        | ACTIVE, COMPLETED   | COMPLETED, hoặc SCHEDULED đã bắt đầu   |
  * | Soạn/giao/nhận bài tập     | ACTIVE              | (không phụ thuộc buổi)                 |
  * | Chấm, trả, sửa kết quả     | ACTIVE, COMPLETED   | (không phụ thuộc buổi)                 |
@@ -59,4 +60,24 @@ export function lessonOpenForRecords(
 /** Giáo án của buổi còn sửa được (lớp cho soạn chương trình, buổi chưa hủy). */
 export function lessonPlanWritable(classStatus: string, lessonStatus: string) {
   return classAllows("program", classStatus) && lessonStatus !== "CANCELLED";
+}
+
+/**
+ * Công bố nội dung cho học viên chặt hơn quyền soạn (ADR 0015, D10/D11): lớp
+ * đang mở, lịch của buổi đã công bố và buổi chưa hủy. Trả lý do chặn hoặc null.
+ */
+export function lessonPublishBlock(
+  classStatus: string,
+  lesson: { status: string; publishedAt: Date | string | null },
+): "CLASS_NOT_ACTIVE" | "LESSON_CANCELLED" | "LESSON_NOT_PUBLISHED" | null {
+  if (!classPublishes(classStatus)) return "CLASS_NOT_ACTIVE";
+  if (lesson.status === "CANCELLED") return "LESSON_CANCELLED";
+  if (lesson.status === "DRAFT" || lesson.publishedAt === null)
+    return "LESSON_NOT_PUBLISHED";
+  return null;
+}
+
+/** Lớp cho công bố/ẩn/hiện chương trình và tổng quan. */
+export function classPublishes(classStatus: string) {
+  return classStatus === "ACTIVE";
 }

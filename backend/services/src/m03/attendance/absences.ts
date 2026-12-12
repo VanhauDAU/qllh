@@ -892,7 +892,13 @@ export async function withdrawMyDispute(
 registerLessonHook({
   key: "m03.attendance.absences",
   async onChange(ctx, change) {
-    if (change.kind === "restored") return;
+    // Chỉ đổi giờ, hủy và công bố tác động tới đơn báo vắng.
+    if (
+      change.kind === "restored" ||
+      change.kind === "completed" ||
+      change.kind === "reopened"
+    )
+      return;
     const rows = await ctx.tx.absenceRequest.findMany({
       where: {
         workspaceId: ctx.workspaceId,

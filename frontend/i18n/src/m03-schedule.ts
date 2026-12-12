@@ -301,6 +301,10 @@ export const m03Schedule = {
       "{count, plural, other {# buổi đã diễn ra chưa được điểm danh.}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, other {# buổi đã qua chưa đánh dấu hoàn thành.}}",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, other {# lịch công bố nội dung đang chờ sẽ bị hủy; nội dung đã mở vẫn giữ.}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, other {# lịch công bố nội dung sẽ đến hạn ngay theo giờ mới và học viên sẽ xem được. Nếu chưa muốn mở, hãy hủy hẹn ở tab Chương trình trước.}}",
     m03ScheduleNote: "Ghi chú riêng",
     m03ScheduleNoteHint:
       "Chỉ giáo viên trong lớp thấy. Học viên không thấy ghi chú này.",
@@ -621,6 +625,10 @@ export const m03Schedule = {
       "{count, plural, one {# past lesson has no attendance yet.} other {# past lessons have no attendance yet.}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, one {# past lesson is not marked as taught.} other {# past lessons are not marked as taught.}}",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, one {# scheduled content release will be cancelled; content already open stays open.} other {# scheduled content releases will be cancelled; content already open stays open.}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, one {# scheduled content release becomes due right away with the new time, and students will see it.} other {# scheduled content releases become due right away with the new time, and students will see them.}} To keep it closed, cancel the schedule in the Program tab first.",
     m03ScheduleNote: "Private note",
     m03ScheduleNoteHint:
       "Only teachers of this class can see it. Students cannot.",
@@ -904,6 +912,10 @@ export const m03Schedule = {
       "{count, plural, other {# 节已上过的课次尚未点名。}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, other {# 节已过去的课次尚未标记为已上课。}}",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, other {# 个待执行的内容发布计划将被取消；已开放的内容保持不变。}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, other {按新时间，# 个内容发布计划将立即到期，学员即可查看。如暂不开放，请先在“课程计划”中取消计划。}}",
     m03ScheduleNote: "私人备注",
     m03ScheduleNoteHint: "仅本班老师可见，学员看不到。",
     m03ScheduleNotePlaceholder: "例如：复习第 3 课，带打印资料…",
