@@ -11,7 +11,6 @@ import {
   ArrowRight,
   BookOpen,
   Check,
-  MessageCircle,
 } from "lucide-react";
 import { validateGrade } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
@@ -43,12 +42,30 @@ import {
   worstSaveStatus,
 } from "./grade-draft";
 import { fieldStyle, Resource, GradeText, type Attempt } from "./resources";
+import {
+  NO_ANSWER,
+  reviewInFocus,
+  ReviewPanel,
+  type ReviewAnswer,
+} from "./review-panel";
 const attemptUrl = (id: string) => `/api/m05/attempts/${id}/grade`;
 export function AttemptScreen({ id }: { id: string }) {
-  const [pane, setPane] = useState("work"),
-    [reply, setReply] = useState("");
+  const [pane, setPane] = useState("work");
+  // `key`: câu trả lời soạn cho học viên này không theo sang học viên kế tiếp.
+  return <AttemptLoader key={id} id={id} pane={pane} setPane={setPane} />;
+}
+function AttemptLoader({
+  id,
+  pane,
+  setPane,
+}: {
+  id: string;
+  pane: string;
+  setPane: (p: string) => void;
+}) {
+  const [answer, setAnswer] = useState(NO_ANSWER);
   return (
-    <Resource<Attempt> key={id} url={attemptUrl(id)}>
+    <Resource<Attempt> url={attemptUrl(id)}>
       {(attempt, refresh) => (
         <Editor
           key={attempt.id + ":" + (attempt.grades[0]?.number ?? 1)}
@@ -56,8 +73,8 @@ export function AttemptScreen({ id }: { id: string }) {
           refresh={refresh}
           pane={pane}
           setPane={setPane}
-          reply={reply}
-          setReply={setReply}
+          answer={answer}
+          setAnswer={setAnswer}
         />
       )}
     </Resource>
@@ -96,15 +113,15 @@ function Editor({
   refresh,
   pane,
   setPane,
-  reply,
-  setReply,
+  answer,
+  setAnswer,
 }: {
   data: Attempt;
   refresh: () => Promise<unknown>;
   pane: string;
   setPane: (p: string) => void;
-  reply: string;
-  setReply: (p: string) => void;
+  answer: ReviewAnswer;
+  setAnswer: (answer: ReviewAnswer) => void;
 }) {
   const t = useTranslations(),
     router = useRouter(),
@@ -118,9 +135,9 @@ function Editor({
   const [created, setCreated] = useState<string | null>(null);
   const editable =
     data.canWrite && (!last ? data.current : last.state === "DRAFT");
-  const [selected, setSelected] = useState<string>();
-  const reviews = data.grades.flatMap((g) => g.disputes);
-  const review = reviews.find((d) => d.id === selected) ?? reviews[0];
+  const { reviews, review, gone } = reviewInFocus(data, answer);
+  /** Đề nghị mà bản sửa này trả lời; chỉ có khi giáo viên đã chọn "Sửa theo đề nghị". */
+  const answering = answer.choice === "correct" ? review : undefined;
   const url = attemptUrl(data.id);
   const latest = async () => {
     const r = await apiRequest<Attempt>(url);
@@ -253,11 +270,15 @@ function Editor({
       : t("m05GradingComplete")
     : needsReason && !reason.trim()
       ? t("m05GradingReason")
-      : needsReason && review && !reply.trim()
-        ? t("m05GradingReply")
-        : uploads.busy
-          ? t("m04UploadStatusChecking")
-          : "";
+      : gone
+        ? t("m05GradingReviewGone")
+        : answer.choice === "keep"
+          ? t("m05GradingReviewKeepChosen")
+          : answering && !answer.reply.trim()
+            ? t("m05GradingReply")
+            : uploads.busy
+              ? t("m04UploadStatusChecking")
+              : "";
   async function publish() {
     if (busy || block) return;
     setBusy(true);
@@ -266,43 +287,48 @@ function Editor({
       if (!(await autosave.flush()) || !(await note.flush())) return;
       const gradeId = draftGradeId(autosave.generation());
       if (!gradeId) return;
-      const correct = needsReason && review;
-      const res = await apiRequest(
-        correct
-          ? `/api/m05/disputes/${review.id}/correct`
-          : `/api/m05/grades/${gradeId}/return`,
-        {
-          idempotencyKey: key.keyFor({
-            gradeId,
-            version: autosave.version(),
-            reason,
-            reply,
-          }),
-          body: {
-            gradeId,
-            expectedVersion: autosave.version(),
-            changeReason: reason,
-            response: reply,
-          },
-        },
-      );
-      if (res.ok) {
+      const command = {
+        expectedVersion: autosave.version(),
+        changeReason: reason,
+      };
+      const to = answering
+        ? `/api/m05/disputes/${answering.id}/correct`
+        : `/api/m05/grades/${gradeId}/return`;
+      const body = answering
+        ? { ...command, gradeId, response: answer.reply }
+        : command;
+      const res = await apiRequest(to, {
+        idempotencyKey: key.keyFor([to, body]),
+        body,
+      });
+      if (res.ok && answering && reviews.length > 1) {
+        // Lần nộp này còn đề nghị khác đang chờ: ở lại trả lời tiếp.
+        setAnswer(NO_ANSWER);
+        await refresh();
+      } else if (res.ok) {
         const nextItem =
           remaining.find((r) => data.order.indexOf(r.id) > pos) ?? remaining[0];
         router.push(nextItem ? navigateTo(nextItem.id) : queueHref);
-      } else setFailure(err(res.code));
+      } else {
+        setFailure(err(res.code));
+        if (res.code === "DISPUTE_NOT_PENDING") await refresh();
+      }
     } finally {
       setBusy(false);
     }
   }
   async function correct() {
-    if (!last) return;
+    if (!last) return false;
     const r = await apiRequest(`/api/m05/grades/${last.id}/correct`, {
       body: {},
     });
-    if (r.ok) await refresh();
-    else setFailure(err(r.code));
+    if (!r.ok) setFailure(err(r.code));
+    // Máy khác vừa mở bản sửa: tải lại để thấy bản đó.
+    if (r.ok || r.code === "GRADE_DRAFT_STALE") await refresh();
+    return r.ok;
   }
+  const openCorrection = async () =>
+    last?.state === "DRAFT" || (await correct());
   const gradeId = created ?? draft?.id;
   /** Kết quả đã trả ở nơi khác trong lúc phần soạn ở đây chưa lưu được. */
   const leftover =
@@ -406,58 +432,14 @@ function Editor({
             pane === "work" && "hidden md:block",
           )}
         >
-          {review && (
-            <DataPanel
-              title={
-                <span className="flex items-center gap-2">
-                  <MessageCircle className="size-4 text-primary" />
-                  {t("m05GradingReview")}
-                </span>
-              }
-            >
-              <div className="grid gap-3 p-4">
-                {reviews.length > 1 && (
-                  <select
-                    value={review.id}
-                    onChange={(e) => setSelected(e.target.value)}
-                  >
-                    {reviews.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.body}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <p className="whitespace-pre-wrap wrap-anywhere">
-                  {review.body}
-                </p>
-                <label className={fieldStyle}>
-                  {t("m05GradingReply")}
-                  <Textarea
-                    value={reply}
-                    maxLength={2000}
-                    onChange={(e) => setReply(e.target.value)}
-                  />
-                </label>
-                {data.canWrite && (
-                  <Button
-                    variant="outline"
-                    disabled={!reply.trim()}
-                    onClick={async () => {
-                      const r = await apiRequest(
-                        `/api/m05/disputes/${review.id}/keep`,
-                        { body: { response: reply } },
-                      );
-                      if (r.ok) await refresh();
-                      else setFailure(err(r.code));
-                    }}
-                  >
-                    {t("m05GradingKeep")}
-                  </Button>
-                )}
-              </div>
-            </DataPanel>
-          )}
+          <ReviewPanel
+            data={data}
+            answer={answer}
+            setAnswer={setAnswer}
+            openCorrection={openCorrection}
+            refresh={refresh}
+            busy={busy}
+          />
           <DataPanel
             className="max-md:[&>div:first-child:has(h2)]:hidden"
             title={t("m05GradingPanel")}
@@ -738,6 +720,9 @@ function Editor({
                   }}
                 />
                 {block && <span>{block}</span>}
+                {!block && needsReason && reviews.length > 0 && !answering && (
+                  <span>{t("m05GradingReviewWaiting")}</span>
+                )}
               </div>
               <div className="grid gap-1 md:grid-cols-1">
                 <Button
@@ -747,7 +732,7 @@ function Editor({
                   }
                   onClick={() => void publish()}
                 >
-                  {t("m05GradingNext")}
+                  {t(answering ? "m05GradingNextReply" : "m05GradingNext")}
                   <ArrowRight />
                 </Button>
                 <Button

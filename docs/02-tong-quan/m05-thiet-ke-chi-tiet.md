@@ -367,9 +367,9 @@ isOverdue(now) = effectiveDue IS NOT NULL AND now > effectiveDue AND chưa có l
 
 ### 8.10 Chấm và trả (`GRADING-002–010`)
 
-- **Chấm nháp:** chọn lần nộp hiện hành (hoặc lần `RETAINED`/`SUPERSEDED` để xem lại). Tạo/sửa `GradeRevision(DRAFT)` (tự lưu `expectedVersion`). Kiểm theo chế độ của **bản đề mà lần nộp ghim**: `NUMERIC` 0 ≤ điểm ≤ thang, tối đa 2 chữ số thập phân (`SCORE_OUT_OF_RANGE`, AT-026 chấm 11/10); `PASS_FAIL` bắt buộc Đạt/Chưa đạt; `FEEDBACK_ONLY` bắt buộc nhận xét. Nhận xét tùy chọn ở mọi chế độ. Tệp chữa (`GRADE_FILE`) tải qua pipeline M04 như giáo viên tải tệp.
+- **Chấm nháp:** chọn lần nộp hiện hành (hoặc lần `RETAINED`/`SUPERSEDED` để xem lại). Lần nộp đã bị thay chỉ sửa được bản chấm đã có, không mở bản chấm đầu tiên. Tạo/sửa `GradeRevision(DRAFT)` (tự lưu `expectedVersion`). Kiểm theo chế độ của **bản đề mà lần nộp ghim**: `NUMERIC` 0 ≤ điểm ≤ thang, tối đa 2 chữ số thập phân (`SCORE_OUT_OF_RANGE`, AT-026 chấm 11/10); `PASS_FAIL` bắt buộc Đạt/Chưa đạt; `FEEDBACK_ONLY` bắt buộc nhận xét. Nhận xét tùy chọn ở mọi chế độ. Tệp chữa (`GRADE_FILE`) tải qua pipeline M04 như giáo viên tải tệp.
 - **Ghi chú riêng** theo lần nộp, khung khác màu + khóa "Học viên không bao giờ thấy phần này" (`GRADING-007`).
-- **Trả** (từng bài hoặc hàng loạt — `GRADING-005`): transaction mỗi mục: bản `DRAFT` hợp lệ theo chế độ, tệp chữa `READY` → `RETURNED`, `returnedAt = dbNow`; outbox `m05.grade.returned`. Hàng loạt trả kết quả từng mục (đã trả / bỏ qua kèm lý do).
+- **Trả** (từng bài hoặc hàng loạt — `GRADING-005`): transaction mỗi mục: bản `DRAFT` hợp lệ theo chế độ, tệp chữa `READY` → `RETURNED`, `returnedAt = dbNow`; outbox `m05.grade.returned`. Hàng loạt: danh sách và phiên bản chốt lúc mở hộp, gửi theo lô 25 bài với cùng một `Idempotency-Key`; mỗi mục có kết quả riêng (đã trả / lý do không trả / `RETURN_UNCONFIRMED` khi lỗi hạ tầng làm chưa rõ đã ghi hay chưa). Gửi lại chỉ gồm mục chưa có kết quả. Bản sửa cần lý do không trả hàng loạt.
 - **Nộp muộn** chỉ là nhãn, không tự trừ điểm (`GRADING-009`).
 - **Chưa nộp**/**chưa chấm** hiển thị đúng chữ, không bao giờ là 0 (`GRADING-008`).
 - **Điểm chính thức** (`m05-grade.ts`, dùng chung SQL):
@@ -385,7 +385,7 @@ isOverdue(now) = effectiveDue IS NOT NULL AND now > effectiveDue AND chưa có l
 ### 8.11 Sửa kết quả và đối soát (`GRADING-011/012`)
 
 - **Sửa kết quả đã trả:** "Sửa kết quả" tạo `DRAFT` mới sao chép bản trả gần nhất; khi trả bắt buộc lý do (`changeReason`) và `expectedVersion`. Học viên vẫn thấy bản cũ tới khi bản mới được trả; nhận thông báo "Kết quả đã được cập nhật" kèm lý do. Lịch sử hiện mọi bản đã trả.
-- **Đối soát:** học viên bấm "Đề nghị xem lại" trên kết quả đã trả trong `grading.dispute_window_days` kể từ `returnedAt` (Q10), nội dung ≤2.000 ký tự, một đề nghị đang chờ mỗi bản. Giáo viên trả lời: **Giữ kết quả** (bắt buộc phản hồi) hoặc **Sửa kết quả** (mở luồng sửa, `resultingRevisionId`). Học viên rút được khi đang chờ. Học viên không bao giờ tự sửa điểm.
+- **Đối soát:** học viên bấm "Đề nghị xem lại" trên kết quả đã trả trong `grading.dispute_window_days` kể từ `returnedAt` (Q10), nội dung ≤2.000 ký tự, một đề nghị đang chờ mỗi bản. Giáo viên trả lời: **Giữ kết quả** (bắt buộc phản hồi) hoặc **Sửa kết quả** (mở luồng sửa, `resultingRevisionId`). Giáo viên phải chọn rõ đề nghị nào và giữ hay sửa; sửa điểm thường không trả lời đề nghị đang chờ. Máy chủ kiểm đề nghị còn `PENDING` trước khi công bố điểm (`DISPUTE_NOT_PENDING`), giữ kết quả phải kèm bản đã trả mới nhất giáo viên đang thấy (`currentGradeId`), cả hai lệnh nhận `Idempotency-Key`. Học viên rút được khi đang chờ. Học viên không bao giờ tự sửa điểm.
 
 ### 8.12 Bảng điểm và đánh giá tổng kết (`GRADING-013/014/016`)
 
@@ -540,8 +540,8 @@ Mọi màn có `vi`, `en`, `zh-CN`; Sáng/Tối/Theo thiết bị; mobile 390 px
 
 - **Danh sách chờ chấm:** gom theo bài; lọc lớp, bài, trạng thái (Chưa chấm / Nháp chưa trả / Đề nghị xem lại).
 - **Màn chấm** (`/giaovien/cham-bai/[attemptId]`): hai cột trên desktop — trái là bài làm (bản đề đã ghim thu gọn, văn bản, tệp xem bằng `FilePreview`, audio/video phát tại chỗ, liên kết; chọn lần nộp khác để so), phải là khung chấm (ô điểm với "/10" cố định, hoặc nút Đạt/Chưa đạt, nhận xét (ô văn bản), tệp chữa, ghi chú riêng nền khác màu + khóa). Mobile: hai tab "Bài làm" / "Chấm". Thanh dưới dính: chỉ báo tự lưu, **Trả kết quả**, nút **Học viên tiếp theo** (giữ bộ lọc, không quay lại danh sách). Phím tắt desktop: `J`/`K` chuyển học viên.
-- **Trả kết quả hàng loạt:** hộp thoại liệt kê số sẽ trả / bỏ qua kèm lý do (chưa đủ điểm, tệp đang kiểm tra).
-- **Đề nghị xem lại:** khung nổi trên màn chấm, hai nút **Giữ kết quả** (bắt buộc phản hồi) và **Sửa kết quả**.
+- **Trả kết quả hàng loạt:** hộp thoại liệt kê tên và kết quả từng học viên sẽ trả, phần không trả kèm lý do (chưa đủ điểm, tệp đang kiểm tra). Bài chấm xong sau khi mở hộp không tự vào lô. Xong thì hộp giữ lại những học viên chưa trả được hoặc chưa rõ, có nút Thử lại.
+- **Đề nghị xem lại:** khung nổi trên màn chấm, ghi rõ lần nộp và bản kết quả, hai lựa chọn **Giữ kết quả** và **Sửa theo đề nghị** (đều bắt buộc phản hồi). Nhiều đề nghị thì phải chọn một. Hàng chờ liệt kê từng đề nghị và mở đúng lần nộp của nó, kể cả khi đã có lần nộp mới hơn.
 
 ### 12.4 Giáo viên — tab lớp, Chương trình, hồ sơ học viên
 

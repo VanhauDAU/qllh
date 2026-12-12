@@ -22,9 +22,17 @@ export const bulkReturn = z.object({
     .min(1)
     .max(500),
 });
-export const reviewResponse = z.object({
+const reviewResponse = z.object({
   response: z.string().trim().min(1).max(2000),
 });
+/** Giữ kết quả: kèm bản đã trả mới nhất mà giáo viên đang nhìn thấy. */
+export const reviewKeep = reviewResponse.extend({
+  currentGradeId: m05IdSchema,
+});
+/** Sửa kết quả: trả đúng bản nháp này làm câu trả lời. */
+export const reviewCorrect = reviewResponse
+  .extend(gradeReturn.shape)
+  .extend({ gradeId: m05IdSchema });
 export const memberReview = z.object({
   membershipId: m05IdSchema,
   assignmentId: m05IdSchema,

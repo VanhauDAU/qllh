@@ -344,7 +344,7 @@ it("rút đề nghị, gửi lại, giữ kết quả và chặn khi hết hạn
   await resolveReview(
     t,
     next.id,
-    { response: "Điểm câu hai đã được tính." },
+    { response: "Điểm câu hai đã được tính.", currentGradeId: draft.id },
     false,
   );
   const rows = (await readResults(student.actor, input)).results;

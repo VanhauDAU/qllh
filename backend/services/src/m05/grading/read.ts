@@ -206,34 +206,50 @@ async function readGradingTargets(
   return result;
 }
 
+/**
+ * Các bài để lần lượt mở trên màn chấm. Ngoài lần nộp hiện hành còn có lần nộp
+ * cũ đang chờ trả lời đề nghị hoặc có bản sửa chưa trả: cờ gắn với đúng lần nộp
+ * đó, nên "bài tiếp theo" không đưa nhầm sang lần nộp mới hơn.
+ */
 async function readAttemptNavigation(
   { tx, workspaceId }: TeacherScope,
   assignmentId: string,
 ) {
   const rows = await tx.$queryRaw<
-    (Pick<
-      GradingTargetRow,
-      | "membership"
-      | "resubmitId"
-      | "returned"
-      | "hasGradeDraft"
-      | "disputePending"
-    > & { id: string })[]
+    {
+      id: string;
+      number: number;
+      membership: GradingTargetRow["membership"];
+      ungraded: boolean;
+      drafts: boolean;
+      disputes: boolean;
+    }[]
   >`
-    SELECT current.id, ${targetMember} AS membership, r.id AS "resubmitId", ${targetReviewFlags}
-    ${targetSubmissionFrom}
-    ${targetMemberJoin}
-    ${targetCurrentJoin}
-    WHERE t."workspaceId" = ${workspaceId} AND t."assignmentId" = ${assignmentId} AND current.id IS NOT NULL`;
+    SELECT * FROM (
+      SELECT attempt.id, attempt.number, ${targetMember} AS membership,
+        current.id IS NOT NULL AS "isCurrent",
+        (current.id IS NOT NULL AND r.id IS NULL AND NOT ${currentReturned}) AS ungraded,
+        EXISTS (SELECT 1 FROM "GradeRevision" g
+          WHERE g."workspaceId" = t."workspaceId" AND g."attemptId" = attempt.id AND g.state = 'DRAFT'
+            AND (current.id IS NOT NULL OR g.number > 1)) AS drafts,
+        EXISTS (SELECT 1 FROM "GradeRevision" g
+          JOIN "GradeDispute" d ON d."workspaceId" = g."workspaceId" AND d."gradeRevisionId" = g.id
+          WHERE g."workspaceId" = t."workspaceId" AND g."attemptId" = attempt.id AND d.status = 'PENDING') AS disputes
+      ${targetSubmissionFrom}
+      ${targetMemberJoin}
+      JOIN "SubmissionAttempt" attempt ON attempt."workspaceId" = s."workspaceId"
+        AND attempt."submissionId" = s.id AND attempt.state <> 'DRAFT'
+      LEFT JOIN "SubmissionAttempt" current ON current."workspaceId" = attempt."workspaceId"
+        AND current.id = attempt.id AND current.id = s."currentAttemptId"
+      LEFT JOIN "ResubmitRequest" r ON r."workspaceId" = t."workspaceId" AND r."targetId" = t.id AND r.status = 'OPEN'
+      WHERE t."workspaceId" = ${workspaceId} AND t."assignmentId" = ${assignmentId}
+    ) item WHERE "isCurrent" OR drafts OR disputes`;
   return rows
-    .map((row) => ({
-      id: row.id,
-      name: memberDto(row.membership).name,
-      ungraded: !row.resubmitId && !row.returned,
-      drafts: row.hasGradeDraft,
-      disputes: row.disputePending,
+    .map(({ membership, ...row }) => ({
+      ...row,
+      name: memberDto(membership).name,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+    .sort((a, b) => a.name.localeCompare(b.name, "vi") || a.number - b.number);
 }
 
 const filters = z.object({
@@ -605,11 +621,12 @@ export function gradingQueue(actor: M01Actor) {
             version: number;
             number: number;
             assignmentId: string;
+            targetId: string;
             attachmentNotReady: boolean;
           })[]
       >`
         SELECT g.id, g."attemptId", g.version, g.number, g.mode, g."maxScore", g.score, g.passed, g.feedback,
-          t."assignmentId",
+          t."assignmentId", t.id AS "targetId",
           EXISTS (SELECT 1 FROM "GradeAttachment" f
             JOIN "MediaAsset" asset ON asset."workspaceId" = f."workspaceId" AND asset.id = f."assetId"
             WHERE f."workspaceId" = g."workspaceId" AND f."gradeRevisionId" = g.id AND asset.status <> 'READY'
@@ -617,29 +634,40 @@ export function gradingQueue(actor: M01Actor) {
         FROM "GradeRevision" g
         ${historyTargetJoin}
         WHERE g."workspaceId" = ${workspaceId} AND g.state = 'DRAFT' AND t."assignmentId" = ANY(${assignmentIds}::text[])`,
-      tx.$queryRaw<{ assignmentId: string; attemptId: string }[]>`
-        SELECT t."assignmentId", g."attemptId"
+      tx.$queryRaw<
+        {
+          id: string;
+          assignmentId: string;
+          targetId: string;
+          attemptId: string;
+          attemptNumber: number;
+        }[]
+      >`
+        SELECT d.id, t."assignmentId", t.id AS "targetId", g."attemptId", attempt.number AS "attemptNumber"
         FROM "GradeDispute" d
         JOIN "GradeRevision" g ON g."workspaceId" = d."workspaceId" AND g.id = d."gradeRevisionId"
         ${historyTargetJoin}
-        WHERE d."workspaceId" = ${workspaceId} AND d.status = 'PENDING' AND t."assignmentId" = ANY(${assignmentIds}::text[])`,
+        WHERE d."workspaceId" = ${workspaceId} AND d.status = 'PENDING' AND t."assignmentId" = ANY(${assignmentIds}::text[])
+        ORDER BY d."createdAt", d.id`,
     ]);
     const drafts = groupById(allDrafts, (d) => d.assignmentId);
     const disputes = groupById(allDisputes, (d) => d.assignmentId);
     const groups = pending.map((a) => {
       const targets = allTargets.get(a.id) ?? [];
-      const names = new Map(
-        targets.flatMap((t) =>
-          t.attemptId ? [[t.attemptId, t.student.name] as const] : [],
-        ),
-      );
+      // Theo người được giao, không theo lần nộp hiện hành: lần nộp cũ vẫn có tên.
+      const byId = new Map(targets.map((t) => [t.id, t]));
       return {
         id: a.id,
         title: a.currentRevision?.title ?? "",
         classId: a.classId,
         className: a.classroom.name,
         stats: statsOf(targets),
-        disputes: (disputes.get(a.id) ?? []).map((d) => d.attemptId),
+        disputes: (disputes.get(a.id) ?? []).map((d) => ({
+          id: d.id,
+          attemptId: d.attemptId,
+          attemptNumber: d.attemptNumber,
+          name: byId.get(d.targetId)?.student.name ?? "",
+        })),
         ungraded: targets.flatMap((t) =>
           t.needsGrading && t.attemptId ? [t.attemptId] : [],
         ),
@@ -647,11 +675,15 @@ export function gradingQueue(actor: M01Actor) {
           id: d.id,
           attemptId: d.attemptId,
           version: d.version,
-          name: names.get(d.attemptId) ?? "",
+          name: byId.get(d.targetId)?.student.name ?? "",
+          mode: d.mode,
+          score: d.score?.toString() ?? null,
+          maxScore: d.maxScore?.toString() ?? null,
+          passed: d.passed ?? null,
           reason:
             d.number > 1
               ? "CHANGE_REASON_REQUIRED"
-              : !names.has(d.attemptId)
+              : byId.get(d.targetId)?.attemptId !== d.attemptId
                 ? "GRADE_DRAFT_STALE"
                 : (validateGrade(d, d)?.code ??
                   (d.attachmentNotReady ? "OBJECT_NOT_READY" : null)),

@@ -45,6 +45,8 @@ export const m05Errors = {
       "Kết quả này đã trả cho học viên. Dùng Sửa kết quả để thay đổi.",
     err_CHANGE_REASON_REQUIRED: "Hãy ghi lý do sửa kết quả.",
     err_DISPUTE_NOT_FOUND: "Không tìm thấy đề nghị xem lại.",
+    err_DISPUTE_NOT_PENDING:
+      "Đề nghị này đã được rút hoặc đã có trả lời. Điểm chưa thay đổi.",
     err_DISPUTE_EXISTS: "Kết quả này đang có một đề nghị xem lại chờ trả lời.",
 
     m05SubmitBlocked_WORKSPACE_LOCKED: "Lớp tạm khóa nên chưa nộp được bài.",
@@ -107,6 +109,8 @@ export const m05Errors = {
       "This result was already returned to the student. Use Edit result to change it.",
     err_CHANGE_REASON_REQUIRED: "Please give a reason for changing the result.",
     err_DISPUTE_NOT_FOUND: "Review request not found.",
+    err_DISPUTE_NOT_PENDING:
+      "This request was withdrawn or already answered. The result has not changed.",
     err_DISPUTE_EXISTS: "This result already has a pending review request.",
 
     m05SubmitBlocked_WORKSPACE_LOCKED:
@@ -160,6 +164,7 @@ export const m05Errors = {
     err_GRADE_ALREADY_RETURNED: "该成绩已发还学员。请使用“修改成绩”。",
     err_CHANGE_REASON_REQUIRED: "请填写修改成绩的原因。",
     err_DISPUTE_NOT_FOUND: "找不到复核申请。",
+    err_DISPUTE_NOT_PENDING: "该申请已撤回或已有回复。成绩没有变化。",
     err_DISPUTE_EXISTS: "该成绩已有一个待处理的复核申请。",
 
     m05SubmitBlocked_WORKSPACE_LOCKED: "班级暂时锁定，无法提交。",

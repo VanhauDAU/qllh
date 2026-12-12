@@ -8,32 +8,37 @@ import { payloadOf, str, type OutboxLike } from "../../m03/worker/common";
 import { registerStorageDailyTask } from "../../m04/storage/lifecycle";
 import {
   dbNow,
-  lockWorkspaceShared,
   m05SystemWorkspaceTransaction,
   workspaceIsActive,
 } from "../shared/context";
+import { lockActiveWorkspace, workerErrorCode } from "./common";
 
-type Tx = Prisma.TransactionClient;
 const DAY_MS = 86_400_000;
+const PAGE_SIZE = 100;
 
-/** `targetId` null = cả workspace. */
+/** `targetId` null = cả workspace. Mỗi trang lấy lại khóa từ đầu. */
 async function orphanUnusedFiles(
-  tx: Tx,
   workspaceId: string,
+  requestId: string,
   targetId: string | null,
 ) {
-  const rows = await tx.$queryRaw<Array<{ assetId: string }>>`
-    SELECT "assetId" FROM m05_unused_files(${targetId}::text)`;
-  if (!rows.length) return 0;
-  const changed = await tx.mediaAsset.updateMany({
-    where: {
-      workspaceId,
-      id: { in: rows.map((row) => row.assetId) },
-      status: "READY",
-    },
-    data: { status: "ORPHANED" },
-  });
-  return changed.count;
+  let afterId: string | null = null;
+  let files = 0;
+  for (;;) {
+    const [page]: { lastId: string; scanned: number; orphaned: number }[] =
+      await m05SystemWorkspaceTransaction(
+        workspaceId,
+        requestId,
+        (tx) => tx.$queryRaw`
+          SELECT * FROM m05_orphan_file_page(
+            ${targetId}::text, ${afterId}::text, ${PAGE_SIZE}::integer
+          )`,
+      );
+    if (!page) return files;
+    files += page.orphaned;
+    if (page.scanned < PAGE_SIZE) return files;
+    afterId = page.lastId;
+  }
 }
 
 /** Sau khi học viên nộp: tệp chỉ còn ở bài đã bị thay không dùng nữa. */
@@ -43,73 +48,100 @@ export async function m05CleanupForOutbox(event: OutboxLike) {
   const workspaceId = str(payload.workspaceId);
   const targetId = str(payload.targetId);
   if (!workspaceId || !targetId) return 0;
-  return m05SystemWorkspaceTransaction(
+  return orphanUnusedFiles(workspaceId, `outbox:${event.id}`, targetId);
+}
+
+function staleDraft(
+  workspaceId: string,
+  cutoff: Date,
+): Prisma.SubmissionWhereInput {
+  return {
     workspaceId,
-    `outbox:${event.id}`,
-    (tx) => orphanUnusedFiles(tx, workspaceId, targetId),
-  );
+    draftAttemptId: { not: null },
+    target: {
+      assignment: {
+        OR: [
+          { status: "CLOSED", closedAt: { lt: cutoff } },
+          { status: "WITHDRAWN", withdrawnAt: { lt: cutoff } },
+        ],
+      },
+    },
+  };
 }
 
 /** Nháp của bài đã đóng hoặc thu hồi quá hạn giữ: không nộp được nữa. */
-async function deleteStaleDrafts(workspaceId: string, requestId: string) {
-  const stale = (tx: Tx, cutoff: Date, id?: string) =>
-    tx.submission.findMany({
-      where: {
-        workspaceId,
-        ...(id ? { id } : {}),
-        draftAttemptId: { not: null },
-        target: {
-          assignment: {
-            OR: [
-              { status: "CLOSED", closedAt: { lt: cutoff } },
-              { status: "WITHDRAWN", withdrawnAt: { lt: cutoff } },
-            ],
-          },
-        },
-      },
-      select: {
-        id: true,
-        draftAttemptId: true,
-        target: { select: { assignmentId: true } },
-      },
-    });
-  const { rows, cutoff } = await m05SystemWorkspaceTransaction(
-    workspaceId,
-    requestId,
-    async (tx) => {
-      const cutoff = new Date(
-        (await dbNow(tx)).getTime() - M05_LIMITS.closedDraftDays * DAY_MS,
-      );
-      return { cutoff, rows: await stale(tx, cutoff) };
-    },
-  );
+async function deleteStaleDrafts(
+  workspaceId: string,
+  requestId: string,
+  cutoff: Date,
+) {
+  const stale = staleDraft(workspaceId, cutoff);
+  let afterId: string | undefined;
   let deleted = 0;
-  for (const row of rows)
-    deleted += await m05SystemWorkspaceTransaction(
+  for (;;) {
+    const rows = await m05SystemWorkspaceTransaction(
       workspaceId,
       requestId,
-      async (tx) => {
-        // Cùng thứ tự khóa với lệnh mở lại bài và lệnh nộp của học viên.
-        await lockWorkspaceShared({ tx, workspaceId });
-        await tx.$queryRaw`SELECT 1 FROM "Assignment"
-          WHERE id = ${row.target.assignmentId} FOR SHARE`;
-        await tx.$queryRaw`SELECT 1 FROM "Submission"
-          WHERE id = ${row.id} FOR UPDATE`;
-        const [current] = await stale(tx, cutoff, row.id);
-        const attemptId = current?.draftAttemptId;
-        if (!attemptId) return 0;
-        await tx.submission.update({
-          where: { id: row.id },
-          data: { draftAttemptId: null, version: { increment: 1 } },
-        });
-        await tx.submissionFile.deleteMany({
-          where: { workspaceId, attemptId },
-        });
-        await tx.submissionAttempt.delete({ where: { id: attemptId } });
-        return 1;
-      },
+      (tx) =>
+        tx.submission.findMany({
+          where: { ...stale, id: { gt: afterId } },
+          orderBy: { id: "asc" },
+          take: PAGE_SIZE,
+          select: {
+            id: true,
+            targetId: true,
+            target: {
+              select: { assignment: { select: { id: true, classId: true } } },
+            },
+          },
+        }),
     );
-  return deleted;
+    for (const row of rows) {
+      const { id: assignmentId, classId } = row.target.assignment;
+      try {
+        deleted += await m05SystemWorkspaceTransaction(
+          workspaceId,
+          requestId,
+          async (tx) => {
+            if (!(await lockActiveWorkspace(tx, workspaceId))) return 0;
+            await tx.$queryRaw`SELECT 1 FROM "Classroom"
+              WHERE "workspaceId" = ${workspaceId} AND id = ${classId} FOR SHARE`;
+            await tx.$queryRaw`SELECT 1 FROM "Assignment"
+              WHERE "workspaceId" = ${workspaceId} AND id = ${assignmentId} FOR SHARE`;
+            await tx.$queryRaw`SELECT 1 FROM "AssignmentTarget"
+              WHERE "workspaceId" = ${workspaceId} AND id = ${row.targetId} FOR SHARE`;
+            await tx.$queryRaw`SELECT 1 FROM "Submission"
+              WHERE "workspaceId" = ${workspaceId} AND id = ${row.id} FOR UPDATE`;
+            const current = await tx.submission.findFirst({
+              where: { ...stale, id: row.id },
+              select: { draftAttemptId: true },
+            });
+            const attemptId = current?.draftAttemptId;
+            if (!attemptId) return 0;
+            await tx.$queryRaw`SELECT 1 FROM "SubmissionAttempt"
+              WHERE "workspaceId" = ${workspaceId} AND id = ${attemptId} FOR UPDATE`;
+            await tx.submission.update({
+              where: { id: row.id },
+              data: { draftAttemptId: null, version: { increment: 1 } },
+            });
+            await tx.submissionFile.deleteMany({
+              where: { workspaceId, attemptId },
+            });
+            await tx.submissionAttempt.delete({ where: { id: attemptId } });
+            return 1;
+          },
+        );
+      } catch (error) {
+        console.warn("M05 stale draft cleanup failed", {
+          assignmentId,
+          submissionId: row.id,
+          errorCode: workerErrorCode(error),
+        });
+      }
+    }
+    if (rows.length < PAGE_SIZE) return deleted;
+    afterId = rows.at(-1)!.id;
+  }
 }
 
 /** Một workspace, mỗi ngày; workspace bị khóa giữ nguyên dữ liệu. */
@@ -117,18 +149,16 @@ export async function cleanupM05Workspace(
   workspaceId: string,
   requestId: string,
 ) {
-  const active = await m05SystemWorkspaceTransaction(
+  const now = await m05SystemWorkspaceTransaction(
     workspaceId,
     requestId,
-    (tx) => workspaceIsActive(tx, workspaceId),
+    async (tx) =>
+      (await workspaceIsActive(tx, workspaceId)) ? dbNow(tx) : null,
   );
-  if (!active) return { drafts: 0, files: 0 };
-  const drafts = await deleteStaleDrafts(workspaceId, requestId);
-  const files = await m05SystemWorkspaceTransaction(
-    workspaceId,
-    requestId,
-    (tx) => orphanUnusedFiles(tx, workspaceId, null),
-  );
+  if (!now) return { drafts: 0, files: 0 };
+  const cutoff = new Date(now.getTime() - M05_LIMITS.closedDraftDays * DAY_MS);
+  const drafts = await deleteStaleDrafts(workspaceId, requestId, cutoff);
+  const files = await orphanUnusedFiles(workspaceId, requestId, null);
   return { drafts, files };
 }
 
