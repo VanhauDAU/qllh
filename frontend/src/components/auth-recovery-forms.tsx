@@ -7,12 +7,14 @@ import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { authClient } from "@/lib/auth-client";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { PasswordInput } from "@/components/password-input";
 
 /** Bước 1: nhận link đặt lại; luôn báo cùng một câu để không lộ email tồn tại. */
 export function ForgotPasswordForm({ backHref }: { backHref: string }) {
   const t = useTranslations();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [sent, setSent] = useState(false);
   async function submit(formData: FormData) {
     setPending(true);
@@ -35,7 +37,7 @@ export function ForgotPasswordForm({ backHref }: { backHref: string }) {
       </Link>
     </div>
   ) : (
-    <form className="form" onSubmit={submitForm(submit)}>
+    <form className="form" method="post" onSubmit={submitForm(submit)}>
       <label className="field">
         <span>{t("email")}</span>
         <Input
@@ -46,7 +48,7 @@ export function ForgotPasswordForm({ backHref }: { backHref: string }) {
           required
         />
       </label>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" {...submitGuard}>
         {pending ? t("formSaving") : t("forgotPasswordSend")}
       </Button>
     </form>
@@ -57,6 +59,7 @@ export function ForgotPasswordForm({ backHref }: { backHref: string }) {
 export function ResetPasswordForm({ token }: { token: string }) {
   const t = useTranslations();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [done, setDone] = useState(false);
   async function submit(formData: FormData) {
     const password = String(formData.get("password") ?? "");
@@ -97,7 +100,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       </Link>
     </div>
   ) : (
-    <form className="form" onSubmit={submitForm(submit)}>
+    <form className="form" method="post" onSubmit={submitForm(submit)}>
       <label className="field">
         <span className="field-label-row">
           <span>{t("securityNewPassword")}</span>
@@ -121,7 +124,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           required
         />
       </label>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" {...submitGuard}>
         {pending ? t("formSaving") : t("resetPasswordSave")}
       </Button>
     </form>

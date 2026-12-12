@@ -12,6 +12,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 
 /** Q08: khách nhập đường dẫn workspace + email + mã DK để nhận liên kết 60 phút. */
 export function AccessRequestForm() {
@@ -19,6 +20,7 @@ export function AccessRequestForm() {
   const locale = useLocale();
   const errorText = useErrorText();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [sent, setSent] = useState(false);
   if (sent)
     return (
@@ -28,6 +30,7 @@ export function AccessRequestForm() {
     );
   return (
     <form
+      method="post"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -81,7 +84,7 @@ export function AccessRequestForm() {
             maxLength={20}
           />
         </Field>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" {...submitGuard}>
           {t("m02AdmissionsSendAccessLink")}
         </Button>
       </FieldGroup>

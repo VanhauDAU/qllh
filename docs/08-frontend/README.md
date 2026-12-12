@@ -19,6 +19,15 @@ Layout gốc đặt `title.template` là `%s · BichTaiEDU` (mặc định `Bich
 
 `tests/unit/page-metadata.test.ts` quét mọi `page.tsx`/`not-found.tsx` dưới `frontend/src/app` (trừ `api/`) và fail nếu thiếu `metadata`/`generateMetadata`. Chỉ trang chuyển hướng ngay (không JSX) được ghi vào danh sách miễn kèm lý do; test cũng fail nếu trang được miễn không còn là trang chuyển hướng.
 
+## Biểu mẫu nhạy cảm
+
+Bấm gửi trước khi React hydrate xong thì trình duyệt tự gửi biểu mẫu; không ghi `method` là GET, đưa mật khẩu lên URL, lịch sử và nhật ký máy chủ. Vì vậy `<form>` có mật khẩu, mã TOTP, token, mã truy cập hoặc thuộc luồng tài khoản phải có đủ:
+
+- `method="post"`: lớp bảo đảm chính. Next.js vẽ lại trang bình thường khi nhận POST gốc, người dùng chỉ phải nhập lại.
+- `const submitGuard = useSubmitGuard(pending);` (`frontend/src/lib/use-submit-guard.ts`) và `<Button type="submit" {...submitGuard}>`: khóa nút tới khi hydrate xong, không làm nút mờ đi; dữ liệu đã gõ vẫn giữ nguyên.
+
+`tests/unit/sensitive-forms.test.tsx` quét mọi `<form>` dưới `frontend/src` và fail nếu thiếu; `tests/e2e/native-submit.spec.ts` thử bấm Đăng nhập khi JavaScript bị chặn hoặc tải chậm.
+
 ## Hiệu năng tải trang
 
 - Khung cổng nằm ở `layout.tsx` của nhóm `(shell)`: chuyển trang chỉ tải lại vùng nội dung (Pinky chờ trong vùng nội dung), sidebar/header đứng yên.

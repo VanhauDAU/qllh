@@ -13,6 +13,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import type { ApiResult } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { toast } from "@qllh/ui/components/sonner";
 import { useFormSubmit } from "./form-status";
 import { PasswordInput } from "@/components/password-input";
@@ -35,8 +36,10 @@ export function PasswordForm() {
   const t = useTranslations();
   const id = useId();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   return (
     <form
+      method="post"
       onSubmit={(event) => {
         event.preventDefault();
         const element = event.currentTarget;
@@ -100,7 +103,7 @@ export function PasswordForm() {
           />
         </Field>
         <div className="flex justify-end">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" {...submitGuard}>
             {t("securityChangePassword")}
           </Button>
         </div>
@@ -114,8 +117,10 @@ export function EmailForm() {
   const t = useTranslations();
   const id = useId();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   return (
     <form
+      method="post"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -146,7 +151,7 @@ export function EmailForm() {
           <FieldDescription>{t("securityEmailHint")}</FieldDescription>
         </Field>
         <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={pending}>
+          <Button type="submit" variant="outline" {...submitGuard}>
             {t("securityChangeEmail")}
           </Button>
         </div>

@@ -16,6 +16,7 @@ import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import type { FeeChoice, FeePolicy, FeeUnit } from "@qllh/domain/client";
 import { feeChoiceText } from "@/features/m02/tuition/summary";
 import { useFeeText } from "../admission-badge";
@@ -50,6 +51,7 @@ export function InvitationLink({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
 
   useEffect(() => {
     if (sent.current) return;
@@ -133,6 +135,7 @@ export function InvitationLink({ token }: { token: string }) {
         </div>
       ) : (
         <form
+          method="post"
           onSubmit={async (event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -208,7 +211,7 @@ export function InvitationLink({ token }: { token: string }) {
               />
               <FieldDescription>{t("passwordHint")}</FieldDescription>
             </Field>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" {...submitGuard}>
               {pending ? (
                 <LoaderCircle className="animate-spin" aria-hidden />
               ) : null}
@@ -224,6 +227,7 @@ export function InvitationLink({ token }: { token: string }) {
 /** Xin gửi lại liên kết lời mời tới email được mời (phản hồi trung tính). */
 function ResendLinkForm() {
   const t = useTranslations();
+  const submitGuard = useSubmitGuard();
   const errorText = useErrorText();
   const [sent, setSent] = useState(false);
   if (sent)
@@ -235,6 +239,7 @@ function ResendLinkForm() {
   return (
     <form
       className="grid gap-3"
+      method="post"
       onSubmit={async (event) => {
         event.preventDefault();
         const email = String(
@@ -260,7 +265,7 @@ function ResendLinkForm() {
         />
       </Field>
       <div>
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" {...submitGuard}>
           {t("m02AdmissionsResendLink")}
         </Button>
       </div>
