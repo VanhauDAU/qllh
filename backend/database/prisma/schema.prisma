@@ -408,11 +408,17 @@ model Workspace {
   attendanceDisputes     AttendanceDispute[]
 
   // M04
-  folders             Folder[]
-  lessonFeedback      LessonFeedback[]
-  lessonPlans         LessonPlan[]
-  lessonPlanTemplates LessonPlanTemplate[]
-  classSyllabi        ClassSyllabus[]
+  folders              Folder[]
+  lessonFeedback       LessonFeedback[]
+  lessonPlans          LessonPlan[]
+  lessonPlanTemplates  LessonPlanTemplate[]
+  classSyllabi         ClassSyllabus[]
+  programPolicies      ClassProgramPolicy[]
+  planPublications     LessonPlanPublication[]
+  planRevisions        LessonPlanPublicRevision[]
+  planReleases         LessonPlanRelease[]
+  syllabusPublications ClassSyllabusPublication[]
+  syllabusRevisions    ClassSyllabusPublicRevision[]
 
   // M05
   assignments           Assignment[]
@@ -972,9 +978,9 @@ model Classroom {
   createdAt            DateTime        @default(now()) @db.Timestamptz
   updatedAt            DateTime        @updatedAt @db.Timestamptz
 
-  workspace           Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  course              Course                   @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
-  imageAsset          MediaAsset?              @relation("ClassImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
+  workspace           Workspace                     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  course              Course                        @relation(fields: [workspaceId, courseId], references: [workspaceId, id], onDelete: Restrict)
+  imageAsset          MediaAsset?                   @relation("ClassImage", fields: [imageAssetId], references: [id], onDelete: Restrict)
   note                ClassPrivateNote?
   formVersions        AdmissionFormVersion[]
   applications        Application[]
@@ -992,6 +998,9 @@ model Classroom {
   syllabus            ClassSyllabus?
   // M05
   assignments         Assignment[]
+  programPolicy       ClassProgramPolicy?
+  syllabusPublication ClassSyllabusPublication?
+  syllabusRevisions   ClassSyllabusPublicRevision[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, code])
@@ -1661,11 +1670,11 @@ model Lesson {
   createdAt          DateTime        @default(now()) @db.Timestamptz
   updatedAt          DateTime        @updatedAt @db.Timestamptz
 
-  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  classroom       Classroom          @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
-  recurrence      Recurrence?        @relation(fields: [workspaceId, recurrenceId], references: [workspaceId, id], onDelete: Restrict)
-  makeupFor       Lesson?            @relation("LessonMakeup", fields: [workspaceId, makeupForId], references: [workspaceId, id], onDelete: Restrict)
-  makeups         Lesson[]           @relation("LessonMakeup")
+  workspace       Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom       Classroom                  @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  recurrence      Recurrence?                @relation(fields: [workspaceId, recurrenceId], references: [workspaceId, id], onDelete: Restrict)
+  makeupFor       Lesson?                    @relation("LessonMakeup", fields: [workspaceId, makeupForId], references: [workspaceId, id], onDelete: Restrict)
+  makeups         Lesson[]                   @relation("LessonMakeup")
   privateNote     LessonPrivateNote?
   revisions       LessonRevision[]
   joinEvents      LessonJoinEvent[]
@@ -1679,6 +1688,9 @@ model Lesson {
   lessonPlan      LessonPlan?
   // M05
   assignments     Assignment[]
+  planPublication LessonPlanPublication?
+  planRevisions   LessonPlanPublicRevision[]
+  planReleases    LessonPlanRelease[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, classId, code])
@@ -2312,8 +2324,9 @@ model LessonFeedback {
   @@index([workspaceId, membershipId])
 }
 
-/// Giáo án của một buổi (ADR 0013, Q06/Q07): văn bản thường có cấu trúc, không
-/// rich text. Học viên đọc qua `member_lesson_plans()` — không có `teacherNote`.
+/// BẢN SOẠN giáo án của một buổi (ADR 0013, ADR 0015): văn bản thường có cấu
+/// trúc, không rich text. Học viên KHÔNG đọc bảng này; họ chỉ đọc bản chốt
+/// `LessonPlanPublicRevision` qua các hàm `member_*`.
 model LessonPlan {
   lessonId     String   @id
   workspaceId  String
@@ -2361,7 +2374,8 @@ model LessonPlanTemplate {
   @@index([workspaceId, updatedAt])
 }
 
-/// Tổng quan chương trình của lớp (mục "Tổng quát" của tab Chương trình).
+/// BẢN SOẠN tổng quan chương trình của lớp (mục "Tổng quát" của tab Chương
+/// trình); học viên đọc `ClassSyllabusPublicRevision` (ADR 0015).
 model ClassSyllabus {
   classId     String   @id
   workspaceId String
@@ -2837,4 +2851,180 @@ model FinalEvaluation {
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, membershipId, number])
+}
+
+// ---------------------------------------------------------------------------
+// Công bố chương trình (ADR 0015, m04-cong-bo-chuong-trinh-thiet-ke.md mục 7)
+// ---------------------------------------------------------------------------
+
+enum ProgramPolicyMode {
+  MANUAL
+  BEFORE_START
+  AT_START
+  ON_COMPLETION
+}
+
+enum ProgramReleaseMode {
+  BEFORE_START
+  AT_START
+  ON_COMPLETION
+  FIXED_TIME
+}
+
+enum ProgramReleaseStatus {
+  PENDING
+  PUBLISHED
+  CANCELLED
+  SUPERSEDED
+  FAILED
+}
+
+enum ProgramVisibility {
+  NEVER
+  VISIBLE
+  HIDDEN
+}
+
+enum ProgramRevisionOrigin {
+  MANUAL
+  SCHEDULED
+  MIGRATION
+}
+
+/// Gợi ý cách công bố khi mở hộp công bố (D08). Không có dòng = MANUAL, version 0.
+model ClassProgramPolicy {
+  classId              String            @id
+  workspaceId          String
+  defaultMode          ProgramPolicyMode @default(MANUAL)
+  defaultOffsetMinutes Int?
+  version              Int               @default(0)
+  updatedById          String
+  createdAt            DateTime          @default(now()) @db.Timestamptz
+  updatedAt            DateTime          @updatedAt @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, classId])
+}
+
+/// Con trỏ công bố của một buổi: bản nào đang (hoặc từng) mở cho học viên.
+model LessonPlanPublication {
+  lessonId          String            @id
+  workspaceId       String
+  visibility        ProgramVisibility @default(NEVER)
+  currentRevisionId String?
+  /// Tăng mỗi lần đổi con trỏ, trạng thái hiện/ẩn hoặc lịch chờ (CAS).
+  version           Int               @default(0)
+  lastRevisionNo    Int               @default(0)
+  /// Lần gần nhất nội dung được mở.
+  publishedAt       DateTime?         @db.Timestamptz
+  /// null = hệ thống (worker, khóa workspace, migration).
+  updatedById       String?
+  createdAt         DateTime          @default(now()) @db.Timestamptz
+  updatedAt         DateTime          @updatedAt @db.Timestamptz
+
+  workspace       Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson          Lesson                    @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  currentRevision LessonPlanPublicRevision? @relation("CurrentPlanRevision", fields: [workspaceId, lessonId, currentRevisionId], references: [workspaceId, lessonId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, lessonId])
+}
+
+/// Bản chốt BẤT BIẾN của nội dung học viên. Không có cột cho các bước dạy và
+/// ghi chú riêng: bản nội bộ không thể lọt vào đây.
+model LessonPlanPublicRevision {
+  id                 String                @id @default(cuid())
+  workspaceId        String
+  lessonId           String
+  revisionNo         Int
+  sourceDraftVersion Int
+  title              String                @default("") @db.VarChar(150)
+  objectives         String                @default("") @db.VarChar(2000)
+  content            String                @default("") @db.VarChar(10000)
+  preparation        String                @default("") @db.VarChar(2000)
+  studentNotes       String                @default("") @db.VarChar(5000)
+  contentHash        String                @db.VarChar(64)
+  origin             ProgramRevisionOrigin
+  createdById        String?
+  createdAt          DateTime              @default(now()) @db.Timestamptz
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson                  @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  currentOf LessonPlanPublication[] @relation("CurrentPlanRevision")
+  releases  LessonPlanRelease[]
+
+  @@unique([workspaceId, lessonId, revisionNo])
+  @@unique([workspaceId, lessonId, id])
+}
+
+/// Yêu cầu công bố đã hẹn, ghim đúng một bản chốt. Mỗi buổi tối đa một dòng
+/// PENDING (unique index một phần `lesson_plan_release_pending`, trong SQL).
+model LessonPlanRelease {
+  id            String               @id @default(cuid())
+  workspaceId   String
+  lessonId      String
+  revisionId    String
+  mode          ProgramReleaseMode
+  offsetMinutes Int?
+  fixedAt       DateTime?            @db.Timestamptz
+  /// null = ON_COMPLETION mà buổi chưa hoàn thành.
+  dueAt         DateTime?            @db.Timestamptz
+  status        ProgramReleaseStatus @default(PENDING)
+  requestedById String
+  reasonCode    String?              @db.VarChar(40)
+  attemptCount  Int                  @default(0)
+  nextAttemptAt DateTime             @default(now()) @db.Timestamptz
+  lastErrorCode String?              @db.VarChar(60)
+  finishedAt    DateTime?            @db.Timestamptz
+  createdAt     DateTime             @default(now()) @db.Timestamptz
+  updatedAt     DateTime             @updatedAt @db.Timestamptz
+
+  workspace Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  lesson    Lesson                   @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  revision  LessonPlanPublicRevision @relation(fields: [workspaceId, lessonId, revisionId], references: [workspaceId, lessonId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, lessonId, createdAt])
+}
+
+/// Con trỏ công bố tổng quan lớp (không có lịch hẹn, D16).
+model ClassSyllabusPublication {
+  classId           String            @id
+  workspaceId       String
+  visibility        ProgramVisibility @default(NEVER)
+  currentRevisionId String?
+  version           Int               @default(0)
+  lastRevisionNo    Int               @default(0)
+  publishedAt       DateTime?         @db.Timestamptz
+  updatedById       String?
+  createdAt         DateTime          @default(now()) @db.Timestamptz
+  updatedAt         DateTime          @updatedAt @db.Timestamptz
+
+  workspace       Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom       Classroom                    @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  currentRevision ClassSyllabusPublicRevision? @relation("CurrentSyllabusRevision", fields: [workspaceId, classId, currentRevisionId], references: [workspaceId, classId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, classId])
+}
+
+/// Bản chốt BẤT BIẾN của tổng quan lớp.
+model ClassSyllabusPublicRevision {
+  id                 String                @id @default(cuid())
+  workspaceId        String
+  classId            String
+  revisionNo         Int
+  sourceDraftVersion Int
+  overview           String                @db.VarChar(10000)
+  contentHash        String                @db.VarChar(64)
+  origin             ProgramRevisionOrigin
+  createdById        String?
+  createdAt          DateTime              @default(now()) @db.Timestamptz
+
+  workspace Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom Classroom                  @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  currentOf ClassSyllabusPublication[] @relation("CurrentSyllabusRevision")
+
+  @@unique([workspaceId, classId, revisionNo])
+  @@unique([workspaceId, classId, id])
 }

@@ -16,6 +16,8 @@ import { SCHEDULED_SHARE_GRACE_MS } from "./dispatch";
 export const M04_WORKER_QUEUES = {
   /** Báo chia sẻ vừa bắt đầu (mỗi phút). */
   shareStarts: "m04-share-starts",
+  /** Mở nội dung chương trình đến hạn (ADR 0015, mỗi phút). */
+  programReleases: "m04-program-releases",
 } as const;
 /** Chia sẻ hẹn bắt đầu trong khoảng này được quét bù khi worker dừng lâu. */
 const SHARE_START_LOOKBACK_MS = 24 * 60 * 60_000;

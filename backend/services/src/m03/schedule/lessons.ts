@@ -39,6 +39,7 @@ import {
   M03_EVENTS,
   nextLessonCode,
   readM03Settings,
+  previewRescheduleHooks,
   runLessonHooks,
 } from "../shared";
 import {
@@ -802,6 +803,16 @@ export async function updateLesson(
                     },
                   }),
             affectedAbsences,
+            // Tác động của các milestone sau, ví dụ lịch công bố sẽ đến hạn ngay.
+            impact: await previewRescheduleHooks({
+              tx,
+              workspaceId,
+              now,
+              changes: rescheduledLive.map((plan) => ({
+                lessonId: plan.before.id,
+                startsAt: plan.data.startsAt,
+              })),
+            }),
           };
         if (changed.length === 0)
           return {
@@ -1281,6 +1292,10 @@ export async function completeLesson(
         extra: { early },
         outbox: false,
       });
+      await runLessonHooks(hookContext(tx, actor, workspaceId, now), {
+        kind: "completed",
+        lessonIds: [row.id],
+      });
       return teacherLesson(updated);
     },
   );
@@ -1297,7 +1312,7 @@ export async function reopenLesson(
     actor,
     lessonId,
     input.expectedVersion,
-    async ({ tx, workspaceId, row }) => {
+    async ({ tx, workspaceId, row, now }) => {
       if (row.status !== "COMPLETED")
         throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
       const updated = await tx.lesson.update({
@@ -1327,6 +1342,10 @@ export async function reopenLesson(
         dedupe: `${row.id}:${updated.version}`,
         reason: input.reason,
         outbox: false,
+      });
+      await runLessonHooks(hookContext(tx, actor, workspaceId, now), {
+        kind: "reopened",
+        lessonIds: [row.id],
       });
       return teacherLesson(updated);
     },

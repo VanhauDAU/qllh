@@ -227,6 +227,7 @@ export function PlanPanel({
             <LessonPlanPanel
               lessonId={lessonId}
               lessons={program.data?.lessons ?? []}
+              policy={program.data?.policy}
               onChanged={reload}
               readOnly={readOnly}
               embedded
