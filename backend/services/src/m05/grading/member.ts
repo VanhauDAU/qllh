@@ -139,6 +139,8 @@ export function changeMemberReview(
         classId: row.classId,
         assignmentId: grade.assignmentId,
         targetId: grade.targetId,
+        // Giáo viên mở đúng lần nộp bị đề nghị, kể cả khi đã có lần nộp mới hơn.
+        attemptId: grade.attemptId,
         gradeRevisionId: grade.gradeId,
         disputeId,
       };

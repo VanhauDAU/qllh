@@ -117,6 +117,7 @@ async function publishIn(scope: Scope, doer: Doer, row: Locked) {
       draftMembershipIds: [],
       scheduledPublishAt: null,
       scheduledById: null,
+      publishFailedAt: null,
       version: { increment: 1 },
     },
     select: { version: true },
@@ -211,6 +212,7 @@ export async function scheduleAssignment(
         data: {
           scheduledPublishAt: input.publishAt,
           scheduledById: actor.id,
+          publishFailedAt: null,
           version: { increment: 1 },
         },
         select: { version: true, scheduledPublishAt: true },
@@ -274,6 +276,7 @@ export async function unscheduleAssignment(
 /** Hàng đợi M05; `backend/scripts/init.ts` tạo sẵn. */
 export const M05_QUEUES = {
   assignmentPublish: "m05-assignment-publish",
+  reminders: "m05-reminders",
 } as const;
 
 const PUBLISH_BATCH = 100;
@@ -369,6 +372,7 @@ async function cancelSchedule(
     data: {
       scheduledPublishAt: null,
       scheduledById: null,
+      publishFailedAt: await dbNow(tx),
       version: { increment: 1 },
     },
     select: { version: true },

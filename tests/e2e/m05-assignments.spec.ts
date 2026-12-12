@@ -558,3 +558,54 @@ test("giao diện 375/768/1280, Việt/Trung, Sáng/Tối", async ({ page }, inf
   }
   expect(className).toBeTruthy();
 });
+
+test("hẹn đăng không thành: hiện ở Việc cần làm và trong trình soạn", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(120_000);
+  const title = `Bài hẹn giờ ${suffix}`;
+  const { assignment } = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    status: "DRAFT",
+    title,
+    dueAt: new Date(Date.now() - DAY),
+  });
+  await owner.assignment.update({
+    where: { id: assignment.id },
+    data: { publishFailedAt: new Date(Date.now() - 60_000) },
+  });
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  await page.goto("/giaovien/bai-tap");
+  const todos = page.getByRole("region", { name: "Việc cần làm" });
+  await expect(todos).toContainText("1 bài hẹn đăng không thành");
+  await todos.getByRole("link", { name: title }).click();
+  await expect(page).toHaveURL(/\/soan$/);
+  const failed = page
+    .getByRole("alert")
+    .filter({ hasText: "Không công bố được theo lịch hẹn" });
+  await expect(failed).toContainText("Hạn nộp đã qua. Chọn hạn mới.");
+  for (const index of [0, 1] as const) {
+    const name = await look(page, baseURL!, index);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.goto("/giaovien/bai-tap");
+      await expect(page.locator("#assignment-todos")).toBeVisible();
+      await audit(page);
+      await page.screenshot({
+        path: `${root}/publish-failed-list-${viewport.name}-${name}.png`,
+      });
+      await page.goto(`/giaovien/bai-tap/${assignment.id}/soan`);
+      await expect(
+        page.getByRole("alert").filter({ hasText: /\S/ }).first(),
+      ).toBeVisible();
+      await audit(page);
+      await page.screenshot({
+        path: `${root}/publish-failed-editor-${viewport.name}-${name}.png`,
+      });
+    }
+  }
+});

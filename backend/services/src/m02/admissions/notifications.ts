@@ -166,6 +166,8 @@ function memberTab(kind: string) {
     return "?tab=chuyen-can";
   // ADR 0013: nhận xét theo buổi.
   if (kind.startsWith("lesson_feedback_")) return "?tab=nhan-xet";
+  // M05: nhận nhiều bài khi vào lớp.
+  if (kind.startsWith("assignment_")) return "?tab=bai-tap";
   return "";
 }
 

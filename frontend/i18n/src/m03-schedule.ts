@@ -54,7 +54,7 @@ export const m03Schedule = {
     m03ScheduleDeleteSelected: "{count, plural, other {Xóa # buổi}}",
     m03ScheduleDeleteDraftsTitle: "{count, plural, other {Xóa # buổi nháp?}}",
     m03ScheduleDeleteDraftsHint:
-      "Buổi nháp chưa công bố nên học viên không thấy. Đã xóa thì không khôi phục được và mã buổi không được dùng lại. Buổi đã có nhận xét, tài liệu hoặc buổi bù sẽ được giữ lại.",
+      "Buổi nháp chưa công bố nên học viên không thấy. Đã xóa thì không khôi phục được và mã buổi không được dùng lại. Buổi đã có nhận xét, tài liệu, bài tập hoặc buổi bù sẽ được giữ lại.",
     m03ScheduleDraftsDeleted: "{count, plural, other {Đã xóa # buổi nháp.}}",
     m03ScheduleDraftsKept:
       "{count, plural, other {Giữ lại # buổi đã có dữ liệu liên quan: {codes}}}",
@@ -373,7 +373,7 @@ export const m03Schedule = {
     m03ScheduleDeleteDraftsTitle:
       "{count, plural, one {Delete # draft lesson?} other {Delete # draft lessons?}}",
     m03ScheduleDeleteDraftsHint:
-      "Draft lessons are not visible to students. Deleted drafts cannot be restored and their codes are not reused. Lessons that already have feedback, documents or a make-up lesson are kept.",
+      "Draft lessons are not visible to students. Deleted drafts cannot be restored and their codes are not reused. Lessons that already have feedback, documents, assignments or a make-up lesson are kept.",
     m03ScheduleDraftsDeleted:
       "{count, plural, one {Deleted # draft lesson.} other {Deleted # draft lessons.}}",
     m03ScheduleDraftsKept:
@@ -689,7 +689,7 @@ export const m03Schedule = {
     m03ScheduleDeleteSelected: "{count, plural, other {删除 # 节}}",
     m03ScheduleDeleteDraftsTitle: "{count, plural, other {删除 # 节草稿？}}",
     m03ScheduleDeleteDraftsHint:
-      "草稿课次尚未发布，学员看不到。删除后无法恢复，课次编号也不会再使用。已有评语、资料或补课的课次会被保留。",
+      "草稿课次尚未发布，学员看不到。删除后无法恢复，课次编号也不会再使用。已有评语、资料、作业或补课的课次会被保留。",
     m03ScheduleDraftsDeleted: "{count, plural, other {已删除 # 节草稿。}}",
     m03ScheduleDraftsKept:
       "{count, plural, other {保留了 # 节有关联数据的课次：{codes}}}",

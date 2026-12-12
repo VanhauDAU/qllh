@@ -1,3 +1,4 @@
+import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 import {
   canSubmit,
@@ -26,6 +27,7 @@ import { m05Grading } from "../../frontend/i18n/src/m05-grading";
 import { m05Shared } from "../../frontend/i18n/src/m05-shared";
 import { m05Submissions } from "../../frontend/i18n/src/m05-submissions";
 import { uploadApi } from "../../frontend/src/features/m04/shared/upload-transport";
+import { notificationMessage } from "../../frontend/src/features/realtime/catalog";
 import { pickRecordingFormat } from "../../frontend/src/features/m05/shared/recording";
 
 const NOW = new Date("2026-12-15T10:00:00Z");
@@ -284,5 +286,21 @@ describe("chữ và giao diện dùng chung", () => {
     });
     expect(pickRecordingFormat(only())).toBeNull();
     expect(pickRecordingFormat(null)).toBeNull();
+  });
+});
+
+describe("chữ thông báo", () => {
+  it("giao bài: một bài có mã, nhiều bài có số, cả ba ngôn ngữ", () => {
+    for (const locale of ["vi", "en", "zh-CN"] as const) {
+      const t = createTranslator({ locale, messages: messages[locale] });
+      const text = (code: string | null, count: number | null) =>
+        notificationMessage(t as never, () => "", {
+          kind: "assignment_published",
+          params: { className: "A1", code, count },
+        });
+      expect(text("BT0001", null)).toContain("BT0001");
+      expect(text(null, 3)).toMatch(/A1.*3/);
+      expect(text(null, 3)).not.toContain("null");
+    }
   });
 });

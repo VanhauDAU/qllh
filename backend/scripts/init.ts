@@ -23,7 +23,9 @@ for (const queueName of [
   "m04-storage-daily",
   // M04 worker: báo chia sẻ vừa bắt đầu (mỗi phút).
   "m04-share-starts",
+  // M05: công bố bài hẹn giờ (mỗi phút), nhắc hạn nộp (mỗi 5 phút).
   "m05-assignment-publish",
+  "m05-reminders",
   // M04 worker: mở nội dung chương trình đã hẹn (ADR 0015, mỗi phút).
   "m04-program-releases",
 ]) {

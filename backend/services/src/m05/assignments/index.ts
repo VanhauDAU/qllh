@@ -1,3 +1,5 @@
+import "./completion";
+
 export {
   ASSIGNMENT_FOLDER_NAME,
   copyAssignment,

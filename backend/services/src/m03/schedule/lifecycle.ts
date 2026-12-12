@@ -6,6 +6,7 @@
 import { registerCompletionEffect } from "../../m02/shared";
 import { signalClassChanged } from "../../m04/shared/live-sync";
 import { M03_EVENTS, runLessonHooks } from "../shared";
+import { draftDependents } from "./lessons";
 import { writeAudit, writeOutbox } from "../../m01/shared";
 
 export const CLASS_COMPLETED_REASON = "CLASS_COMPLETED";
@@ -52,20 +53,15 @@ registerCompletionEffect({
           },
         }),
       ]);
-    // Nháp có buổi bù trỏ tới thì giữ lại (giống onComplete).
-    const kept = futureDrafts.length
-      ? await tx.lesson.findMany({
-          where: {
-            workspaceId,
-            makeupForId: { in: futureDrafts.map((row) => row.id) },
-          },
-          select: { makeupForId: true },
-          distinct: ["makeupForId"],
-        })
-      : [];
+    // Nháp có dữ liệu liên quan thì giữ lại (giống onComplete).
+    const kept = await draftDependents(
+      tx,
+      workspaceId,
+      futureDrafts.map((row) => row.id),
+    );
     return {
       lessonsToCancel: futureScheduled,
-      draftsToRemove: futureDrafts.length - kept.length,
+      draftsToRemove: futureDrafts.length - kept.size,
       lessonsWithoutAttendance: pastUnrecorded,
       lessonsNotCompleted: pastUncompleted,
     };
@@ -83,12 +79,20 @@ registerCompletionEffect({
     const drafts = future.filter((row) => row.status === "DRAFT");
     const scheduled = future.filter((row) => row.status === "SCHEDULED");
     // Nháp không phụ thuộc: xóa (revision xóa theo FK cascade).
-    for (const draft of drafts) {
-      const dependents = await tx.lesson.count({
-        where: { workspaceId, makeupForId: draft.id },
-      });
-      if (dependents === 0) await tx.lesson.delete({ where: { id: draft.id } });
-    }
+    const kept = await draftDependents(
+      tx,
+      workspaceId,
+      drafts.map((row) => row.id),
+    );
+    const removable = drafts.map((row) => row.id).filter((id) => !kept.has(id));
+    await tx.lessonDocument.deleteMany({
+      where: {
+        workspaceId,
+        lessonId: { in: removable },
+        removedAt: { not: null },
+      },
+    });
+    await tx.lesson.deleteMany({ where: { id: { in: removable } } });
     for (const row of scheduled) {
       const updated = await tx.lesson.update({
         where: { id: row.id },
