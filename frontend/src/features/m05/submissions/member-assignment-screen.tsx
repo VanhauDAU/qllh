@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { canSubmit, submissionLabel } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
+import { AssignmentResults } from "../grading/member-results-section";
 import { Mascot } from "@/features/mascot";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { DataPanel } from "@/features/portals/shared/data-panel";
@@ -275,6 +276,10 @@ function AssignmentDetail({
         </div>
       </div>
       <div className={draft ? "mt-4 pb-16 md:pb-0" : "mt-4"}>
+        <AssignmentResults
+          assignmentId={assignment.assignmentId}
+          membershipId={assignment.membershipId}
+        />
         <SubmissionHistory assignment={assignment} timeZone={timeZone} />
       </div>
     </>

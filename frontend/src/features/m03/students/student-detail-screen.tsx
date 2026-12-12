@@ -96,7 +96,6 @@ export function StudentDetailScreen({ studentId }: { studentId: string }) {
       : {}),
     ...(currentCount ? { "lop-hoc": String(currentCount) } : {}),
     ...(pastCount ? { "lop-da-hoc": String(pastCount) } : {}),
-    "bai-tap": t("m03StudentsComing"),
     ...(changeCount ? { "thay-doi": String(changeCount) } : {}),
   };
   const tabs = STUDENT_TABS.map((item) => ({

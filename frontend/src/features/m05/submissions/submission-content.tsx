@@ -204,7 +204,7 @@ export function SubmissionHistory({
   if (!attempts.length) return null;
   return (
     <DataPanel title={t("m05SubmissionsHistory")} className="scroll-mt-20">
-      <ul className="divide-y" id="ket-qua">
+      <ul className="divide-y">
         {attempts.map((attempt) => (
           <li key={attempt.attemptId} className="px-4">
             <details open={attempts.length === 1}>
