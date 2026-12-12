@@ -26,6 +26,7 @@ import type { CorrectionInput } from "./use-attendance-editing";
  */
 export function AttendanceCellEditor({
   lesson,
+  compact = false,
   cell,
   studentName,
   membershipId,
@@ -38,6 +39,7 @@ export function AttendanceCellEditor({
 }: {
   detailHref: string;
   lesson: GridLesson;
+  compact?: boolean;
   cell: GridCell;
   studentName: string;
   membershipId: string;
@@ -201,6 +203,7 @@ export function AttendanceCellEditor({
         {saved ? (
           <Button
             size="sm"
+            variant={compact ? "outline" : "default"}
             disabled={busy || unchanged || (needsHistorical && !historical)}
             onClick={() => void submitCorrection()}
           >
@@ -222,6 +225,7 @@ export function AttendanceCellEditor({
             )}
             <Button
               size="sm"
+              variant={compact ? "outline" : "default"}
               onClick={() => {
                 onDraft(entry());
                 onClose();

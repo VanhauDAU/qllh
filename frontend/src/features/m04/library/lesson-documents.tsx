@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { Skeleton } from "@qllh/ui/components/skeleton";
+import { cn } from "@qllh/ui/lib/utils";
 import { toast } from "@qllh/ui/components/sonner";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { StatusBadge } from "@/features/portals/shared/status-badge";
@@ -74,11 +75,13 @@ export function LessonDocumentsSection({
   lessonId,
   lessonCode,
   editable,
+  compact = false,
 }: {
   lessonId: string;
   lessonCode: string;
   /** Giáo viên sửa được buổi (lớp còn mở, buổi chưa hủy). */
   editable: boolean;
+  compact?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -219,7 +222,10 @@ export function LessonDocumentsSection({
       <div className="flex items-center justify-between gap-2">
         <h3
           id={`lesson-docs-${lessonId}`}
-          className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground uppercase"
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 font-semibold",
+            compact ? "text-base" : "text-xs text-muted-foreground uppercase",
+          )}
         >
           <Paperclip aria-hidden className="size-3.5" />
           {t("m04LibraryLessonDocuments")}
@@ -245,14 +251,24 @@ export function LessonDocumentsSection({
               <DropdownMenuTrigger
                 disabled={busy}
                 render={
-                  <Button variant="ghost" size="sm" className="min-h-9" />
+                  <Button
+                    variant={compact ? "secondary" : "ghost"}
+                    size="sm"
+                    className={compact ? "min-h-11 rounded-xl px-3" : "min-h-9"}
+                  />
                 }
               >
                 <Plus aria-hidden />
                 {t("m04LibraryLessonAdd")}
                 <ChevronDown aria-hidden />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuContent
+                align="end"
+                className={cn(
+                  "w-64",
+                  compact && "[&_[role=menuitem]]:min-h-11",
+                )}
+              >
                 <DropdownMenuItem onClick={() => setPicking(true)}>
                   <FolderOpen />
                   {t("m04LibraryLessonPick")}
@@ -280,7 +296,12 @@ export function LessonDocumentsSection({
       {!items && query.error ? (
         <p className="flex flex-wrap items-center gap-2 text-sm text-destructive">
           {errorText(query.error.code)}
-          <Button variant="outline" size="sm" onClick={refresh}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={compact ? "min-h-11" : undefined}
+            onClick={refresh}
+          >
             {t("retry")}
           </Button>
         </p>
@@ -293,7 +314,12 @@ export function LessonDocumentsSection({
             return (
               <li
                 key={item.id}
-                className="flex min-w-0 items-center gap-2 rounded-lg border bg-card px-2 py-1.5"
+                className={cn(
+                  "flex min-w-0 items-center gap-2 py-1.5",
+                  compact
+                    ? "border-b last:border-b-0"
+                    : "rounded-lg border bg-card px-2",
+                )}
               >
                 <FormatTile group={item.version.group} className="size-9" />
                 <div className="min-w-0 flex-1">
@@ -322,7 +348,7 @@ export function LessonDocumentsSection({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-10"
+                  className={compact ? "size-11" : "size-10"}
                   aria-label={t("m04LibraryPreviewNamed", { name })}
                   onClick={() => preview.open(name, item.version)}
                 >
@@ -332,7 +358,10 @@ export function LessonDocumentsSection({
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-10 text-muted-foreground hover:text-destructive"
+                    className={cn(
+                      "text-muted-foreground hover:text-destructive",
+                      compact ? "size-11" : "size-10",
+                    )}
                     aria-label={t("m04LibraryLessonRemoveNamed", { name })}
                     onClick={() => setRemoving(item)}
                   >
@@ -344,8 +373,13 @@ export function LessonDocumentsSection({
           })}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">
-          {editable
+        <p
+          className={cn(
+            "text-sm text-muted-foreground",
+            !compact && "rounded-lg border border-dashed px-3 py-2.5",
+          )}
+        >
+          {editable && !compact
             ? t("m04LibraryLessonEmptyHint")
             : t("m04LibraryLessonEmpty")}
         </p>

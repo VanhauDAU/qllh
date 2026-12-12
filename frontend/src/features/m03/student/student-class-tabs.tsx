@@ -43,7 +43,7 @@ const TABS = [
   },
   // ADR 0013 (Q09): tab Tài liệu gộp vào Chương trình; `?tab=tai-lieu` cũ chuyển sang đây.
   { id: "chuong-trinh", icon: NotebookPen, label: "m02ClassroomsTabProgram" },
-  { id: "bai-tap", icon: BookOpenCheck, label: "navAssignments", coming: true },
+  { id: "bai-tap", icon: BookOpenCheck, label: "navAssignments" },
   { id: "ket-qua", icon: Award, label: "navResults", coming: true },
   {
     id: "yeu-cau",

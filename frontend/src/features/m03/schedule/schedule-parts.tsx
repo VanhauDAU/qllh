@@ -213,6 +213,8 @@ export function ReasonDialog({
   children,
   onSubmit,
   onDone,
+  finalFocus,
+  teaching = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -226,6 +228,8 @@ export function ReasonDialog({
   children?: React.ReactNode;
   onSubmit: (reason: string) => Promise<ApiResult>;
   onDone: () => void;
+  finalFocus?: () => HTMLElement | null;
+  teaching?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -235,6 +239,7 @@ export function ReasonDialog({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setPending(true);
     const result = await onSubmit(reason.trim());
     setPending(false);
@@ -249,8 +254,21 @@ export function ReasonDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t("modalClose")}>
+    <Dialog
+      open={open}
+      onOpenChange={(open) => {
+        if (!teaching || !pending) onOpenChange(open);
+      }}
+    >
+      <DialogContent
+        finalFocus={finalFocus}
+        closeLabel={t("modalClose")}
+        className={
+          teaching
+            ? "motion-reduce:animate-none [&_button]:min-h-11"
+            : undefined
+        }
+      >
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -286,7 +304,7 @@ export function ReasonDialog({
               variant={destructive ? "destructive" : "default"}
               disabled={pending || (reasonRequired && !reason.trim())}
             >
-              {submitLabel}
+              {teaching && pending ? t("formSaving") : submitLabel}
             </Button>
           </DialogFooter>
         </form>

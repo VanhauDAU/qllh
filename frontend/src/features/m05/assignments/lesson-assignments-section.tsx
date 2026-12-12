@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { BookOpenCheck, ChevronDown, Link2, Plus, Unlink } from "lucide-react";
@@ -13,11 +13,11 @@ import {
 } from "@qllh/ui/components/dropdown-menu";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
+import { cn } from "@qllh/ui/lib/utils";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
-import { LESSON_ASSIGNMENTS_ANCHOR } from "../shared/links";
 import { rowHref } from "./assignment-list";
 import { useCreateAssignment } from "./create-dialog";
 import { KIND_ICON, StageBadge, useAssignmentText } from "./labels";
@@ -37,11 +37,14 @@ export function LessonAssignmentsSection({
   lessonId,
   lessonCode,
   editable,
+  divided = true,
 }: {
   classId: string;
   lessonId: string;
   lessonCode: string;
   editable: boolean;
+  /** Kẻ vạch ngăn với mục phía trên; tắt khi mục này nằm riêng một thẻ. */
+  divided?: boolean;
 }) {
   const t = useTranslations();
   const text = useAssignmentText();
@@ -55,13 +58,6 @@ export function LessonAssignmentsSection({
   );
   useLiveRefresh(["assignments", "grading"], () => query.refetch());
   const rows = query.data?.items;
-  // Mục này hiện sau khi giáo án tải xong nên trình duyệt không tự cuộn tới.
-  const section = useRef<HTMLElement>(null);
-  const ready = Boolean(rows);
-  useEffect(() => {
-    if (ready && window.location.hash === `#${LESSON_ASSIGNMENTS_ANCHOR}`)
-      section.current?.scrollIntoView({ block: "center" });
-  }, [ready, lessonId]);
   const move = (row: AssignmentRowView, target: string | null) =>
     apiRequest(assignmentApi(row.id), {
       method: "PATCH",
@@ -69,9 +65,7 @@ export function LessonAssignmentsSection({
     });
   return (
     <section
-      ref={section}
-      id={LESSON_ASSIGNMENTS_ANCHOR}
-      className="min-w-0 scroll-mt-24 space-y-2 border-t pt-4"
+      className={cn("min-w-0 space-y-2", divided && "border-t pt-4")}
       aria-labelledby={`lesson-assignments-${lessonId}`}
     >
       <div className="flex items-center justify-between gap-2">

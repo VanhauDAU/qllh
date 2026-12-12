@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   AlertCircle,
@@ -82,15 +82,21 @@ export function LessonPlanPanel({
   onChanged,
   onStep,
   readOnly = false,
+  embedded = false,
+  copyAvailable = true,
+  onUnsynced,
 }: {
   lessonId: string;
   /** Tab chỉ đọc (lớp lưu trữ): khóa cả khi server cho ghi. */
   readOnly?: boolean;
+  embedded?: boolean;
+  copyAvailable?: boolean;
+  onUnsynced?: (unsynced: boolean) => void;
   lessons: readonly ProgramLesson[];
   /** Giáo án đã lưu: làm mới danh sách buổi (chấm "đã soạn"). */
   onChanged: () => unknown;
   /** Buổi trước/sau (null = không có). */
-  onStep: { prev: (() => void) | null; next: (() => void) | null };
+  onStep?: { prev: (() => void) | null; next: (() => void) | null };
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -99,7 +105,9 @@ export function LessonPlanPanel({
   );
   // Giáo án vừa lưu, hoặc buổi vừa dời/hủy ở tab/thiết bị khác: tải lại; editor tự quyết có áp hay
   // không (đang soạn dở thì giữ bản đang soạn — `useVersionedAutosave`).
-  useLiveRefresh(["program", "schedule"], () => query.refetch());
+  useLiveRefresh(["program", "schedule"], () => query.refetch(), {
+    enabled: !embedded,
+  });
   const [epoch, setEpoch] = useState(0);
   const reload = async () => {
     await query.refetch();
@@ -107,7 +115,7 @@ export function LessonPlanPanel({
     void onChanged();
   };
 
-  if (query.error && !query.isFetching)
+  if (query.error && !query.isFetching && (!embedded || !query.data))
     return (
       <MascotNotice
         variant="error"
@@ -146,6 +154,9 @@ export function LessonPlanPanel({
       reload={reload}
       onSaved={onChanged}
       onStep={onStep}
+      embedded={embedded}
+      copyAvailable={copyAvailable}
+      onUnsynced={onUnsynced}
     />
   );
 }
@@ -156,12 +167,18 @@ function PlanEditor({
   reload,
   onSaved,
   onStep,
+  embedded,
+  copyAvailable,
+  onUnsynced,
 }: {
   data: LessonPlanData;
+  embedded: boolean;
+  copyAvailable: boolean;
+  onUnsynced?: (unsynced: boolean) => void;
   lessons: readonly ProgramLesson[];
   reload: () => Promise<void>;
   onSaved: () => unknown;
-  onStep: { prev: (() => void) | null; next: (() => void) | null };
+  onStep?: { prev: (() => void) | null; next: (() => void) | null };
 }) {
   const t = useTranslations();
   const locale = useLocale();
@@ -193,6 +210,12 @@ function PlanEditor({
     // Bản vừa tải lại qua realtime (máy khác vừa lưu): áp khi không soạn dở.
     remote: { value: pick(data.plan), version: data.plan.version },
   });
+  const unsynced =
+    autosave.saving || autosave.conflict || autosave.status === "error";
+  useEffect(() => {
+    onUnsynced?.(unsynced);
+  }, [onUnsynced, unsynced]);
+  useEffect(() => () => onUnsynced?.(false), [onUnsynced]);
   const plan = autosave.value;
   const set = (patch: Partial<LessonPlanContent>) =>
     autosave.update({ ...plan, ...patch });
@@ -284,7 +307,10 @@ function PlanEditor({
               <Save />
               {t("m04ProgramSaveTemplate")}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setDialog("copy")}>
+            <DropdownMenuItem
+              disabled={!copyAvailable}
+              onClick={() => setDialog("copy")}
+            >
               <Copy />
               {t("m04ProgramCopyFrom")}
             </DropdownMenuItem>
@@ -300,59 +326,75 @@ function PlanEditor({
   );
 
   return (
-    <div className="grid gap-4 pb-20 lg:pb-0">
-      <header className={cn(card, "flex items-start gap-3 p-3 sm:p-4")}>
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="font-mono">{lesson.code}</span>
-            {lesson.status === "CANCELLED" ? (
-              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
-                {t("m04ProgramCancelled")}
-              </span>
-            ) : lesson.status === "DRAFT" ? (
-              <span className="rounded-full bg-muted px-2 py-0.5">
-                {t("m04ProgramDraftLesson")}
-              </span>
-            ) : null}
-          </p>
-          <h2 className="mt-0.5 text-lg leading-snug font-semibold break-words">
-            {lessonName}
-          </h2>
-          <p className="text-sm text-muted-foreground first-letter:uppercase">
-            {when}
-          </p>
-        </div>
+    <div
+      className={cn(
+        "grid min-w-0 gap-4",
+        embedded ? "[&_button]:min-h-11" : "pb-20 lg:pb-0",
+      )}
+    >
+      <header
+        className={cn(
+          "flex items-start gap-3",
+          embedded ? "justify-end" : cn(card, "p-3 sm:p-4"),
+        )}
+      >
+        {!embedded ? (
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              <span className="font-mono">{lesson.code}</span>
+              {lesson.status === "CANCELLED" ? (
+                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-destructive">
+                  {t("m04ProgramCancelled")}
+                </span>
+              ) : lesson.status === "DRAFT" ? (
+                <span className="rounded-full bg-muted px-2 py-0.5">
+                  {t("m04ProgramDraftLesson")}
+                </span>
+              ) : null}
+            </p>
+            <h2 className="mt-0.5 text-lg leading-snug font-semibold break-words">
+              {lessonName}
+            </h2>
+            <p className="text-sm text-muted-foreground first-letter:uppercase">
+              {when}
+            </p>
+          </div>
+        ) : null}
         <div className="flex shrink-0 items-center gap-2">
           {writable ? (
-            <span className="hidden lg:inline-flex">
+            <span
+              className={embedded ? "inline-flex" : "hidden lg:inline-flex"}
+            >
               <SaveIndicator
                 status={autosave.status}
                 onRetry={autosave.retry}
               />
             </span>
           ) : null}
-          <div className="hidden items-center lg:flex">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label={t("m04ProgramPrevLesson")}
-              disabled={!onStep.prev}
-              onClick={() => onStep.prev?.()}
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label={t("m04ProgramNextLesson")}
-              disabled={!onStep.next}
-              onClick={() => onStep.next?.()}
-            >
-              <ChevronRight />
-            </Button>
-          </div>
+          {!embedded && onStep ? (
+            <div className="hidden items-center lg:flex">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label={t("m04ProgramPrevLesson")}
+                disabled={!onStep.prev}
+                onClick={() => onStep.prev?.()}
+              >
+                <ChevronLeft />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label={t("m04ProgramNextLesson")}
+                disabled={!onStep.next}
+                onClick={() => onStep.next?.()}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+          ) : null}
           {menu}
         </div>
       </header>
@@ -371,11 +413,17 @@ function PlanEditor({
       {writable ? (
         <div
           onBlur={autosave.onBlur}
-          className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+          className={cn(
+            "grid min-w-0 grid-cols-1 gap-4",
+            !embedded && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+          )}
         >
           <section
             aria-labelledby={`${ids}-plan`}
-            className={cn(card, "grid content-start gap-4 p-4")}
+            className={cn(
+              "grid min-w-0 content-start gap-4",
+              !embedded && cn(card, "p-4"),
+            )}
           >
             <h3 id={`${ids}-plan`} className="sr-only">
               {t("m04ProgramPlanHeading")}
@@ -447,7 +495,9 @@ function PlanEditor({
           </section>
 
           <div className="grid min-w-0 content-start gap-4">
-            <section className={cn(card, "grid gap-4 p-4")}>
+            <section
+              className={cn("grid min-w-0 gap-4", !embedded && cn(card, "p-4"))}
+            >
               <Field
                 id={`${ids}-prep`}
                 icon={PackageOpen}
@@ -489,8 +539,9 @@ function PlanEditor({
             </section>
             <section
               className={cn(
-                card,
-                "grid gap-2 border-dashed bg-muted/30 p-4 dark:bg-muted/10",
+                "grid min-w-0 gap-2",
+                !embedded &&
+                  cn(card, "border-dashed bg-muted/30 p-4 dark:bg-muted/10"),
               )}
             >
               <Field
@@ -543,63 +594,67 @@ function PlanEditor({
         </div>
       )}
 
-      <section
-        aria-labelledby={`${ids}-materials`}
-        className={cn(card, "grid gap-4 p-4")}
-      >
-        <h3 id={`${ids}-materials`} className="text-base font-semibold">
-          {t("m04ProgramMaterials")}
-        </h3>
-        <LessonDocumentsSection
-          lessonId={lesson.id}
-          lessonCode={lesson.code}
-          editable={writable}
-        />
-        <LessonAssignmentsSection
-          classId={lesson.classId}
-          lessonId={lesson.id}
-          lessonCode={lesson.code}
-          editable={writable}
-        />
-      </section>
+      {!embedded ? (
+        <section
+          aria-labelledby={`${ids}-materials`}
+          className={cn(card, "grid gap-4 p-4")}
+        >
+          <h3 id={`${ids}-materials`} className="text-base font-semibold">
+            {t("m04ProgramMaterials")}
+          </h3>
+          <LessonDocumentsSection
+            lessonId={lesson.id}
+            lessonCode={lesson.code}
+            editable={writable}
+          />
+          <LessonAssignmentsSection
+            classId={lesson.classId}
+            lessonId={lesson.id}
+            lessonCode={lesson.code}
+            editable={writable}
+          />
+        </section>
+      ) : null}
 
       {/* Màn hẹp: thanh nổi — trạng thái lưu, buổi trước/sau. Đặt trên menu đáy của cổng. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 md:bottom-4 md:justify-end md:px-6 lg:hidden">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border bg-background/95 p-1 shadow-lg backdrop-blur">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-full"
-            aria-label={t("m04ProgramPrevLesson")}
-            disabled={!onStep.prev}
-            onClick={() => onStep.prev?.()}
-          >
-            <ChevronLeft />
-          </Button>
-          {/* Luôn có mã buổi (biết đang ở đâu); trạng thái lưu hiện bên dưới khi có. */}
-          <span className="flex min-w-28 flex-col items-center px-1 leading-tight">
-            <span className="text-sm font-medium tabular-nums">
-              {lesson.code}
+      {!embedded && onStep ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center px-3 md:bottom-4 md:justify-end md:px-6 lg:hidden">
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full border bg-background/95 p-1 shadow-lg backdrop-blur">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-full"
+              aria-label={t("m04ProgramPrevLesson")}
+              disabled={!onStep.prev}
+              onClick={() => onStep.prev?.()}
+            >
+              <ChevronLeft />
+            </Button>
+            {/* Luôn có mã buổi (biết đang ở đâu); trạng thái lưu hiện bên dưới khi có. */}
+            <span className="flex min-w-28 flex-col items-center px-1 leading-tight">
+              <span className="text-sm font-medium tabular-nums">
+                {lesson.code}
+              </span>
+              {writable ? (
+                <SaveIndicator
+                  status={autosave.status}
+                  onRetry={autosave.retry}
+                />
+              ) : null}
             </span>
-            {writable ? (
-              <SaveIndicator
-                status={autosave.status}
-                onRetry={autosave.retry}
-              />
-            ) : null}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11 rounded-full"
-            aria-label={t("m04ProgramNextLesson")}
-            disabled={!onStep.next}
-            onClick={() => onStep.next?.()}
-          >
-            <ChevronRight />
-          </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-11 rounded-full"
+              aria-label={t("m04ProgramNextLesson")}
+              disabled={!onStep.next}
+              onClick={() => onStep.next?.()}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       {writable ? (
         <>

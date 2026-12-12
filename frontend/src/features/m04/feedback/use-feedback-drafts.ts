@@ -94,7 +94,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
   );
 
   const persist = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, quiet = false): Promise<void> => {
       timers.current.delete(id);
       const running = inflight.current.get(id);
       if (running) await running;
@@ -147,7 +147,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
             ...latest.current,
             [id]: { ...current, status: "conflict" },
           });
-          toast.info(t("m04FbStaleToast"));
+          if (!quiet) toast.info(t("m04FbStaleToast"));
           await refetch();
           return;
         }
@@ -165,7 +165,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
           if (Object.keys(rest).length) writeDraftBackup(backupKey, rest, 0);
           else clearDraftBackup(backupKey);
         }
-        toast.error(errorText(result.code));
+        if (!quiet) toast.error(errorText(result.code));
       })();
       inflight.current.set(id, task);
       await task;
@@ -179,7 +179,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
         status !== "error" &&
         status !== "conflict"
       )
-        await persist(id);
+        await persist(id, quiet);
     },
     [backupKey, errorText, lessonId, refetch, t, write],
   );
@@ -293,23 +293,26 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
    * Lưu ngay mọi thay đổi đang chờ (trước khi gửi). Trả về false nếu còn lỗi
    * hoặc xung đột chưa xử lý — khi đó không gửi nhận xét.
    */
-  const flush = useCallback(async () => {
-    const ids = new Set(
-      [...timers.current.keys(), ...dirty.current].filter(
-        (id) => latest.current[id]?.status !== "conflict",
-      ),
-    );
-    ids.forEach((id) => {
-      const timer = timers.current.get(id);
-      if (timer) clearTimeout(timer);
-      timers.current.delete(id);
-    });
-    await Promise.all([...ids].map((id) => persist(id)));
-    await Promise.all([...inflight.current.values()]);
-    return Object.values(latest.current).every(
-      (row) => row.status !== "error" && row.status !== "conflict",
-    );
-  }, [persist]);
+  const flush = useCallback(
+    async (quiet = false) => {
+      const ids = new Set(
+        [...timers.current.keys(), ...dirty.current].filter(
+          (id) => latest.current[id]?.status !== "conflict",
+        ),
+      );
+      ids.forEach((id) => {
+        const timer = timers.current.get(id);
+        if (timer) clearTimeout(timer);
+        timers.current.delete(id);
+      });
+      await Promise.all([...ids].map((id) => persist(id, quiet)));
+      await Promise.all([...inflight.current.values()]);
+      return Object.values(latest.current).every(
+        (row) => row.status !== "error" && row.status !== "conflict",
+      );
+    },
+    [persist],
+  );
 
   /**
    * Gắn vào khung soạn nhận xét: rời khung (chọn học viên khác, bấm ra ngoài)
@@ -374,6 +377,7 @@ export function useFeedbackDrafts(lessonId: string, refetch: () => unknown) {
     reset,
     retry,
     resolve,
+    hasConflict: Object.values(local).some((row) => row.status === "conflict"),
     hasUnsynced: Object.values(local).some((row) => UNSYNCED.has(row.status)),
   };
 }

@@ -27,6 +27,7 @@ import { m05Grading } from "./m05-grading";
 import { mascotMessages } from "./mascot";
 import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
+import { teachingMessages } from "./teaching";
 import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
@@ -2494,6 +2495,7 @@ function compose<L extends Locale>(locale: L) {
     ...m05Submissions[locale],
     ...m05Grading[locale],
     ...teacherHome[locale],
+    ...teachingMessages[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
@@ -2529,6 +2531,7 @@ export const messageParts = {
   m05Submissions,
   m05Grading,
   teacherHome,
+  teachingMessages,
   centerSettings,
   studentPortal,
   mascot: mascotMessages,

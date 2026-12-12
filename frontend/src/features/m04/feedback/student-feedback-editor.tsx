@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -9,7 +9,6 @@ import {
   PencilLine,
   RotateCw,
   Send,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -23,26 +22,16 @@ import {
 import type { MessageKey } from "@qllh/i18n";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
-import { Popover, PopoverContent } from "@qllh/ui/components/popover";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { BlobAvatar } from "@/components/blob-avatar";
-import { AttendanceCellEditor } from "@/features/m03/attendance/grid/attendance-cell-editor";
-import {
-  effectiveMark,
-  suggestedMark,
-  type Entry,
-  type GridCell,
-  type GridLesson,
+import { AttendanceRow } from "@/features/m03/attendance/grid/attendance-row";
+import type {
+  GridCell,
+  GridLesson,
 } from "@/features/m03/attendance/grid/grid-logic";
 import type { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
-import { attendanceHref } from "@/features/m03/attendance/links";
-import {
-  StatusBadge,
-  StatusSegment,
-  type Mark,
-} from "@/features/m03/attendance/status";
-import { FeedbackStateBadge, RatingPicker } from "./rating";
+import { FeedbackStateBadge, RatingPicker, ratingPatch } from "./rating";
 import type { SaveStatus } from "./use-feedback-drafts";
 import type { BoardStudent, FeedbackContent } from "./types";
 
@@ -62,6 +51,8 @@ export function StudentFeedbackEditor({
   onSend,
   onRetry,
   onResolve,
+  embedded = false,
+  sendDisabled = false,
 }: {
   classId: string;
   student: BoardStudent;
@@ -78,6 +69,8 @@ export function StudentFeedbackEditor({
   } | null;
   onChange: (patch: Partial<FeedbackContent>) => void;
   onSend: () => void;
+  embedded?: boolean;
+  sendDisabled?: boolean;
 }) {
   const t = useTranslations();
   const format = useFormatter();
@@ -86,8 +79,19 @@ export function StudentFeedbackEditor({
   const sendable = feedbackSendable(state, content.rating);
 
   return (
-    <article className="overflow-hidden rounded-xl border bg-card shadow-xs">
-      <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+    <article
+      className={
+        embedded
+          ? "min-w-0"
+          : "overflow-hidden rounded-xl border bg-card shadow-xs"
+      }
+    >
+      <header
+        className={cn(
+          "flex flex-wrap items-center gap-3 border-b py-3",
+          !embedded && "px-4",
+        )}
+      >
         <BlobAvatar seed={student.studentName} className="size-10 shrink-0" />
         {/* Màn hẹp: giữ tên đủ chỗ, chỉ báo lưu/trạng thái xuống hàng dưới. */}
         <div className="min-w-40 flex-1">
@@ -105,12 +109,26 @@ export function StudentFeedbackEditor({
           </p>
         </div>
         <div className="ml-auto flex items-center gap-3">
-          <SaveIndicator status={content.status} onRetry={onRetry} />
-          <FeedbackStateBadge state={state} />
+          <SaveIndicator
+            status={content.status}
+            onRetry={onRetry}
+            embedded={embedded}
+          />
+          <FeedbackStateBadge
+            state={state}
+            className={embedded ? "whitespace-normal" : undefined}
+          />
         </div>
       </header>
 
-      <div className="space-y-6 p-4 sm:p-5">
+      <div
+        className={cn(
+          "space-y-6",
+          embedded
+            ? "py-4 [&_button]:min-h-11 [&_input]:min-h-11"
+            : "p-4 sm:p-5",
+        )}
+      >
         {content.status === "conflict" ? (
           <ConflictNotice saved={student.feedback} onResolve={onResolve} />
         ) : null}
@@ -130,12 +148,7 @@ export function StudentFeedbackEditor({
             value={content.rating}
             label={t("m04FbRatingQuestion")}
             disabled={!editable}
-            // Thẻ nhanh thuộc từng mức: đổi mức thì bỏ thẻ cũ (Q02).
-            onChange={(rating) =>
-              onChange(
-                rating === content.rating ? { rating } : { rating, tags: [] },
-              )
-            }
+            onChange={(rating) => onChange(ratingPatch(content.rating, rating))}
           />
         </section>
 
@@ -177,7 +190,12 @@ export function StudentFeedbackEditor({
         </section>
       </div>
 
-      <footer className="flex flex-wrap items-center gap-3 border-t bg-muted/30 px-4 py-3">
+      <footer
+        className={cn(
+          "flex flex-wrap items-center gap-3 border-t py-3",
+          !embedded && "bg-muted/30 px-4",
+        )}
+      >
         <div className="min-w-0 flex-1 text-xs text-muted-foreground">
           {state === "CHANGED" ? (
             <p className="text-orange-700 dark:text-orange-300">
@@ -202,7 +220,13 @@ export function StudentFeedbackEditor({
           ) : null}
         </div>
         {editable && (sendable || state === "DRAFT") ? (
-          <Button size="lg" disabled={!sendable} onClick={onSend}>
+          <Button
+            size="lg"
+            variant={embedded ? "outline" : "default"}
+            className={embedded ? "min-h-11" : undefined}
+            disabled={!sendable || sendDisabled}
+            onClick={onSend}
+          >
             <Send aria-hidden />
             {state === "CHANGED" ? t("m04FbSendUpdate") : t("m04FbSendOne")}
           </Button>
@@ -215,9 +239,11 @@ export function StudentFeedbackEditor({
 function SaveIndicator({
   status,
   onRetry,
+  embedded = false,
 }: {
   status: SaveStatus | null;
   onRetry?: () => void;
+  embedded?: boolean;
 }) {
   const t = useTranslations();
   if (!status) return null;
@@ -241,7 +267,10 @@ function SaveIndicator({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-destructive"
+            className={cn(
+              "px-2 text-destructive",
+              embedded ? "min-h-11" : "h-7",
+            )}
             onClick={onRetry}
           >
             <RotateCw aria-hidden />
@@ -263,7 +292,7 @@ function SaveIndicator({
     >
       <view.icon
         aria-hidden
-        className={view.spin ? "size-3.5 animate-spin" : "size-3.5"}
+        className={view.spin ? "size-3.5 motion-safe:animate-spin" : "size-3.5"}
       />
       {view.text}
     </span>
@@ -308,132 +337,6 @@ function ConflictNotice({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/**
- * Điểm danh của học viên trong buổi — đúng luồng chuẩn: buổi chưa lưu thì đổi
- * vào nháp (mặc định Có mặt); ô đã lưu thì sửa qua hộp có lý do.
- */
-function AttendanceRow({
-  classId,
-  studentName,
-  membershipId,
-  editable,
-  lesson,
-  cell,
-  editing,
-}: {
-  classId: string;
-  studentName: string;
-  membershipId: string;
-  editable: boolean;
-  lesson: GridLesson;
-  cell: GridCell;
-  editing: Editing;
-}) {
-  const t = useTranslations();
-  const anchor = useRef<HTMLDivElement>(null);
-  const [editor, setEditor] = useState<{ preset: Mark | null } | null>(null);
-  const draft = editing.draftFor(lesson)[membershipId] ?? null;
-  const shown = effectiveMark(cell, draft);
-  const saved = Boolean(cell.status && cell.attendanceId);
-  const canEdit = editable && lesson.state === "open" && cell.eligible;
-  const absent =
-    shown.mark === "EXCUSED_ABSENCE" || shown.mark === "UNEXCUSED_ABSENCE";
-
-  const setDraft = (entry: Entry | null) =>
-    editing.setMark(
-      lesson,
-      membershipId,
-      // Trùng mặc định và không có ghi chú/phút muộn → không cần nháp.
-      entry &&
-        entry.status === suggestedMark(cell) &&
-        !entry.studentNote &&
-        entry.lateMinutes == null
-        ? null
-        : entry,
-    );
-
-  const choose = (mark: Mark) => {
-    if (mark === shown.mark) return;
-    if (saved) {
-      setEditor({ preset: mark });
-      return;
-    }
-    setDraft({
-      membershipId,
-      status: mark,
-      lateMinutes: mark === "LATE" ? (draft?.lateMinutes ?? null) : null,
-      earlyLeaveMinutes: draft?.earlyLeaveMinutes ?? null,
-      studentNote: draft?.studentNote ?? null,
-    });
-  };
-
-  return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t("m04FbAttendance")}</h3>
-        {canEdit ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("m04FbEditAttendance", { name: studentName })}
-            title={t("m04FbEditAttendance", { name: studentName })}
-            onClick={() => setEditor({ preset: null })}
-          >
-            <SlidersHorizontal aria-hidden />
-          </Button>
-        ) : null}
-      </div>
-      <div ref={anchor}>
-        {canEdit ? (
-          <StatusSegment
-            value={shown.mark}
-            onChange={choose}
-            label={t("m04FbAttendance")}
-          />
-        ) : (
-          <StatusBadge status={shown.mark} />
-        )}
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {absent
-          ? t("m04FbAbsentHint")
-          : saved
-            ? t("m04FbAttendanceSaved")
-            : t("m04FbAttendanceDefault")}
-      </p>
-      <Popover
-        open={Boolean(editor)}
-        onOpenChange={(open) => {
-          if (!open) setEditor(null);
-        }}
-      >
-        {editor && anchor.current ? (
-          <PopoverContent
-            anchor={anchor.current}
-            side="bottom"
-            align="center"
-            className="w-[min(22rem,calc(100vw-2rem))]"
-          >
-            <AttendanceCellEditor
-              key={`${lesson.id}-${membershipId}-${editor.preset}`}
-              lesson={lesson}
-              cell={cell}
-              studentName={studentName}
-              membershipId={membershipId}
-              draft={draft}
-              preset={editor.preset}
-              detailHref={attendanceHref(classId, lesson.id)}
-              onDraft={setDraft}
-              onCorrect={editing.correct}
-              onClose={() => setEditor(null)}
-            />
-          </PopoverContent>
-        ) : null}
-      </Popover>
-    </section>
   );
 }
 

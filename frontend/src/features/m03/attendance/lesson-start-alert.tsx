@@ -16,7 +16,8 @@ import {
   readAlertPrefs,
   unlockAudioOnGesture,
 } from "./lesson-alert-prefs";
-import { attendanceHref, isAttendanceLessonPage } from "./links";
+import { isAttendanceLessonPage } from "./links";
+import { isLessonPage, lessonHref } from "@/features/teaching/links";
 
 type AlertLesson = {
   id: string;
@@ -56,8 +57,6 @@ function writeSeen(id: string, state: "alerted" | "dismissed") {
     // Không lưu được: hộp nhắc có thể hiện lại sau khi tải lại trang.
   }
 }
-
-const lessonHref = (l: AlertLesson) => attendanceHref(l.classId, l.id);
 
 /**
  * Hộp nhắc điểm danh lúc vào học, gắn trong khung cổng giáo viên: tải các buổi
@@ -122,7 +121,7 @@ export function LessonStartAlert() {
         note.onclick = () => {
           window.focus();
           writeSeen(lesson.id, "dismissed");
-          router.push(lessonHref(lesson));
+          router.push(lessonHref(lesson.id));
           note.close();
         };
       } catch {
@@ -140,6 +139,7 @@ export function LessonStartAlert() {
         new Date(l.startsAt).getTime() <= now &&
         new Date(l.endsAt).getTime() > now &&
         seen[l.id]?.state !== "dismissed" &&
+        !isLessonPage(pathname, l.id) &&
         !isAttendanceLessonPage(
           pathname,
           new URLSearchParams(window.location.search),
@@ -180,7 +180,7 @@ export function LessonStartAlert() {
     if (!current) return;
     writeSeen(current.id, "dismissed");
     setCurrent(null);
-    router.push(lessonHref(current));
+    router.push(lessonHref(current.id));
   }
 
   const time = (iso: string, zone: string) =>
@@ -233,7 +233,7 @@ export function LessonStartAlert() {
             autoFocus
           >
             <CircleCheck aria-hidden className="size-5" />
-            {t("m03AttendanceTitle")}
+            {t("teachOpenLesson")}
           </Button>
         </DialogContent>
       )}

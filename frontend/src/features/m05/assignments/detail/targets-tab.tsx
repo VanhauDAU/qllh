@@ -4,7 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { MoreHorizontal, UserMinus, UserPlus, Users } from "lucide-react";
+import {
+  CalendarPlus,
+  MoreHorizontal,
+  RotateCcw,
+  UserMinus,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { formatScore, type SubmissionLabel } from "@qllh/domain/client";
 import { Badge } from "@qllh/ui/components/badge";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
@@ -12,6 +19,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { cn } from "@qllh/ui/lib/utils";
@@ -25,6 +33,8 @@ import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { formatDateTime } from "@/lib/format";
 import { gradingHref, GRADING_ENABLED } from "../../shared/links";
+import { ExtendDueDialog } from "../../submissions/extend-due-dialog";
+import { ResubmitDialog } from "../../submissions/resubmit-dialog";
 import { AssignmentListSkeleton } from "../assignments-browser";
 import { useAssignmentText } from "../labels";
 import {
@@ -34,14 +44,18 @@ import {
 } from "../types";
 import { submissionsHref } from "./overview-tab";
 
+/** Cùng cách đếm với máy chủ: đang chờ nộp lại thì tính là chưa nộp. */
+const hasSubmitted = (row: AssignmentTargetView) =>
+  row.attemptId !== null && row.label !== "RESUBMIT";
+
 /** Bộ lọc bài nộp (`?loc=`); "withdrawn" gồm người đã bị bỏ giao. */
 export const TARGET_FILTERS = {
   all: (row) => !row.revokedAt,
-  missing: (row) => !row.revokedAt && !row.attemptId,
-  submitted: (row) => !row.revokedAt && row.attemptId !== null,
+  missing: (row) => !row.revokedAt && !hasSubmitted(row),
+  submitted: (row) => !row.revokedAt && hasSubmitted(row),
   ungraded: (row) => !row.revokedAt && row.needsGrading,
   returned: (row) => !row.revokedAt && row.label === "RETURNED",
-  late: (row) => !row.revokedAt && row.late,
+  late: (row) => !row.revokedAt && hasSubmitted(row) && row.late,
   disputes: (row) => row.disputePending,
   withdrawn: (row) => row.revokedAt !== null,
 } satisfies Record<string, (row: AssignmentTargetView) => boolean>;
@@ -76,6 +90,10 @@ export function TargetsTab({
   const router = useRouter();
   const params = useSearchParams();
   const [revoking, setRevoking] = useState<AssignmentTargetView | null>(null);
+  const [extending, setExtending] = useState<AssignmentTargetView | null>(null);
+  const [resubmitting, setResubmitting] = useState<AssignmentTargetView | null>(
+    null,
+  );
   const query = useApiQuery<{ items: AssignmentTargetView[] }>(
     // Phiên bản bài đổi (giao thêm, đổi hạn…) thì tải lại danh sách.
     assignmentApi(detail.id, "/targets"),
@@ -100,6 +118,10 @@ export function TargetsTab({
       />
     );
   const shown = rows.filter(TARGET_FILTERS[filter]);
+  const refresh = () => {
+    void query.refetch();
+    router.refresh();
+  };
   const grade = (row: AssignmentTargetView) => {
     if (!row.grade) return null;
     if (row.grade.mode === "NUMERIC" && row.grade.score !== null)
@@ -154,6 +176,8 @@ export function TargetsTab({
             const result = grade(row);
             const canRevoke =
               detail.writable && !row.revokedAt && detail.stage !== "WITHDRAWN";
+            // Gia hạn và nộp lại chỉ khi bài còn nhận (máy chủ kiểm lại).
+            const canAdjust = canRevoke && detail.stage === "OPEN";
             return (
               <li
                 key={row.id}
@@ -233,7 +257,26 @@ export function TargetsTab({
                     >
                       <MoreHorizontal aria-hidden />
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuContent align="end" className="w-56">
+                      {canAdjust ? (
+                        <>
+                          <DropdownMenuItem onClick={() => setExtending(row)}>
+                            <CalendarPlus aria-hidden />
+                            {t("m05SubmissionsExtend")}
+                          </DropdownMenuItem>
+                          {row.attemptId ? (
+                            <DropdownMenuItem
+                              onClick={() => setResubmitting(row)}
+                            >
+                              <RotateCcw aria-hidden />
+                              {row.label === "RESUBMIT"
+                                ? t("m05SubmissionsTeacherCancel")
+                                : t("m05SubmissionsTeacherRequest")}
+                            </DropdownMenuItem>
+                          ) : null}
+                          <DropdownMenuSeparator />
+                        </>
+                      ) : null}
                       <DropdownMenuItem
                         variant="destructive"
                         onClick={() => setRevoking(row)}
@@ -259,6 +302,32 @@ export function TargetsTab({
           }
         />
       )}
+      {extending ? (
+        <ExtendDueDialog
+          open
+          assignmentId={detail.id}
+          targets={[
+            {
+              id: extending.id,
+              studentName: extending.student.name,
+              dueAt: extending.dueAt,
+            },
+          ]}
+          timeZone={zone}
+          onOpenChange={() => setExtending(null)}
+          onDone={refresh}
+        />
+      ) : null}
+      {resubmitting ? (
+        <ResubmitDialog
+          open
+          targetId={resubmitting.id}
+          studentName={resubmitting.student.name}
+          timeZone={zone}
+          onOpenChange={() => setResubmitting(null)}
+          onDone={refresh}
+        />
+      ) : null}
       {revoking ? (
         <ActionDialog
           open
@@ -279,10 +348,7 @@ export function TargetsTab({
               ),
               { body: {} },
             );
-            if (result.ok) {
-              void query.refetch();
-              router.refresh();
-            }
+            if (result.ok) refresh();
             return result;
           }}
         />

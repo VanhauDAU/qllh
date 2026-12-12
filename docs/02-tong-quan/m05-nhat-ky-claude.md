@@ -11,8 +11,8 @@ Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" c
   giờ, đổi hạn, sửa đề (nhỏ/đổi yêu cầu), giao thêm/bỏ giao, đóng, mở lại, thu hồi, nhân
   bản, xóa nháp, gắn/gỡ buổi.
 - **Giao diện giáo viên:** trang Bài tập, trình soạn, trang chi tiết bốn tab, tab Bài tập của
-  lớp, mục Bài tập trong Chương trình, nút "Bài tập của buổi" ở hộp chi tiết buổi (Lịch dạy).
-- **Học viên:** thấy bài của buổi trong tab Chương trình (chưa bấm mở được, xem cờ bên dưới).
+  lớp, mục Bài tập của buổi trong Chương trình và trang giảng dạy theo buổi.
+- **Học viên:** thấy bài của buổi trong tab Chương trình, chỉ gồm bài mình được giao.
 - **Kho tài liệu:** tệp đang nằm trong bài tập được tính là "đang dùng" và cảnh báo khi xóa.
 - **Worker:** hàng đợi `m05-assignment-publish` công bố bài đã hẹn. Làm luôn ở nhánh này
   thay vì `feat/m05-worker`, vì nút Hẹn giờ không có worker thì vô nghĩa.
@@ -23,12 +23,16 @@ Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" c
   Đối tượng → Bài nộp. Mọi lệnh ghi phải theo đúng thứ tự này. Thiếu bước Workspace thì
   công bố bài và học viên quay lại lớp khóa chéo nhau; migration `202612240001_m05_lock_order`
   sửa phía SQL, test "không khóa chéo" giữ lại trong `m05-assignments.test.ts`.
-- **Hai cờ** ở `frontend/src/features/m05/shared/links.ts`, bật khi trang tương ứng có thật
-  (được phép sửa đúng hai dòng này):
-  - `MEMBER_ASSIGNMENTS_ENABLED` — `feat/m05-submissions` bật, bài ở Chương trình thành link.
-  - `GRADING_ENABLED` — `feat/m05-grading` bật, hiện link màn chấm và Bảng điểm.
-- **Gia hạn, Yêu cầu nộp lại:** nối vào menu từng dòng ở
-  `features/m05/assignments/detail/targets-tab.tsx`.
+- **Cờ `GRADING_ENABLED`** ở `frontend/src/features/m05/shared/links.ts`: `feat/m05-grading`
+  bật khi màn chấm và Bảng điểm có thật (được phép sửa đúng dòng này). Bật xong thì nút
+  Chấm/Xem ở tab Bài nộp, menu chọn Bảng điểm ở tab lớp tự hiện.
+- Hai hộp thoại Gia hạn và Yêu cầu nộp lại của `feat/m05-submissions` đã nối vào menu từng
+  học viên ở `features/m05/assignments/detail/targets-tab.tsx`. Bài của buổi ở Chương trình
+  phía học viên mở trang làm bài.
+
+**Trả lời yêu cầu ở nhật ký Codex (bài nộp):** cả bốn việc làm ở `feat/m05-worker`, gồm
+header nhúng PDF cho `/api/m05/me/files/**`, câu báo hết dung lượng ở khay tải, dọn tệp mất
+tham chiếu sau khi thay bài, và bộ đếm tự thay trong `m05_member_submit`.
 
 **Chưa có, thuộc nhánh sau:**
 

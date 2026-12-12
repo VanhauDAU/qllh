@@ -388,9 +388,6 @@ test("bài tập của buổi: tạo, gỡ, gắn lại; học viên thấy bài
   const program = `/giaovien/lop-hoc/${classId}?tab=chuong-trinh&buoi=${lessonId}`;
   await page.goto(program);
   const section = page.getByRole("region", { name: /Bài tập/ });
-  // Lối vào từ hộp chi tiết buổi ở lịch của lớp: cuộn tới đúng mục.
-  await page.goto(`${program}#bai-tap-buoi`);
-  await expect(section).toBeInViewport();
   await expect(section.getByText(/Viết thư giới thiệu/)).toBeVisible();
   await expect(section.getByText("6/9 đã nộp")).toBeVisible();
 
@@ -410,6 +407,34 @@ test("bài tập của buổi: tạo, gỡ, gắn lại; học viên thấy bài
   await attach.getByRole("button", { name: "Gắn 1 bài" }).click();
   await expect(section.getByText(/Viết thư giới thiệu/)).toBeVisible();
 
+  // Trang giảng dạy của buổi (Lịch dạy mở trang này) có cùng mục Bài tập.
+  await page.goto(`/giaovien/buoi-hoc/${lessonId}`);
+  await expect(
+    page.getByRole("region", { name: /Bài tập/ }).getByText("6/9 đã nộp"),
+  ).toBeVisible();
+
+  // Gia hạn riêng và yêu cầu nộp lại ngay từ danh sách học viên.
+  await page.goto(`/giaovien/bai-tap/${busyId}?tab=bai-nop`);
+  const row = page.getByRole("listitem").filter({ hasText: "Học viên linh" });
+  await row.getByRole("button", { name: /Thao tác với/ }).click();
+  await page.getByRole("menuitem", { name: "Gia hạn" }).click();
+  const extend = page.getByRole("dialog");
+  await extend.locator('input[name="dueAt"]').fill("2027-06-30T21:00");
+  await extend.getByRole("button", { name: "Gia hạn" }).click();
+  await expect(row).toContainText("21:00 30 thg 6, 2027");
+  const submitted = page
+    .getByRole("listitem")
+    .filter({ hasText: "Học viên chi" });
+  await submitted.getByRole("button", { name: /Thao tác với/ }).click();
+  await page.getByRole("menuitem", { name: "Yêu cầu nộp lại" }).click();
+  const again = page.getByRole("dialog");
+  await again.locator('textarea[name="reason"]').fill("Viết lại phần 2");
+  await again.getByRole("button", { name: "Yêu cầu nộp lại" }).click();
+  await expect(submitted).toContainText("nộp lại");
+  // Chờ nộp lại tính là chưa nộp, ở cả số tổng lẫn bộ lọc.
+  await expect(page.getByText("5/9 đã nộp")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Đã nộp\s*5$/ })).toBeVisible();
+
   const context = await browser.newContext();
   const student = await context.newPage();
   await signIn(student, "/hocvien", studentEmail, studentPassword);
@@ -428,6 +453,14 @@ test("bài tập của buổi: tạo, gỡ, gắn lại; học viên thấy bài
       });
     }
   }
+  // Bấm bài ở Chương trình mở đúng trang làm bài.
+  await look(student, baseURL, 0);
+  await student.goto(
+    `/hocvien/lop-hoc/${studentMembershipId}?tab=chuong-trinh&buoi=${lessonId}`,
+  );
+  await student.getByRole("link", { name: /Viết thư giới thiệu/ }).click();
+  await expect(student).toHaveURL(new RegExp(`/hocvien/bai-tap/${busyId}`));
+  await expect(student.getByText(/Viết 120–150 chữ/).first()).toBeVisible();
   await context.close();
 
   for (const index of [0, 1] as const) {
@@ -455,12 +488,12 @@ test("giao diện 375/768/1280, Việt/Trung, Sáng/Tối", async ({ page }, inf
     [
       "list",
       "/giaovien/bai-tap",
-      () => expect(page.getByText(/^6\/9 /).first()).toBeVisible(),
+      () => expect(page.getByText(/^[56]\/9 /).first()).toBeVisible(),
     ],
     [
       "class",
       `/giaovien/lop-hoc/${classId}?tab=bai-tap`,
-      () => expect(page.getByText(/^6\/9 /).first()).toBeVisible(),
+      () => expect(page.getByText(/^[56]\/9 /).first()).toBeVisible(),
     ],
     [
       "overview",

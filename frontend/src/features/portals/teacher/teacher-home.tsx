@@ -1,3 +1,4 @@
+import { lessonHref } from "@/features/teaching/links";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import {
@@ -359,7 +360,7 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
                     key={row.id}
                     time={range(row)}
                     name={name}
-                    href={`/giaovien/lop-hoc/${row.classId}?tab=lich-hoc`}
+                    href={lessonHref(row.id)}
                     hrefLabel={t("teacherHomeOpenLesson", { name })}
                     sub={[row.title || row.code, place(row)].join(" · ")}
                     modeIcon={row.mode === "ONLINE" ? Video : MapPin}
