@@ -61,6 +61,21 @@ async function signIn(page: Page, portal: string, email: string, pw: string) {
   ).toHaveCount(0, { timeout: 30_000 });
 }
 
+/** Đúng một ô "Loại bài" dùng được, gắn nhãn đúng và trang không trùng ID. */
+async function oneKindField(page: Page) {
+  const field = page.getByRole("combobox", { name: /^(Loại bài|作业类型)$/ });
+  await expect(field).toHaveCount(1);
+  await expect(field).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+        return ids.filter((id, index) => ids.indexOf(id) !== index);
+      }),
+    )
+    .toEqual([]);
+}
+
 async function audit(page: Page) {
   await page.evaluate(() =>
     Promise.all(
@@ -518,7 +533,7 @@ test("giao diện 375/768/1280, Việt/Trung, Sáng/Tối", async ({ page }, inf
     [
       "settings",
       `/giaovien/bai-tap/${busyId}?tab=cai-dat`,
-      () => expect(page.locator("#assignment-kind")).toBeVisible(),
+      () => oneKindField(page),
     ],
     [
       "editor",
@@ -559,6 +574,113 @@ test("giao diện 375/768/1280, Việt/Trung, Sáng/Tối", async ({ page }, inf
     }
   }
   expect(className).toBeTruthy();
+});
+
+test("hai thiết bị: lỗi tải, xung đột và xóa không làm mất bản nháp đề", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(180_000);
+  const draft = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    status: "DRAFT",
+    title: "Nháp hai thiết bị",
+    body: "Bản đầu.",
+  });
+  const id = draft.assignment.id;
+  const url = `/giaovien/bai-tap/${id}/soan`;
+  const api = `**/api/m05/assignments/${id}/draft`;
+  const email = ids.email("assignment-ui");
+  const otherContext = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+  });
+  const other = await otherContext.newPage();
+  await signIn(page, "/giaovien", email, teacherPassword);
+  await signIn(other, "/giaovien", email, teacherPassword);
+  const body = (target: Page) =>
+    target.getByRole("textbox", { name: "Nội dung đề" });
+  await page.goto(url);
+  await other.goto(url);
+  await expect(body(page)).toHaveValue("Bản đầu.");
+
+  // TC-A14: tải ngầm lỗi 503 lúc đang soạn — màn soạn và phần chữ còn nguyên.
+  const broken = (route: import("@playwright/test").Route) =>
+    route.fulfill({ status: 503, json: {} });
+  await page.route(api, broken);
+  await body(page).fill("Của máy A.");
+  await body(other).fill("Của máy B.");
+  await saved(other);
+  await expect(page.getByText("Chưa tải được bản mới nhất.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(body(page)).toHaveValue("Của máy A.");
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.screenshot({
+      path: `${root}/editor-outage-${viewport.name}.png`,
+    });
+  }
+
+  // TC-A01: có mạng lại thì hỏi chọn bản; gõ thêm và tải lại vẫn không ghi đè.
+  await page.unroute(api, broken);
+  await page.getByRole("button", { name: "Thử lưu lại" }).click();
+  const conflict = page.getByText("Nội dung vừa được lưu ở nơi khác");
+  await expect(conflict).toBeVisible();
+  await body(page).fill("Của máy A, gõ thêm.");
+  page.on("dialog", (dialog) => void dialog.accept());
+  await page.reload();
+  await expect(conflict).toBeVisible();
+  await expect(body(page)).toHaveValue("Của máy A, gõ thêm.");
+  await page.screenshot({ path: `${root}/editor-conflict.png` });
+  const current = () =>
+    owner.assignmentRevision.findFirstOrThrow({
+      where: { assignmentId: id },
+      select: { body: true },
+    });
+  await page.waitForTimeout(3_000);
+  expect((await current()).body).toBe("Của máy B.");
+  await page.getByRole("button", { name: "Dùng bản đã lưu" }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(body(page)).toHaveValue("Của máy B.");
+
+  // TC-A09: máy A chưa thấy bản mới của máy B thì không xóa được.
+  await page.route(api, broken);
+  await body(other).fill("Bản mới nhất của máy B.");
+  await expect
+    .poll(async () => (await current()).body)
+    .toBe("Bản mới nhất của máy B.");
+  const remove = async () => {
+    await page.getByRole("button", { name: "Thao tác khác" }).click();
+    await page.getByRole("menuitem", { name: "Xóa bài nháp" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Xóa bài nháp" })
+      .click();
+  };
+  await remove();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await owner.assignment.count({ where: { id } })).toBe(1);
+  await page.unroute(api, broken);
+  // Lệnh xóa bị từ chối đã tự tải lại; lượt đó lỗi thì bấm Thử lại.
+  const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+  await expect(async () => {
+    if (await retry.isVisible()) await retry.click();
+    await expect(body(page)).toHaveValue("Bản mới nhất của máy B.", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 20_000 });
+  await audit(page);
+
+  // Đã thấy bản mới thì xóa được.
+  await remove();
+  await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
+  expect(await owner.assignment.count({ where: { id } })).toBe(0);
+  await otherContext.close();
+  // Trả lại hai phiên: tài khoản có giới hạn số thiết bị, các ca sau còn đăng nhập.
+  await owner.session.deleteMany({ where: { userId: teacher.userId } });
 });
 
 test("hẹn đăng không thành: hiện ở Việc cần làm và trong trình soạn", async ({

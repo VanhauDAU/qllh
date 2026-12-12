@@ -24,6 +24,7 @@ import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
 import {
   assertClassOpen,
+  assertDraftToken,
   assertExpected,
   assignmentLimits,
   contentFacts,
@@ -113,6 +114,7 @@ export async function reviseAssignment(
     const { tx, workspaceId } = scope;
     assertClassOpen(row.classroom.status);
     if (row.status !== "PUBLISHED") throw m05Error("ASSIGNMENT_NOT_OPEN");
+    assertDraftToken(row, input.draftToken);
     if (!row.draftRevisionId) throw m05Error("ASSIGNMENT_STATE_INVALID");
     await lockLibrary(tx, workspaceId);
     const draft = await tx.assignmentRevision.findFirstOrThrow({

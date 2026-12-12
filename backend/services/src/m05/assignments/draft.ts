@@ -6,12 +6,14 @@
  * Phiên bản dùng để so (`expectedVersion` của trình soạn):
  * - bài nháp: `Assignment.version` (đề và phần giao bài lưu chung một lần);
  * - bài đã công bố: `AssignmentRevision.version` của bản sửa, 0 khi chưa có —
- *   đổi hạn hay đóng bài ở nơi khác không làm hỏng phần đang soạn.
+ *   đổi hạn hay đóng bài ở nơi khác không làm hỏng phần đang soạn. Số này bắt
+ *   đầu lại với mỗi bản sửa nên luôn so kèm `draftToken`.
  */
 import type { Prisma } from "@qllh/database";
 import {
   assignmentCopySchema,
   assignmentCreateSchema,
+  assignmentDiscardSchema,
   assignmentDraftSchema,
   assignmentFileProblem,
   assignmentRevisionDraftSchema,
@@ -34,8 +36,10 @@ import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
 import {
   assertClassOpen,
+  assertDraftToken,
   assertExpected,
   assignmentLimits,
+  draftTokenOf,
   filesByVersion,
   hasGrades,
   loadClass,
@@ -274,14 +278,24 @@ async function deleteRevision({ tx, workspaceId }: Scope, revisionId: string) {
   await tx.assignmentRevision.delete({ where: { id: revisionId } });
 }
 
-/** Xóa hẳn bài nháp chưa từng công bố (ASSIGNMENT-023). Tệp vẫn ở kho. */
-export async function deleteAssignment(actor: M02Actor, assignmentId: string) {
+/**
+ * Xóa hẳn bài nháp chưa từng công bố (ASSIGNMENT-023). Tệp vẫn ở kho. Chỉ xóa
+ * đúng bản người dùng đang thấy: nơi khác vừa lưu thì báo lệch phiên bản.
+ */
+export async function deleteAssignment(
+  actor: M02Actor,
+  assignmentId: string,
+  rawInput: unknown,
+) {
+  const input = assignmentVersionSchema.parse(rawInput);
   return withM05Errors(() =>
     teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
       const row = await lockAssignment(scope, assignmentId);
       if (row.status !== "DRAFT")
         throw m05Error("ASSIGNMENT_ALREADY_PUBLISHED");
+      assertClassOpen(row.classroom.status);
+      assertExpected(row.version, input.expectedVersion);
       // Hàm tín hiệu đọc bài để tìm người nhận nên gọi trước khi xóa.
       await signalAssignment(tx, row.id, "assignments_changed", {
         teacherOnly: true,
@@ -367,6 +381,7 @@ export async function getAssignmentEditor(
         revising: !drafting,
         hasDraft: row.draftRevisionId !== null,
         version: drafting ? row.version : (row.draftRevision?.version ?? 0),
+        draftToken: draftTokenOf(row),
         assignmentVersion: row.version,
         scheduledPublishAt: row.scheduledPublishAt,
         /** Lần hẹn gần nhất không thành, chưa hẹn lại hay công bố. */
@@ -502,6 +517,7 @@ async function saveNewDraft(
 ) {
   const { tx, workspaceId } = scope;
   const input = assignmentDraftSchema.parse(rawInput);
+  assertDraftToken(row, input.draftToken);
   assertExpected(row.version, input.expectedVersion);
   if (!row.draftRevisionId) throw m05Error("ASSIGNMENT_NOT_FOUND");
   await assertContent(
@@ -541,7 +557,7 @@ async function saveNewDraft(
     },
     select: { version: true, updatedAt: true },
   });
-  return updated;
+  return { ...updated, draftToken: draftTokenOf(row) };
 }
 
 async function saveRevisionDraft(
@@ -554,6 +570,7 @@ async function saveRevisionDraft(
   const { tx, workspaceId } = scope;
   const input = assignmentRevisionDraftSchema.parse(rawInput);
   if (row.status !== "PUBLISHED") throw m05Error("ASSIGNMENT_NOT_OPEN");
+  assertDraftToken(row, input.draftToken);
   const draft = row.draftRevisionId
     ? await tx.assignmentRevision.findFirstOrThrow({
         where: { id: row.draftRevisionId, workspaceId },
@@ -595,10 +612,14 @@ async function saveRevisionDraft(
     });
   }
   await writeRevision(scope, revisionId, input);
-  return tx.assignmentRevision.findFirstOrThrow({
+  const saved = await tx.assignmentRevision.findFirstOrThrow({
     where: { id: revisionId, workspaceId },
     select: { version: true, updatedAt: true },
   });
+  return {
+    ...saved,
+    draftToken: draftTokenOf({ ...row, draftRevisionId: revisionId }),
+  };
 }
 
 /** Đã có bản chấm thì không đổi chế độ/thang (`GRADE_CONFIG_LOCKED`). */
@@ -625,11 +646,12 @@ export async function discardAssignmentRevision(
   assignmentId: string,
   rawInput: unknown,
 ) {
-  const input = assignmentVersionSchema.parse(rawInput);
+  const input = assignmentDiscardSchema.parse(rawInput);
   return withM05Errors(() =>
     teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
       const row = await lockAssignment(scope, assignmentId);
+      if (row.status !== "DRAFT") assertDraftToken(row, input.draftToken);
       if (row.status === "DRAFT" || !row.draftRevisionId)
         throw m05Error("ASSIGNMENT_STATE_INVALID");
       const draft = await tx.assignmentRevision.findFirstOrThrow({

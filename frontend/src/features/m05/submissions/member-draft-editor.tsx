@@ -31,7 +31,7 @@ import { pickRecordingFormat } from "../shared/recording";
 import { RecordingDialog } from "./recording-dialog";
 import { SubmissionLink } from "./submission-content";
 import { SubmissionFiles } from "./submission-files";
-import { isCheckingFile, submitBlock } from "./submission-view";
+import { draftSaveText, isCheckingFile, submitBlock } from "./submission-view";
 import {
   cancelDraftUpload,
   loadAssignment,
@@ -98,7 +98,10 @@ export function MemberDraftEditor({
   const attemptId = draft.attemptId;
   const save = useCallback(
     async (value: DraftValue, expectedVersion: number) => {
-      const result = await writeDraft<{ version: number }>(assignmentId, {
+      const result = await writeDraft<{
+        version: number;
+        savedAt: string;
+      }>(assignmentId, {
         action: "save",
         membershipId,
         attemptId,
@@ -106,6 +109,7 @@ export function MemberDraftEditor({
         ...value,
       });
       setSaveFailure(result.ok ? undefined : result.code);
+      if (result.ok) setSavedAt(result.data.savedAt);
       return result;
     },
     [assignmentId, attemptId, membershipId],
@@ -128,7 +132,6 @@ export function MemberDraftEditor({
         ? { value: textValue(latest), version: latest.version }
         : null;
     },
-    onSaved: () => setSavedAt(new Date().toISOString()),
   });
   useLiveRefresh(["assignments", "grading"], refresh, {
     enabled:
@@ -248,16 +251,14 @@ export function MemberDraftEditor({
     return result.ok ? result : ({ ok: false, code: "HANDLED" } as const);
   }
 
-  const saveText =
-    !online || saveFailure === "NETWORK_ERROR"
-      ? t("m05SubmissionsOffline")
-      : autosave.status === "error"
-        ? t("m05SubmissionsSaveError")
-        : autosave.saving
-          ? t("formSaving")
-          : t("m05SubmissionsSaved", {
-              time: hourMinute(savedAt, locale, timeZone),
-            });
+  const saveText = t(
+    draftSaveText({
+      status: autosave.status,
+      reachable: online && saveFailure !== "NETWORK_ERROR",
+      unprotected: autosave.unprotected,
+    }),
+    { time: hourMinute(savedAt, locale, timeZone) },
+  );
   const lastReplacement =
     decision.replaces &&
     assignment.deadlineState.replacementCount + 1 >=

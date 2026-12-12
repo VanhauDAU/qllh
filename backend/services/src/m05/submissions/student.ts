@@ -146,7 +146,10 @@ export async function writeStudentDraft(
           "submission.max_links",
         ]),
       );
-      return { version: await saveMemberDraft(tx, input) };
+      return {
+        version: await saveMemberDraft(tx, input),
+        savedAt: now.toISOString(),
+      };
     }),
   );
 }

@@ -24,6 +24,8 @@ Công bố chương trình và nội dung học tập (12/12/2026): [thiết k�
 
 Milestone bài tập, bài nộp và chấm điểm (SRS chương 16–17, AT-024–026): [thiết kế chi tiết M05](m05-thiet-ke-chi-tiet.md), [ADR 0011](../adr/0011-m05-assignments-grading.md) và [phân công M05](m05-phan-cong.md) — **Accepted** 12/12/2026 (chấp nhận toàn bộ Q01–Q15 ở mục 18). Chưa có mã nghiệp vụ; bắt đầu từ nhánh nền `feat/m05-foundation`.
 
+Audit 06 (M05): [trạng thái thực hiện](audit06-trang-thai.md).
+
 Yêu cầu ngoài SRS V1 — realtime (thông báo tức thì qua SSE + PostgreSQL LISTEN/NOTIFY, âm báo giọng Pinky, màn hình tự làm mới, thông báo màn hình máy khi trang đang mở): [thiết kế chi tiết](realtime-thiet-ke-chi-tiet.md) cùng [ADR 0012](../adr/0012-realtime-sse-notifications.md) — **Accepted** 11/12/2026. Không đổi ai nhận thông báo nào; cài đặt âm thanh lưu theo thiết bị.
 
 Yêu cầu ngoài SRS V1 — tích hợp Google Meet giai đoạn 1 (kết nối Google theo workspace, tạo link Meet cho lớp/buổi): [thiết kế chi tiết](google-meet-thiet-ke-chi-tiet.md) cùng [ADR 0008](../adr/0008-google-meet-integration.md) — **Accepted** 10/12/2026 (chấp nhận toàn bộ Q01–Q06). Làm sau khi M04 hoàn thành, trước M05; tính năng sau cờ `integrations.google_meet_enabled`, mặc định tắt. Ngày 10/12/2026 đã code theo quyết định "Làm ngay" của chủ dự án: [trạng thái triển khai](google-meet-trang-thai-trien-khai.md) (chưa spike với Google thật — GM-00).

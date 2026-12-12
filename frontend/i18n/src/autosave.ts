@@ -15,6 +15,8 @@ export const autosaveMessages = {
     autosaveRestored: "Đã khôi phục phần bạn soạn chưa kịp lưu.",
     autosaveRetry: "Thử lưu lại",
     autosaveKeptOnDevice: "Chưa lưu được — bản nháp vẫn giữ trên máy này.",
+    autosaveNotKept:
+      "Chưa lưu được và máy này không giữ được bản nháp. Đừng đóng trang trước khi lưu lại.",
   },
   en: {
     autosaveConflictTitle: "This was just saved elsewhere",
@@ -28,6 +30,8 @@ export const autosaveMessages = {
     autosaveRestored: "Restored the changes that had not been saved yet.",
     autosaveRetry: "Try saving again",
     autosaveKeptOnDevice: "Not saved yet — your draft is kept on this device.",
+    autosaveNotKept:
+      "Not saved, and this device could not keep a copy. Keep this page open until it saves.",
   },
   "zh-CN": {
     autosaveConflictTitle: "内容刚在别处被保存",
@@ -40,5 +44,6 @@ export const autosaveMessages = {
     autosaveRestored: "已恢复尚未保存的内容。",
     autosaveRetry: "重新保存",
     autosaveKeptOnDevice: "尚未保存 — 草稿已保留在此设备上。",
+    autosaveNotKept: "尚未保存，此设备也无法保留草稿。保存成功前请勿关闭页面。",
   },
 } as const;

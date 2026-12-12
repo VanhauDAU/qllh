@@ -312,6 +312,7 @@ describe("thông báo", () => {
       const editor = await getAssignmentEditor(actor(), assignment.id);
       const saved = await saveAssignmentDraft(actor(), assignment.id, {
         expectedVersion: editor.version,
+        draftToken: editor.draftToken,
         ...editor.content,
         title: `Đề sửa ${changeKind}`,
         attachments: [],
@@ -319,6 +320,7 @@ describe("thông báo", () => {
       version = (
         await reviseAssignment(actor(), assignment.id, {
           expectedVersion: saved.version,
+          draftToken: saved.draftToken,
           changeKind,
           changeNote: changeKind === "MAJOR" ? "Thêm phần 3" : "",
         })

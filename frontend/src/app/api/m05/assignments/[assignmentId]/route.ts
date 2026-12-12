@@ -36,12 +36,18 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-/** Xóa hẳn bài nháp chưa từng công bố. */
+/** Xóa hẳn bài nháp chưa từng công bố (`expectedVersion`). */
 export async function DELETE(request: Request, context: Context) {
   try {
     const actor = await getTeacherActor(request.headers, { mutation: true });
     const { assignmentId } = await context.params;
-    return jsonResponse({ data: await deleteAssignment(actor, assignmentId) });
+    return jsonResponse({
+      data: await deleteAssignment(
+        actor,
+        assignmentId,
+        await readJson(request),
+      ),
+    });
   } catch (error) {
     return m01ErrorResponse(error);
   }

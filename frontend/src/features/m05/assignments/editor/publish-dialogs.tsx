@@ -25,6 +25,8 @@ type Common = {
   editor: AssignmentEditorView;
   value: DraftValue;
   expectedVersion: number;
+  /** Bản nháp đang soạn (`AssignmentEditorView.draftToken`). */
+  draftToken: string | undefined;
   onOpenChange: (open: boolean) => void;
   onIssues: (issues: AssignmentIssue[]) => void;
   onDone: () => void;
@@ -156,7 +158,7 @@ type DueMode = "KEEP" | "CLASS" | "SUBMITTED";
 export function ReviseDialog(props: Common) {
   const t = useTranslations();
   const ids = useId();
-  const { editor, expectedVersion, onOpenChange } = props;
+  const { editor, expectedVersion, draftToken, onOpenChange } = props;
   const [kind, setKind] = useState<"MINOR" | "MAJOR">("MINOR");
   const [mode, setMode] = useState<DueMode>("KEEP");
   const [dueAt, setDueAt] = useState<string | null>(null);
@@ -201,6 +203,7 @@ export function ReviseDialog(props: Common) {
           apiRequest(assignmentApi(editor.id, "/revise"), {
             body: {
               expectedVersion,
+              draftToken,
               changeKind: kind,
               changeNote: String(form.get("note") ?? ""),
               due:

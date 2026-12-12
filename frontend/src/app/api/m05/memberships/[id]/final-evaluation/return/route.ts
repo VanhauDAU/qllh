@@ -1,7 +1,7 @@
 import { writeFinal } from "../../../../../../../../../backend/services/src/m05/grading/final";
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
-import { readJson, jsonResponse } from "@/lib/m01-route";
+import { readJson, jsonResponse, idempotencyKey } from "@/lib/m01-route";
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -11,7 +11,13 @@ export async function POST(
     const { id } = await params;
     const body = await readJson(request);
 
-    const data = await writeFinal(actor, id, body, true);
+    const data = await writeFinal(
+      actor,
+      id,
+      body,
+      true,
+      idempotencyKey(request),
+    );
     return jsonResponse({ data });
   } catch (error) {
     return m01ErrorResponse(error);
