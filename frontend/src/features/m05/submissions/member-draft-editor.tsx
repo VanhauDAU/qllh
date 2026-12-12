@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link2, Mic, Send, X } from "lucide-react";
 import {
@@ -32,6 +26,7 @@ import {
 } from "@/lib/api-client";
 import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { formatBytes, formatDateTime } from "@/lib/format";
+import { useOnline } from "@/lib/use-online";
 import { pickRecordingFormat } from "../shared/recording";
 import { RecordingDialog } from "./recording-dialog";
 import { SubmissionLink } from "./submission-content";
@@ -48,15 +43,6 @@ import {
 } from "./submissions-api";
 
 type DraftValue = { text: string; links: M05Link[] };
-
-function onlineSubscription(change: () => void) {
-  window.addEventListener("online", change);
-  window.addEventListener("offline", change);
-  return () => {
-    window.removeEventListener("online", change);
-    window.removeEventListener("offline", change);
-  };
-}
 
 function textValue(attempt: StudentAttempt): DraftValue {
   return { text: attempt.text, links: attempt.links };
@@ -106,11 +92,7 @@ export function MemberDraftEditor({
     Boolean(pickRecordingFormat() && navigator.mediaDevices?.getUserMedia),
   );
   const [saveFailure, setSaveFailure] = useState<string>();
-  const online = useSyncExternalStore(
-    onlineSubscription,
-    () => navigator.onLine,
-    () => true,
-  );
+  const online = useOnline();
   const { membershipId, assignmentId, limits, allowedForms } = assignment;
   const context = { membershipId, assignmentId };
   const attemptId = draft.attemptId;
