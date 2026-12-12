@@ -44,12 +44,11 @@ export function releaseSettings(
   return {
     kind: settings.kind,
     scope: settings.scope,
-    membershipIds:
-      settings.scope === "CLASS" ? [] : [...settings.membershipIds].sort(),
+    membershipIds: settings.scope === "CLASS" ? [] : settings.membershipIds,
     lessonId: settings.lessonId,
     dueAt: settings.dueAt,
     allowLate: settings.allowLate,
-    allowedForms: [...settings.allowedForms].sort(),
+    allowedForms: settings.allowedForms,
     notifyOnPublish: settings.notifyOnPublish,
   };
 }
@@ -89,7 +88,14 @@ export function configDifferences(draft: AssignmentSettings, release: Release) {
   const settings = releaseSettings(draft);
   const scheduled = releaseSettings(release);
   return (Object.keys(settings) as (keyof AssignmentSettings)[]).filter(
-    (key) => !isDeepStrictEqual(settings[key], scheduled[key]),
+    (key) => {
+      if (key === "allowedForms" || key === "membershipIds")
+        return !isDeepStrictEqual(
+          [...settings[key]].sort(),
+          [...scheduled[key]].sort(),
+        );
+      return !isDeepStrictEqual(settings[key], scheduled[key]);
+    },
   );
 }
 
