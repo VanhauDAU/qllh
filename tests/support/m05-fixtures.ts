@@ -369,6 +369,20 @@ export async function m05Resubmit(
   });
 }
 
+/** Học viên đã nộp lại theo yêu cầu: lần trước được giữ, lần mới là hiện hành. */
+export async function m05Resubmitted(
+  owner: Owner,
+  input: { targetId: string; teacherId: string; text?: string },
+) {
+  const request = await m05Resubmit(owner, input);
+  const attempt = await m05Attempt(owner, input);
+  await owner.resubmitRequest.update({
+    where: { id: request.id },
+    data: { status: "FULFILLED", resolvedAt: new Date() },
+  });
+  return attempt;
+}
+
 /** Tệp `READY` chỉ có hàng trong database (không có byte trên kho). */
 export async function m05Asset(
   owner: Owner,

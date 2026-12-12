@@ -33,6 +33,7 @@ export function ActionDialog({
   title,
   description,
   submitLabel,
+  cancelLabel,
   destructive = false,
   reason = true,
   reasonHint,
@@ -48,7 +49,9 @@ export function ActionDialog({
   onOpenChange: (open: boolean) => void;
   title: React.ReactNode;
   description?: React.ReactNode;
-  submitLabel: React.ReactNode;
+  /** `null`: không còn gì để gửi, chỉ hiện nút đóng. */
+  submitLabel: React.ReactNode | null;
+  cancelLabel?: React.ReactNode;
   destructive?: boolean;
   reason?: boolean;
   reasonHint?: React.ReactNode;
@@ -152,20 +155,22 @@ export function ActionDialog({
             className={compactScroll ? "shrink-0 gap-2" : "-mx-5 -mb-5 px-5"}
           >
             <DialogClose render={<Button type="button" variant="outline" />}>
-              {t("actionCancel")}
+              {cancelLabel ?? t("actionCancel")}
             </DialogClose>
-            <Button
-              type="submit"
-              variant={destructive ? "destructive" : "default"}
-              className={
-                destructive
-                  ? "text-[color-mix(in_srgb,var(--destructive)_88%,var(--foreground))]"
-                  : undefined
-              }
-              disabled={pending || submitDisabled}
-            >
-              {pending ? t("formSaving") : submitLabel}
-            </Button>
+            {submitLabel === null ? null : (
+              <Button
+                type="submit"
+                variant={destructive ? "destructive" : "default"}
+                className={
+                  destructive
+                    ? "text-[color-mix(in_srgb,var(--destructive)_88%,var(--foreground))]"
+                    : undefined
+                }
+                disabled={pending || submitDisabled}
+              >
+                {pending ? t("formSaving") : submitLabel}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

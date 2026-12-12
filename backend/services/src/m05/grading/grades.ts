@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { withIdempotency } from "../../m01/idempotency";
 import {
   teacherTransaction,
@@ -7,9 +8,10 @@ import {
 import {
   DomainError,
   M05_EVENTS,
+  RETURN_UNCONFIRMED,
+  type BulkReturnResult,
   classAllows,
   validateGrade,
-  m05IdSchema,
 } from "@qllh/domain";
 import type { M01Actor } from "../../m01/shared";
 import { m04Error } from "../../m04/shared";
@@ -18,7 +20,8 @@ import {
   privateNote,
   gradeReturn,
   bulkReturn,
-  reviewResponse,
+  reviewCorrect,
+  reviewKeep,
 } from "../../../../domain/src/m05-grading";
 import {
   lockTarget,
@@ -86,6 +89,9 @@ export function saveGrade(actor: M01Actor, id: string, raw: unknown) {
           : input.gradeId !== null || input.expectedVersion !== 0
       )
         stale();
+      // Lần nộp đã bị thay thì không mở bản chấm đầu tiên: bản đó không bao giờ
+      // trả được và tệp của lần nộp có thể đang được dọn.
+      if (!last && target.submission?.currentAttemptId !== id) stale();
       const draft = last
         ? await tx.gradeRevision.update({
             where: { id: last.id },
@@ -289,94 +295,153 @@ export function returnGrade(
       ),
   );
 }
+/** Lỗi lạ liên tiếp chừng này lần thì coi là lỗi toàn hệ thống, thôi thử tiếp. */
+const BULK_FAILURE_LIMIT = 3;
+/**
+ * Trả hàng loạt: mỗi mục một transaction và một kết quả riêng. Lỗi hạ tầng ở
+ * một mục không làm mất biên nhận của các mục đã trả; mục đó mang
+ * `RETURN_UNCONFIRMED` vì có thể đã ghi xong trước khi mất phản hồi.
+ */
 export async function returnGrades(
   actor: M01Actor,
   raw: unknown,
   key?: string,
-) {
+): Promise<BulkReturnResult[]> {
   const { items } = bulkReturn.parse(raw);
-  const results = [];
+  const results: BulkReturnResult[] = [];
+  let failures = 0;
   for (const item of items) {
+    const id = item.gradeId;
+    if (failures >= BULK_FAILURE_LIMIT) {
+      results.push({ id, ok: false, reason: RETURN_UNCONFIRMED });
+      continue;
+    }
     try {
-      await returnGrade(actor, item.gradeId, item, key);
-      results.push({ id: item.gradeId, ok: true, reason: null });
+      await returnGrade(actor, id, item, key);
+      results.push({ id, ok: true, reason: null });
+      failures = 0;
     } catch (e) {
-      if (!(e instanceof DomainError)) throw e;
-      results.push({ id: item.gradeId, ok: false, reason: e.code });
+      const known = e instanceof DomainError;
+      failures = known ? 0 : failures + 1;
+      if (!known)
+        console.error("m05.grades.return-bulk", {
+          requestId: actor.requestId,
+          gradeRevisionId: id,
+          error: e instanceof Error ? e.name : "UNKNOWN",
+        });
+      results.push({
+        id,
+        ok: false,
+        reason: known ? e.code : RETURN_UNCONFIRMED,
+      });
     }
   }
   return results;
 }
+/**
+ * Trả lời một đề nghị xem lại. Chỉ chạy khi đề nghị còn chờ: đã rút hoặc đã có
+ * trả lời thì không công bố điểm mới và không ghi gì.
+ */
 export function resolveReview(
   actor: M01Actor,
   id: string,
   raw: unknown,
   correct: boolean,
+  key?: string,
 ) {
-  const { response } = reviewResponse.parse(raw);
-  return withM05Errors(() =>
-    teacherTransaction(actor, { write: true }, async (scope) => {
-      const { tx, workspaceId } = scope;
-      const dispute = await tx.gradeDispute.findFirst({
-        where: { id, workspaceId },
-      });
-      if (!dispute) throw m05Error("DISPUTE_NOT_FOUND");
-      const { grade, target } = await lockedGrade(
-        scope,
-        dispute.gradeRevisionId,
-      );
-      let resultingRevisionId: string | null = null;
-      if (correct) {
-        const draftId = m05IdSchema.parse(
-          (raw as Record<string, unknown>).gradeId,
-        );
-        const draft = await tx.gradeRevision.findFirst({
-          where: {
-            workspaceId,
-            id: draftId,
-            attemptId: grade.attemptId,
-            state: "DRAFT",
-            number: { gt: grade.number },
-          },
-        });
-        if (!draft) stale();
-        await publishGrade(scope, actor, draft.id, raw);
-        resultingRevisionId = draft.id;
-      }
-      const updated = await tx.gradeDispute.updateMany({
-        where: { workspaceId, id, status: "PENDING" },
-        data: {
-          status: correct ? "CORRECTED" : "KEPT",
-          response,
-          resolvedById: actor.id,
-          resolvedAt: await dbNow(tx),
-          resultingRevisionId,
-          version: { increment: 1 },
-        },
-      });
-      if (!updated.count) throw m05Error("DISPUTE_NOT_FOUND", undefined, 409);
-      await recordM05(tx, {
-        workspaceId,
-        actorId: actor.id,
-        requestId: actor.requestId,
-        event: M05_EVENTS.disputeResolved,
-        targetType: "GradeDispute",
-        targetId: id,
-        outbox: {
-          dedupeKey: id,
-          payload: {
-            assignmentId: target.assignmentId,
-            classId: target.assignment.classId,
-            targetId: target.id,
-            gradeRevisionId: grade.id,
-            disputeId: id,
-          },
-        },
-      });
-      await signalAssignment(tx, target.assignmentId, "grading_changed");
-      return { id };
-    }),
+  const answer = correct
+    ? { correct: true as const, ...reviewCorrect.parse(raw) }
+    : { correct: false as const, ...reviewKeep.parse(raw) };
+  return withIdempotency(
+    {
+      actorId: actor.id,
+      operation: M05_EVENTS.disputeResolved + "." + id,
+      key,
+      payload: answer,
+    },
+    (guard) =>
+      withM05Errors(() =>
+        teacherTransaction(actor, { write: true }, (scope) =>
+          guard(scope.tx, () => answerReview(scope, actor, id, answer)),
+        ),
+      ),
   );
+}
+async function answerReview(
+  scope: TeacherScope,
+  actor: M01Actor,
+  id: string,
+  answer:
+    | ({ correct: true } & z.infer<typeof reviewCorrect>)
+    | ({ correct: false } & z.infer<typeof reviewKeep>),
+) {
+  const { tx, workspaceId } = scope;
+  const found = await tx.gradeDispute.findFirst({
+    where: { id, workspaceId },
+    select: { gradeRevisionId: true },
+  });
+  if (!found) throw m05Error("DISPUTE_NOT_FOUND");
+  const { grade, target } = await lockedGrade(scope, found.gradeRevisionId);
+  // Học viên rút đề nghị không khóa bài, nên khóa chính dòng này rồi mới kiểm.
+  const [dispute] = await tx.$queryRaw<{ status: string }[]>`
+    SELECT status::text AS status FROM "GradeDispute"
+    WHERE id = ${id} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+  if (dispute?.status !== "PENDING") throw m05Error("DISPUTE_NOT_PENDING");
+  let resultingRevisionId: string | null = null;
+  if (answer.correct) {
+    const draft = await tx.gradeRevision.findFirst({
+      where: {
+        workspaceId,
+        id: answer.gradeId,
+        attemptId: grade.attemptId,
+        state: "DRAFT",
+        number: { gt: grade.number },
+      },
+      select: { id: true },
+    });
+    if (!draft) stale();
+    await publishGrade(scope, actor, draft.id, answer);
+    resultingRevisionId = draft.id;
+  } else {
+    // Máy khác vừa trả điểm mới thì câu "giữ điểm" không còn nói về điểm đó.
+    const current = await tx.gradeRevision.findFirst({
+      where: { workspaceId, attemptId: grade.attemptId, state: "RETURNED" },
+      orderBy: { number: "desc" },
+      select: { id: true },
+    });
+    if (current?.id !== answer.currentGradeId) stale();
+  }
+  await tx.gradeDispute.update({
+    where: { workspaceId_id: { workspaceId, id } },
+    data: {
+      status: answer.correct ? "CORRECTED" : "KEPT",
+      response: answer.response,
+      resolvedById: actor.id,
+      resolvedAt: await dbNow(tx),
+      resultingRevisionId,
+      version: { increment: 1 },
+    },
+  });
+  await recordM05(tx, {
+    workspaceId,
+    actorId: actor.id,
+    requestId: actor.requestId,
+    event: M05_EVENTS.disputeResolved,
+    targetType: "GradeDispute",
+    targetId: id,
+    outbox: {
+      dedupeKey: id,
+      payload: {
+        assignmentId: target.assignmentId,
+        classId: target.assignment.classId,
+        targetId: target.id,
+        gradeRevisionId: grade.id,
+        disputeId: id,
+      },
+    },
+  });
+  await signalAssignment(tx, target.assignmentId, "grading_changed");
+  return { id };
 }
 
 export function detachGradeFile(

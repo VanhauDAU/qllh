@@ -192,6 +192,7 @@ export const m05ErrorCodes = [
   "GRADE_ALREADY_RETURNED",
   "CHANGE_REASON_REQUIRED",
   "DISPUTE_NOT_FOUND",
+  "DISPUTE_NOT_PENDING",
   "DISPUTE_EXISTS",
 ] as const;
 export type M05ErrorCode = (typeof m05ErrorCodes)[number];
