@@ -1,6 +1,39 @@
 /** Chuỗi M05 phần đề bài và trang Bài tập của giáo viên (Claude). Khóa bắt đầu bằng `m05Assignments`. */
 export const m05Assignments = {
   vi: {
+    m05AssignmentsScheduleChanged: "Có thay đổi chưa vào lịch hẹn",
+    m05AssignmentsViewSchedule: "Xem bản đã hẹn",
+    m05AssignmentsScheduleClassAudience: "Người đang học lúc tới giờ",
+    m05AssignmentsScheduleStale:
+      "Bài tập hoặc lịch hẹn vừa thay đổi. Xem lại trước khi xác nhận.",
+    m05AssignmentsPublishChoose: "Chọn bản để giao ngay",
+    m05AssignmentsPublishScheduled: "Giao bản đã hẹn",
+    m05AssignmentsPublishDraft: "Giao bản đang soạn và hủy lịch hẹn",
+    m05AssignmentsUnscheduleConfirm:
+      "Học viên sẽ không nhận bài theo giờ đã hẹn. Bản nháp vẫn được giữ.",
+    m05AssignmentsUnapplied: "Thay đổi chưa áp dụng",
+    m05AssignmentsUnappliedView: "Xem thay đổi",
+    m05AssignmentsUnappliedHint:
+      "Các mục dưới đây đã được lưu từ bản đang soạn. Bạn có thể mở chúng trong một bài nháp mới để chỉnh trước khi giao.",
+    m05AssignmentsUnappliedCopy: "Tạo bài nháp từ thay đổi",
+    m05AssignmentsFailureMigration:
+      "Lịch cũ đã dừng. Hãy xem lại nội dung rồi hẹn lại.",
+    m05AssignmentsFailureLesson: "Buổi gắn với bài đã bị hủy hoặc không còn.",
+    m05AssignmentsFailureDue: "Hạn nộp đã qua khi tới lượt giao.",
+    m05AssignmentsFailureFile: "Tệp trong bản đã hẹn không còn dùng được.",
+    m05AssignmentsFailureAudience:
+      "Không còn ai trong danh sách đã hẹn đang học.",
+    m05AssignmentsFailureClass: "Lớp đã dừng nhận bài tập mới.",
+    m05AssignmentsFailureRetry: "Chưa giao được bài. Hãy kiểm tra và hẹn lại.",
+    m05AssignmentsFailureChangeLesson: "Đổi buổi",
+    m05AssignmentsFailureChangeDue: "Chọn hạn mới",
+    m05AssignmentsFailureChangeFile: "Chọn tệp khác",
+    m05AssignmentsIssue_LINKED_LESSON_CANCELLED:
+      "Buổi đã bị hủy. Hãy đổi hoặc gỡ buổi trước khi hẹn.",
+    m05AssignmentsIssue_LINKED_LESSON_MISSING:
+      "Buổi này không còn. Hãy chọn một buổi khác.",
+    m05AssignmentsCancelLessonImpact:
+      "{count, plural, =0 {Buổi này không có bài tập đang hẹn.} other {# bài tập đang hẹn sẽ bị dừng. Bản nháp vẫn được giữ.}}",
     m05AssignmentsAdd: "Thêm bài tập",
     m05AssignmentsAllAssigned: "Mọi học viên trong lớp đã được giao bài này.",
     m05AssignmentsAllClasses: "Tất cả lớp",
@@ -214,7 +247,7 @@ export const m05Assignments = {
     m05AssignmentsReopenHint:
       "Chọn hạn mới hoặc để không có hạn. Học viên nộp bài được trở lại.",
     m05AssignmentsReopened: "Đã mở lại nhận bài.",
-    m05AssignmentsReschedule: "Đổi giờ công bố",
+    m05AssignmentsReschedule: "Cập nhật lịch hẹn",
     m05AssignmentsRevise: "Đăng bản sửa",
     m05AssignmentsReviseHeading: "Sửa đề {code}",
     m05AssignmentsReviseHint: "Chọn loại thay đổi để học viên hiểu đúng.",
@@ -231,10 +264,10 @@ export const m05Assignments = {
     m05AssignmentsSave: "Lưu thay đổi",
     m05AssignmentsSchedule: "Hẹn giờ công bố",
     m05AssignmentsScheduleHint:
-      "Bài tự công bố vào giờ bạn chọn. Trước đó bạn vẫn sửa được.",
+      "Xác nhận để chốt đề và cách giao. Các lần lưu sau không đổi bản hẹn.",
     m05AssignmentsScheduled: "Đã hẹn giờ công bố.",
     m05AssignmentsScheduledAt: "Công bố {time}",
-    m05AssignmentsScheduledNotice: "Sẽ tự công bố lúc {time}.",
+    m05AssignmentsScheduledNotice: "Sẽ giao lúc {time} · bản đã chốt",
     m05AssignmentsSearch: "Tìm theo tên hoặc mã bài",
     m05AssignmentsSearchStudent: "Tìm học viên",
     m05AssignmentsSeeUngraded: "Xem {count} bài chưa chấm",
@@ -306,6 +339,46 @@ export const m05Assignments = {
     m05AssignmentsYes: "Có",
   },
   en: {
+    m05AssignmentsScheduleChanged: "There are changes outside this schedule",
+    m05AssignmentsViewSchedule: "View scheduled version",
+    m05AssignmentsScheduleClassAudience:
+      "Students active when the assignment is sent",
+    m05AssignmentsScheduleStale:
+      "The assignment or its schedule changed. Review it before confirming.",
+    m05AssignmentsPublishChoose: "Choose which version to send now",
+    m05AssignmentsPublishScheduled: "Send the scheduled version",
+    m05AssignmentsPublishDraft:
+      "Send the current draft and cancel the schedule",
+    m05AssignmentsUnscheduleConfirm:
+      "The scheduled send will be canceled. Your draft will be kept.",
+    m05AssignmentsUnapplied: "Unapplied changes",
+    m05AssignmentsUnappliedView: "View changes",
+    m05AssignmentsUnappliedHint:
+      "These settings were saved from your draft. Open them in a new draft to review and edit before assigning it.",
+    m05AssignmentsUnappliedCopy: "Create a draft with these changes",
+    m05AssignmentsFailureMigration:
+      "The old schedule was canceled. Review the assignment and schedule it again.",
+    m05AssignmentsFailureLesson:
+      "The linked lesson was canceled or is no longer available.",
+    m05AssignmentsFailureDue:
+      "The deadline had already passed when the assignment was due to go out.",
+    m05AssignmentsFailureFile:
+      "A file in the scheduled version is no longer available.",
+    m05AssignmentsFailureAudience:
+      "Nobody on the scheduled list is still active in the class.",
+    m05AssignmentsFailureClass:
+      "The class can no longer receive new assignments.",
+    m05AssignmentsFailureRetry:
+      "The assignment could not be sent. Review it and schedule it again.",
+    m05AssignmentsFailureChangeLesson: "Change lesson",
+    m05AssignmentsFailureChangeDue: "Choose a new deadline",
+    m05AssignmentsFailureChangeFile: "Choose another file",
+    m05AssignmentsIssue_LINKED_LESSON_CANCELLED:
+      "The linked lesson was canceled. Change or remove it before scheduling.",
+    m05AssignmentsIssue_LINKED_LESSON_MISSING:
+      "The linked lesson is gone. Choose another lesson.",
+    m05AssignmentsCancelLessonImpact:
+      "{count, plural, =0 {There are no scheduled assignments for this lesson.} one {# scheduled assignment will be canceled. Its draft will be kept.} other {# scheduled assignments will be canceled. Their drafts will be kept.}}",
     m05AssignmentsAdd: "Add assignment",
     m05AssignmentsAllAssigned:
       "Everyone in the class already has this assignment.",
@@ -533,7 +606,7 @@ export const m05Assignments = {
     m05AssignmentsReopenHint:
       "Choose a new due date or none. Students can submit again.",
     m05AssignmentsReopened: "Accepting work again.",
-    m05AssignmentsReschedule: "Change publish time",
+    m05AssignmentsReschedule: "Update schedule",
     m05AssignmentsRevise: "Publish changes",
     m05AssignmentsReviseHeading: "Edit {code}",
     m05AssignmentsReviseHint:
@@ -551,10 +624,10 @@ export const m05Assignments = {
     m05AssignmentsSave: "Save changes",
     m05AssignmentsSchedule: "Schedule",
     m05AssignmentsScheduleHint:
-      "The assignment publishes itself at the time you choose. You can keep editing until then.",
+      "Confirm the content and delivery settings. Future edits leave this scheduled version intact.",
     m05AssignmentsScheduled: "Scheduled.",
     m05AssignmentsScheduledAt: "Publishes {time}",
-    m05AssignmentsScheduledNotice: "Will publish on {time}.",
+    m05AssignmentsScheduledNotice: "Scheduled for {time} · confirmed version",
     m05AssignmentsSearch: "Search by title or code",
     m05AssignmentsSearchStudent: "Search students",
     m05AssignmentsSeeUngraded: "See {count} to grade",
@@ -635,6 +708,36 @@ export const m05Assignments = {
     m05AssignmentsYes: "Yes",
   },
   "zh-CN": {
+    m05AssignmentsScheduleChanged: "有更改尚未加入定时发布",
+    m05AssignmentsViewSchedule: "查看定时版本",
+    m05AssignmentsScheduleClassAudience: "发布时仍在学习的学员",
+    m05AssignmentsScheduleStale: "作业或发布时间已变更，请确认前重新查看。",
+    m05AssignmentsPublishChoose: "选择立即发布的版本",
+    m05AssignmentsPublishScheduled: "发布定时版本",
+    m05AssignmentsPublishDraft: "发布当前草稿并取消定时",
+    m05AssignmentsUnscheduleConfirm: "作业将不再定时发布，草稿会保留。",
+    m05AssignmentsUnapplied: "尚未应用的更改",
+    m05AssignmentsUnappliedView: "查看更改",
+    m05AssignmentsUnappliedHint:
+      "以下设置已从草稿保留。你可以用这些设置创建新草稿，编辑后再发布。",
+    m05AssignmentsUnappliedCopy: "用这些更改创建草稿",
+    m05AssignmentsFailureMigration:
+      "旧的定时发布已取消。请检查作业后重新设置。",
+    m05AssignmentsFailureLesson: "关联课时已取消或已不存在。",
+    m05AssignmentsFailureDue: "作业原定发布时，提交截止时间已过。",
+    m05AssignmentsFailureFile: "定时版本中的附件已无法使用。",
+    m05AssignmentsFailureAudience: "定时名单中已没有仍在学习的学员。",
+    m05AssignmentsFailureClass: "班级已停止接收新作业。",
+    m05AssignmentsFailureRetry: "作业未能发布。请检查后重新设置定时。",
+    m05AssignmentsFailureChangeLesson: "更换课时",
+    m05AssignmentsFailureChangeDue: "选择新截止时间",
+    m05AssignmentsFailureChangeFile: "选择其他附件",
+    m05AssignmentsIssue_LINKED_LESSON_CANCELLED:
+      "关联课时已取消。请更换或解除关联后再设置定时。",
+    m05AssignmentsIssue_LINKED_LESSON_MISSING:
+      "关联课时已不存在，请选择其他课时。",
+    m05AssignmentsCancelLessonImpact:
+      "{count, plural, =0 {此课时没有定时作业。} other {将取消 # 个定时作业，草稿会保留。}}",
     m05AssignmentsAdd: "添加作业",
     m05AssignmentsAllAssigned: "班里的学员都已收到此作业。",
     m05AssignmentsAllClasses: "全部班级",
@@ -827,7 +930,7 @@ export const m05Assignments = {
     m05AssignmentsReopenHint:
       "选择新的截止时间或不设截止时间。学员可以再次提交。",
     m05AssignmentsReopened: "已重新收作业。",
-    m05AssignmentsReschedule: "更改发布时间",
+    m05AssignmentsReschedule: "更新定时发布",
     m05AssignmentsRevise: "发布修改",
     m05AssignmentsReviseHeading: "修改作业 {code}",
     m05AssignmentsReviseHint: "选择更改类型，方便学员了解。",
@@ -844,10 +947,10 @@ export const m05Assignments = {
     m05AssignmentsSave: "保存更改",
     m05AssignmentsSchedule: "定时发布",
     m05AssignmentsScheduleHint:
-      "作业将在你选择的时间自动发布。在此之前仍可修改。",
+      "确认作业内容和发布设置。之后保存的更改不会影响定时版本。",
     m05AssignmentsScheduled: "已设置定时发布。",
     m05AssignmentsScheduledAt: "{time} 发布",
-    m05AssignmentsScheduledNotice: "将于 {time} 自动发布。",
+    m05AssignmentsScheduledNotice: "将于 {time} 发布 · 已确认版本",
     m05AssignmentsSearch: "按标题或编号搜索",
     m05AssignmentsSearchStudent: "搜索学员",
     m05AssignmentsSeeUngraded: "查看 {count} 份待批改",

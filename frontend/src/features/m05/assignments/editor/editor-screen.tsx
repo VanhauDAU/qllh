@@ -45,8 +45,13 @@ import { useApiQuery } from "@/lib/api-query";
 import { isOutageError } from "@/lib/autosave/draft-backup";
 import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { formatDateTime } from "@/lib/format";
-import { assignmentHref, ASSIGNMENTS_PATH } from "../../shared/links";
+import {
+  assignmentEditorHref,
+  assignmentHref,
+  ASSIGNMENTS_PATH,
+} from "../../shared/links";
 import { card, StageBadge } from "../labels";
+import { scheduleFailure } from "../schedule-feedback";
 import {
   assignmentApi,
   type AssignmentEditorView,
@@ -61,7 +66,12 @@ import {
 import { FilesSection } from "./files-section";
 import { LinksSection } from "./links-section";
 import { PreviewDialog } from "./preview-dialog";
-import { PublishDialog, ReviseDialog, ScheduleDialog } from "./publish-dialogs";
+import {
+  PublishDialog,
+  ReviseDialog,
+  ScheduleDialog,
+  ScheduleSummary,
+} from "./publish-dialogs";
 import { SettingsPanel } from "./settings-panel";
 
 const TITLE_MAX = 150;
@@ -119,7 +129,7 @@ export function AssignmentEditorScreen({
     );
   return (
     <Editor
-      key={`${assignmentId}:${query.data.revising}`}
+      key={assignmentId}
       editor={query.data}
       outdated={outage}
       refetch={() => query.refetch()}
@@ -146,6 +156,7 @@ function Editor({
   const { revising } = editor;
   const draftUrl = assignmentApi(editor.id, "/draft");
   const writable =
+    editor.workspaceWritable &&
     classAllows("assignments", editor.class.status) &&
     (!revising || editor.stage === "OPEN");
 
@@ -228,8 +239,54 @@ function Editor({
   };
 
   const [dialog, setDialog] = useState<
-    "publish" | "schedule" | "revise" | "delete" | "discard" | "preview" | null
+    | "publish"
+    | "schedule"
+    | "revise"
+    | "delete"
+    | "discard"
+    | "preview"
+    | "pinned"
+    | "cancel"
+    | "recover"
+    | null
   >(null);
+  const [confirmation, setConfirmation] = useState<{
+    editor: AssignmentEditorView;
+    value: DraftValue;
+    expectedVersion: number;
+    draftToken: string | undefined;
+  } | null>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const headerAction = useRef<HTMLButtonElement>(null);
+  const finalFocus = () =>
+    trigger.current?.isConnected ? trigger.current : headerAction.current;
+  const openDialog = (next: typeof dialog) => {
+    trigger.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    if (next === "delete" || next === "discard")
+      setConfirmation({
+        editor,
+        value: autosave.value,
+        expectedVersion: autosave.version(),
+        draftToken: autosave.generation(),
+      });
+    setDialog(next);
+  };
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
+  const release = editor.release;
+  const pinnedValue = release && {
+    ...release.settings,
+    ...release.content,
+    attachments: release.attachments.map(({ versionId, caption }) => ({
+      versionId,
+      caption: caption ?? "",
+    })),
+  };
+  const scheduleChanged =
+    pinnedValue && differsFromSchedule(value, pinnedValue);
+  const failure = failedReason(editor);
   const [busy, setBusy] = useState(false);
   /** Chỉ nhắc phần còn thiếu sau khi bấm Công bố, hoặc khi hẹn giờ không thành. */
   const [checked, setChecked] = useState(false);
@@ -252,14 +309,34 @@ function Editor({
     set(patch);
   };
 
-  /** Lưu nốt rồi mới mở hộp xác nhận, để công bố đúng bản đang thấy. */
-  async function ask(next: "publish" | "schedule" | "revise") {
-    const missing = draftIssues(editor, latest.current, files, new Date());
-    if (missing.length) return showIssues(missing);
+  function stale() {
+    setDialog(null);
+    setChangedElsewhere(true);
+    void refetch();
+  }
+
+  /** Chốt đúng bản đang hiện khi mở hộp. Cập nhật từ máy khác sẽ trả 409. */
+  async function ask(next: "publish" | "schedule" | "revise" | "cancel") {
+    if (next !== "cancel" && !(next === "publish" && release)) {
+      const missing = draftIssues(editor, latest.current, files, new Date());
+      if (missing.length) return showIssues(missing);
+    }
+    setChangedElsewhere(false);
+    trigger.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     setBusy(true);
-    const saved = await autosave.flush();
+    const saved = next === "cancel" || (await autosave.flush());
     setBusy(false);
-    if (saved) setDialog(next);
+    if (!saved) return;
+    setConfirmation({
+      editor,
+      value: latest.current,
+      expectedVersion: autosave.version(),
+      draftToken: autosave.generation(),
+    });
+    setDialog(next);
   }
 
   function leave(href: string) {
@@ -267,19 +344,16 @@ function Editor({
     router.replace(href);
   }
 
-  async function unschedule() {
-    setBusy(true);
-    const saved = await autosave.flush();
-    const result = saved
-      ? await apiRequest(assignmentApi(editor.id, "/unschedule"), {
-          body: { expectedVersion: autosave.version() },
-        })
-      : null;
-    setBusy(false);
-    if (!result) return;
-    if (!result.ok) toast.error(errorText(result.code));
-    else toast.success(t("m05AssignmentsUnscheduled"));
-    await refetch();
+  function handleFailure() {
+    if (!failure) return;
+    if (failure.section) {
+      const target = document.getElementById(`${ids}-${failure.section}`);
+      target?.scrollIntoView({ block: "center" });
+      target
+        ?.querySelector<HTMLElement>("input, select, button")
+        ?.focus({ preventScroll: true });
+    } else if (failure.action === "m05AssignmentsSchedule")
+      void ask("schedule");
   }
 
   /**
@@ -292,8 +366,13 @@ function Editor({
       const done = await apiRequest(url, {
         method: "DELETE",
         body: {
-          expectedVersion: autosave.version(),
-          ...(withToken ? { draftToken: autosave.generation() } : {}),
+          expectedVersion: confirmation?.expectedVersion ?? autosave.version(),
+          ...(withToken
+            ? { draftToken: confirmation?.draftToken }
+            : {
+                draftToken: confirmation?.draftToken,
+                releaseId: confirmation?.editor.release?.id ?? null,
+              }),
         },
       });
       // Lần trước đã xóa xong nhưng mất câu trả lời.
@@ -320,13 +399,12 @@ function Editor({
       </span>
     ) : null;
 
-  const dialogProps = {
-    editor,
-    value,
-    expectedVersion: autosave.version(),
-    draftToken: autosave.generation(),
+  const dialogProps = confirmation && {
+    ...confirmation,
     onOpenChange: () => setDialog(null),
     onIssues: showIssues,
+    onStale: stale,
+    finalFocus,
   };
   const bodyNear = value.body.length >= editor.limits.maxBodyChars * 0.8;
   const primary = revising ? (
@@ -338,7 +416,7 @@ function Editor({
       <Send aria-hidden />
       {t("m05AssignmentsRevise")}
     </Button>
-  ) : (
+  ) : release ? null : (
     <Button
       className="min-h-11"
       disabled={busy || !writable}
@@ -380,7 +458,7 @@ function Editor({
             ) : null}
           </p>
         </div>
-        <span className="hidden md:block">
+        <span className={release ? "hidden" : "hidden md:block"}>
           <StageBadge stage={editor.stage} />
         </span>
         <Button
@@ -388,7 +466,8 @@ function Editor({
           variant="outline"
           className="min-h-11 max-sm:size-11"
           aria-label={t("m05AssignmentsPreview")}
-          onClick={() => setDialog("preview")}
+          ref={headerAction}
+          onClick={() => openDialog("preview")}
         >
           <Eye aria-hidden />
           <span className="max-sm:hidden">{t("m05AssignmentsPreview")}</span>
@@ -413,7 +492,7 @@ function Editor({
                 <DropdownMenuItem
                   variant="destructive"
                   disabled={!editor.hasDraft && !autosave.status}
-                  onClick={() => setDialog("discard")}
+                  onClick={() => openDialog("discard")}
                 >
                   <Undo2 aria-hidden />
                   {t("m05AssignmentsDiscard")}
@@ -421,19 +500,21 @@ function Editor({
               ) : (
                 <>
                   <DropdownMenuItem
-                    disabled={!writable}
-                    onClick={() => void ask("schedule")}
+                    disabled={!writable || outdated || busy}
+                    onClick={() => void ask(release ? "publish" : "schedule")}
                   >
                     <CalendarClock aria-hidden />
-                    {editor.scheduledPublishAt
-                      ? t("m05AssignmentsReschedule")
-                      : t("m05AssignmentsSchedule")}
+                    {t(
+                      release
+                        ? "m05AssignmentsPublish"
+                        : "m05AssignmentsSchedule",
+                    )}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
                     disabled={!writable}
-                    onClick={() => setDialog("delete")}
+                    onClick={() => openDialog("delete")}
                   >
                     <Trash2 aria-hidden />
                     {t("m05AssignmentsDelete")}
@@ -471,27 +552,84 @@ function Editor({
         {writable && autosave.unprotected ? (
           <AutosaveUnprotectedNotice />
         ) : null}
-        {editor.scheduledPublishAt ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm">
-            <CalendarClock aria-hidden className="size-4 shrink-0" />
-            <p className="min-w-0 flex-1">
-              {t("m05AssignmentsScheduledNotice", {
-                time: formatDateTime(
-                  editor.scheduledPublishAt,
-                  locale,
-                  editor.class.timezone,
-                ),
-              })}
-            </p>
+        {release ? (
+          <section
+            className={cn(
+              card,
+              "flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4",
+            )}
+          >
+            <div className="flex min-w-0 items-start gap-2">
+              <CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {t("m05AssignmentsScheduledNotice", {
+                    time: formatDateTime(
+                      release.publishAt,
+                      locale,
+                      editor.class.timezone,
+                    ),
+                  })}
+                </p>
+                {scheduleChanged ? (
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t("m05AssignmentsScheduleChanged")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              {writable ? (
+                <Button
+                  className="min-h-11"
+                  variant={scheduleChanged ? "default" : "outline"}
+                  disabled={outdated || busy}
+                  onClick={() => void ask("schedule")}
+                >
+                  {t("m05AssignmentsReschedule")}
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => openDialog("pinned")}
+              >
+                {t("m05AssignmentsViewSchedule")}
+              </Button>
+              {writable ? (
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  disabled={outdated || busy}
+                  onClick={() => void ask("cancel")}
+                >
+                  {t("m05AssignmentsUnschedule")}
+                </Button>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+        {changedElsewhere ? (
+          <p role="status" className="rounded-lg border px-3 py-2 text-sm">
+            {t("m05AssignmentsScheduleStale")}
+          </p>
+        ) : null}
+        {editor.unappliedChanges ? (
+          <section
+            className={cn(
+              card,
+              "flex flex-wrap items-center justify-between gap-3 p-3 sm:p-4",
+            )}
+          >
+            <p className="font-medium">{t("m05AssignmentsUnapplied")}</p>
             <Button
               variant="outline"
-              className="min-h-10 bg-background"
-              disabled={busy}
-              onClick={() => void unschedule()}
+              className="min-h-11"
+              onClick={() => openDialog("recover")}
             >
-              {t("m05AssignmentsUnschedule")}
+              {t("m05AssignmentsUnappliedView")}
             </Button>
-          </div>
+          </section>
         ) : null}
         {writable && autosave.conflict ? (
           <AutosaveConflictNotice onResolve={autosave.resolve} />
@@ -519,6 +657,23 @@ function Editor({
                     })
                   : t("m05AssignmentsIssuesTitle")}
               </p>
+              {failure ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <p>{t(failure.message)}</p>
+                  {writable &&
+                  !outdated &&
+                  failure.action !== "m05AssignmentsDetail" ? (
+                    <Button
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={busy}
+                      onClick={handleFailure}
+                    >
+                      {t(failure.action)}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
               {issues.length ? (
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
                   {issues.map((issue) => (
@@ -586,26 +741,33 @@ function Editor({
                 onChange={(event) => change({ body: event.target.value })}
               />
             </div>
-            <FilesSection
-              files={files}
-              limits={editor.limits}
-              onAdd={addFiles}
-              onMove={moveFile}
-              onRemove={(versionId) =>
-                change({
-                  attachments: latest.current.attachments.filter(
-                    (item) => item.versionId !== versionId,
-                  ),
-                })
-              }
-            />
+            <div id={`${ids}-files`}>
+              <FilesSection
+                files={files}
+                limits={editor.limits}
+                onAdd={addFiles}
+                onMove={moveFile}
+                onRemove={(versionId) =>
+                  change({
+                    attachments: latest.current.attachments.filter(
+                      (item) => item.versionId !== versionId,
+                    ),
+                  })
+                }
+              />
+            </div>
             <LinksSection
               links={value.links}
               max={editor.limits.maxLinks}
               onChange={(links) => change({ links })}
             />
           </div>
-          <SettingsPanel editor={editor} value={value} onChange={change} />
+          <SettingsPanel
+            focusPrefix={ids}
+            editor={editor}
+            value={value}
+            onChange={change}
+          />
         </fieldset>
       </div>
 
@@ -615,22 +777,104 @@ function Editor({
           files={files}
           timeZone={editor.class.timezone}
           onOpenChange={() => setDialog(null)}
+          finalFocus={finalFocus}
         />
       ) : null}
-      {dialog === "publish" ? (
+      {dialog === "publish" && dialogProps ? (
         <PublishDialog
           {...dialogProps}
-          onDone={() => leave(assignmentHref(editor.id))}
+          onDone={() =>
+            release ? void refetch() : leave(assignmentHref(editor.id))
+          }
         />
       ) : null}
-      {dialog === "schedule" ? (
+      {dialog === "schedule" && dialogProps ? (
         <ScheduleDialog {...dialogProps} onDone={() => void refetch()} />
       ) : null}
-      {dialog === "revise" ? (
+      {dialog === "revise" && dialogProps ? (
         <ReviseDialog
           {...dialogProps}
           onDone={() => leave(assignmentHref(editor.id, "de-bai"))}
         />
+      ) : null}
+      {dialog === "pinned" && release && pinnedValue ? (
+        <PreviewDialog
+          value={pinnedValue}
+          files={release.files}
+          timeZone={editor.class.timezone}
+          scheduled
+          finalFocus={finalFocus}
+          onOpenChange={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "cancel" && confirmation?.editor.release ? (
+        <ActionDialog
+          open
+          compactScroll
+          reason={false}
+          finalFocus={finalFocus}
+          onOpenChange={() => setDialog(null)}
+          title={t("m05AssignmentsUnschedule")}
+          description={t("m05AssignmentsUnscheduleConfirm")}
+          submitLabel={t("m05AssignmentsUnschedule")}
+          successText={false}
+          onSubmit={async () => {
+            const result = await apiRequest(
+              assignmentApi(editor.id, "/unschedule"),
+              {
+                body: {
+                  expectedVersion: confirmation.expectedVersion,
+                  draftToken: confirmation.draftToken,
+                  releaseId: confirmation.editor.release?.id,
+                },
+              },
+            );
+            if (result.ok) void refetch();
+            if (!result.ok && result.code === "ASSIGNMENT_DRAFT_STALE") {
+              stale();
+              return { ok: false, code: "HANDLED" };
+            }
+            return result;
+          }}
+        />
+      ) : null}
+      {dialog === "recover" && editor.unappliedChanges ? (
+        <ActionDialog
+          open
+          compactScroll
+          reason={false}
+          finalFocus={finalFocus}
+          onOpenChange={() => setDialog(null)}
+          title={t("m05AssignmentsUnapplied")}
+          description={t("m05AssignmentsUnappliedHint")}
+          submitLabel={t("m05AssignmentsUnappliedCopy")}
+          submitDisabled={!writable || outdated}
+          successText={false}
+          onSubmit={async () => {
+            if (!writable || !editor.unappliedChanges)
+              return { ok: false, code: "WORKSPACE_LOCKED" };
+            if (!(await autosave.flush()))
+              return { ok: false, code: "HANDLED" };
+            const result = await apiRequest<{ id: string }>(
+              assignmentApi(editor.id, "/copy"),
+              {
+                body: { recoveryReleaseId: editor.unappliedChanges.id },
+              },
+            );
+            if (result.ok) leave(assignmentEditorHref(result.data.id));
+            return result;
+          }}
+        >
+          <ScheduleSummary
+            editor={editor}
+            value={{ ...value, ...editor.unappliedChanges.settings }}
+          />
+          <ul className="list-disc pl-5 text-sm">
+            {editor.unappliedChanges.fields.map((field) => (
+              <li key={field}>{t(recoveryLabel[field])}</li>
+            ))}
+          </ul>
+        </ActionDialog>
       ) : null}
       {dialog === "delete" ? (
         <ActionDialog
@@ -640,6 +884,11 @@ function Editor({
           description={
             <>
               {t("m05AssignmentsDeleteHint")}
+              {confirmation?.editor.release ? (
+                <span className="block">
+                  {t("m05AssignmentsUnscheduleConfirm")}
+                </span>
+              ) : null}
               {unsaved}
             </>
           }
@@ -675,3 +924,44 @@ function Editor({
     </div>
   );
 }
+
+function failedReason(editor: AssignmentEditorView) {
+  return editor.publishFailedAt
+    ? scheduleFailure(editor.publishFailureReasons)
+    : null;
+}
+
+function differsFromSchedule(draft: DraftValue, release: DraftValue) {
+  const normalized = (value: DraftValue) =>
+    JSON.stringify([
+      value.title.trim(),
+      value.body,
+      value.links.map(({ url, label }) => [url, label]),
+      value.gradeMode,
+      value.maxScore,
+      value.kind,
+      value.scope,
+      value.lessonId,
+      value.dueAt,
+      value.allowLate,
+      value.notifyOnPublish,
+      [...value.allowedForms].sort(),
+      value.scope === "CLASS" ? [] : [...value.membershipIds].sort(),
+      value.attachments.map(({ versionId, caption }) => [
+        versionId,
+        caption.trim(),
+      ]),
+    ]);
+  return normalized(draft) !== normalized(release);
+}
+
+const recoveryLabel = {
+  kind: "m05AssignmentsKind",
+  scope: "m05AssignmentsAudience",
+  membershipIds: "m05AssignmentsSomeStudents",
+  lessonId: "m05AssignmentsLesson",
+  dueAt: "m05AssignmentsDue",
+  allowLate: "m05AssignmentsAllowLate",
+  allowedForms: "m05AssignmentsForms",
+  notifyOnPublish: "m05AssignmentsNotify",
+} as const;

@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
+import { useApiQuery } from "@/lib/api-query";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { LessonDialog, type LessonDialogMode } from "./lesson-dialog";
 import { ReasonDialog, type TeacherLesson } from "./schedule-parts";
@@ -121,6 +122,14 @@ export function useLessonActions({
     lesson: TeacherLesson;
   } | null>(null);
 
+  const cancelPath =
+    reasonFor?.action === "cancel"
+      ? `/api/m03/lessons/${reasonFor.lesson.id}/cancel`
+      : "";
+  const impact = useApiQuery<{ version: number; pendingAssignments: number }>(
+    cancelPath,
+    { enabled: Boolean(cancelPath) },
+  );
   const inProgress = useRef(false);
   const [pending, setPending] = useState(false);
 
@@ -220,27 +229,69 @@ export function useLessonActions({
           submitLabel={t(reasonTitle[reasonFor.action], {
             code: reasonFor.lesson.code,
           })}
+          unavailable={
+            reasonFor.action === "cancel" &&
+            (!impact.isFetchedAfterMount ||
+              impact.isFetching ||
+              Boolean(impact.error))
+          }
           destructive={reasonFor.action === "cancel"}
           reasonRequired={
             reasonFor.action !== "complete" ||
             new Date(reasonFor.lesson.endsAt).getTime() > now
           }
           successText={t("actionDone")}
-          onSubmit={(reason) =>
+          onSubmit={async (reason) =>
             reasonFor.action === "complete"
               ? completeLesson(reasonFor.lesson, reason)
               : apiRequest(
                   `/api/m03/lessons/${reasonFor.lesson.id}/${reasonFor.action}`,
                   {
                     body: {
-                      expectedVersion: reasonFor.lesson.version,
+                      expectedVersion:
+                        reasonFor.action === "cancel"
+                          ? impact.data?.version
+                          : reasonFor.lesson.version,
+                      ...(reasonFor.action === "cancel" && impact.data
+                        ? {
+                            expectedPendingAssignments:
+                              impact.data.pendingAssignments,
+                          }
+                        : {}),
                       ...(reason ? { reason } : {}),
                     },
                   },
-                )
+                ).then((result) => {
+                  if (!result.ok && reasonFor.action === "cancel")
+                    void impact.refetch();
+                  return result;
+                })
           }
           onDone={() => void onChanged()}
-        />
+        >
+          {reasonFor.action === "cancel" ? (
+            impact.error ? (
+              <div role="alert" className="grid gap-2 text-sm">
+                <p>{errorText(impact.error.code)}</p>
+                <button
+                  type="button"
+                  className="min-h-11 justify-self-start underline"
+                  onClick={() => void impact.refetch()}
+                >
+                  {t("retry")}
+                </button>
+              </div>
+            ) : (
+              <p role="status" className="text-sm">
+                {impact.isFetching || !impact.data
+                  ? t("m05AssignmentsLoading")
+                  : t("m05AssignmentsCancelLessonImpact", {
+                      count: impact.data.pendingAssignments,
+                    })}
+              </p>
+            )
+          ) : null}
+        </ReasonDialog>
       ) : null}
     </>
   );
