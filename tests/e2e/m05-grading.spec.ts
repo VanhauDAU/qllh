@@ -412,10 +412,10 @@ test("ma trận 30 học viên × 20 bài và các màn kết quả ở 375/768/
               const scale = screen.page.getByText("/100", { exact: true });
               expect(
                 await scale.evaluate((element) => {
-                  const row = element.parentElement!;
+                  const panel = element.closest("section")!;
                   return (
                     element.getBoundingClientRect().right <=
-                    row.getBoundingClientRect().right + 1
+                    panel.getBoundingClientRect().right - 8
                   );
                 }),
               ).toBe(true);

@@ -480,18 +480,21 @@ function Editor({
                 </div>
               ) : editable ? (
                 <>
-                  <fieldset disabled={busy} className="grid min-w-0 gap-4">
+                  <fieldset
+                    disabled={busy}
+                    className="grid min-w-0 grid-cols-1 gap-4"
+                  >
                     {data.mode === "NUMERIC" && (
-                      <label className={fieldStyle}>
+                      <label className={cn(fieldStyle, "grid-cols-1")}>
                         {t("m05GradingScore")}
-                        <span className="flex items-baseline gap-2">
+                        <span className="flex min-w-0 items-baseline gap-2">
                           <Input
                             type="number"
                             inputMode="decimal"
                             step="0.01"
                             min="0"
                             max={data.maxScore ?? undefined}
-                            className="h-14 w-32 min-w-0 shrink text-center text-3xl! font-semibold tabular-nums"
+                            className="h-14 w-0 min-w-0 max-w-32 flex-1 text-center text-3xl! font-semibold tabular-nums"
                             value={value.score}
                             aria-invalid={
                               problem?.code === "SCORE_OUT_OF_RANGE"

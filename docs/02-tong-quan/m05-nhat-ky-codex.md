@@ -79,6 +79,18 @@ nộp lại của GRADING-010. Bằng chứng thuộc AT-025 và các tình hu�
   (6–8) lặp 20 vòng mỗi ca. Dùng database tạm riêng trên PostgreSQL local
   để chạy bộ tích hợp theo cách CI, tránh worker đang dùng database chung.
 
+### Bằng chứng kiểm thử
+
+- `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, `pnpm test` (503 ca)
+  và `pnpm build` đạt. Tích hợp theo cấu hình CI đạt 365 ca, bỏ qua
+  `foundation.test.ts` vì ca gửi thư trong file này cần worker chạy.
+- Chromium kiểm luồng chấm, trả, xem lại và sửa ở desktop và mobile.
+  Kiểm thử axe tám màn với dữ liệu 30 học viên × 20 bài ở 375/768/1280 px,
+  Việt và Trung giản thể, Sáng và Tối. Ảnh lưu ở
+  `tests/e2e/screenshots/m05-grading`.
+- PDF tệp chữa của học viên dùng cách mở trên trình duyệt như tệp bài nộp.
+  Màn chấm giáo viên dùng trình xem tệp M04.
+
 ### Yêu cầu
 
 - Khối gửi thông báo M05 vẫn thuộc nhánh worker. Nhánh này ghi audit,
