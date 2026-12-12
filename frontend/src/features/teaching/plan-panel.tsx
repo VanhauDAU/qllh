@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Clock, PencilLine } from "lucide-react";
 import { lessonPlanIsEmpty } from "@qllh/domain/client";
+import { cn } from "@qllh/ui/lib/utils";
 import { Button } from "@qllh/ui/components/button";
 import { useLessonTime } from "@/features/m03/schedule/schedule-parts";
 import { LessonPlanPanel } from "@/features/m04/program/lesson-plan-editor";
@@ -11,6 +12,7 @@ import type { LessonPlanData, Program } from "@/features/m04/program/types";
 import { useApiQuery } from "@/lib/api-query";
 import { timedPlanSteps } from "./teaching-logic";
 import { SectionFailure, SectionLoading } from "./teaching-section-state";
+import { usePlanStepChecks } from "./use-plan-step-checks";
 import { TeachingSheet } from "./teaching-sheet";
 
 export function PlanPanel({
@@ -39,6 +41,13 @@ export function PlanPanel({
     `/api/m04/classes/${encodeURIComponent(classId)}/program`,
     { enabled: open },
   );
+  const { checked, toggle } = usePlanStepChecks(lessonId, plan?.plan.steps);
+  const steps = plan
+    ? timedPlanSteps(plan.plan.steps, plan.lesson.startsAt)
+    : [];
+  const nextStep = steps.find(
+    (step) => !Object.hasOwn(checked, step.index),
+  )?.index;
   const empty = !plan || lessonPlanIsEmpty(plan.plan);
   const details = plan
     ? (
@@ -98,40 +107,66 @@ export function PlanPanel({
               </p>
             </div>
           ) : null}
-          {plan.plan.steps.some(
-            (step) => step.title.trim() || step.note.trim(),
-          ) ? (
+          {steps.length ? (
             <ol aria-label={t("m04ProgramSteps")} className="divide-y border-y">
-              {timedPlanSteps(plan.plan.steps, plan.lesson.startsAt).map(
-                (step) => (
-                  <li key={step.index} className="grid min-w-0 gap-1 py-2">
-                    {step.title.trim() ? (
-                      <p className="text-sm font-medium [overflow-wrap:anywhere]">
-                        {step.title}
-                      </p>
-                    ) : null}
-                    {step.minutes ? (
-                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-                        <Clock aria-hidden className="size-3.5" />
-                        {time.time(
-                          new Date(step.start).toISOString(),
-                          plan.lesson.timezone,
-                        )}
-                        –
-                        {time.time(
-                          new Date(step.end).toISOString(),
-                          plan.lesson.timezone,
-                        )}
-                      </span>
-                    ) : null}
-                    {step.note.trim() ? (
-                      <p className="text-sm whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
-                        {step.note}
-                      </p>
-                    ) : null}
-                  </li>
-                ),
-              )}
+              {steps.map((step, position) => (
+                <li
+                  key={step.index}
+                  className={cn(
+                    "min-w-0",
+                    nextStep === step.index && "bg-primary/5",
+                  )}
+                >
+                  <label className="flex min-h-11 cursor-pointer items-start gap-3 px-2 py-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1 size-4 shrink-0 accent-primary"
+                      aria-label={t("teachPlanMarkStep", {
+                        number: position + 1,
+                      })}
+                      aria-describedby={`teach-step-${step.index}`}
+                      checked={Object.hasOwn(checked, step.index)}
+                      onChange={(event) =>
+                        toggle(step.index, event.target.checked)
+                      }
+                    />
+                    <span
+                      id={`teach-step-${step.index}`}
+                      className="grid min-w-0 gap-1"
+                    >
+                      {nextStep === step.index ? (
+                        <span className="text-xs font-medium text-primary">
+                          {t("teachPlanCurrentStep")}
+                        </span>
+                      ) : null}
+                      {step.title.trim() ? (
+                        <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                          {step.title}
+                        </span>
+                      ) : null}
+                      {step.minutes ? (
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                          <Clock aria-hidden className="size-3.5" />
+                          {time.time(
+                            new Date(step.start).toISOString(),
+                            plan.lesson.timezone,
+                          )}
+                          –
+                          {time.time(
+                            new Date(step.end).toISOString(),
+                            plan.lesson.timezone,
+                          )}
+                        </span>
+                      ) : null}
+                      {step.note.trim() ? (
+                        <span className="text-sm whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
+                          {step.note}
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                </li>
+              ))}
             </ol>
           ) : null}
           {details.length ? (

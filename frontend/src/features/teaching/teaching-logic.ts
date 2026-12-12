@@ -62,6 +62,7 @@ export function attendanceCounts(
   rows: readonly Pick<GridRow, "membershipId" | "cells">[],
   lessonIndex: number,
   draft: Readonly<Record<string, Entry>>,
+  { unsavedOnly = false }: { unsavedOnly?: boolean } = {},
 ) {
   const counts: Record<Mark, number> = {
     PRESENT: 0,
@@ -71,7 +72,7 @@ export function attendanceCounts(
   };
   for (const row of rows) {
     const cell = row.cells[lessonIndex];
-    if (cell?.eligible)
+    if (cell?.eligible && (!unsavedOnly || !cell.status))
       counts[effectiveMark(cell, draft[row.membershipId]).mark]++;
   }
   return counts;
@@ -102,4 +103,18 @@ export function matchesStudentName(
       .replace(/\p{M}/gu, "")
       .replaceAll("đ", "d");
   return normalize(name).includes(normalize(search.trim()));
+}
+
+export type StepChecks = Record<number, string>;
+
+/** Một dấu chỉ còn hiệu lực nếu tiêu đề vẫn ở đúng vị trí ban đầu. */
+export function keepPlanStepChecks(
+  checked: StepChecks,
+  steps: readonly { title: string }[],
+): StepChecks {
+  const entries = Object.entries(checked);
+  const kept = entries.filter(
+    ([index, title]) => steps[Number(index)]?.title === title,
+  );
+  return kept.length === entries.length ? checked : Object.fromEntries(kept);
 }

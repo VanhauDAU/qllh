@@ -31,7 +31,7 @@ import {
 } from "@/features/m03/schedule/schedule-parts";
 import type { FeedbackBoard } from "@/features/m04/feedback/types";
 import type { useFeedbackDrafts } from "@/features/m04/feedback/use-feedback-drafts";
-import { useSendLessonFeedback } from "@/features/m04/feedback/use-send-lesson-feedback";
+import type { useSendLessonFeedback } from "@/features/m04/feedback/use-send-lesson-feedback";
 import { attendanceCounts, matchesStudentName } from "./teaching-logic";
 import {
   StudentFeedbackSheet,
@@ -48,6 +48,7 @@ export function StudentRoster({
   board,
   editing,
   drafts,
+  flow,
   online,
   updating,
   reloadRecords,
@@ -61,6 +62,7 @@ export function StudentRoster({
   board: FeedbackBoard | undefined;
   editing: ReturnType<typeof useAttendanceEditing>;
   drafts: ReturnType<typeof useFeedbackDrafts>;
+  flow: ReturnType<typeof useSendLessonFeedback>;
   online: boolean;
   updating: boolean;
   reloadRecords: () => unknown;
@@ -101,17 +103,6 @@ export function StudentRoster({
       ),
     [board?.students],
   );
-
-  const flow = useSendLessonFeedback({
-    lessonId: lesson.id,
-    lesson: column,
-    matrix,
-    lessonIndex,
-    drafts,
-    editing,
-    reloadMatrix: reloadRecords,
-    reloadFeedback: reloadBoard,
-  });
 
   if (lesson.status === "DRAFT")
     return (

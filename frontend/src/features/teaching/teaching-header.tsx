@@ -51,6 +51,8 @@ export function TeachingHeader({
   online,
   updating,
   onChanged,
+  onFinish,
+  renderFinishDialog,
   children,
 }: {
   lesson: TeacherLesson;
@@ -59,6 +61,8 @@ export function TeachingHeader({
   online: boolean;
   updating: boolean;
   onChanged: () => unknown;
+  onFinish: () => void;
+  renderFinishDialog: (finalFocus: () => HTMLElement | null) => React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = useTranslations();
@@ -103,11 +107,12 @@ export function TeachingHeader({
       : lesson.meetingUrl
         ? ["copyLink" as const]
         : []
-  ).filter((action) => action !== primary);
+  ).filter((action) => action !== primary || action === "complete");
 
   const run = (action: LessonAction, source: "main" | "menu") => {
     trigger.current = source;
-    if (action === "publish" || action === "delete") setConfirm(action);
+    if (action === "complete" && source === "main") onFinish();
+    else if (action === "publish" || action === "delete") setConfirm(action);
     else void actions.run(action, lesson);
   };
   const roomLink =
@@ -307,6 +312,7 @@ export function TeachingHeader({
         </AlertDialogContent>
       </AlertDialog>
       {actions.dialogs}
+      {renderFinishDialog(finalFocus)}
     </div>
   );
 }

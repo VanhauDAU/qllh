@@ -1,30 +1,20 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { BookOpen, Paperclip, UsersRound, WifiOff } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
-import {
-  classAllows,
-  lessonOpenForRecords,
-  lessonPlanWritable,
-} from "@qllh/domain/client";
+import { classAllows, lessonPlanWritable } from "@qllh/domain/client";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { GridMatrix } from "@/features/m03/attendance/grid/grid-logic";
 import { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
 import { LessonNoteSection } from "@/features/m03/schedule/lesson-note";
 import type { TeacherLesson } from "@/features/m03/schedule/schedule-parts";
 import type { FeedbackBoard } from "@/features/m04/feedback/types";
+import { useSendLessonFeedback } from "@/features/m04/feedback/use-send-lesson-feedback";
 import { useFeedbackDrafts } from "@/features/m04/feedback/use-feedback-drafts";
 import { LessonDocumentsSection } from "@/features/m04/library/lesson-documents";
 import type { LessonPlanData } from "@/features/m04/program/types";
@@ -34,11 +24,15 @@ import { PlanPanel } from "./plan-panel";
 import { StudentRoster } from "./student-roster";
 import { TeachingHeader } from "./teaching-header";
 import { SectionFailure } from "./teaching-section-state";
-
-type LessonDetail = {
-  lesson: TeacherLesson;
-  classroom: { id: string; name: string; code: string; status: string } | null;
-};
+import { FinishLessonDialog } from "./finish-lesson-dialog";
+import {
+  feedbackForFinish,
+  finishColumn,
+  type FinishLessonDetail,
+} from "./finish-lesson-logic";
+import { useFinishLesson, type LessonRefetch } from "./use-finish-lesson";
+import { useTeachingClock } from "./use-teaching-clock";
+import { attendanceCounts } from "./teaching-logic";
 
 const sections = [
   {
@@ -83,8 +77,9 @@ export function LessonTeachingScreen({
     () => navigator.onLine,
     () => true,
   );
-  const query = useApiQuery<LessonDetail>(
+  const query = useApiQuery<FinishLessonDetail>(
     `/api/m03/lessons/${encodeURIComponent(lessonId)}`,
+    { networkMode: "always" },
   );
   const unavailable =
     query.error &&
@@ -146,9 +141,9 @@ function TeachingContent({
   online,
 }: {
   lesson: TeacherLesson;
-  classroom: NonNullable<LessonDetail["classroom"]>;
+  classroom: NonNullable<FinishLessonDetail["classroom"]>;
   initialNow: number;
-  reloadLesson: () => unknown;
+  reloadLesson: LessonRefetch;
   lessonError?: string;
   online: boolean;
 }) {
@@ -161,9 +156,11 @@ function TeachingContent({
   const id = encodeURIComponent(lesson.id);
   const matrix = useApiQuery<GridMatrix>(
     `/api/m03/classes/${encodeURIComponent(classroom.id)}/attendance/matrix`,
+    { networkMode: "always" },
   );
   const board = useApiQuery<FeedbackBoard>(`/api/m04/lessons/${id}/feedback`, {
     enabled: lesson.status !== "DRAFT",
+    networkMode: "always",
   });
   const plan = useApiQuery<LessonPlanData>(`/api/m04/lessons/${id}/plan`);
   const reloadMatrix = matrix.refetch;
@@ -191,11 +188,6 @@ function TeachingContent({
       ]),
     [reloadLesson, reloadRecords, reloadPlan, queryClient, id],
   );
-  useLiveRefresh(["schedule", "attendance", "absences", "program"], reloadAll, {
-    enabled:
-      !editing.hasUnsynced && !drafts.hasUnsynced && !planUnsynced && !updating,
-  });
-
   const now = useTeachingClock(
     lesson,
     initialNow,
@@ -212,6 +204,40 @@ function TeachingContent({
       setUpdating(false);
     }
   };
+  const roster = useMemo(
+    () => finishColumn(matrix.data, lesson.id),
+    [matrix.data, lesson.id],
+  );
+  const flow = useSendLessonFeedback({
+    lessonId: lesson.id,
+    lesson: roster?.column,
+    matrix: matrix.data,
+    lessonIndex: roster?.index ?? -1,
+    drafts,
+    editing,
+    reloadMatrix: reloadRecords,
+    reloadFeedback: reloadBoard,
+  });
+  const finish = useFinishLesson({
+    lesson,
+    now,
+    online,
+    matrix,
+    board,
+    editing,
+    drafts,
+    sendFeedback: flow.send,
+    reloadLesson,
+    onDone: reloadAfterAction,
+  });
+  useLiveRefresh(["schedule", "attendance", "absences", "program"], reloadAll, {
+    enabled:
+      !editing.hasUnsynced &&
+      !drafts.hasUnsynced &&
+      !planUnsynced &&
+      !updating &&
+      !finish.running,
+  });
   const classStatus = classroom.status;
   const materialsEditable =
     classAllows("program", classStatus) &&
@@ -233,6 +259,35 @@ function TeachingContent({
         online={online}
         updating={updating}
         onChanged={reloadAfterAction}
+        onFinish={() => finish.changeOpen(true)}
+        renderFinishDialog={(finalFocus) => (
+          <FinishLessonDialog
+            finish={finish}
+            online={online}
+            finalFocus={finalFocus}
+            eligible={roster?.eligible ?? 0}
+            counts={
+              finish.open &&
+              matrix.data &&
+              roster &&
+              roster.saved < roster.eligible
+                ? attendanceCounts(
+                    matrix.data.rows,
+                    roster.index,
+                    editing.draftFor(roster.column),
+                    { unsavedOnly: true },
+                  )
+                : null
+            }
+            feedback={
+              finish.open && roster && board.data
+                ? feedbackForFinish(board.data.students, drafts.contentFor)
+                : null
+            }
+            recordsError={matrix.error?.code ?? board.error?.code}
+            retryRecords={reloadRecords}
+          />
+        )}
       >
         <nav
           aria-label={t("teachSections")}
@@ -282,6 +337,7 @@ function TeachingContent({
             board={board.data}
             editing={editing}
             drafts={drafts}
+            flow={flow}
             online={online}
             updating={updating}
             matrixError={matrix.error?.code}
@@ -335,54 +391,4 @@ function TeachingContent({
       </div>
     </div>
   );
-}
-
-/** Đồng hồ hiển thị theo giờ server; đến mốc mở, hỏi lại hai nguồn trạng thái. */
-function useTeachingClock(
-  lesson: TeacherLesson,
-  initialNow: number,
-  serverNow: string | undefined,
-  receivedAt: number,
-  online: boolean,
-  reloadRecords: () => unknown,
-) {
-  const [base] = useState(() => ({ server: initialNow, client: Date.now() }));
-  const [tick, setTick] = useState(base.client);
-  const lastStart = useRef<string | null>(null);
-  const offset = serverNow
-    ? Date.parse(serverNow) - receivedAt
-    : base.server - base.client;
-  const now = Math.max(tick, receivedAt) + offset;
-
-  useEffect(() => {
-    const update = () => setTick(Date.now());
-    const interval = window.setInterval(update, 15_000);
-    const start = Date.parse(lesson.startsAt);
-    const delay = start - (Date.now() + offset);
-    const timer =
-      delay > 0 && delay < 2 ** 31 - 1
-        ? window.setTimeout(update, delay + 50)
-        : undefined;
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearInterval(interval);
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [lesson.startsAt, offset]);
-
-  useEffect(() => {
-    if (
-      !online ||
-      lesson.status !== "SCHEDULED" ||
-      !lessonOpenForRecords(lesson, new Date(now)) ||
-      lastStart.current === lesson.startsAt
-    )
-      return;
-    lastStart.current = lesson.startsAt;
-    // Nếu ma trận vừa tải sau giờ bắt đầu, bảng nhận xét vẫn có thể đã tải trước mốc.
-    void reloadRecords();
-  }, [lesson, now, online, reloadRecords]);
-
-  return now;
 }

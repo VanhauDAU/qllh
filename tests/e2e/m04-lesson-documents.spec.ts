@@ -8,6 +8,7 @@ import {
   owner,
   resetLoopbackSignInLimit,
 } from "../support/m01-fixtures";
+import { lessonHref } from "../../frontend/src/features/teaching/links";
 import { m03Class, m03Lesson } from "../support/m03-fixtures";
 import { m04Document, m04Root } from "../support/m04-fixtures";
 
@@ -22,7 +23,8 @@ const ids = fixtureIds(suffix);
 const password = `Taileubuoi-${suffix}-A!`;
 const screenshotRoot = "tests/e2e/screenshots/m04-lesson-documents";
 let teacher: { userId: string; workspaceId: string };
-let lessonButtonName = "";
+let lessonId = "";
+let lessonDate = "";
 let docName = "";
 let folderName = "";
 let className = "";
@@ -106,7 +108,8 @@ test.beforeAll(async () => {
       },
     },
   });
-  lessonButtonName = lesson.code;
+  lessonId = lesson.id;
+  lessonDate = localDate!;
   const base = { workspaceId: teacher.workspaceId, teacherId: teacher.userId };
   const root = await m04Root(owner, teacher.workspaceId, teacher.userId);
   docName = `Phiếu bài tập buổi 1 ${suffix}`;
@@ -135,16 +138,26 @@ test.afterAll(async () => {
   await owner.$disconnect();
 });
 
-async function openLesson(page: Page, heading = "Tài liệu buổi") {
-  await page.goto("/giaovien/lich-day");
+async function openLesson(
+  page: Page,
+  heading = "Tài liệu buổi",
+  tab = "Tài liệu",
+) {
+  await page.goto(`/giaovien/lich-day?date=${lessonDate}`);
   const card = page
-    .getByRole("button", { name: new RegExp(lessonButtonName) })
+    .locator(`a[href="${lessonHref(lessonId)}"]`)
+    .filter({ visible: true })
     .first();
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText(heading)).toBeVisible();
-  return dialog;
+  await expect(page).toHaveURL(new RegExp(`${lessonHref(lessonId)}$`));
+  const materials = page.locator("#teach-materials");
+  const switcher = page
+    .getByRole("button", { name: tab, exact: true })
+    .filter({ visible: true });
+  if (await switcher.isVisible()) await switcher.click();
+  await expect(materials.getByRole("heading", { name: heading })).toBeVisible();
+  return materials;
 }
 
 test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia sẻ cả thư mục", async ({
@@ -156,9 +169,9 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
   const baseURL = info.project.use.baseURL ?? "http://localhost:3000";
 
   await signIn(page);
-  let dialog = await openLesson(page);
+  let materials = await openLesson(page);
   await expect(
-    dialog.getByText(/Chưa có tài liệu\. Bấm “Thêm tài liệu”/),
+    materials.getByText("Buổi này chưa có tài liệu.", { exact: true }),
   ).toBeVisible();
   await audit(page);
   await page.screenshot({
@@ -166,7 +179,7 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
   });
 
   // Thêm từ kho → tài liệu chưa chia sẻ cho lớp → hỏi xác nhận.
-  await dialog.getByRole("button", { name: "Thêm tài liệu" }).click();
+  await materials.getByRole("button", { name: "Thêm tài liệu" }).click();
   await page.getByRole("menuitem", { name: "Chọn từ kho tài liệu" }).click();
   const picker = page.getByRole("dialog").filter({ hasText: docName });
   await expect(picker).toBeVisible({ timeout: 15_000 });
@@ -187,11 +200,10 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
     page.getByText("Đã gắn và chia sẻ tài liệu cho lớp"),
   ).toBeVisible();
 
-  dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("link", { name: docName })).toBeVisible({
+  await expect(materials.getByRole("link", { name: docName })).toBeVisible({
     timeout: 15_000,
   });
-  await expect(dialog.getByText("Đang chia sẻ")).toBeVisible();
+  await expect(materials.getByText("Đang chia sẻ")).toBeVisible();
   await audit(page);
   await page.screenshot({
     path: `${screenshotRoot}/${info.project.name}-vi-light-attached.png`,
@@ -203,8 +215,8 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
     { name: "theme", value: "dark", url: baseURL },
   ]);
   await page.emulateMedia({ colorScheme: "dark" });
-  dialog = await openLesson(page, "课次资料");
-  await expect(dialog.getByRole("link", { name: docName })).toBeVisible();
+  materials = await openLesson(page, "课次资料", "资料");
+  await expect(materials.getByRole("link", { name: docName })).toBeVisible();
   await audit(page);
   await page.screenshot({
     path: `${screenshotRoot}/${info.project.name}-zh-dark-attached.png`,
@@ -216,8 +228,10 @@ test("giáo viên gắn tài liệu vào buổi ngay trên Lịch dạy và chia
   await page.emulateMedia({ colorScheme: "light" });
 
   // Gỡ khỏi buổi: hộp thoại nói rõ không thu hồi chia sẻ.
-  dialog = await openLesson(page);
-  await dialog.getByRole("button", { name: `Gỡ ${docName} khỏi buổi` }).click();
+  materials = await openLesson(page);
+  await materials
+    .getByRole("button", { name: `Gỡ ${docName} khỏi buổi` })
+    .click();
   const remove = page
     .getByRole("dialog")
     .filter({ hasText: "Lớp vẫn xem được trong tab Tài liệu" });

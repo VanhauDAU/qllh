@@ -70,6 +70,18 @@ export function useLessonActionLabel() {
   };
 }
 
+export function completeLesson(
+  lesson: Pick<TeacherLesson, "id" | "version">,
+  reason: string,
+) {
+  return apiRequest(
+    `/api/m03/lessons/${encodeURIComponent(lesson.id)}/complete`,
+    {
+      body: { expectedVersion: lesson.version, ...(reason ? { reason } : {}) },
+    },
+  );
+}
+
 const reasonTitle = {
   cancel: "m03ScheduleCancelLesson",
   complete: "m03ScheduleCompleteLesson",
@@ -215,15 +227,17 @@ export function useLessonActions({
           }
           successText={t("actionDone")}
           onSubmit={(reason) =>
-            apiRequest(
-              `/api/m03/lessons/${reasonFor.lesson.id}/${reasonFor.action}`,
-              {
-                body: {
-                  expectedVersion: reasonFor.lesson.version,
-                  ...(reason ? { reason } : {}),
-                },
-              },
-            )
+            reasonFor.action === "complete"
+              ? completeLesson(reasonFor.lesson, reason)
+              : apiRequest(
+                  `/api/m03/lessons/${reasonFor.lesson.id}/${reasonFor.action}`,
+                  {
+                    body: {
+                      expectedVersion: reasonFor.lesson.version,
+                      ...(reason ? { reason } : {}),
+                    },
+                  },
+                )
           }
           onDone={() => void onChanged()}
         />
