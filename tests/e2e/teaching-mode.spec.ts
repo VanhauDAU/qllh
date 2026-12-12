@@ -395,9 +395,14 @@ test("TM-04 — tới giờ tải lại ma trận và nhận xét, không tải 
     data: { startsAt: new Date(Date.now() - minute) },
   });
   const [matrix, feedback] = [
-    page.waitForResponse(
-      (res) => res.url().endsWith("/attendance/matrix") && res.ok(),
-    ),
+    page.waitForResponse((res) => {
+      const url = new URL(res.url());
+      return (
+        url.pathname.endsWith("/attendance/matrix") &&
+        url.searchParams.get("lessonId") === future.id &&
+        res.ok()
+      );
+    }),
     page.waitForResponse(
       (res) => res.url().endsWith(`/lessons/${future.id}/feedback`) && res.ok(),
     ),

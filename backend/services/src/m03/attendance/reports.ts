@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { writeAudit } from "../../m01/shared";
 import { dbNow } from "../../m02/shared/coordinator";
-import { teacherTransaction, type M02Actor } from "../../m02/shared/context";
+import {
+  teacherTransaction,
+  type M02Actor,
+  type TeacherScope,
+} from "../../m02/shared/context";
 import {
   loadMembershipChanges,
   rosterEligibility,
@@ -52,207 +56,242 @@ export function attendanceCsvCell(value: unknown) {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
+/** Chung cả bảng lớp và màn buổi: giữ quy tắc roster, nháp và báo vắng tại đây. */
+async function readAttendanceGrid(
+  { tx, workspaceId }: TeacherScope,
+  classId: string,
+  lessonId?: string,
+) {
+  const classroom = await tx.classroom.findFirst({
+    where: { id: classId, workspaceId },
+    select: { id: true, name: true, code: true, status: true },
+  });
+  if (!classroom) throw m03Error("LESSON_NOT_FOUND");
+  const found = await tx.lesson.findMany({
+    where: {
+      workspaceId,
+      classId,
+      id: lessonId,
+      status: lessonId
+        ? undefined
+        : { in: ["SCHEDULED", "COMPLETED", "CANCELLED"] },
+    },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      attendanceVersion: true,
+    },
+    orderBy: { startsAt: "asc" },
+  });
+  if (lessonId && !found.length) throw m03Error("LESSON_NOT_FOUND");
+  const lessons = found.filter((lesson) => lesson.status !== "DRAFT");
+  const now = await dbNow(tx);
+  if (lessonId && !lessons.length)
+    return { classroom, now, lessons: [], rows: [] };
+  const lessonIds = lessons.map((l) => l.id);
+  // Bảng nhập trực tiếp (ADR 0013): nháp đang dở và đơn báo vắng của từng buổi.
+  const [drafts, absences] = await Promise.all([
+    tx.attendanceDraft.findMany({
+      where: { workspaceId, lessonId: { in: lessonIds } },
+      select: {
+        lessonId: true,
+        payload: true,
+        basedOnVersion: true,
+        version: true,
+      },
+    }),
+    tx.absenceRequest.findMany({
+      where: {
+        workspaceId,
+        lessonId: { in: lessonIds },
+        status: { in: ["PENDING", "APPROVED"] },
+      },
+      select: {
+        lessonId: true,
+        membershipId: true,
+        status: true,
+        needsReconfirm: true,
+      },
+    }),
+  ]);
+  const draftByLesson = new Map(drafts.map((d) => [d.lessonId, d]));
+  const absenceByPair = new Map(
+    absences.map((a) => [`${a.lessonId}:${a.membershipId}`, a]),
+  );
+  const members = await tx.membership.findMany({
+    where: { workspaceId, classId },
+    select: {
+      id: true,
+      student: {
+        select: { id: true, code: true, user: { select: { name: true } } },
+      },
+    },
+    orderBy: { joinedAt: "asc" },
+  });
+  const changes = await loadMembershipChanges(
+    tx,
+    members.map((m) => m.id),
+  );
+  const saved = await tx.attendanceRoster.findMany({
+    where: { workspaceId, lessonId: { in: lessonIds } },
+    include: { attendance: true },
+  });
+  const markByPair = new Map(
+    saved.map((r) => [`${r.lessonId}:${r.membershipId}`, r]),
+  );
+  const editWindowMs =
+    (await readM03Setting(tx, "attendance.edit_window_days")) * 86400000;
+  const rows = members.map((member) => {
+    const cells = lessons.map((lesson) => {
+      const eligibility = rosterEligibility(
+        changes.get(member.id) ?? [],
+        lesson.startsAt,
+      );
+      const savedMark = markByPair.get(`${lesson.id}:${member.id}`);
+      const eligible = savedMark?.exceptionReason ? true : eligibility.eligible;
+      const status =
+        lesson.status === "CANCELLED" ||
+        !eligible ||
+        savedMark?.attendance?.voidedAt
+          ? null
+          : (savedMark?.attendance?.status ?? null);
+      const result = status ? savedMark?.attendance : null;
+      const absence = absenceByPair.get(`${lesson.id}:${member.id}`);
+      return {
+        lessonId: lesson.id,
+        eligible,
+        status,
+        ineligibleReason: eligible ? null : eligibility.ineligibleReason,
+        attendanceId: result?.id ?? null,
+        studentNote: result?.studentNote ?? null,
+        lateMinutes: result?.lateMinutes ?? null,
+        earlyLeaveMinutes: result?.earlyLeaveMinutes ?? null,
+        /** Quá hạn sửa thường: sửa phải xác nhận "sửa lịch sử". */
+        historical: result
+          ? now.getTime() - result.firstRecordedAt.getTime() > editWindowMs
+          : false,
+        absence:
+          eligible && absence
+            ? {
+                status: absence.status,
+                needsReconfirm: absence.needsReconfirm,
+              }
+            : null,
+        pending:
+          eligible &&
+          lesson.status !== "CANCELLED" &&
+          lesson.startsAt <= now &&
+          !status,
+      };
+    });
+    return {
+      membershipId: member.id,
+      studentId: member.student.id,
+      studentCode: member.student.code,
+      studentName: member.student.user?.name ?? member.student.code,
+      cells,
+    };
+  });
+  const pendingByLesson = new Map<string, number>();
+  for (const absence of absences) {
+    if (absence.status === "PENDING")
+      pendingByLesson.set(
+        absence.lessonId,
+        (pendingByLesson.get(absence.lessonId) ?? 0) + 1,
+      );
+  }
+  return {
+    classroom,
+    now,
+    lessons: lessons.map((lesson) => {
+      const draft = draftByLesson.get(lesson.id);
+      return {
+        ...lesson,
+        state:
+          lesson.status === "CANCELLED"
+            ? ("cancelled" as const)
+            : lesson.startsAt > now
+              ? ("upcoming" as const)
+              : ("open" as const),
+        pendingAbsences: pendingByLesson.get(lesson.id) ?? 0,
+        draft: draft
+          ? {
+              payload: draft.payload,
+              basedOnVersion: draft.basedOnVersion,
+              version: draft.version,
+            }
+          : null,
+      };
+    }),
+    rows,
+  };
+}
+
+/** Một cột cùng kiểu lưới để dùng lại bộ xử lý điểm danh và nhận xét. */
+export async function attendanceLessonColumn(
+  actor: M02Actor,
+  rawClassId: unknown,
+  rawLessonId: unknown,
+) {
+  const classId = classIdSchema.parse(rawClassId);
+  const lessonId = z.string().min(1).max(40).parse(rawLessonId);
+  return teacherTransaction(actor, { write: false }, (scope) =>
+    readAttendanceGrid(scope, classId, lessonId),
+  );
+}
+
 export async function attendanceMatrix(actor: M02Actor, rawClassId: unknown) {
   const classId = classIdSchema.parse(rawClassId);
-  return teacherTransaction(
-    actor,
-    { write: false },
-    async ({ tx, workspaceId }) => {
-      const classroom = await tx.classroom.findFirst({
-        where: { id: classId, workspaceId },
-        select: { id: true, name: true, code: true, status: true },
-      });
-      if (!classroom) throw m03Error("LESSON_NOT_FOUND");
-      const lessons = await tx.lesson.findMany({
-        where: {
-          workspaceId,
-          classId,
-          status: { in: ["SCHEDULED", "COMPLETED", "CANCELLED"] },
-        },
-        select: {
-          id: true,
-          code: true,
-          title: true,
-          startsAt: true,
-          endsAt: true,
-          status: true,
-          attendanceVersion: true,
-        },
-        orderBy: { startsAt: "asc" },
-      });
-      const lessonIds = lessons.map((l) => l.id);
-      // Bảng nhập trực tiếp (ADR 0013): nháp đang dở và đơn báo vắng của từng buổi.
-      const [drafts, absences] = await Promise.all([
-        tx.attendanceDraft.findMany({
-          where: { workspaceId, lessonId: { in: lessonIds } },
-          select: {
-            lessonId: true,
-            payload: true,
-            basedOnVersion: true,
-            version: true,
-          },
-        }),
-        tx.absenceRequest.findMany({
-          where: {
-            workspaceId,
-            lessonId: { in: lessonIds },
-            status: { in: ["PENDING", "APPROVED"] },
-          },
-          select: {
-            lessonId: true,
-            membershipId: true,
-            status: true,
-            needsReconfirm: true,
-          },
-        }),
-      ]);
-      const draftByLesson = new Map(drafts.map((d) => [d.lessonId, d]));
-      const absenceByPair = new Map(
-        absences.map((a) => [`${a.lessonId}:${a.membershipId}`, a]),
-      );
-      const members = await tx.membership.findMany({
-        where: { workspaceId, classId },
-        select: {
-          id: true,
-          student: {
-            select: { id: true, code: true, user: { select: { name: true } } },
-          },
-        },
-        orderBy: { joinedAt: "asc" },
-      });
-      const changes = await loadMembershipChanges(
-        tx,
-        members.map((m) => m.id),
-      );
-      const saved = await tx.attendanceRoster.findMany({
-        where: { workspaceId, lessonId: { in: lessons.map((l) => l.id) } },
-        include: { attendance: true },
-      });
-      const markByPair = new Map(
-        saved.map((r) => [`${r.lessonId}:${r.membershipId}`, r]),
-      );
-      const now = await dbNow(tx);
-      const settings = await readM03Settings(tx, [
-        "attendance.warn_rate_percent",
-        "attendance.warn_min_recorded",
-        "attendance.warn_consecutive_unexcused",
-      ]);
-      const editWindowMs =
-        (await readM03Setting(tx, "attendance.edit_window_days")) * 86400000;
-      const rows = members.map((member) => {
-        const cells = lessons.map((lesson) => {
-          const eligibility = rosterEligibility(
-            changes.get(member.id) ?? [],
-            lesson.startsAt,
-          );
-          const savedMark = markByPair.get(`${lesson.id}:${member.id}`);
-          const eligible = savedMark?.exceptionReason
-            ? true
-            : eligibility.eligible;
-          const status =
-            lesson.status === "CANCELLED" ||
-            !eligible ||
-            savedMark?.attendance?.voidedAt
-              ? null
-              : (savedMark?.attendance?.status ?? null);
-          const result = status ? savedMark?.attendance : null;
-          const absence = absenceByPair.get(`${lesson.id}:${member.id}`);
-          return {
-            lessonId: lesson.id,
-            eligible,
-            status,
-            ineligibleReason: eligible ? null : eligibility.ineligibleReason,
-            attendanceId: result?.id ?? null,
-            studentNote: result?.studentNote ?? null,
-            lateMinutes: result?.lateMinutes ?? null,
-            earlyLeaveMinutes: result?.earlyLeaveMinutes ?? null,
-            /** Quá hạn sửa thường: sửa phải xác nhận "sửa lịch sử". */
-            historical: result
-              ? now.getTime() - result.firstRecordedAt.getTime() > editWindowMs
-              : false,
-            absence:
-              eligible && absence
-                ? {
-                    status: absence.status,
-                    needsReconfirm: absence.needsReconfirm,
-                  }
-                : null,
-            pending:
-              eligible &&
-              lesson.status !== "CANCELLED" &&
-              lesson.startsAt <= now &&
-              !status,
-          };
-        });
-        const marks = cells.flatMap((c) => (c.status ? [c.status] : []));
-        const rate = attendanceRate(marks);
-        let streak = 0;
-        for (let i = marks.length - 1; i >= 0; i--) {
-          if (marks[i] !== "PRESENT" && marks[i] !== "LATE") break;
-          streak++;
-        }
-        return {
-          membershipId: member.id,
-          studentId: member.student.id,
-          studentCode: member.student.code,
-          studentName: member.student.user?.name ?? member.student.code,
-          cells,
-          rate,
-          streak,
-          recorded: marks.length,
-          pending: cells.filter((c) => c.pending).length,
-          warning: attendanceWarning(marks, settings),
-        };
-      });
-      const allMarks = rows.flatMap((r) =>
-        r.cells.flatMap((c) => (c.status ? [c.status] : [])),
-      );
-      const counts = {
-        present: allMarks.filter((s) => s === "PRESENT").length,
-        late: allMarks.filter((s) => s === "LATE").length,
-        excused: allMarks.filter((s) => s === "EXCUSED_ABSENCE").length,
-        unexcused: allMarks.filter((s) => s === "UNEXCUSED_ABSENCE").length,
-        pending: rows.reduce((sum, r) => sum + r.pending, 0),
-        paused: rows.reduce(
-          (sum, r) =>
-            sum +
-            r.cells.filter((c) => c.ineligibleReason === "PAUSED_AT_START")
-              .length,
-          0,
-        ),
-        cancelled: lessons.filter((l) => l.status === "CANCELLED").length,
-      };
+  return teacherTransaction(actor, { write: false }, async (scope) => {
+    const grid = await readAttendanceGrid(scope, classId);
+    const { tx } = scope;
+    const settings = await readM03Settings(tx, [
+      "attendance.warn_rate_percent",
+      "attendance.warn_min_recorded",
+      "attendance.warn_consecutive_unexcused",
+    ]);
+    const rows = grid.rows.map((student) => {
+      const cells = student.cells;
+      const marks = cells.flatMap((c) => (c.status ? [c.status] : []));
+      const rate = attendanceRate(marks);
+      let streak = 0;
+      for (let i = marks.length - 1; i >= 0; i--) {
+        if (marks[i] !== "PRESENT" && marks[i] !== "LATE") break;
+        streak++;
+      }
       return {
-        classroom,
-        now,
-        lessons: lessons.map((lesson) => {
-          const draft = draftByLesson.get(lesson.id);
-          return {
-            ...lesson,
-            state:
-              lesson.status === "CANCELLED"
-                ? ("cancelled" as const)
-                : lesson.startsAt > now
-                  ? ("upcoming" as const)
-                  : ("open" as const),
-            pendingAbsences: absences.filter(
-              (a) => a.lessonId === lesson.id && a.status === "PENDING",
-            ).length,
-            draft: draft
-              ? {
-                  payload: draft.payload,
-                  basedOnVersion: draft.basedOnVersion,
-                  version: draft.version,
-                }
-              : null,
-          };
-        }),
-        rows,
-        counts,
-        rate: attendanceRate(allMarks),
+        ...student,
+        rate,
+        streak,
+        recorded: marks.length,
+        pending: cells.filter((c) => c.pending).length,
+        warning: attendanceWarning(marks, settings),
       };
-    },
-  );
+    });
+    const allMarks = rows.flatMap((r) =>
+      r.cells.flatMap((c) => (c.status ? [c.status] : [])),
+    );
+    const counts = {
+      present: allMarks.filter((s) => s === "PRESENT").length,
+      late: allMarks.filter((s) => s === "LATE").length,
+      excused: allMarks.filter((s) => s === "EXCUSED_ABSENCE").length,
+      unexcused: allMarks.filter((s) => s === "UNEXCUSED_ABSENCE").length,
+      pending: rows.reduce((sum, r) => sum + r.pending, 0),
+      paused: rows.reduce(
+        (sum, r) =>
+          sum +
+          r.cells.filter((c) => c.ineligibleReason === "PAUSED_AT_START")
+            .length,
+        0,
+      ),
+      cancelled: grid.lessons.filter((l) => l.status === "CANCELLED").length,
+    };
+    return { ...grid, rows, counts, rate: attendanceRate(allMarks) };
+  });
 }
 
 export async function attendanceCsv(actor: M02Actor, classId: string) {

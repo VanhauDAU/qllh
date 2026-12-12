@@ -144,7 +144,7 @@ function TeachingContent({
   const [planUnsynced, setPlanUnsynced] = useState(false);
   const id = encodeURIComponent(lesson.id);
   const matrix = useApiQuery<GridMatrix>(
-    `/api/m03/classes/${encodeURIComponent(classroom.id)}/attendance/matrix`,
+    `/api/m03/classes/${encodeURIComponent(classroom.id)}/attendance/matrix?lessonId=${id}`,
     { networkMode: "always" },
   );
   const board = useApiQuery<FeedbackBoard>(`/api/m04/lessons/${id}/feedback`, {

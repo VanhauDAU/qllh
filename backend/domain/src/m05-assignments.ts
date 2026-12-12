@@ -19,6 +19,14 @@ const when = z.coerce.date();
 const nullableWhen = when.nullable();
 const unique = <T>(items: T[]) => new Set(items).size === items.length;
 
+/**
+ * Định danh bản nháp đề do máy chủ trả về cùng `version`. Số phiên bản của bản
+ * sửa đề bắt đầu lại từ đầu mỗi khi có bản sửa mới, nên phải gửi kèm giá trị này
+ * để lệnh của bản cũ không chạm bản mới (Audit 06, EXT-01). Thiếu thì máy chủ
+ * coi là lệch phiên bản.
+ */
+const draftToken = z.string().max(200).optional();
+
 /** ID phiên bản tài liệu có thể dài hơn cuid (kho M04). */
 const versionId = z.string().min(1).max(64);
 
@@ -81,19 +89,29 @@ export const assignmentCreateSchema = z.object({
 });
 
 export const assignmentDraftSchema = z
-  .object({ expectedVersion: version, ...contentFields, ...settingFields })
+  .object({
+    expectedVersion: version,
+    draftToken,
+    ...contentFields,
+    ...settingFields,
+  })
   .refine(gradeMatches, { path: ["maxScore"], message: "GRADE_SCALE_INVALID" });
 export type AssignmentDraftInput = z.output<typeof assignmentDraftSchema>;
 
 /** Sửa đề của bài đã công bố: chỉ phần đề. */
 export const assignmentRevisionDraftSchema = z
-  .object({ expectedVersion: version, ...contentFields })
+  .object({ expectedVersion: version, draftToken, ...contentFields })
   .refine(gradeMatches, { path: ["maxScore"], message: "GRADE_SCALE_INVALID" });
 export type AssignmentContentInput = z.output<
   typeof assignmentRevisionDraftSchema
 >;
 
 export const assignmentVersionSchema = z.object({ expectedVersion: version });
+
+export const assignmentDiscardSchema = z.object({
+  expectedVersion: version,
+  draftToken,
+});
 
 export const assignmentScheduleSchema = z.object({
   expectedVersion: version,
@@ -103,6 +121,7 @@ export const assignmentScheduleSchema = z.object({
 export const assignmentReviseSchema = z
   .object({
     expectedVersion: version,
+    draftToken,
     changeKind: z.enum(["MINOR", "MAJOR"]),
     changeNote: plainText(M05_LIMITS.changeNoteMax)
       .transform((value) => value.trim())

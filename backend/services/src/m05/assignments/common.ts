@@ -60,6 +60,29 @@ export function assertExpected(current: number, expected: number) {
     throw m05Error("ASSIGNMENT_DRAFT_STALE", { currentVersion: current });
 }
 
+/**
+ * Định danh bản nháp đang soạn. Bản sửa đề mang cả bản hiện hành làm gốc: bản
+ * hiện hành vừa đổi thì phần soạn trên bản cũ không được lưu đè.
+ */
+export const draftTokenOf = (row: {
+  status: string;
+  currentRevisionId: string | null;
+  draftRevisionId: string | null;
+}) =>
+  row.status === "DRAFT"
+    ? `draft:${row.draftRevisionId}`
+    : `${row.currentRevisionId}:${row.draftRevisionId ?? "-"}`;
+
+/** Gọi sau khi khóa bài. Bài nháp chỉ có một bản nháp nên được phép không gửi. */
+export function assertDraftToken(
+  row: Parameters<typeof draftTokenOf>[0],
+  token: string | undefined,
+) {
+  if (token === undefined && row.status === "DRAFT") return;
+  if (token !== draftTokenOf(row))
+    throw m05Error("ASSIGNMENT_DRAFT_STALE", { reason: "DRAFT_REPLACED" });
+}
+
 // ---------------------------------------------------------------------------
 // Giới hạn
 // ---------------------------------------------------------------------------

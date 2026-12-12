@@ -55,7 +55,7 @@ import {
   type Entry,
   type GridCell,
   type GridLesson,
-  type GridMatrix,
+  type GridReportMatrix,
 } from "./grid/grid-logic";
 import { useAttendanceEditing } from "./grid/use-attendance-editing";
 import { LessonAttendanceScreen } from "./lesson-attendance-screen";
@@ -95,7 +95,7 @@ export function ClassAttendanceTab({ classId, readOnly }: ClassTabProps) {
 function AttendanceTable({ classId, readOnly }: ClassTabProps) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const matrix = useApiQuery<GridMatrix>(
+  const matrix = useApiQuery<GridReportMatrix>(
     `/api/m03/classes/${classId}/attendance/matrix`,
   );
   const { refetch } = matrix;
@@ -149,7 +149,7 @@ function Grid({
   onReload,
 }: {
   classId: string;
-  data: GridMatrix;
+  data: GridReportMatrix;
   readOnly: boolean;
   editing: ReturnType<typeof useAttendanceEditing>;
   onReload: () => unknown;

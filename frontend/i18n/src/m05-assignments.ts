@@ -65,6 +65,9 @@ export const m05Assignments = {
     m05AssignmentsDiscarded: "Đã bỏ bản đang sửa.",
     m05AssignmentsDispute: "Đề nghị xem lại",
     m05AssignmentsDraftHeading: "Soạn bài tập {code}",
+    m05AssignmentsOutdated:
+      "Chưa tải được bản mới nhất. Phần bạn đang soạn vẫn còn ở đây.",
+    m05AssignmentsUnsavedLost: "Phần bạn vừa gõ chưa kịp lưu cũng sẽ mất.",
     m05AssignmentsDue: "Hạn nộp",
     m05AssignmentsDueAny: "Mọi hạn nộp",
     m05AssignmentsDueChanged: "Đã đổi hạn nộp.",
@@ -371,6 +374,10 @@ export const m05Assignments = {
     m05AssignmentsDiscarded: "Changes discarded.",
     m05AssignmentsDispute: "Review requested",
     m05AssignmentsDraftHeading: "Write assignment {code}",
+    m05AssignmentsOutdated:
+      "Could not load the latest version. Your draft is still here.",
+    m05AssignmentsUnsavedLost:
+      "Text you just typed has not been saved and will be lost too.",
     m05AssignmentsDue: "Due date",
     m05AssignmentsDueAny: "Any due date",
     m05AssignmentsDueChanged: "Due date changed.",
@@ -686,6 +693,8 @@ export const m05Assignments = {
     m05AssignmentsDiscarded: "已放弃修改。",
     m05AssignmentsDispute: "申请复核",
     m05AssignmentsDraftHeading: "编写作业 {code}",
+    m05AssignmentsOutdated: "暂时无法获取最新版本。你正在编辑的内容仍在这里。",
+    m05AssignmentsUnsavedLost: "刚输入、尚未保存的内容也会丢失。",
     m05AssignmentsDue: "截止时间",
     m05AssignmentsDueAny: "全部截止时间",
     m05AssignmentsDueChanged: "截止时间已更改。",

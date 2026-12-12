@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Ban, CalendarClock, SlidersHorizontal } from "lucide-react";
@@ -189,6 +189,7 @@ function GeneralSection({
   const locale = useLocale();
   const router = useRouter();
   const errorText = useErrorText();
+  const ids = useId();
   const initial = {
     kind: detail.kind,
     lessonId: detail.lesson?.id ?? "",
@@ -237,11 +238,11 @@ function GeneralSection({
           className="grid max-w-xl min-w-0 gap-4"
         >
           <div className="grid gap-1.5">
-            <label htmlFor="assignment-kind" className="text-sm font-medium">
+            <label htmlFor={`${ids}-kind`} className="text-sm font-medium">
               {t("m05AssignmentsKind")}
             </label>
             <NativeSelect
-              id="assignment-kind"
+              id={`${ids}-kind`}
               className="w-full"
               value={value.kind}
               onChange={(event) =>
@@ -259,11 +260,11 @@ function GeneralSection({
             </NativeSelect>
           </div>
           <div className="grid gap-1.5">
-            <label htmlFor="assignment-lesson" className="text-sm font-medium">
+            <label htmlFor={`${ids}-lesson`} className="text-sm font-medium">
               {t("m05AssignmentsLesson")}
             </label>
             <NativeSelect
-              id="assignment-lesson"
+              id={`${ids}-lesson`}
               className="w-full"
               value={value.lessonId}
               onChange={(event) =>

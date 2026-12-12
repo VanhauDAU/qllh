@@ -36,10 +36,6 @@ export type GridRow = {
   studentName: string;
   studentCode: string;
   cells: GridCell[];
-  rate: number | null;
-  streak: number;
-  warning: boolean;
-  pending: number;
 };
 
 export type GridMatrix = {
@@ -47,6 +43,16 @@ export type GridMatrix = {
   now: string;
   lessons: GridLesson[];
   rows: GridRow[];
+};
+
+export type GridReportMatrix = Omit<GridMatrix, "rows"> & {
+  rows: (GridRow & {
+    rate: number | null;
+    streak: number;
+    warning: boolean;
+    recorded: number;
+    pending: number;
+  })[];
   counts: {
     present: number;
     late: number;

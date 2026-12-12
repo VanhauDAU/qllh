@@ -1,4 +1,5 @@
 import type { SubmitBlockReason, SubmitDecision } from "@qllh/domain/client";
+import type { SaveStatus } from "@/lib/autosave/use-versioned-autosave";
 
 export type AssignmentGroup = "todo" | "submitted" | "returned";
 
@@ -23,6 +24,28 @@ export function deadlineLabel(dueAt: string | null, now: Date) {
 
 export function isCheckingFile(status: string) {
   return ["PENDING", "UPLOADED", "SCANNING"].includes(status);
+}
+
+/**
+ * Trạng thái bản nháp nói đúng thực tế (Audit 06, EXT-03): chỉ báo "Đã lưu" khi
+ * máy chủ đã nhận, không nhầm xung đột hay phần đang chờ với đã lưu.
+ */
+export function draftSaveText({
+  status,
+  reachable,
+  unprotected,
+}: {
+  status: SaveStatus | null;
+  reachable: boolean;
+  unprotected: boolean;
+}) {
+  if (unprotected) return "autosaveNotKept";
+  if (status === "conflict") return "autosaveConflictStatus";
+  if (!reachable) return "m05SubmissionsOffline";
+  if (status === "error") return "m05SubmissionsSaveError";
+  if (status === "saving") return "formSaving";
+  if (status === "pending") return "m04ProgramEditing";
+  return "m05SubmissionsSaved";
 }
 
 export function submitBlock({

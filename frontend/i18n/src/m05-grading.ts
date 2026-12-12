@@ -31,6 +31,15 @@ export const m05Grading = {
     m05GradingUntil: "Có thể đề nghị xem lại đến {time}",
     m05GradingHistory: "Lịch sử kết quả",
     m05GradingFinal: "Đánh giá tổng kết",
+    m05GradingLeftover:
+      "Kết quả đã được trả trong lúc bạn đang sửa. Phần bạn soạn dưới đây chưa được lưu.",
+    m05GradingLeftoverHint:
+      "Bấm “Sửa kết quả” rồi chọn giữ bản của bạn để dùng lại.",
+    m05GradingLeftoverDrop: "Bỏ phần này",
+    m05GradingFinalUnconfirmed:
+      "Đã lưu nháp, chưa xác nhận đã trả. Hãy kiểm tra lại.",
+    m05GradingFinalCheck: "Kiểm tra lại",
+    m05GradingFinalNotReturned: "Đã lưu nháp nhưng chưa trả được. {reason}",
     m05GradingSaveFinal: "Lưu nháp tổng kết",
     m05GradingReturnFinal: "Trả đánh giá tổng kết",
     m05GradingCsv: "Xuất CSV",
@@ -97,6 +106,15 @@ export const m05Grading = {
     m05GradingUntil: "Review available until {time}",
     m05GradingHistory: "Result history",
     m05GradingFinal: "Final evaluation",
+    m05GradingLeftover:
+      "This result was returned while you were editing. Your text below has not been saved.",
+    m05GradingLeftoverHint:
+      "Press “Revise result” and keep your version to use it again.",
+    m05GradingLeftoverDrop: "Discard this text",
+    m05GradingFinalUnconfirmed:
+      "Draft saved, but the return is not confirmed yet. Check again.",
+    m05GradingFinalCheck: "Check again",
+    m05GradingFinalNotReturned: "Draft saved, but not returned. {reason}",
     m05GradingSaveFinal: "Save evaluation draft",
     m05GradingReturnFinal: "Return final evaluation",
     m05GradingCsv: "Export CSV",
@@ -161,6 +179,12 @@ export const m05Grading = {
     m05GradingUntil: "可在 {time} 前申请复核",
     m05GradingHistory: "成绩记录",
     m05GradingFinal: "结课评价",
+    m05GradingLeftover: "在你修改时，成绩已在别处返还。以下内容尚未保存。",
+    m05GradingLeftoverHint: "点击“修改成绩”并选择保留你的版本即可继续使用。",
+    m05GradingLeftoverDrop: "放弃这部分内容",
+    m05GradingFinalUnconfirmed: "草稿已保存，但尚未确认已返还。请重新检查。",
+    m05GradingFinalCheck: "重新检查",
+    m05GradingFinalNotReturned: "草稿已保存，但未能返还。{reason}",
     m05GradingSaveFinal: "保存评价草稿",
     m05GradingReturnFinal: "返还结课评价",
     m05GradingCsv: "导出 CSV",

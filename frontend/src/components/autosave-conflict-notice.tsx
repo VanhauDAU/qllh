@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { GitCompareArrows, Loader2 } from "lucide-react";
+import { GitCompareArrows, Loader2, TriangleAlert } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
 
@@ -66,5 +66,19 @@ export function AutosaveConflictNotice({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Chưa lưu được và trình duyệt cũng không giữ được bản sao (`unprotected`). */
+export function AutosaveUnprotectedNotice() {
+  const t = useTranslations();
+  return (
+    <p
+      role="alert"
+      className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+    >
+      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {t("autosaveNotKept")}
+    </p>
   );
 }
