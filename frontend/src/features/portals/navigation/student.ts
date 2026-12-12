@@ -48,7 +48,7 @@ export const studentNavigation: PortalNavigation = {
           href: "/hocvien/tai-lieu",
         },
         { label: "navAssignments", icon: FilePen, href: "/hocvien/bai-tap" },
-        { label: "navResults", icon: Award },
+        { label: "navResults", icon: Award, href: "/hocvien/ket-qua" },
       ],
     },
     {

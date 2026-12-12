@@ -1,0 +1,723 @@
+"use client";
+import { useEffect, useState, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Paperclip,
+  Trash2,
+  LockKeyhole,
+  ArrowRight,
+  BookOpen,
+  Check,
+  MessageCircle,
+} from "lucide-react";
+import { validateGrade } from "@qllh/domain/client";
+import { Button } from "@qllh/ui/components/button";
+import { Input } from "@qllh/ui/components/input";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { DataPanel } from "@/features/portals/shared/data-panel";
+import { PageHeader } from "@/features/portals/shared/page-header";
+import { BackButton } from "@/features/portals/shared/back-navigation";
+import { FileUploader } from "@/features/m04/shared/file-uploader";
+import { AssignmentContentView } from "../assignments/content-view";
+import { FilePreview } from "@/features/m04/shared/file-preview";
+import { useUploads } from "@/features/m04/shared/upload-tray";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
+import { GRADING_PATH, gradingHref } from "../shared/links";
+import { SubmissionLink } from "../submissions/submission-content";
+import { AssignmentStatus } from "../submissions/assignment-labels";
+import { fieldStyle, Resource, GradeText, type Attempt } from "./resources";
+const attemptUrl = (id: string) => `/api/m05/attempts/${id}/grade`;
+export function AttemptScreen({ id }: { id: string }) {
+  const [pane, setPane] = useState("work"),
+    [reply, setReply] = useState("");
+  return (
+    <Resource<Attempt> key={id} url={attemptUrl(id)}>
+      {(attempt, refresh) => (
+        <Editor
+          key={attempt.id + ":" + (attempt.grades[0]?.number ?? 1)}
+          data={attempt}
+          refresh={refresh}
+          pane={pane}
+          setPane={setPane}
+          reply={reply}
+          setReply={setReply}
+        />
+      )}
+    </Resource>
+  );
+}
+function PreviewFiles({ files }: { files: Attempt["files"] }) {
+  const [open, setOpen] = useState<Attempt["files"][number]>();
+  return (
+    <>
+      {files.map((f) => (
+        <Button
+          className="h-auto min-h-11 max-w-full justify-start text-left whitespace-normal"
+          variant="outline"
+          key={f.id}
+          onClick={() => setOpen(f)}
+        >
+          <Paperclip />
+          <span className="wrap-anywhere">{f.originalName ?? f.extension}</span>
+        </Button>
+      ))}
+      {open && (
+        <FilePreview
+          open
+          onOpenChange={() => setOpen(undefined)}
+          name={open.originalName ?? open.extension}
+          group={open.formatGroup}
+          src={`/api/m04/files/${open.id}`}
+          downloadHref={`/api/m04/files/${open.id}?download=1`}
+        />
+      )}
+    </>
+  );
+}
+function gradeValue(d: Attempt) {
+  const g = d.grades[0];
+  return {
+    score: g?.score ?? "",
+    passed: g?.passed ?? null,
+    feedback: g?.feedback ?? "",
+  };
+}
+function Editor({
+  data,
+  refresh,
+  pane,
+  setPane,
+  reply,
+  setReply,
+}: {
+  data: Attempt;
+  refresh: () => Promise<unknown>;
+  pane: string;
+  setPane: (p: string) => void;
+  reply: string;
+  setReply: (p: string) => void;
+}) {
+  const t = useTranslations(),
+    router = useRouter(),
+    err = useErrorText(),
+    uploads = useUploads();
+  const [reason, setReason] = useState(""),
+    [failure, setFailure] = useState(""),
+    [busy, setBusy] = useState(false);
+  const last = data.grades[0],
+    draft = last?.state === "DRAFT" ? last : null;
+  const idRef = useRef(draft?.id ?? null);
+  const [created, setCreated] = useState<string | null>(null);
+  const editable =
+    data.canWrite && (!last ? data.current : last.state === "DRAFT");
+  const [selected, setSelected] = useState<string>();
+  const reviews = data.grades.flatMap((g) => g.disputes);
+  const review = reviews.find((d) => d.id === selected) ?? reviews[0];
+  const url = attemptUrl(data.id);
+  const latest = async () => {
+    const r = await apiRequest<Attempt>(url);
+    return r.ok ? r.data : null;
+  };
+  const config = { mode: data.mode, maxScore: data.maxScore };
+  const autosave = useVersionedAutosave({
+    initial: gradeValue(data),
+    version: last?.version ?? 0,
+    staleCode: "GRADE_DRAFT_STALE",
+    backupKey: `m05-grade:${data.id}:${last?.number ?? 1}`,
+    remote: { value: gradeValue(data), version: last?.version ?? 0 },
+    fetchLatest: async () => {
+      const d = await latest();
+      if (!d || d.grades[0]?.state !== "DRAFT") {
+        await refresh();
+        return null;
+      }
+      idRef.current = d.grades[0].id;
+      return { value: gradeValue(d), version: d.grades[0].version };
+    },
+    save: async (v, version) => {
+      const score = v.score.trim() === "" ? null : Number(v.score);
+      const problem = validateGrade(
+        config,
+        { ...v, score },
+        { complete: false },
+      );
+      if (problem) return { ok: false, code: problem.code };
+      const r = await apiRequest<{ id: string; version: number }>(
+        url + "/draft",
+        {
+          method: "PUT",
+          body: {
+            ...v,
+            score,
+            gradeId: idRef.current ?? draft?.id ?? null,
+            expectedVersion: version,
+          },
+        },
+      );
+      if (r.ok) {
+        idRef.current = r.data.id;
+        setCreated(r.data.id);
+      }
+      return r;
+    },
+  });
+  const note = useVersionedAutosave({
+    initial: data.note?.body ?? "",
+    version: data.note?.version ?? 0,
+    staleCode: "GRADE_DRAFT_STALE",
+    backupKey: `m05-private:${data.id}`,
+    remote: { value: data.note?.body ?? "", version: data.note?.version ?? 0 },
+    fetchLatest: async () => {
+      const d = await latest();
+      return d
+        ? { value: d.note?.body ?? "", version: d.note?.version ?? 0 }
+        : null;
+    },
+    save: (body, expectedVersion) =>
+      apiRequest(`/api/m05/attempts/${data.id}/private-note`, {
+        method: "PUT",
+        body: { body, expectedVersion },
+      }),
+  });
+  const key = useIdempotencyKey();
+  const params = useSearchParams();
+  const scope = params.size ? "?" + params.toString() : "";
+  const queueHref = GRADING_PATH + scope;
+  const navigateTo = (id: string) => gradingHref(id) + scope;
+  const filter = params.get("loc");
+  const remaining = data.remaining.filter(
+    (r) =>
+      r.id !== data.id &&
+      (!(
+        filter === "ungraded" ||
+        filter === "drafts" ||
+        filter === "disputes"
+      ) ||
+        r[filter]),
+  );
+  const pos = data.order.indexOf(data.id);
+  const prev = pos > 0 ? data.order[pos - 1] : undefined,
+    next = data.order[pos + 1];
+  async function go(to: string | undefined, queue = false) {
+    if (!to && !queue) return;
+    if ((await autosave.flush()) && (await note.flush()))
+      router.push(to ? navigateTo(to) : queueHref);
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      const el = e.target;
+      if (
+        el instanceof Element &&
+        el.closest("input,textarea,select,[contenteditable=true],[role=dialog]")
+      )
+        return;
+      if (e.altKey || e.metaKey || e.ctrlKey || e.repeat || busy) return;
+      const to =
+        e.key.toLowerCase() === "j"
+          ? next
+          : e.key.toLowerCase() === "k"
+            ? prev
+            : null;
+      if (to) {
+        e.preventDefault();
+        void go(to);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  const { value, update } = autosave;
+  const score = value.score.trim() === "" ? null : Number(value.score);
+  const problem = validateGrade(
+    config,
+    { ...value, score },
+    { complete: true },
+  );
+  const needsReason = (last?.number ?? 1) > 1;
+  const block = problem
+    ? problem.code === "SCORE_OUT_OF_RANGE"
+      ? t("m05GradingLimit", { max: data.maxScore ?? "" })
+      : t("m05GradingComplete")
+    : needsReason && !reason.trim()
+      ? t("m05GradingReason")
+      : needsReason && review && !reply.trim()
+        ? t("m05GradingReply")
+        : uploads.busy
+          ? t("m04UploadStatusChecking")
+          : "";
+  async function publish() {
+    if (busy || block) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      if (!(await autosave.flush()) || !(await note.flush())) return;
+      const gradeId = idRef.current ?? draft?.id;
+      if (!gradeId) return;
+      const correct = needsReason && review;
+      const res = await apiRequest(
+        correct
+          ? `/api/m05/disputes/${review.id}/correct`
+          : `/api/m05/grades/${gradeId}/return`,
+        {
+          idempotencyKey: key.keyFor({
+            gradeId,
+            version: autosave.version(),
+            reason,
+            reply,
+          }),
+          body: {
+            gradeId,
+            expectedVersion: autosave.version(),
+            changeReason: reason,
+            response: reply,
+          },
+        },
+      );
+      if (res.ok) {
+        const nextItem =
+          remaining.find((r) => data.order.indexOf(r.id) > pos) ?? remaining[0];
+        router.push(nextItem ? navigateTo(nextItem.id) : queueHref);
+      } else setFailure(err(res.code));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function correct() {
+    if (!last) return;
+    const r = await apiRequest(`/api/m05/grades/${last.id}/correct`, {
+      body: {},
+    });
+    if (r.ok) await refresh();
+    else setFailure(err(r.code));
+  }
+  const gradeId = created ?? draft?.id;
+  return (
+    <div
+      className={cn(
+        "min-w-0 pb-3",
+        editable && pane === "grade" && "max-md:pb-28",
+      )}
+    >
+      <BackButton fallbackHref={queueHref} fallbackLabel={t("navGrading")} />
+      <PageHeader
+        className="max-md:mb-3 max-md:flex-row max-md:items-center max-md:[&_h1]:text-xl"
+        title={<span className="wrap-anywhere">{data.student.name}</span>}
+        description={data.className + " · " + data.title}
+        actions={
+          <div className="flex items-center gap-2">
+            <Button
+              className="size-11"
+              variant="outline"
+              aria-label={t("m05GradingPrev")}
+              disabled={!prev || busy}
+              onClick={() => void go(prev)}
+            >
+              <ChevronLeft />
+            </Button>
+            <span className="min-w-12 text-center text-sm tabular-nums">
+              {Math.max(pos + 1, 1)} / {data.order.length}
+            </span>
+            <Button
+              className="size-11"
+              variant="outline"
+              aria-label={t("m05GradingForward")}
+              disabled={!next || busy}
+              onClick={() => void go(next)}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+        }
+      />
+      <div className="mb-3 grid grid-cols-2 rounded-xl bg-muted p-1 md:hidden">
+        {["work", "grade"].map((p) => (
+          <Button
+            key={p}
+            variant={p === pane ? "outline" : "ghost"}
+            className="min-h-11"
+            aria-pressed={p === pane}
+            onClick={() => setPane(p)}
+          >
+            {t(p === "work" ? "m05GradingWork" : "m05GradingPanel")}
+          </Button>
+        ))}
+      </div>
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className={cn("min-w-0", pane === "grade" && "hidden md:block")}>
+          <DataPanel
+            title={t("m05GradingWork")}
+            actions={data.late && <AssignmentStatus label="SUBMITTED_LATE" />}
+          >
+            <div className="grid gap-4 p-4 sm:p-5">
+              <details className="rounded-lg bg-muted/50 px-3">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium wrap-anywhere">
+                  <BookOpen className="mr-2 inline size-4" />
+                  {data.title}
+                </summary>
+                <AssignmentContentView
+                  body={data.prompt}
+                  files={data.promptFiles}
+                  links={data.promptLinks}
+                />
+              </details>
+              <p className="text-base leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                {data.text}
+              </p>
+              {data.links.map((l, i) => (
+                <SubmissionLink key={i} link={l} />
+              ))}
+              <PreviewFiles files={data.files} />
+              {data.attempts.length > 1 && (
+                <select
+                  aria-label={t("m05SubmissionsHistory")}
+                  className="min-h-11 rounded-lg border px-2"
+                  value={data.id}
+                  onChange={(e) => void go(e.target.value)}
+                >
+                  {data.attempts.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {t("m05SubmissionsAttempt", { number: a.number })}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </DataPanel>
+        </div>
+        <div
+          className={cn(
+            "min-w-0 space-y-3 md:sticky md:top-16",
+            pane === "work" && "hidden md:block",
+          )}
+        >
+          {review && (
+            <DataPanel
+              title={
+                <span className="flex items-center gap-2">
+                  <MessageCircle className="size-4 text-primary" />
+                  {t("m05GradingReview")}
+                </span>
+              }
+            >
+              <div className="grid gap-3 p-4">
+                {reviews.length > 1 && (
+                  <select
+                    value={review.id}
+                    onChange={(e) => setSelected(e.target.value)}
+                  >
+                    {reviews.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.body}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {review.body}
+                </p>
+                <label className={fieldStyle}>
+                  {t("m05GradingReply")}
+                  <Textarea
+                    value={reply}
+                    maxLength={2000}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+                </label>
+                {data.canWrite && (
+                  <Button
+                    variant="outline"
+                    disabled={!reply.trim()}
+                    onClick={async () => {
+                      const r = await apiRequest(
+                        `/api/m05/disputes/${review.id}/keep`,
+                        { body: { response: reply } },
+                      );
+                      if (r.ok) await refresh();
+                      else setFailure(err(r.code));
+                    }}
+                  >
+                    {t("m05GradingKeep")}
+                  </Button>
+                )}
+              </div>
+            </DataPanel>
+          )}
+          <DataPanel
+            className="max-md:[&>div:first-child:has(h2)]:hidden"
+            title={t("m05GradingPanel")}
+          >
+            <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
+              {!editable && last ? (
+                <div>
+                  <p className="text-3xl font-semibold text-primary">
+                    <GradeText
+                      grade={{
+                        ...config,
+                        score: last.score,
+                        passed: last.passed,
+                      }}
+                    />
+                  </p>
+                  <p className="whitespace-pre-wrap wrap-anywhere">
+                    {last.feedback}
+                  </p>
+                  <PreviewFiles files={last.files} />
+                  {data.canWrite && last.state === "RETURNED" && (
+                    <Button
+                      variant="outline"
+                      className="mt-3 min-h-11"
+                      onClick={() => void correct()}
+                    >
+                      {t("m05GradingCorrect")}
+                    </Button>
+                  )}
+                </div>
+              ) : editable ? (
+                <>
+                  <fieldset
+                    disabled={busy}
+                    className="grid min-w-0 grid-cols-1 gap-4"
+                  >
+                    {data.mode === "NUMERIC" && (
+                      <label className={cn(fieldStyle, "grid-cols-1")}>
+                        {t("m05GradingScore")}
+                        <span className="flex min-w-0 items-baseline gap-2">
+                          <Input
+                            type="number"
+                            inputMode="decimal"
+                            step="0.01"
+                            min="0"
+                            max={data.maxScore ?? undefined}
+                            className="h-14 w-0 min-w-0 max-w-32 flex-1 text-center text-3xl! font-semibold tabular-nums"
+                            value={value.score}
+                            aria-invalid={
+                              problem?.code === "SCORE_OUT_OF_RANGE"
+                            }
+                            onChange={(e) =>
+                              update({ ...value, score: e.target.value })
+                            }
+                          />
+                          <span className="shrink-0 text-xl text-muted-foreground">
+                            /{data.maxScore}
+                          </span>
+                        </span>
+                        {problem?.code === "SCORE_OUT_OF_RANGE" && (
+                          <span
+                            role="alert"
+                            className="text-sm text-destructive"
+                          >
+                            {t("m05GradingLimit", { max: data.maxScore ?? "" })}
+                          </span>
+                        )}
+                      </label>
+                    )}
+                    {data.mode === "PASS_FAIL" && (
+                      <div className="grid grid-cols-2 gap-2">
+                        {[true, false].map((v) => (
+                          <Button
+                            key={String(v)}
+                            variant="outline"
+                            aria-pressed={value.passed === v}
+                            className={cn(
+                              "min-h-11",
+                              value.passed === v &&
+                                "border-primary bg-primary/10",
+                            )}
+                            onClick={() => update({ ...value, passed: v })}
+                          >
+                            {value.passed === v && <Check />}
+                            {t(v ? "m05GradingPASSED" : "m05GradingFAILED")}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                    <label className={fieldStyle}>
+                      {t("m05GradingFeedback")}
+                      <Textarea
+                        rows={4}
+                        maxLength={data.limits["grading.feedback_max_chars"]}
+                        value={value.feedback}
+                        onChange={(e) =>
+                          update({ ...value, feedback: e.target.value })
+                        }
+                      />
+                    </label>
+                    {needsReason && (
+                      <label className={fieldStyle}>
+                        {t("m05GradingReason")}
+                        <Input
+                          value={reason}
+                          maxLength={1000}
+                          onChange={(e) => setReason(e.target.value)}
+                        />
+                      </label>
+                    )}
+                    {draft?.files.map((file) => (
+                      <div
+                        className="flex min-w-0 items-center gap-2"
+                        key={file.id}
+                      >
+                        <div className="min-w-0 flex-1">
+                          {file.status === "READY" ? (
+                            <PreviewFiles files={[file]} />
+                          ) : (
+                            <span className="text-sm wrap-anywhere">
+                              {file.originalName} ·{" "}
+                              {t(
+                                file.status === "REJECTED"
+                                  ? "m05SubmissionsFileMissing"
+                                  : "m04UploadStatusChecking",
+                              )}
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          className="min-h-11"
+                          aria-label={t("m05SubmissionsRemoveFile", {
+                            name: file.originalName ?? file.extension,
+                          })}
+                          onClick={async () => {
+                            if (!(await autosave.flush())) return;
+                            const r = await apiRequest(
+                              `/api/m05/grades/${draft.id}/files/${file.id}`,
+                              {
+                                method: "DELETE",
+                                body: { expectedVersion: autosave.version() },
+                              },
+                            );
+                            if (r.ok) await refresh();
+                            else setFailure(err(r.code));
+                          }}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    ))}
+                    {gradeId ? (
+                      <FileUploader
+                        variant="compact"
+                        className="[&_button]:border [&_button]:bg-background [&_button]:text-foreground"
+                        disabled={Boolean(
+                          draft &&
+                          draft.files.length >=
+                            data.limits["grading.attachment_max_files"],
+                        )}
+                        disabledReason={t("err_SUBMISSION_LIMIT")}
+                        purpose="GRADE_FILE"
+                        context={{ gradeRevisionId: gradeId }}
+                        onReady={() => void refresh()}
+                        label={t("m05GradingFile")}
+                      />
+                    ) : (
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={async () => {
+                          if (!(await autosave.flush()) || idRef.current)
+                            return;
+                          const r = await apiRequest<{ id: string }>(
+                            url + "/draft",
+                            {
+                              method: "PUT",
+                              body: {
+                                gradeId: null,
+                                expectedVersion: 0,
+                                score,
+                                passed: value.passed,
+                                feedback: value.feedback,
+                              },
+                            },
+                          );
+                          if (r.ok) {
+                            idRef.current = r.data.id;
+                            setCreated(r.data.id);
+                            await refresh();
+                          } else setFailure(err(r.code));
+                        }}
+                      >
+                        <Paperclip />
+                        {t("m05GradingFile")}
+                      </Button>
+                    )}
+                  </fieldset>
+                </>
+              ) : (
+                <p>{t("m05GradingReadOnly")}</p>
+              )}
+              <details className="rounded-lg border border-dashed bg-muted/60 px-3">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                  <LockKeyhole className="mr-2 inline size-4" />
+                  {t("m05GradingNote")}
+                </summary>
+                <p className="mb-2 text-xs text-muted-foreground">
+                  {t("m05GradingPrivacy")}
+                </p>
+                <Textarea
+                  className="mb-3 bg-background"
+                  aria-label={t("m05GradingNote")}
+                  readOnly={!data.canWrite}
+                  maxLength={5000}
+                  value={note.value}
+                  onChange={(e) => note.update(e.target.value)}
+                  onBlur={note.onBlur}
+                />
+              </details>
+              {autosave.conflict && (
+                <AutosaveConflictNotice onResolve={autosave.resolve} />
+              )}{" "}
+              {note.conflict && (
+                <AutosaveConflictNotice onResolve={note.resolve} />
+              )}
+              {failure && (
+                <p role="alert" className="text-sm text-destructive">
+                  {failure}
+                </p>
+              )}
+            </div>
+          </DataPanel>
+          {editable && (
+            <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 grid gap-1.5 border-t bg-background/95 px-4 py-2 shadow-sm backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:p-3 max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(8rem+env(safe-area-inset-bottom))]">
+              <p role="status" className="text-xs text-muted-foreground">
+                {t(
+                  autosave.saving || note.saving
+                    ? "m05GradingSaving"
+                    : autosave.status === "error" || note.status === "error"
+                      ? "m05GradingUnsaved"
+                      : "m05GradingSaved",
+                )}
+                {block && " · " + block}
+              </p>
+              <div className="grid gap-1 md:grid-cols-1">
+                <Button
+                  className="h-auto min-h-11 whitespace-normal"
+                  disabled={
+                    Boolean(block) || busy || autosave.conflict || note.conflict
+                  }
+                  onClick={() => void publish()}
+                >
+                  {t("m05GradingNext")}
+                  <ArrowRight />
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  disabled={busy}
+                  onClick={() => void go(next, true)}
+                >
+                  {t("m05GradingLater")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

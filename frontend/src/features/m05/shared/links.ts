@@ -44,4 +44,4 @@ export const memberFileHref = (
   `/api/m05/me/files/${id(assetId)}?membershipId=${id(membershipId)}${download ? "&download=1" : ""}`;
 
 /** Màn chấm bài và Bảng điểm do `feat/m05-grading` mở; bật khi nhánh đó xong. */
-export const GRADING_ENABLED = false as boolean;
+export const GRADING_ENABLED = true as boolean;
