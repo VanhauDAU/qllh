@@ -371,7 +371,7 @@ function Editor({
         </div>
       </header>
 
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {writable ? null : (
           <p className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
             <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -428,9 +428,14 @@ function Editor({
         <fieldset
           disabled={!writable}
           onBlur={autosave.onBlur}
-          className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]"
+          className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]"
         >
-          <div className={cn(card, "grid content-start gap-6 p-4 sm:p-5")}>
+          <div
+            className={cn(
+              card,
+              "grid grid-cols-1 content-start gap-6 p-4 sm:p-5",
+            )}
+          >
             <div className="grid gap-1.5">
               <label htmlFor={`${ids}-title`} className="text-sm font-medium">
                 {t("m05AssignmentsTitle")}

@@ -3,6 +3,45 @@
 Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" của Codex (xem
 [phân công](m05-phan-cong.md) mục 7). Mới nhất ở trên.
 
+## 12/12/2026 — Đề bài (`feat/m05-assignments`, M05-02)
+
+**Đã xong:**
+
+- **Service** `services/src/m05/assignments/**`: soạn (tự lưu, chống ghi đè), công bố, hẹn
+  giờ, đổi hạn, sửa đề (nhỏ/đổi yêu cầu), giao thêm/bỏ giao, đóng, mở lại, thu hồi, nhân
+  bản, xóa nháp, gắn/gỡ buổi.
+- **Giao diện giáo viên:** trang Bài tập, trình soạn, trang chi tiết bốn tab, tab Bài tập của
+  lớp, mục Bài tập trong Chương trình, nút "Bài tập của buổi" ở hộp chi tiết buổi (Lịch dạy).
+- **Học viên:** thấy bài của buổi trong tab Chương trình (chưa bấm mở được, xem cờ bên dưới).
+- **Kho tài liệu:** tệp đang nằm trong bài tập được tính là "đang dùng" và cảnh báo khi xóa.
+- **Worker:** hàng đợi `m05-assignment-publish` công bố bài đã hẹn. Làm luôn ở nhánh này
+  thay vì `feat/m05-worker`, vì nút Hẹn giờ không có worker thì vô nghĩa.
+
+**Codex cần biết:**
+
+- **Thứ tự khóa:** Workspace (`lockWorkspaceShared`, KEY SHARE) → Lớp/Membership → Bài →
+  Đối tượng → Bài nộp. Mọi lệnh ghi phải theo đúng thứ tự này. Thiếu bước Workspace thì
+  công bố bài và học viên quay lại lớp khóa chéo nhau; migration `202612240001_m05_lock_order`
+  sửa phía SQL, test "không khóa chéo" giữ lại trong `m05-assignments.test.ts`.
+- **Hai cờ** ở `frontend/src/features/m05/shared/links.ts`, bật khi trang tương ứng có thật
+  (được phép sửa đúng hai dòng này):
+  - `MEMBER_ASSIGNMENTS_ENABLED` — `feat/m05-submissions` bật, bài ở Chương trình thành link.
+  - `GRADING_ENABLED` — `feat/m05-grading` bật, hiện link màn chấm và Bảng điểm.
+- **Gia hạn, Yêu cầu nộp lại:** nối vào menu từng dòng ở
+  `features/m05/assignments/detail/targets-tab.tsx`.
+
+**Chưa có, thuộc nhánh sau:**
+
+- Gửi thông báo tới học viên: `feat/m05-worker`. Trước khi có, bật "Thông báo cho học viên
+  khi giao bài" chỉ lưu lựa chọn và ghi sự kiện.
+- "Hẹn đăng thất bại" chưa hiện ở Việc cần làm: `feat/m05-worker`.
+
+**Đã kiểm:** unit, tích hợp, E2E `m05-assignments.spec.ts` (375/768/1280, Việt-sáng,
+Trung-tối, axe, tràn ngang). Tải tệp từ máy và hẹn giờ đã thử với worker, RustFS thật ở
+local; hai bước này không nằm trong E2E tự động vì E2E không chạy worker.
+
+**Chưa kiểm:** điện thoại thật, Safari, R2.
+
 ## 12/12/2026 — Nền (`feat/m05-foundation`, M05-00, M05-01)
 
 **Đã xong:**

@@ -32,7 +32,7 @@ export function ContentTab({ detail }: { detail: AssignmentDetailView }) {
   >(null);
   const editable = detail.writable && detail.stage === "OPEN";
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <DataPanel
         title={t("m05AssignmentsCurrentContent")}
         actions={

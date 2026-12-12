@@ -1,3 +1,5 @@
+import { programHref } from "@/features/m04/program/links";
+
 /**
  * Đường dẫn M05 — nguồn duy nhất cho hai nhánh chức năng. Giữ khớp `href` của
  * thông báo ở backend `services/src/m02/admissions/notifications.ts`.
@@ -23,6 +25,11 @@ export const gradingHref = (attemptId: string) =>
 
 export const classAssignmentsHref = (classId: string) =>
   `/giaovien/lop-hoc/${id(classId)}?tab=bai-tap`;
+
+/** Mục Bài tập của một buổi, nằm trong tab Chương trình của lớp. */
+export const LESSON_ASSIGNMENTS_ANCHOR = "bai-tap-buoi";
+export const lessonAssignmentsHref = (classId: string, lessonId: string) =>
+  `${programHref(classId, lessonId)}#${LESSON_ASSIGNMENTS_ANCHOR}`;
 
 export const gradebookHref = (classId: string) =>
   `${classAssignmentsHref(classId)}&xem=bang-diem`;

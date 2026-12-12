@@ -91,7 +91,7 @@ export function AssignmentsBrowser({
 
   return (
     <DataPanel>
-      <div className="grid gap-3 border-b p-3 sm:p-4">
+      <div className="grid grid-cols-1 gap-3 border-b p-3 sm:p-4">
         <TabScroller label={t("m05AssignmentsStageFilter")}>
           <ul className="flex min-w-max gap-1.5">
             {chips.map((chip) => {
@@ -110,14 +110,16 @@ export function AssignmentsBrowser({
                     )}
                   >
                     {chip.label}
-                    <span
-                      className={cn(
-                        "text-xs tabular-nums",
-                        active ? "opacity-90" : "text-muted-foreground",
-                      )}
-                    >
-                      {chip.count}
-                    </span>
+                    {data ? (
+                      <span
+                        className={cn(
+                          "text-xs tabular-nums",
+                          active ? "opacity-90" : "text-muted-foreground",
+                        )}
+                      >
+                        {chip.count}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               );

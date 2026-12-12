@@ -103,7 +103,7 @@ export function OverviewTab({ detail }: { detail: AssignmentDetailView }) {
     ],
   ];
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tiles.map((tile) => (
           <li key={tile.filter}>
@@ -146,7 +146,7 @@ export function OverviewTab({ detail }: { detail: AssignmentDetailView }) {
           </ul>
         </DataPanel>
       ) : null}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <DataPanel title={t("m05AssignmentsInfo")}>
           <dl className="grid gap-x-4 gap-y-3 p-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
             {facts.map(([label, value]) => (

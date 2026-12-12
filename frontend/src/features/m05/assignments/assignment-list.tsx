@@ -73,7 +73,7 @@ export function AssignmentList({
           <li key={row.id}>
             <Link
               href={rowHref(row)}
-              className="grid gap-x-4 gap-y-2 p-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-4 md:grid-cols-[minmax(0,1fr)_13rem_11rem] md:items-center"
+              className="grid gap-x-4 gap-y-2 p-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:px-4 lg:grid-cols-[minmax(0,1fr)_13rem_11rem] lg:items-center"
             >
               <div className="flex min-w-0 items-start gap-3">
                 <span
@@ -127,11 +127,12 @@ export function AssignmentList({
                   </p>
                 </div>
               </div>
-              <p className="flex items-start gap-1.5 text-xs text-muted-foreground max-md:pl-13">
+              <p className="flex items-start gap-1.5 text-xs text-muted-foreground max-lg:pl-13">
                 <CalendarClock
                   aria-hidden
                   className="mt-0.5 size-3.5 shrink-0"
                 />
+                <span className="sr-only">{t("m05AssignmentsDue")}</span>
                 <span>
                   {row.stage === "SCHEDULED" && row.scheduledPublishAt
                     ? t("m05AssignmentsScheduledAt", {
@@ -160,10 +161,10 @@ export function AssignmentList({
               {issued ? (
                 <SubmissionProgress
                   counts={row.counts}
-                  className="max-md:pl-13"
+                  className="max-lg:pl-13"
                 />
               ) : (
-                <span className="hidden md:block" />
+                <span className="hidden lg:block" />
               )}
             </Link>
           </li>

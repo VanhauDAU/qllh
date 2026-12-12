@@ -31,7 +31,7 @@ export function AssignmentContentView({
   const preview = useVersionPreview();
   const empty = !body.trim() && !files.length && !links.length;
   return (
-    <div className={cn("grid min-w-0 gap-5", className)}>
+    <div className={cn("grid min-w-0 grid-cols-1 gap-5", className)}>
       {empty ? (
         <p className="text-sm text-muted-foreground">
           {t("m05AssignmentsNoContent")}

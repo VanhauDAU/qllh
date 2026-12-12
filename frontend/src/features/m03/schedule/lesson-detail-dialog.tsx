@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  BookOpenCheck,
   CalendarDays,
   ClipboardCheck,
   Clock,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { feedbackHref } from "@/features/m04/feedback/links";
 import { programHref } from "@/features/m04/program/links";
+import { lessonAssignmentsHref } from "@/features/m05/shared/links";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -290,6 +292,13 @@ export function LessonDetailDialog({
                   >
                     <NotebookPen aria-hidden />
                     {t("m04ProgramWritePlan")}
+                  </Link>
+                  <Link
+                    href={lessonAssignmentsHref(lesson.classId, lesson.id)}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <BookOpenCheck aria-hidden />
+                    {t("m05AssignmentsOfLesson")}
                   </Link>
                 </div>
                 {attendanceLesson && !attendanceOpen ? (

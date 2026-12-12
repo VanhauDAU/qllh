@@ -35,7 +35,10 @@ function Panel({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn(card, "grid gap-3 p-4")}>
+    <section
+      aria-labelledby={id}
+      className={cn(card, "grid grid-cols-1 gap-3 p-4")}
+    >
       <h2 id={id} className="text-base font-semibold">
         {title}
       </h2>
@@ -213,7 +216,7 @@ export function SettingsPanel({
   const ids = useId();
   if (editor.revising)
     return (
-      <div className="grid min-w-0 content-start gap-4">
+      <div className="grid min-w-0 grid-cols-1 content-start gap-4">
         <GradingPanel editor={editor} value={value} onChange={onChange} />
         <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
           {t("m05AssignmentsRevisingSettings")}{" "}
@@ -228,7 +231,7 @@ export function SettingsPanel({
     );
   const active = editor.members.filter((member) => member.status === "ACTIVE");
   return (
-    <div className="grid min-w-0 content-start gap-4">
+    <div className="grid min-w-0 grid-cols-1 content-start gap-4">
       <Panel title={t("m05AssignmentsAudience")}>
         <ChoiceGroup
           label={t("m05AssignmentsAudience")}

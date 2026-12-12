@@ -1,0 +1,524 @@
+import { randomUUID } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { activateStudent } from "@qllh/backend/m02";
+import { hashToken, issueClassInvitations, m02TokenLink } from "@qllh/services";
+import {
+  activeTeacher,
+  cleanupFixtures,
+  fixtureIds,
+  owner,
+  resetLoopbackSignInLimit,
+} from "../support/m01-fixtures";
+import {
+  m03Class,
+  m03Lesson,
+  m03Membership,
+  m03Student,
+} from "../support/m03-fixtures";
+import { cleanupM04, m04Document, m04Root } from "../support/m04-fixtures";
+import {
+  cleanupM05,
+  m05Assignment,
+  m05Attempt,
+  m05Grade,
+  m05Revision,
+} from "../support/m05-fixtures";
+
+/*
+ * E2E M05-02: giáo viên tạo, soạn (tự lưu), công bố, đổi hạn, sửa đề, đóng, thu
+ * hồi; bài tập của buổi trong tab Chương trình (giáo viên và học viên). Kiểm
+ * a11y, tràn ngang ở 375/768/1280 px, Việt/Trung, Sáng/Tối; ảnh ở
+ * tests/e2e/screenshots/m05-assignments.
+ */
+const suffix = randomUUID().slice(0, 8);
+const ids = fixtureIds(suffix);
+const teacherPassword = `Baitap-${suffix}-A!`;
+const studentPassword = `Hocvien-${suffix}-B!`;
+const studentEmail = ids.email("assignment-student");
+const root = "tests/e2e/screenshots/m05-assignments";
+const DAY = 24 * 3_600_000;
+const STUDENTS = ["an", "binh", "chi", "dung", "giang", "ha", "khanh", "linh"];
+let teacher: { userId: string; workspaceId: string };
+let classId = "";
+let className = "";
+let lessonId = "";
+let lessonCode = "";
+let studentMembershipId = "";
+let documentName = "";
+let documentVersionId = "";
+/** Bài đang mở có đủ tình huống: nộp, nộp muộn, đã trả, chưa nộp. */
+let busyId = "";
+
+async function signIn(page: Page, portal: string, email: string, pw: string) {
+  await resetLoopbackSignInLimit();
+  await page.goto(portal);
+  await page.getByRole("textbox", { name: "Email" }).fill(email);
+  await page.locator('input[name="password"]').fill(pw);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Đăng nhập", exact: true }),
+  ).toHaveCount(0, { timeout: 30_000 });
+}
+
+async function audit(page: Page) {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
+  const report = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+    .analyze();
+  expect(
+    report.violations
+      .filter((v) => v.impact === "serious" || v.impact === "critical")
+      .map((v) => ({
+        id: v.id,
+        targets: v.nodes.map((n) => [n.target, n.failureSummary]),
+      })),
+  ).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
+}
+
+test.beforeAll(async () => {
+  teacher = await activeTeacher(suffix, "assignment-ui", teacherPassword);
+  const base = { workspaceId: teacher.workspaceId, teacherId: teacher.userId };
+  const klass = await m03Class(owner, { ...base, tag: suffix });
+  classId = klass.id;
+  className = klass.name;
+  const lesson = await m03Lesson(owner, {
+    ...base,
+    classId,
+    startsAt: new Date(Date.now() + 2 * DAY),
+  });
+  lessonId = lesson.id;
+  lessonCode = lesson.code;
+  await m04Root(owner, teacher.workspaceId, teacher.userId);
+  documentName = `Phiếu từ vựng ${suffix}`;
+  const document = await m04Document(owner, { ...base, name: documentName });
+
+  documentVersionId = document.version.id;
+
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  await issueClassInvitations(actor, classId, {
+    recipients: [{ email: studentEmail, name: "Minh Anh" }],
+  });
+  const invitation = await owner.invitation.findFirstOrThrow({
+    where: { workspaceId: teacher.workspaceId, emailNormalized: studentEmail },
+  });
+  const token = new URL(
+    m02TokenLink(
+      "m02.invitation.issued",
+      invitation.id,
+      invitation.tokenVersion,
+    )!,
+  ).searchParams.get("token")!;
+  await owner.invitation.update({
+    where: { id: invitation.id },
+    data: {
+      tokenHash: hashToken(token),
+      lastSentAt: new Date(),
+      deliveryStatus: "SENT",
+    },
+  });
+  await activateStudent(
+    {
+      token,
+      name: "Minh Anh",
+      phoneE164: `+847${Date.now().toString().slice(-8)}`,
+      password: studentPassword,
+      locale: "vi",
+      timezone: "Asia/Ho_Chi_Minh",
+    },
+    new Headers(),
+  );
+  studentMembershipId = (
+    await owner.membership.findFirstOrThrow({
+      where: { classId, student: { user: { email: studentEmail } } },
+    })
+  ).id;
+  const memberships = [studentMembershipId];
+  for (const [index, name] of STUDENTS.entries()) {
+    const { student } = await m03Student(owner, {
+      workspaceId: teacher.workspaceId,
+      suffix,
+      name,
+      code: `HV-${suffix}-${index}`,
+    });
+    const membership = await m03Membership(owner, {
+      workspaceId: teacher.workspaceId,
+      classId,
+      studentId: student.id,
+      joinedAt: new Date(Date.now() - 30 * DAY),
+    });
+    memberships.push(membership.id);
+  }
+
+  const busy = await m05Assignment(owner, {
+    ...base,
+    classId,
+    lessonId,
+    title: "Viết thư giới thiệu bản thân cho bạn mới",
+    body: "Viết 120–150 chữ, gồm:\n1. Tên, tuổi, quê quán\n2. Sở thích\n3. Vì sao học tiếng Trung",
+    dueAt: new Date(Date.now() + 20 * 3_600_000),
+    allowLate: true,
+    membershipIds: memberships,
+    versionIds: [document.version.id],
+  });
+  busyId = busy.assignment.id;
+  for (const [index, target] of busy.targets.entries()) {
+    if (index > 5) continue;
+    const attempt = await m05Attempt(owner, {
+      targetId: target.id,
+      late: index === 3,
+      text: "Chào bạn, mình tên là…",
+    });
+    if (index < 2)
+      await m05Grade(owner, {
+        attemptId: attempt.id,
+        teacherId: teacher.userId,
+        score: 8 + index,
+      });
+  }
+  await m05Revision(owner, {
+    assignmentId: busyId,
+    teacherId: teacher.userId,
+    title: "Viết thư giới thiệu bản thân cho bạn mới",
+    changeKind: "MINOR",
+  });
+  await m05Assignment(owner, {
+    ...base,
+    classId,
+    title: "Nghe và chép lại hội thoại bài 4",
+    status: "CLOSED",
+    dueAt: new Date(Date.now() - DAY),
+    membershipIds: memberships,
+  });
+});
+
+test.afterAll(async () => {
+  await cleanupM05(owner, [teacher.workspaceId]);
+  await cleanupM04(owner, [teacher.workspaceId]);
+  await cleanupFixtures(suffix);
+  await owner.$disconnect();
+});
+
+const VIEWPORTS = [
+  { name: "375", width: 375, height: 812 },
+  { name: "768", width: 768, height: 1024 },
+  { name: "1280", width: 1280, height: 860 },
+];
+const LOOKS = [
+  ["vi", "light"],
+  ["zh-CN", "dark"],
+] as const;
+
+async function look(page: Page, baseURL: string, index: 0 | 1) {
+  const [locale, theme] = LOOKS[index];
+  await page.context().addCookies([
+    { name: "locale", value: locale, url: baseURL },
+    { name: "theme", value: theme, url: baseURL },
+  ]);
+  await page.emulateMedia({ colorScheme: theme });
+  return `${locale}-${theme}`;
+}
+
+const saved = (page: Page) =>
+  expect(page.getByRole("status").getByText("Đã lưu").first()).toBeVisible({
+    timeout: 15_000,
+  });
+
+test("tạo, soạn tự lưu, công bố, đổi hạn, sửa đề, đóng và thu hồi", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(180_000);
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+
+  await page.getByRole("link", { name: "Bài tập", exact: true }).click();
+  await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
+  await page.getByRole("button", { name: "Tạo bài tập" }).first().click();
+  const create = page.getByRole("dialog");
+  await create.getByRole("combobox", { name: "Lớp" }).selectOption(classId);
+  await create.getByRole("button", { name: "Bắt đầu soạn" }).click();
+  await expect(page).toHaveURL(/\/soan$/);
+  const editorUrl = page.url();
+
+  // Công bố khi còn trống: chỉ ra chỗ thiếu, không mở hộp xác nhận.
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  const missing = page.getByRole("alert").filter({ hasText: "Cần bổ sung" });
+  await expect(missing).toContainText("Nhập tiêu đề bài tập.");
+  await expect(missing).toContainText("Thêm nội dung đề");
+
+  const heading = `Từ vựng bài 5 ${suffix}`;
+  await page.getByRole("textbox", { name: "Tiêu đề" }).fill(heading);
+  await page
+    .getByRole("textbox", { name: "Nội dung đề" })
+    .fill("Chép mỗi từ 5 lần.\nĐặt câu với 3 từ.");
+  await expect(missing).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Chọn từ kho" }).click();
+  const picker = page.getByRole("dialog");
+  await picker.getByText(documentName).click();
+  await picker
+    .getByRole("button", { name: /Thêm|Chọn/ })
+    .last()
+    .click();
+  await expect(page.getByText("1/10 tệp")).toBeVisible();
+
+  await page.getByRole("button", { name: "Thêm liên kết" }).click();
+  const link = page.getByRole("dialog");
+  await link.getByRole("textbox", { name: "Địa chỉ" }).fill("http://sai");
+  await link.getByRole("button", { name: "Thêm liên kết" }).click();
+  await expect(page.getByText("Liên kết chưa đúng")).toBeVisible();
+  await link
+    .getByRole("textbox", { name: "Địa chỉ" })
+    .fill("example.com/bai-5");
+  await link.getByRole("button", { name: "Thêm liên kết" }).click();
+  await expect(
+    page.getByRole("link", { name: "https://example.com/bai-5" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "3 ngày nữa" }).click();
+  await page.getByRole("combobox", { name: "Loại bài" }).selectOption("OTHER");
+  await saved(page);
+
+  // Tải lại vẫn còn nguyên mọi thứ.
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Tiêu đề" })).toHaveValue(
+    heading,
+  );
+  await expect(page.getByText(documentName)).toBeVisible();
+  await expect(page.getByText("1/10 tệp")).toBeVisible();
+
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  const publish = page.getByRole("dialog");
+  await expect(publish).toContainText("Cả lớp (9 học viên)");
+  await publish.getByRole("button", { name: "Công bố" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+  await expect(page).not.toHaveURL(/soan/);
+
+  // Đổi hạn.
+  await page.getByRole("button", { name: "Đổi hạn nộp" }).click();
+  const due = page.getByRole("dialog");
+  await due.getByRole("button", { name: "1 tuần nữa" }).click();
+  await due.getByRole("button", { name: "Lưu hạn mới" }).click();
+  await expect(page.getByText("Lịch sử đổi hạn")).toBeVisible();
+
+  // Sửa đề bài đã giao: đổi yêu cầu thì phải ghi rõ đã đổi gì.
+  await page.goto(editorUrl);
+  await page
+    .getByRole("textbox", { name: "Nội dung đề" })
+    .fill("Chép mỗi từ 10 lần.");
+  await saved(page);
+  await page.getByRole("button", { name: "Đăng bản sửa" }).click();
+  const revise = page.getByRole("dialog");
+  await revise.getByRole("radio", { name: /Đổi yêu cầu/ }).check();
+  await revise
+    .getByRole("textbox", { name: "Đã đổi những gì" })
+    .fill("Chép 10 lần thay vì 5.");
+  await revise.getByRole("button", { name: "Đăng bản sửa" }).click();
+  await expect(page).toHaveURL(/tab=de-bai/);
+  await expect(page.getByText("Chép mỗi từ 10 lần.")).toBeVisible();
+  await page.getByRole("button", { name: "Xem bản này" }).click();
+  await expect(
+    page.getByRole("dialog").getByText("Chép mỗi từ 5 lần."),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Bỏ giao rồi giao lại một học viên.
+  await page.getByRole("link", { name: "Bài nộp" }).click();
+  await page.getByRole("button", { name: "Thao tác với Học viên an" }).click();
+  await page.getByRole("menuitem", { name: /Bỏ giao/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Bỏ giao/ })
+    .click();
+  await expect(page.getByText("Học viên an")).toHaveCount(0);
+  await page.getByRole("button", { name: "Giao thêm học viên" }).click();
+  const assign = page.getByRole("dialog");
+  await assign.getByRole("checkbox", { name: /Học viên an/ }).check();
+  await assign.getByRole("button", { name: "Giao cho 1 học viên" }).click();
+  await expect(page.getByText("Học viên an")).toBeVisible();
+
+  // Đóng, mở lại, thu hồi.
+  const more = page.getByRole("button", { name: "Thao tác khác" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Đóng nhận bài" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Đóng nhận bài" })
+    .click();
+  await page.getByRole("button", { name: "Mở lại nhận bài" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Mở lại nhận bài" })
+    .click();
+  await expect(page.getByRole("button", { name: "Đổi hạn nộp" })).toBeVisible();
+  await more.click();
+  await page.getByRole("menuitem", { name: "Thu hồi bài tập" }).click();
+  const withdraw = page.getByRole("dialog");
+  await expect(withdraw).toContainText("9 học viên chưa nộp");
+  await expect(withdraw).toContainText("Không hoàn tác được");
+  await withdraw.getByRole("textbox").fill("Giao nhầm lớp");
+  await withdraw.getByRole("button", { name: "Thu hồi bài tập" }).click();
+  await expect(page.getByText(/Đã thu hồi lúc/)).toContainText("Giao nhầm lớp");
+});
+
+test("bài tập của buổi: tạo, gỡ, gắn lại; học viên thấy bài của mình", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "một lần là đủ");
+  test.setTimeout(180_000);
+  const baseURL = info.project.use.baseURL!;
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  const program = `/giaovien/lop-hoc/${classId}?tab=chuong-trinh&buoi=${lessonId}`;
+  await page.goto(program);
+  const section = page.getByRole("region", { name: /Bài tập/ });
+  // Lối vào từ hộp chi tiết buổi ở lịch của lớp: cuộn tới đúng mục.
+  await page.goto(`${program}#bai-tap-buoi`);
+  await expect(section).toBeInViewport();
+  await expect(section.getByText(/Viết thư giới thiệu/)).toBeVisible();
+  await expect(section.getByText("6/9 đã nộp")).toBeVisible();
+
+  await section
+    .getByRole("button", { name: /Gỡ "Viết thư giới thiệu/ })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Gỡ khỏi buổi" })
+    .click();
+  await expect(section.getByText("Buổi này chưa có bài tập.")).toBeVisible();
+  await section.getByRole("button", { name: "Thêm bài tập" }).click();
+  await page.getByRole("menuitem", { name: "Gắn bài có sẵn" }).click();
+  const attach = page.getByRole("dialog");
+  await expect(attach).toContainText(lessonCode);
+  await attach.getByRole("checkbox", { name: /Viết thư giới thiệu/ }).check();
+  await attach.getByRole("button", { name: "Gắn 1 bài" }).click();
+  await expect(section.getByText(/Viết thư giới thiệu/)).toBeVisible();
+
+  const context = await browser.newContext();
+  const student = await context.newPage();
+  await signIn(student, "/hocvien", studentEmail, studentPassword);
+  for (const index of [0, 1] as const) {
+    const name = await look(student, baseURL, index);
+    for (const viewport of VIEWPORTS) {
+      await student.setViewportSize(viewport);
+      await student.goto(
+        `/hocvien/lop-hoc/${studentMembershipId}?tab=chuong-trinh&buoi=${lessonId}`,
+      );
+      await expect(student.getByText(/Viết thư giới thiệu/)).toBeVisible();
+      await audit(student);
+      await student.screenshot({
+        path: `${root}/student-lesson-${viewport.name}-${name}.png`,
+        fullPage: true,
+      });
+    }
+  }
+  await context.close();
+
+  for (const index of [0, 1] as const) {
+    const name = await look(page, baseURL, index);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await page.goto(program);
+      await expect(page.getByText(/Viết thư giới thiệu/)).toBeVisible();
+      await audit(page);
+      await page.screenshot({
+        path: `${root}/lesson-${viewport.name}-${name}.png`,
+        fullPage: true,
+      });
+    }
+  }
+});
+
+test("giao diện 375/768/1280, Việt/Trung, Sáng/Tối", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "tự đổi khung nhìn bên trong");
+  test.setTimeout(300_000);
+  const baseURL = info.project.use.baseURL!;
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  const title = /Viết thư giới thiệu/;
+  const screens: Array<[string, string, () => Promise<unknown>]> = [
+    [
+      "list",
+      "/giaovien/bai-tap",
+      () => expect(page.getByText(/^6\/9 /).first()).toBeVisible(),
+    ],
+    [
+      "class",
+      `/giaovien/lop-hoc/${classId}?tab=bai-tap`,
+      () => expect(page.getByText(/^6\/9 /).first()).toBeVisible(),
+    ],
+    [
+      "overview",
+      `/giaovien/bai-tap/${busyId}`,
+      () => expect(page.getByRole("heading", { level: 1 })).toHaveText(title),
+    ],
+    [
+      "submissions",
+      `/giaovien/bai-tap/${busyId}?tab=bai-nop`,
+      () => expect(page.getByText("Minh Anh")).toBeVisible(),
+    ],
+    [
+      "content",
+      `/giaovien/bai-tap/${busyId}?tab=de-bai`,
+      () => expect(page.getByRole("heading", { level: 1 })).toHaveText(title),
+    ],
+    [
+      "settings",
+      `/giaovien/bai-tap/${busyId}?tab=cai-dat`,
+      () => expect(page.locator("#assignment-kind")).toBeVisible(),
+    ],
+    [
+      "editor",
+      `/giaovien/bai-tap/${busyId}/soan`,
+      () => expect(page.locator("textarea").first()).toBeVisible(),
+    ],
+  ];
+  // Thêm một bài nháp để có đủ khung cài đặt của trình soạn.
+  const draft = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    status: "DRAFT",
+    title: "Luyện phát âm thanh 3",
+    body: "Ghi âm đoạn hội thoại trang 24.",
+    scope: "INDIVIDUAL",
+    dueAt: new Date(Date.now() + 5 * DAY),
+    versionIds: [documentVersionId],
+  });
+  screens.push([
+    "editor-draft",
+    `/giaovien/bai-tap/${draft.assignment.id}/soan`,
+    () => expect(page.getByRole("checkbox").first()).toBeVisible(),
+  ]);
+  for (const index of [0, 1] as const) {
+    const name = await look(page, baseURL, index);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      for (const [screen, url, ready] of screens) {
+        await page.goto(url);
+        await ready();
+        await page.screenshot({
+          path: `${root}/${screen}-${viewport.name}-${name}.png`,
+          fullPage: true,
+        });
+        await audit(page);
+      }
+    }
+  }
+  expect(className).toBeTruthy();
+});

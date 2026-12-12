@@ -159,7 +159,7 @@ export function TargetsTab({
                 key={row.id}
                 className="flex items-center gap-3 px-3 py-2.5 sm:px-4"
               >
-                <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)_6rem] md:items-center">
+                <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:gap-x-4 lg:grid-cols-[minmax(0,1fr)_9rem_minmax(0,14rem)_6rem]">
                   <div className="min-w-0">
                     <p className="font-medium break-words">
                       {row.student.name}
@@ -171,7 +171,7 @@ export function TargetsTab({
                         : null}
                     </p>
                   </div>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap justify-end gap-1 lg:justify-start">
                     <Badge
                       variant="secondary"
                       className={cn(
@@ -200,7 +200,7 @@ export function TargetsTab({
                           })
                         : null}
                   </p>
-                  <p className="text-sm font-semibold tabular-nums md:text-right">
+                  <p className="text-right text-sm font-semibold tabular-nums">
                     {result}
                   </p>
                 </div>

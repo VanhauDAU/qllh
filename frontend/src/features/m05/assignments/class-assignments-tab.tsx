@@ -49,7 +49,7 @@ export const ClassAssignmentsTab: FC<{
     },
   ];
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {GRADING_ENABLED || button ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {GRADING_ENABLED ? (

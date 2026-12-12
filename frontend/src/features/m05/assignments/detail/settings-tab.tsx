@@ -52,7 +52,7 @@ export function SettingsTab({
   const open = detail.writable && detail.stage === "OPEN";
   const closed = detail.writable && detail.stage === "CLOSED";
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
       <div className="rounded-2xl border bg-card p-1.5 shadow-xs">
         <TabScroller
           label={t("m05AssignmentsSettingsSections")}
