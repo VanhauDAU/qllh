@@ -34,10 +34,11 @@ if ! "${COMPOSE[@]}" exec -T db pg_restore -U qllh -d "$NEW" --exit-on-error <"$
   echo "Phục hồi lỗi. Database đang dùng chưa bị thay đổi." >&2
   exit 1
 fi
-"${COMPOSE[@]}" stop web worker
+"${COMPOSE[@]}" stop web worker migrate
 sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'qllh'" >/dev/null
 sql "ALTER DATABASE qllh RENAME TO $OLD"
 sql "ALTER DATABASE $NEW RENAME TO qllh"
+rm -f backups/pre-migrate/.unsafe-cutover
 echo "Đã phục hồi. Database cũ: $OLD (xóa khi không cần: DROP DATABASE $OLD)."
 if [ -n "$PREV" ]; then
   for s in web worker migrate; do docker tag "qllh-$s:$PREV" "qllh-$s:latest"; done

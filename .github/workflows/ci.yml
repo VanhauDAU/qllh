@@ -1,23 +1,33 @@
 name: Foundation checks
-# Nhánh tính năng chỉ chạy qua PR; push trực tiếp chỉ kiểm tra main/dev.
+# Nhánh tính năng chỉ chạy qua PR; main gọi workflow này từ deploy.yml.
 # Trước đây chạy cả push lẫn pull_request nên mỗi commit của PR tốn hai lượt.
 on:
   push:
-    branches: [main, dev]
+    branches: [dev]
   pull_request:
-# Commit mới trên cùng PR/nhánh hủy lượt cũ đang chạy.
+  workflow_call:
+    outputs:
+      quality:
+        value: ${{ jobs.quality.outputs.passed }}
+      integration:
+        value: ${{ jobs.integration.outputs.passed }}
+# Commit mới hủy lượt CI cũ trên PR/dev. Mỗi lượt gọi từ main có nhóm riêng.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   # Kiểm tra tĩnh, không cần hạ tầng.
   quality:
+    outputs:
+      passed: ${{ steps.result.outputs.passed }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11.22.0
@@ -31,14 +41,20 @@ jobs:
           cp frontend/.env.example frontend/.env
           cp backend/.env.example backend/.env
       - run: pnpm lint && pnpm typecheck && pnpm format:check && pnpm test
+      - id: result
+        run: echo "passed=true" >> "$GITHUB_OUTPUT"
 
   # PostgreSQL/RustFS/Mailpit/ClamAV bằng Docker; migrate, worker và web chạy
   # thẳng trên runner (đã có node_modules) thay vì dựng image development.
   integration:
+    outputs:
+      passed: ${{ steps.result.outputs.passed }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
       - uses: pnpm/action-setup@v4
         with:
           version: 11.22.0
@@ -102,6 +118,8 @@ jobs:
         run: |
           cat worker.log || true
           bash scripts/compose.sh logs --tail=100
+      - id: result
+        run: echo "passed=true" >> "$GITHUB_OUTPUT"
 
   # Image triển khai, dùng cache GitHub Actions cho các tầng Docker.
   # Trên main, workflow deploy.yml đã build đúng các image này nên bỏ qua.
