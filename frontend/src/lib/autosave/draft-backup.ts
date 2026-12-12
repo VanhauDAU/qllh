@@ -31,8 +31,18 @@ export type DraftBackup<T> = {
   value: T;
   /** Phiên bản server mà bản nháp dựa trên (`expectedVersion` khi gửi lại). */
   baseVersion: number;
+  /** Định danh bản nháp: hai bản nháp khác nhau có thể trùng số phiên bản. */
+  generation?: string;
+  /** Máy chủ từ chối nội dung này: mở lại thì chờ người dùng sửa, không gửi. */
+  rejected?: boolean;
   savedAt: number;
 };
+
+/**
+ * Phạm vi lúc màn hình mở. Callback trả lời muộn gửi kèm giá trị này để không
+ * ghi vào bản sao của tài khoản vừa đăng nhập sau đó.
+ */
+export const currentDraftScope = () => scopePrefix;
 
 function storage(): Storage | null {
   try {
@@ -117,13 +127,19 @@ export function writeDraftBackup<T>(
   value: T,
   baseVersion: number,
   now = Date.now(),
+  {
+    scope,
+    ...identity
+  }: Pick<DraftBackup<T>, "generation" | "rejected"> & {
+    scope?: string | null;
+  } = {},
 ) {
   const store = storage();
-  if (!store || !scopePrefix) return false;
+  if (!store || !scopePrefix || (scope && scope !== scopePrefix)) return false;
   try {
     store.setItem(
       scopePrefix + key,
-      JSON.stringify({ value, baseVersion, savedAt: now }),
+      JSON.stringify({ value, baseVersion, savedAt: now, ...identity }),
     );
     return true;
   } catch {
@@ -132,8 +148,8 @@ export function writeDraftBackup<T>(
   }
 }
 
-export function clearDraftBackup(key: string) {
-  if (!scopePrefix) return;
+export function clearDraftBackup(key: string, scope?: string | null) {
+  if (!scopePrefix || (scope && scope !== scopePrefix)) return;
   try {
     storage()?.removeItem(scopePrefix + key);
   } catch {
@@ -195,3 +211,24 @@ export function isTransientSaveError(code: string) {
     /^HTTP_5\d\d$/.test(code)
   );
 }
+
+/** Người dùng tự sửa được nội dung rồi lưu lại: không bỏ phần họ đã soạn. */
+const CORRECTABLE = new Set([
+  "VALIDATION_ERROR",
+  "ASSIGNMENT_FILE_LIMIT",
+  "GRADE_CONFIG_LOCKED",
+  "GRADE_MODE_MISMATCH",
+  "SCORE_OUT_OF_RANGE",
+  "SUBMISSION_LIMIT",
+  "HTTP_400",
+  "HTTP_413",
+  "HTTP_422",
+]);
+export const isCorrectableSaveError = (code: string) => CORRECTABLE.has(code);
+
+/**
+ * Máy chủ tạm không trả lời được: giữ nguyên màn đang mở kèm thông báo. Hết
+ * phiên và mất quyền không thuộc nhóm này — dữ liệu phải ẩn đi.
+ */
+export const isOutageError = (code: string) =>
+  code !== "UNAUTHENTICATED" && isTransientSaveError(code);

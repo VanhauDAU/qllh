@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SubmitDecision } from "@qllh/domain/client";
 import {
   deadlineLabel,
+  draftSaveText,
   submitBlock,
 } from "../../frontend/src/features/m05/submissions/submission-view";
 import { teacherDueIso } from "../../frontend/src/features/m05/submissions/teacher-due";
@@ -80,6 +81,28 @@ describe("M05-03 · hiển thị hạn và lý do khóa nút", () => {
         },
       }),
     ).toEqual({ kind: "policy", reason: "RETURNED_NEEDS_RESUBMIT" });
+  });
+
+  it("TC-A16: chỉ nói Đã lưu khi máy chủ đã nhận bản nháp", () => {
+    const view = (
+      status: Parameters<typeof draftSaveText>[0]["status"],
+      patch = {},
+    ) =>
+      draftSaveText({ status, reachable: true, unprotected: false, ...patch });
+    expect(view(null)).toBe("m05SubmissionsSaved");
+    expect(view("saved")).toBe("m05SubmissionsSaved");
+    expect(view("pending")).toBe("m04ProgramEditing");
+    expect(view("saving")).toBe("formSaving");
+    expect(view("error")).toBe("m05SubmissionsSaveError");
+    expect(view("conflict")).toBe("autosaveConflictStatus");
+    expect(view("conflict", { reachable: false })).toBe(
+      "autosaveConflictStatus",
+    );
+    expect(view("pending", { reachable: false })).toBe("m05SubmissionsOffline");
+    // Máy không giữ được bản sao thì không được nói "vẫn còn trên thiết bị".
+    expect(view("error", { reachable: false, unprotected: true })).toBe(
+      "autosaveNotKept",
+    );
   });
 
   it("đọc hạn giáo viên theo múi giờ của lớp", () => {

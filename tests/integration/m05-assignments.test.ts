@@ -170,6 +170,17 @@ async function draft(patch: Draft = {}) {
   return { id, version: saved.version };
 }
 
+/** Tự lưu bản sửa của bài đã công bố, đúng như trình soạn gửi. */
+async function revise(id: string, patch: Partial<typeof content> = {}) {
+  const editor = await getAssignmentEditor(actor(), id);
+  return saveAssignmentDraft(actor(), id, {
+    expectedVersion: editor.version,
+    draftToken: editor.draftToken,
+    ...content,
+    ...patch,
+  });
+}
+
 async function published(patch: Draft = {}) {
   const row = await draft(patch);
   const done = await publishAssignment(actor(), row.id, {
@@ -347,10 +358,16 @@ describe("soạn đề", () => {
       settings: { kind: "READING", dueAt: null, lessonId: null },
       files: [{ versionId: kept.version.id, caption: "Giữ" }],
     });
-    await deleteAssignment(actor(), copy.id);
+    await deleteAssignment(actor(), copy.id, {
+      expectedVersion: editor.version,
+    });
     expect(await owner.assignment.count({ where: { id: copy.id } })).toBe(0);
     const open = await published();
-    expect(await rejects(deleteAssignment(actor(), open.id))).toMatchObject({
+    expect(
+      await rejects(
+        deleteAssignment(actor(), open.id, { expectedVersion: open.version }),
+      ),
+    ).toMatchObject({
       code: "ASSIGNMENT_ALREADY_PUBLISHED",
     });
   });
@@ -612,6 +629,147 @@ describe("công bố", () => {
   });
 });
 
+describe("Audit 06: không mất bản nháp đề", () => {
+  const stale = { code: "ASSIGNMENT_DRAFT_STALE" };
+
+  it("TC-A09: xóa bằng phiên bản cũ bị từ chối, bản mới và tệp còn nguyên", async () => {
+    const doc = await document();
+    const row = await draft();
+    const other = await saveAssignmentDraft(actor(), row.id, {
+      expectedVersion: row.version,
+      ...content,
+      ...settings,
+      title: "Bản của máy B",
+      attachments: [{ versionId: doc.version.id, caption: "" }],
+    });
+    expect(
+      await rejects(
+        deleteAssignment(actor(), row.id, { expectedVersion: row.version }),
+      ),
+    ).toMatchObject({ ...stale, details: { currentVersion: other.version } });
+    expect(await getAssignmentEditor(actor(), row.id)).toMatchObject({
+      version: other.version,
+      content: { title: "Bản của máy B" },
+      files: [{ versionId: doc.version.id }],
+    });
+    expect(await rejects(deleteAssignment(actor(), row.id, {}))).toMatchObject({
+      name: "ZodError",
+    });
+    expect(await events("m05.assignment.deleted", row.id)).toHaveLength(0);
+  });
+
+  it("TC-A10: xóa và công bố cùng lúc chỉ một lệnh thành công", async () => {
+    for (let round = 0; round < 4; round += 1) {
+      const row = await draft();
+      const input = { expectedVersion: row.version };
+      const [removed, opened] = await Promise.allSettled([
+        deleteAssignment(actor(), row.id, input),
+        publishAssignment(actor(), row.id, input),
+      ]);
+      expect(
+        [removed, opened].filter((item) => item.status === "fulfilled"),
+      ).toHaveLength(1);
+      const left = await owner.assignment.findUnique({ where: { id: row.id } });
+      expect(left?.status ?? null).toBe(
+        opened.status === "fulfilled" ? "PUBLISHED" : null,
+      );
+    }
+  });
+
+  it("TC-A12: gửi lại lệnh xóa sau khi mất phản hồi không chạm bài khác", async () => {
+    const row = await draft();
+    const input = { expectedVersion: row.version };
+    await deleteAssignment(actor(), row.id, input);
+    const next = await draft();
+    expect(
+      await rejects(deleteAssignment(actor(), row.id, input)),
+    ).toMatchObject({ code: "ASSIGNMENT_NOT_FOUND" });
+    expect(await owner.assignment.count({ where: { id: next.id } })).toBe(1);
+  });
+
+  it("lớp chỉ đọc không xóa được bài nháp", async () => {
+    const row = await draft();
+    await owner.classroom.update({
+      where: { id: classId },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+    expect(
+      await rejects(
+        deleteAssignment(actor(), row.id, { expectedVersion: row.version }),
+      ),
+    ).toMatchObject({ code: "CLASS_STATE_INVALID" });
+    expect(await owner.assignment.count({ where: { id: row.id } })).toBe(1);
+  });
+
+  it("TC-A13: lệnh của bản sửa đã bỏ không chạm bản sửa mới trùng số phiên bản", async () => {
+    const row = await published();
+    const a = await revise(row.id, { title: "Bản sửa A" });
+    const ofA = { expectedVersion: a.version, draftToken: a.draftToken };
+    await discardAssignmentRevision(actor(), row.id, ofA);
+    const b = await revise(row.id, { title: "Bản sửa B" });
+    expect(b.version).toBe(a.version);
+    expect(b.draftToken).not.toBe(a.draftToken);
+    for (const attempt of [
+      () => saveAssignmentDraft(actor(), row.id, { ...ofA, ...content }),
+      () => discardAssignmentRevision(actor(), row.id, ofA),
+      () => reviseAssignment(actor(), row.id, { ...ofA, changeKind: "MINOR" }),
+      // Trang mở từ trước khi có định danh: cũng không được ghi đè.
+      () =>
+        saveAssignmentDraft(actor(), row.id, {
+          expectedVersion: b.version,
+          ...content,
+        }),
+    ])
+      expect(await rejects(attempt())).toMatchObject(stale);
+    expect((await getAssignmentEditor(actor(), row.id)).content.title).toBe(
+      "Bản sửa B",
+    );
+  });
+
+  it("TC-A13: phần soạn trên đề cũ không lưu đè đề vừa đăng", async () => {
+    const row = await published();
+    const before = await getAssignmentEditor(actor(), row.id);
+    const saved = await revise(row.id, { title: "Đề số 2" });
+    await reviseAssignment(actor(), row.id, {
+      expectedVersion: saved.version,
+      draftToken: saved.draftToken,
+      changeKind: "MINOR",
+    });
+    const after = await getAssignmentEditor(actor(), row.id);
+    expect(after.version).toBe(before.version);
+    expect(
+      await rejects(
+        saveAssignmentDraft(actor(), row.id, {
+          expectedVersion: before.version,
+          draftToken: before.draftToken,
+          ...content,
+        }),
+      ),
+    ).toMatchObject(stale);
+    expect(after).toMatchObject({
+      hasDraft: false,
+      content: { title: "Đề số 2" },
+    });
+  });
+
+  it("bài nháp vừa được công bố ở nơi khác: lượt tự lưu cũ không tạo bản sửa", async () => {
+    const row = await draft();
+    const editor = await getAssignmentEditor(actor(), row.id);
+    await publishAssignment(actor(), row.id, { expectedVersion: row.version });
+    expect(
+      await rejects(
+        saveAssignmentDraft(actor(), row.id, {
+          expectedVersion: 0,
+          draftToken: editor.draftToken,
+          ...content,
+          ...settings,
+        }),
+      ),
+    ).toMatchObject(stale);
+    expect((await getAssignmentEditor(actor(), row.id)).hasDraft).toBe(false);
+  });
+});
+
 describe("bài đã công bố", () => {
   it("sửa đề: học viên thấy bản cũ tới khi đăng; đổi yêu cầu gia hạn riêng người đã nộp", async () => {
     const an = await makeStudent("an");
@@ -621,9 +779,7 @@ describe("bài đã công bố", () => {
     const binhTarget = await targetOf(row.id, binh.membershipId);
     const attempt = await m05Attempt(owner, { targetId: anTarget.id });
 
-    const saved = await saveAssignmentDraft(actor(), row.id, {
-      expectedVersion: 0,
-      ...content,
+    const saved = await revise(row.id, {
       title: "Viết hai đoạn văn",
     });
     expect((await getAssignment(actor(), row.id)).content.title).toBe(
@@ -640,6 +796,7 @@ describe("bài đã công bố", () => {
       await rejects(
         reviseAssignment(actor(), row.id, {
           expectedVersion: saved.version,
+          draftToken: saved.draftToken,
           changeKind: "MAJOR",
         }),
       ),
@@ -647,6 +804,7 @@ describe("bài đã công bố", () => {
     const newDue = later(72);
     const done = await reviseAssignment(actor(), row.id, {
       expectedVersion: saved.version,
+      draftToken: saved.draftToken,
       changeKind: "MAJOR",
       changeNote: "Thêm một đoạn",
       due: { mode: "SUBMITTED", dueAt: newDue },
@@ -684,13 +842,12 @@ describe("bài đã công bố", () => {
     ).toEqual([anTarget.id, binhTarget.id].sort());
 
     // Bỏ bản sửa đang soạn: đề hiện hành giữ nguyên.
-    const next = await saveAssignmentDraft(actor(), row.id, {
-      expectedVersion: 0,
-      ...content,
+    const next = await revise(row.id, {
       title: "Nháp bỏ đi",
     });
     await discardAssignmentRevision(actor(), row.id, {
       expectedVersion: next.version,
+      draftToken: next.draftToken,
     });
     expect(await getAssignmentEditor(actor(), row.id)).toMatchObject({
       hasDraft: false,
@@ -712,20 +869,17 @@ describe("bài đã công bố", () => {
     });
     expect(
       await rejects(
-        saveAssignmentDraft(actor(), row.id, {
-          expectedVersion: 0,
-          ...content,
+        revise(row.id, {
           maxScore: 20,
         }),
       ),
     ).toMatchObject({ code: "GRADE_CONFIG_LOCKED" });
-    const saved = await saveAssignmentDraft(actor(), row.id, {
-      expectedVersion: 0,
-      ...content,
+    const saved = await revise(row.id, {
       body: "Sửa lỗi chính tả",
     });
     await reviseAssignment(actor(), row.id, {
       expectedVersion: saved.version,
+      draftToken: saved.draftToken,
       changeKind: "MINOR",
     });
     expect(await getAssignment(actor(), row.id)).toMatchObject({
@@ -995,12 +1149,10 @@ describe("tệp đề bài và kho tài liệu", () => {
     ).toMatchObject([{ id: row.id }]);
 
     // Thay tệp trong đề rồi thì bỏ được.
-    const saved = await saveAssignmentDraft(actor(), row.id, {
-      expectedVersion: 0,
-      ...content,
-    });
+    const saved = await revise(row.id);
     await reviseAssignment(actor(), row.id, {
       expectedVersion: saved.version,
+      draftToken: saved.draftToken,
       changeKind: "MINOR",
     });
     await trashDocument(actor(), doc.document.id, {
@@ -1021,12 +1173,10 @@ describe("tệp đề bài và kho tài liệu", () => {
     await m05Attempt(owner, {
       targetId: (await targetOf(row.id, an.membershipId)).id,
     });
-    const saved = await saveAssignmentDraft(actor(), row.id, {
-      expectedVersion: 0,
-      ...content,
-    });
+    const saved = await revise(row.id);
     await reviseAssignment(actor(), row.id, {
       expectedVersion: saved.version,
+      draftToken: saved.draftToken,
       changeKind: "MINOR",
     });
     expect(

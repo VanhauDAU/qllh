@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
@@ -25,12 +25,23 @@ import { FileUploader } from "@/features/m04/shared/file-uploader";
 import { AssignmentContentView } from "../assignments/content-view";
 import { FilePreview } from "@/features/m04/shared/file-preview";
 import { useUploads } from "@/features/m04/shared/upload-tray";
-import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import {
+  AutosaveConflictNotice,
+  AutosaveUnprotectedNotice,
+} from "@/components/autosave-conflict-notice";
+import { SaveIndicator } from "@/features/m04/program/save-indicator";
 import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { GRADING_PATH, gradingHref } from "../shared/links";
 import { SubmissionLink } from "../submissions/submission-content";
 import { AssignmentStatus } from "../submissions/assignment-labels";
+import {
+  draftGradeId,
+  gradeValue,
+  NEW_GRADE,
+  toVersionedGrade,
+  worstSaveStatus,
+} from "./grade-draft";
 import { fieldStyle, Resource, GradeText, type Attempt } from "./resources";
 const attemptUrl = (id: string) => `/api/m05/attempts/${id}/grade`;
 export function AttemptScreen({ id }: { id: string }) {
@@ -80,14 +91,6 @@ function PreviewFiles({ files }: { files: Attempt["files"] }) {
     </>
   );
 }
-function gradeValue(d: Attempt) {
-  const g = d.grades[0];
-  return {
-    score: g?.score ?? "",
-    passed: g?.passed ?? null,
-    feedback: g?.feedback ?? "",
-  };
-}
 function Editor({
   data,
   refresh,
@@ -112,7 +115,6 @@ function Editor({
     [busy, setBusy] = useState(false);
   const last = data.grades[0],
     draft = last?.state === "DRAFT" ? last : null;
-  const idRef = useRef(draft?.id ?? null);
   const [created, setCreated] = useState<string | null>(null);
   const editable =
     data.canWrite && (!last ? data.current : last.state === "DRAFT");
@@ -128,19 +130,23 @@ function Editor({
   const autosave = useVersionedAutosave({
     initial: gradeValue(data),
     version: last?.version ?? 0,
+    generation: toVersionedGrade(data).generation,
     staleCode: "GRADE_DRAFT_STALE",
-    backupKey: `m05-grade:${data.id}:${last?.number ?? 1}`,
-    remote: { value: gradeValue(data), version: last?.version ?? 0 },
+    // Một bản sao cho mỗi lần nộp: bản chấm đã trả rồi mở bản sửa thì phần soạn
+    // dở vẫn tìm lại được, nhưng phải chọn chứ không tự ghi vào bản sửa.
+    backupKey: `m05-grade:${data.id}`,
+    remote: toVersionedGrade(data),
     fetchLatest: async () => {
       const d = await latest();
-      if (!d || d.grades[0]?.state !== "DRAFT") {
-        await refresh();
-        return null;
-      }
-      idRef.current = d.grades[0].id;
-      return { value: gradeValue(d), version: d.grades[0].version };
+      if (!d) return null;
+      // Vừa được trả ở nơi khác: màn hình phải hiện kết quả đã trả.
+      if (d.grades[0]?.state !== "DRAFT") await refresh();
+      return toVersionedGrade(d);
     },
-    save: async (v, version) => {
+    save: async (v, version, generation) => {
+      const gradeId = draftGradeId(generation);
+      if (gradeId === undefined)
+        return { ok: false, code: "GRADE_DRAFT_STALE" };
       const score = v.score.trim() === "" ? null : Number(v.score);
       const problem = validateGrade(
         config,
@@ -155,16 +161,17 @@ function Editor({
           body: {
             ...v,
             score,
-            gradeId: idRef.current ?? draft?.id ?? null,
+            gradeId,
             expectedVersion: version,
           },
         },
       );
-      if (r.ok) {
-        idRef.current = r.data.id;
-        setCreated(r.data.id);
-      }
-      return r;
+      if (!r.ok) return r;
+      setCreated(r.data.id);
+      return {
+        ok: true,
+        data: { version: r.data.version, generation: r.data.id },
+      };
     },
   });
   const note = useVersionedAutosave({
@@ -257,7 +264,7 @@ function Editor({
     setFailure("");
     try {
       if (!(await autosave.flush()) || !(await note.flush())) return;
-      const gradeId = idRef.current ?? draft?.id;
+      const gradeId = draftGradeId(autosave.generation());
       if (!gradeId) return;
       const correct = needsReason && review;
       const res = await apiRequest(
@@ -297,6 +304,9 @@ function Editor({
     else setFailure(err(r.code));
   }
   const gradeId = created ?? draft?.id;
+  /** Kết quả đã trả ở nơi khác trong lúc phần soạn ở đây chưa lưu được. */
+  const leftover =
+    !editable && (autosave.conflict || autosave.status === "error");
   return (
     <div
       className={cn(
@@ -620,7 +630,10 @@ function Editor({
                         variant="outline"
                         className="min-h-11"
                         onClick={async () => {
-                          if (!(await autosave.flush()) || idRef.current)
+                          if (
+                            !(await autosave.flush()) ||
+                            autosave.generation() !== NEW_GRADE
+                          )
                             return;
                           const r = await apiRequest<{ id: string }>(
                             url + "/draft",
@@ -636,7 +649,6 @@ function Editor({
                             },
                           );
                           if (r.ok) {
-                            idRef.current = r.data.id;
                             setCreated(r.data.id);
                             await refresh();
                           } else setFailure(err(r.code));
@@ -669,9 +681,42 @@ function Editor({
                   onBlur={note.onBlur}
                 />
               </details>
-              {autosave.conflict && (
+              {editable && autosave.conflict && (
                 <AutosaveConflictNotice onResolve={autosave.resolve} />
-              )}{" "}
+              )}
+              {leftover && (
+                <div
+                  role="alert"
+                  className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+                >
+                  <p className="font-medium">{t("m05GradingLeftover")}</p>
+                  <div className="max-h-40 overflow-y-auto rounded-lg bg-background/70 p-2 text-foreground">
+                    <p className="font-semibold">
+                      <GradeText
+                        grade={{
+                          ...config,
+                          score: value.score === "" ? null : value.score,
+                          passed: value.passed,
+                        }}
+                      />
+                    </p>
+                    <p className="whitespace-pre-wrap wrap-anywhere">
+                      {value.feedback}
+                    </p>
+                  </div>
+                  <p className="text-xs">{t("m05GradingLeftoverHint")}</p>
+                  <Button
+                    variant="outline"
+                    className="min-h-11 justify-self-start bg-background text-foreground"
+                    onClick={() => void autosave.resolve("server")}
+                  >
+                    {t("m05GradingLeftoverDrop")}
+                  </Button>
+                </div>
+              )}
+              {(autosave.unprotected || note.unprotected) && (
+                <AutosaveUnprotectedNotice />
+              )}
               {note.conflict && (
                 <AutosaveConflictNotice onResolve={note.resolve} />
               )}
@@ -684,16 +729,16 @@ function Editor({
           </DataPanel>
           {editable && (
             <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 grid gap-1.5 border-t bg-background/95 px-4 py-2 shadow-sm backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:p-3 max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(8rem+env(safe-area-inset-bottom))]">
-              <p role="status" className="text-xs text-muted-foreground">
-                {t(
-                  autosave.saving || note.saving
-                    ? "m05GradingSaving"
-                    : autosave.status === "error" || note.status === "error"
-                      ? "m05GradingUnsaved"
-                      : "m05GradingSaved",
-                )}
-                {block && " · " + block}
-              </p>
+              <div className="flex min-h-4 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                <SaveIndicator
+                  status={worstSaveStatus(autosave.status, note.status)}
+                  onRetry={() => {
+                    if (autosave.status === "error") autosave.retry();
+                    if (note.status === "error") note.retry();
+                  }}
+                />
+                {block && <span>{block}</span>}
+              </div>
               <div className="grid gap-1 md:grid-cols-1">
                 <Button
                   className="h-auto min-h-11 whitespace-normal"

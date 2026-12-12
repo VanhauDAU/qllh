@@ -275,7 +275,7 @@ Mỗi `Submission` có tối đa một `DRAFT` và một `currentAttemptId`. L�
 ### 8.1 Soạn đề (`ASSIGNMENT-002–008`, `021`)
 
 - **Tạo:** từ tab Bài tập của lớp, từ buổi (đặt sẵn `lessonId`) hoặc menu Bài tập. Lớp `ACTIVE`, workspace `ACTIVE`. Mã `BT` theo workspace, không tái dùng. Tạo `Assignment(DRAFT)` + `AssignmentRevision #1 (INITIAL)`.
-- **Tự lưu nháp đề:** `useVersionedAutosave` (nhịp chung, bản sao trên máy theo tài khoản, hộp chọn bản khi xung đột) + `expectedVersion`; lệch phiên bản trả `409 ASSIGNMENT_DRAFT_STALE`. Nội dung là văn bản thuần, kiểm độ dài bằng Zod. Liên kết chỉ `https://`, ≤2.048 ký tự.
+- **Tự lưu nháp đề:** `useVersionedAutosave` (nhịp chung, bản sao trên máy theo tài khoản, hộp chọn bản khi xung đột) + `expectedVersion`; lệch phiên bản trả `409 ASSIGNMENT_DRAFT_STALE`. Bản sửa của bài đã công bố gửi kèm `draftToken` (máy chủ sinh từ bản hiện hành và bản sửa) vì số phiên bản bắt đầu lại với mỗi bản sửa; xóa bài nháp cũng kiểm `expectedVersion` (Audit 06). Nội dung là văn bản thuần, kiểm độ dài bằng Zod. Liên kết chỉ `https://`, ≤2.048 ký tự.
 - **Tệp đề bài:** chọn từ kho (`DocumentPicker`) hoặc tải lên (lưu vào thư mục kho "Tệp bài tập", Q02). Gắn phiên bản (ghim). Kiểm ≤10 tệp, ≤100 MB/tệp (giới hạn thấp nhất giữa nhóm định dạng và S13-C, ví dụ video đề bài ≤100 MB), tổng ≤300 MB → `ASSIGNMENT_FILE_LIMIT` kèm giới hạn đang áp.
 - **Đối tượng:** `CLASS` hoặc `INDIVIDUAL` (chọn từ học viên `ACTIVE` của lớp; `PAUSED` hiện mờ kèm lý do "Đang tạm nghỉ — không nhận bài mới", `ASSIGNMENT-015`).
 - **Hình thức nộp** (`allowedForms`), **hạn** (tùy chọn, theo múi giờ lớp), **cho nộp muộn**, **chế độ chấm và thang** (mặc định `NUMERIC`/10).
@@ -388,7 +388,7 @@ isOverdue(now) = effectiveDue IS NOT NULL AND now > effectiveDue AND chưa có l
 ### 8.12 Bảng điểm và đánh giá tổng kết (`GRADING-013/014/016`)
 
 - **Bảng điểm lớp:** hàng là học viên (mọi membership từng có target, lọc trạng thái), cột là bài đã công bố. Ô hiện điểm chính thức theo đúng thang/chế độ ("8/10", "15/20", "Đạt", "Đã nhận xét") hoặc trạng thái ("Chưa giao", "Chưa nộp", "Quá hạn", "Đã nộp — chưa chấm", "Muộn", "Cần nộp lại"). **Không** cột trung bình, tổng, xếp hạng; không so sánh điểm thô khác thang.
-- **Đánh giá tổng kết:** mỗi membership, nhập tay nhận xét, điểm tổng kết tùy chọn (thang tự chọn), Đạt/Chưa đạt tùy chọn; nháp → trả; sửa có lý do. Hoàn thành lớp không đồng nghĩa Đạt.
+- **Đánh giá tổng kết:** mỗi membership, nhập tay nhận xét, điểm tổng kết tùy chọn (thang tự chọn), Đạt/Chưa đạt tùy chọn; nháp → trả (kèm `Idempotency-Key`); sửa có lý do. Hoàn thành lớp không đồng nghĩa Đạt.
 - **Thống kê** (`ASSIGNMENT-025`, `GRADING-016`) theo bài: số được giao (mẫu số = target chưa thu hồi), đã nộp, chưa nộp, muộn, quá hạn, chưa chấm, đã trả, cần nộp lại. Không coi chưa nộp là 0.
 
 ### 8.13 Nhắc hạn và thông báo (`ASSIGNMENT-024`, `GRADING-020`, N22)

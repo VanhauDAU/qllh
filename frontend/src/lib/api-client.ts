@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { clearScopedDraftBackups } from "./autosave/draft-backup";
+import { reportReachability } from "./use-online";
 
 export type ApiResult<T = unknown> =
   | { ok: true; data: T }
@@ -23,6 +24,7 @@ export async function apiRequest<T = unknown>(
       headers: Object.keys(headers).length ? headers : undefined,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
+    reportReachability(true);
     const json = (await response.json().catch(() => null)) as {
       data?: T;
       error?: { code?: string; details?: Record<string, unknown> };
@@ -36,6 +38,7 @@ export async function apiRequest<T = unknown>(
       details: json?.error?.details,
     };
   } catch {
+    reportReachability(false);
     return { ok: false, code: "NETWORK_ERROR" };
   }
 }

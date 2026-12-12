@@ -35,20 +35,23 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 
 const teacher = { userId: "u1", workspaceId: "w1" };
 
-type Sent = { value: string; expectedVersion: number };
+type Sent = { value: string; expectedVersion: number; generation?: string };
+type Saved = ApiResult<{ version: number; generation?: string }>;
+type Server = { value: string; version: number; generation?: string };
 const sent: Sent[] = [];
-let respond: (call: Sent) => ApiResult<{ version: number }> = (call) => ({
+let respond: (call: Sent) => Saved | Promise<Saved> = (call) => ({
   ok: true,
   data: { version: call.expectedVersion + 1 },
 });
-let server = { value: "server", version: 5 };
+let server: Server | null = { value: "server", version: 5 };
 
 function setup(
   props: Partial<{
     initial: string;
     version: number;
     backupKey: string;
-    remote: { value: string; version: number };
+    generation: string;
+    remote: Server;
   }> = {},
 ) {
   return renderHook(
@@ -56,8 +59,11 @@ function setup(
       useVersionedAutosave<string>({
         initial: current.initial ?? "",
         version: current.version ?? 0,
-        save: async (value, expectedVersion) => {
-          const call = { value, expectedVersion };
+        generation: current.generation,
+        save: async (value, expectedVersion, generation) => {
+          const call = generation
+            ? { value, expectedVersion, generation }
+            : { value, expectedVersion };
           sent.push(call);
           return respond(call);
         },
@@ -246,6 +252,227 @@ describe("useVersionedAutosave — bảo vệ bản nháp (giáo án, tổng qua
     });
     expect(view.result.current.value).toBe("đang gõ");
     expect(view.result.current.version()).toBe(2);
+  });
+
+  // ---- Audit 06: AUD5-01, EXT-01 ----
+
+  it("TC-A01: typing on a restored conflict keeps the original base across reloads", async () => {
+    writeDraftBackup("lesson-plan:L1", "bản trên máy", 5);
+    const open = () => setup({ version: 6, initial: "bản máy khác" });
+    for (const text of ["gõ thêm", "gõ thêm nữa"]) {
+      const view = open();
+      expect(view.result.current.status).toBe("conflict");
+      act(() => view.result.current.update(text));
+      await idle();
+      expect(readDraftBackup("lesson-plan:L1")).toMatchObject({
+        value: text,
+        baseVersion: 5,
+      });
+      view.unmount();
+    }
+    const last = open();
+    expect(last.result.current.status).toBe("conflict");
+    expect(last.result.current.value).toBe("gõ thêm nữa");
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("TC-A02: keeping mine asks again when the server moved past the version seen", async () => {
+    server = { value: "bản 6", version: 6 };
+    respond = (call) =>
+      call.expectedVersion === server!.version
+        ? { ok: true, data: { version: call.expectedVersion + 1 } }
+        : { ok: false, code: "LESSON_PLAN_STALE" };
+    const { result } = setup({ version: 5 });
+    act(() => result.current.update("Bản của tôi"));
+    await idle();
+    expect(result.current.conflict).toBe(true);
+    server = { value: "bản 7", version: 7 };
+    await act(async () => {
+      await result.current.resolve("mine");
+    });
+    expect(sent.at(-1)?.expectedVersion).toBe(6);
+    expect(result.current.conflict).toBe(true);
+    expect(result.current.value).toBe("Bản của tôi");
+    await act(async () => {
+      await result.current.resolve("mine");
+    });
+    expect(sent.at(-1)?.expectedVersion).toBe(7);
+    expect(result.current.status).toBe("saved");
+  });
+
+  it("TC-A04: flush() during a save also writes what was typed meanwhile", async () => {
+    const waiting: Array<() => void> = [];
+    respond = (call) =>
+      new Promise((resolve) =>
+        waiting.push(() =>
+          resolve({ ok: true, data: { version: call.expectedVersion + 1 } }),
+        ),
+      );
+    const { result } = setup();
+    act(() => result.current.update("a"));
+    await idle();
+    let flushed: boolean | undefined;
+    act(() => {
+      void result.current.flush().then((done) => (flushed = done));
+    });
+    act(() => result.current.update("ab"));
+    for (let turn = 0; turn < 2; turn += 1)
+      await act(async () => {
+        waiting.shift()?.();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+    expect(sent).toEqual([
+      { value: "a", expectedVersion: 0 },
+      { value: "ab", expectedVersion: 1 },
+    ]);
+    expect(flushed).toBe(true);
+  });
+
+  it("TC-A05: a fixable validation error keeps the device copy and does not resend it by itself", async () => {
+    respond = () => ({ ok: false, code: "VALIDATION_ERROR" });
+    const first = setup();
+    act(() => first.result.current.update("quá dài"));
+    await idle();
+    expect(first.result.current.status).toBe("error");
+    expect(readDraftBackup("lesson-plan:L1")?.value).toBe("quá dài");
+    first.unmount();
+    sent.length = 0;
+
+    const second = setup();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(second.result.current.value).toBe("quá dài");
+    expect(second.result.current.status).toBe("error");
+    expect(sent).toHaveLength(0);
+    respond = () => ({ ok: true, data: { version: 1 } });
+    act(() => second.result.current.update("vừa"));
+    await idle();
+    expect(second.result.current.status).toBe("saved");
+    expect(readDraftBackup("lesson-plan:L1")).toBeNull();
+  });
+
+  it("TC-A06: says so when the device cannot keep a copy", async () => {
+    const full = vi.spyOn(Storage.prototype, "setItem");
+    full.mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      respond = () => ({ ok: false, code: "NETWORK_ERROR" });
+      const { result } = setup();
+      act(() => result.current.update("x"));
+      await idle();
+      expect(result.current.status).toBe("error");
+      expect(result.current.unprotected).toBe(true);
+      expect(result.current.value).toBe("x");
+    } finally {
+      full.mockRestore();
+    }
+  });
+
+  it("TC-A07: a late answer never writes into the next account", async () => {
+    let answer: (result: Saved) => void = () => undefined;
+    respond = () => new Promise((resolve) => (answer = resolve));
+    const { result } = setup();
+    act(() => result.current.update("của tài khoản cũ"));
+    await idle();
+    activateDraftScope({ userId: "u2", workspaceId: "w2" });
+    writeDraftBackup("lesson-plan:L1", "của tài khoản mới", 3);
+    await act(async () => {
+      answer({ ok: false, code: "NETWORK_ERROR" });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(readDraftBackup("lesson-plan:L1")?.value).toBe("của tài khoản mới");
+  });
+
+  it("TC-A13: a copy of an older draft never saves itself into a new draft with the same version", async () => {
+    respond = () => ({ ok: false, code: "NETWORK_ERROR" });
+    const first = setup({ version: 1, generation: "A", initial: "A1" });
+    act(() => first.result.current.update("của bản A"));
+    await idle();
+    first.unmount();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    sent.length = 0;
+    const second = setup({ version: 1, generation: "B", initial: "B1" });
+    expect(second.result.current.status).toBe("conflict");
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(sent).toHaveLength(0);
+  });
+
+  it("follows the draft identity returned by the first save", async () => {
+    respond = (call) => ({
+      ok: true,
+      data: { version: call.expectedVersion + 1, generation: "A" },
+    });
+    const { result } = setup({ generation: "new" });
+    act(() => result.current.update("1"));
+    await idle();
+    act(() => result.current.update("2"));
+    await idle();
+    expect(sent).toEqual([
+      { value: "1", expectedVersion: 0, generation: "new" },
+      { value: "2", expectedVersion: 1, generation: "A" },
+    ]);
+    expect(result.current.generation()).toBe("A");
+  });
+
+  it("adopts a replaced draft even when its version is lower", () => {
+    const view = setup({
+      version: 4,
+      generation: "A",
+      remote: { value: "", version: 4, generation: "A" },
+    });
+    view.rerender({
+      version: 4,
+      generation: "A",
+      remote: { value: "đề mới", version: 0, generation: "B" },
+    });
+    expect(view.result.current.value).toBe("đề mới");
+    expect(view.result.current.version()).toBe(0);
+    expect(view.result.current.generation()).toBe("B");
+  });
+
+  it("treats a save whose answer was lost as saved when the server has the same text", async () => {
+    respond = () => ({ ok: false, code: "LESSON_PLAN_STALE" });
+    server = { value: "giống hệt", version: 1 };
+    const { result } = setup();
+    act(() => result.current.update("giống hệt"));
+    await idle();
+    expect(result.current.status).toBe("saved");
+    expect(result.current.version()).toBe(1);
+    expect(readDraftBackup("lesson-plan:L1")).toBeNull();
+  });
+
+  it("TC-A11: discardWith() sends no save, drops local text only on success", async () => {
+    const { result, unmount } = setup();
+    act(() => result.current.update("chưa lưu"));
+    let outcome: ApiResult = { ok: false, code: "ASSIGNMENT_DRAFT_STALE" };
+    const run = () =>
+      act(async () => {
+        await result.current.discardWith(async () => {
+          await vi.advanceTimersByTimeAsync(AUTOSAVE_IDLE_MS * 3);
+          return outcome;
+        });
+      });
+    await run();
+    expect(sent).toHaveLength(0);
+    expect(result.current.value).toBe("chưa lưu");
+    expect(readDraftBackup("lesson-plan:L1")?.value).toBe("chưa lưu");
+    outcome = { ok: true, data: null };
+    await run();
+    expect(readDraftBackup("lesson-plan:L1")).toBeNull();
+    unmount();
+    await act(async () => {
+      await vi.runAllTimersAsync();
+    });
+    expect(sent).toHaveLength(0);
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Skeleton } from "@qllh/ui/components/skeleton";
 import { useNow } from "next-intl";
@@ -28,6 +28,7 @@ export type DetailAction = "due" | "assign" | "close" | "reopen" | "withdraw";
 /** Đổi hạn chung; học viên có hạn riêng giữ nguyên hạn của mình. */
 function DueDialog({ detail, onOpenChange }: Props) {
   const t = useTranslations();
+  const ids = useId();
   const [dueAt, setDueAt] = useState(detail.dueAt);
   const [allowLate, setAllowLate] = useState(detail.allowLate);
   return (
@@ -67,10 +68,10 @@ function DueDialog({ detail, onOpenChange }: Props) {
         />
       ) : null}
       <Field>
-        <FieldLabel htmlFor="assignment-due-note">
+        <FieldLabel htmlFor={`${ids}-note`}>
           {t("m05AssignmentsReasonOptional")}
         </FieldLabel>
-        <Input id="assignment-due-note" name="note" maxLength={1000} />
+        <Input id={`${ids}-note`} name="note" maxLength={1000} />
       </Field>
     </ActionDialog>
   );

@@ -233,6 +233,90 @@ test("chấm, trả, đề nghị xem lại và sửa kết quả", async ({
     await learnerContext.close();
   }
 });
+test("hai thiết bị: trả ở máy khác không làm mất phần đang chấm", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(180_000);
+  const { targets } = await assignment({ title: "Chấm hai thiết bị" });
+  const attempt = await m05Attempt(owner, {
+    targetId: targets[0]!.id,
+    text: "Bài làm.",
+  });
+  const otherContext = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+    viewport: page.viewportSize()!,
+  });
+  const other = await otherContext.newPage();
+  const url = `/giaovien/cham-bai/${attempt.id}`;
+  const api = `**/api/m05/attempts/${attempt.id}/grade`;
+  const score = (target: Page) =>
+    target.getByRole("spinbutton", { name: "Điểm" });
+  const feedback = (target: Page) =>
+    target.getByRole("textbox", { name: "Nhận xét", exact: true });
+  try {
+    for (const target of [page, other]) {
+      await signIn(target, true);
+      await target.goto(url);
+      await gradePane(target);
+    }
+    // Máy A mất kết nối tới máy chủ khi đang chấm; máy B trả kết quả.
+    await page.route(`${api}**`, (route) => route.abort());
+    await page.route(`${api}/**`, (route) => route.abort());
+    await score(page).fill("5");
+    await feedback(page).fill("Nhận xét của máy A.");
+    await expect(
+      page.getByRole("button", { name: "Thử lưu lại" }),
+    ).toBeVisible();
+    await score(other).fill("8");
+    await feedback(other).fill("Nhận xét của máy B.");
+    await other
+      .getByRole("button", { name: "Trả kết quả và chấm bài tiếp theo" })
+      .click();
+    await expect(other).not.toHaveURL(new RegExp(attempt.id));
+    await page.unrouteAll();
+    await page.getByRole("button", { name: "Thử lưu lại" }).click();
+
+    // TC-G05: hiện kết quả đã trả, phần của máy A còn đó và chưa gửi đi đâu.
+    const leftover = page
+      .getByRole("alert")
+      .filter({ hasText: "Kết quả đã được trả trong lúc bạn đang sửa" });
+    await expect(leftover).toContainText("Nhận xét của máy A.");
+    await checkLayout(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/leftover-${info.project.name}.png`,
+      fullPage: true,
+    });
+    const rows = () =>
+      owner.gradeRevision.findMany({
+        where: { attemptId: attempt.id },
+        orderBy: { number: "asc" },
+        select: { state: true, feedback: true },
+      });
+    const returned = { state: "RETURNED", feedback: "Nhận xét của máy B." };
+    expect(await rows()).toEqual([returned]);
+
+    // TC-G08: mở bản sửa thì hỏi chọn bản, không tự ghi phần cũ vào.
+    await page
+      .getByRole("button", { name: "Sửa kết quả", exact: true })
+      .click();
+    await gradePane(page);
+    await expect(
+      page.getByText("Nội dung vừa được lưu ở nơi khác"),
+    ).toBeVisible();
+    await page.waitForTimeout(2_500);
+    expect(await rows()).toEqual([
+      returned,
+      { state: "DRAFT", feedback: "Nhận xét của máy B." },
+    ]);
+    await page.getByRole("button", { name: "Giữ bản của tôi" }).click();
+    await expect
+      .poll(rows)
+      .toEqual([returned, { state: "DRAFT", feedback: "Nhận xét của máy A." }]);
+  } finally {
+    await otherContext.close();
+  }
+});
 test("ma trận 30 học viên × 20 bài và các màn kết quả ở 375/768/1280 px", async ({
   page,
   browser,

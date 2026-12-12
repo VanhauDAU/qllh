@@ -6,6 +6,7 @@ import { useLocale, useNow, useTranslations } from "next-intl";
 import {
   CalendarClock,
   ChevronDown,
+  CloudOff,
   Eye,
   Lock,
   Send,
@@ -27,7 +28,10 @@ import { Skeleton } from "@qllh/ui/components/skeleton";
 import { toast } from "@qllh/ui/components/sonner";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
-import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import {
+  AutosaveConflictNotice,
+  AutosaveUnprotectedNotice,
+} from "@/components/autosave-conflict-notice";
 import { LoadError } from "@/features/m02/classrooms/list-parts";
 import { SaveIndicator } from "@/features/m04/program/save-indicator";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
@@ -36,8 +40,9 @@ import {
   forgetCurrentPage,
 } from "@/features/portals/shared/back-navigation";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, type ApiResult } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
+import { isOutageError } from "@/lib/autosave/draft-backup";
 import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { formatDateTime } from "@/lib/format";
 import { assignmentHref, ASSIGNMENTS_PATH } from "../../shared/links";
@@ -61,6 +66,12 @@ import { SettingsPanel } from "./settings-panel";
 
 const TITLE_MAX = 150;
 
+const toVersioned = (editor: AssignmentEditorView) => ({
+  value: toDraftValue(editor),
+  version: editor.version,
+  generation: editor.draftToken,
+});
+
 /**
  * Trình soạn đề (thiết kế 12.2). Luôn lấy bản mới nhất khi mở, không dùng bản
  * trong bộ nhớ đệm để tránh lệch phiên bản khi tự lưu.
@@ -77,7 +88,12 @@ export function AssignmentEditorScreen({
   );
   // Máy khác vừa lưu hoặc tệp vừa xử lý xong; đang gõ dở thì không bị ghi đè.
   useLiveRefresh(["assignments", "documents"], () => query.refetch());
-  if (query.error && !query.isFetching)
+  // Làm mới ngầm gặp lỗi tạm thời: giữ nguyên trình soạn và phần đang gõ. Hết
+  // phiên, mất quyền hay bài đã bị xóa thì không hiện nội dung nữa.
+  const outage = Boolean(
+    query.error && query.data && isOutageError(query.error.code),
+  );
+  if (query.error && !outage && !query.isFetching)
     return (
       <>
         <BackButton
@@ -105,6 +121,7 @@ export function AssignmentEditorScreen({
     <Editor
       key={`${assignmentId}:${query.data.revising}`}
       editor={query.data}
+      outdated={outage}
       refetch={() => query.refetch()}
     />
   );
@@ -112,9 +129,12 @@ export function AssignmentEditorScreen({
 
 function Editor({
   editor,
+  outdated,
   refetch,
 }: {
   editor: AssignmentEditorView;
+  /** Lần làm mới gần nhất lỗi: dữ liệu đang hiện có thể đã cũ. */
+  outdated: boolean;
   refetch: () => Promise<unknown>;
 }) {
   const t = useTranslations();
@@ -134,23 +154,35 @@ function Editor({
   const autosave = useVersionedAutosave<DraftValue>({
     initial: toDraftValue(editor),
     version: editor.version,
-    save: (value, expectedVersion) =>
-      apiRequest<{ version: number }>(draftUrl, {
-        method: "PUT",
-        body: { ...toPayload(value, revising), expectedVersion },
-      }),
+    generation: editor.draftToken,
+    save: async (value, expectedVersion, draftToken) => {
+      const result = await apiRequest<{ version: number; draftToken: string }>(
+        draftUrl,
+        {
+          method: "PUT",
+          body: { ...toPayload(value, revising), expectedVersion, draftToken },
+        },
+      );
+      return result.ok
+        ? {
+            ok: true,
+            data: {
+              version: result.data.version,
+              generation: result.data.draftToken,
+            },
+          }
+        : result;
+    },
     staleCode: "ASSIGNMENT_DRAFT_STALE",
     fetchLatest: async () => {
       const latest = await apiRequest<AssignmentEditorView>(draftUrl);
-      return latest.ok
-        ? { value: toDraftValue(latest.data), version: latest.data.version }
-        : null;
+      return latest.ok ? toVersioned(latest.data) : null;
     },
     backupKey: writable ? `assignment:${editor.id}` : undefined,
     onSaved: () => {
       if (Object.keys(extra).length) void refetch();
     },
-    remote: { value: toDraftValue(editor), version: editor.version },
+    remote: toVersioned(editor),
   });
   const { value } = autosave;
 
@@ -250,10 +282,49 @@ function Editor({
     await refetch();
   }
 
+  /**
+   * Xóa bài nháp / bỏ bản sửa: gửi đúng phiên bản đang thấy, không lưu nốt phần
+   * đang gõ trước đó. Nơi khác vừa sửa thì đóng hộp và tải bản mới để giáo viên
+   * xem lại, không để bấm tiếp trong hộp cũ mà xóa nhầm bản chưa thấy.
+   */
+  async function remove(url: string, href: string, withToken: boolean) {
+    const result = await autosave.discardWith(async (): Promise<ApiResult> => {
+      const done = await apiRequest(url, {
+        method: "DELETE",
+        body: {
+          expectedVersion: autosave.version(),
+          ...(withToken ? { draftToken: autosave.generation() } : {}),
+        },
+      });
+      // Lần trước đã xóa xong nhưng mất câu trả lời.
+      return !done.ok && done.code === "ASSIGNMENT_NOT_FOUND"
+        ? { ok: true, data: null }
+        : done;
+    });
+    if (result.ok) leave(href);
+    else if (
+      result.code === "ASSIGNMENT_DRAFT_STALE" ||
+      result.code === "ASSIGNMENT_ALREADY_PUBLISHED"
+    ) {
+      toast.error(errorText(result.code));
+      setDialog(null);
+      void refetch();
+      return { ok: false as const, code: "HANDLED" };
+    }
+    return result;
+  }
+  const unsaved =
+    autosave.status !== null && autosave.status !== "saved" ? (
+      <span className="mt-1 block font-medium text-foreground">
+        {t("m05AssignmentsUnsavedLost")}
+      </span>
+    ) : null;
+
   const dialogProps = {
     editor,
     value,
     expectedVersion: autosave.version(),
+    draftToken: autosave.generation(),
     onOpenChange: () => setDialog(null),
     onIssues: showIssues,
   };
@@ -361,6 +432,7 @@ function Editor({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
+                    disabled={!writable}
                     onClick={() => setDialog("delete")}
                   >
                     <Trash2 aria-hidden />
@@ -380,6 +452,25 @@ function Editor({
             {t("m05AssignmentsReadOnly")}
           </p>
         )}
+        {outdated ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200"
+          >
+            <CloudOff aria-hidden className="size-4 shrink-0" />
+            <p className="min-w-0 flex-1">{t("m05AssignmentsOutdated")}</p>
+            <Button
+              variant="outline"
+              className="min-h-11 bg-background"
+              onClick={() => void refetch()}
+            >
+              {t("retry")}
+            </Button>
+          </div>
+        ) : null}
+        {writable && autosave.unprotected ? (
+          <AutosaveUnprotectedNotice />
+        ) : null}
         {editor.scheduledPublishAt ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm">
             <CalendarClock aria-hidden className="size-4 shrink-0" />
@@ -546,19 +637,19 @@ function Editor({
           open
           onOpenChange={() => setDialog(null)}
           title={t("m05AssignmentsDeleteTitle")}
-          description={t("m05AssignmentsDeleteHint")}
+          description={
+            <>
+              {t("m05AssignmentsDeleteHint")}
+              {unsaved}
+            </>
+          }
           submitLabel={t("m05AssignmentsDelete")}
           successText={t("m05AssignmentsDeleted")}
           destructive
           reason={false}
-          onSubmit={async () => {
-            await autosave.flush();
-            const result = await apiRequest(assignmentApi(editor.id), {
-              method: "DELETE",
-            });
-            if (result.ok) leave(ASSIGNMENTS_PATH);
-            return result;
-          }}
+          onSubmit={() =>
+            remove(assignmentApi(editor.id), ASSIGNMENTS_PATH, false)
+          }
         />
       ) : null}
       {dialog === "discard" ? (
@@ -566,20 +657,19 @@ function Editor({
           open
           onOpenChange={() => setDialog(null)}
           title={t("m05AssignmentsDiscardTitle")}
-          description={t("m05AssignmentsDiscardHint")}
+          description={
+            <>
+              {t("m05AssignmentsDiscardHint")}
+              {unsaved}
+            </>
+          }
           submitLabel={t("m05AssignmentsDiscard")}
           successText={t("m05AssignmentsDiscarded")}
           destructive
           reason={false}
-          onSubmit={async () => {
-            await autosave.flush();
-            const result = await apiRequest(draftUrl, {
-              method: "DELETE",
-              body: { expectedVersion: autosave.version() },
-            });
-            if (result.ok) leave(assignmentHref(editor.id, "de-bai"));
-            return result;
-          }}
+          onSubmit={() =>
+            remove(draftUrl, assignmentHref(editor.id, "de-bai"), true)
+          }
         />
       ) : null}
     </div>

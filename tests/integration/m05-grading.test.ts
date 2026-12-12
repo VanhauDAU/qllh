@@ -396,3 +396,90 @@ it("lớp kết thúc vẫn chấm, tổng kết nhập tay có lịch sử", as
     (await readResults(student.actor, { membershipId: student.id })).finals[0],
   ).toMatchObject({ score: "85", comment: "Đọc rõ ràng." });
 });
+
+it("TC-G05/G08: nháp cũ không ghi lên bản đã trả hay bản sửa trùng số phiên bản", async () => {
+  const { attempt } = await task(),
+    t = teacher();
+  const first = await saveGrade(t, attempt.id, fields(7));
+  await returnGrade(t, first.id, { expectedVersion: first.version });
+  const late = { ...fields(3), gradeId: first.id };
+  for (const expectedVersion of [first.version, first.version + 1])
+    await expect(
+      saveGrade(t, attempt.id, { ...late, expectedVersion }),
+    ).rejects.toMatchObject({ code: "GRADE_DRAFT_STALE" });
+  await correctGrade(t, first.id);
+  const correction = await owner.gradeRevision.findFirstOrThrow({
+    where: { attemptId: attempt.id, number: 2 },
+  });
+  await expect(
+    saveGrade(t, attempt.id, {
+      ...late,
+      expectedVersion: correction.version,
+    }),
+  ).rejects.toMatchObject({ code: "GRADE_DRAFT_STALE" });
+  expect(
+    (
+      await owner.gradeRevision.findMany({
+        where: { attemptId: attempt.id },
+        orderBy: { number: "asc" },
+      })
+    ).map((row) => [row.state, Number(row.score)]),
+  ).toEqual([
+    ["RETURNED", 7],
+    ["DRAFT", 7],
+  ]);
+});
+it("TC-G19–G21: trả tổng kết gửi lại sau khi mất phản hồi chỉ trả một lần", async () => {
+  const person = await member("tongket");
+  const t = teacher(),
+    content = { score: 8, maxScore: 10, comment: "Tốt.", passed: null };
+  const draft = await writeFinal(
+    t,
+    person.id,
+    { id: null, expectedVersion: 0, ...content },
+    false,
+  );
+  const command = { id: draft.id, expectedVersion: draft.version },
+    key = crypto.randomUUID();
+  const done = await writeFinal(t, person.id, command, true, key);
+  expect(await writeFinal(t, person.id, command, true, key)).toEqual(done);
+  // Máy khác, không có khóa cũ: báo lệch chứ không tạo bản sửa.
+  await expect(
+    writeFinal(t, person.id, command, true, crypto.randomUUID()),
+  ).rejects.toMatchObject({ code: "GRADE_DRAFT_STALE" });
+  await expect(
+    writeFinal(t, person.id, { ...command, ...content }, false),
+  ).rejects.toMatchObject({ code: "GRADE_DRAFT_STALE" });
+  expect(
+    await owner.finalEvaluation.findMany({
+      where: { membershipId: person.id },
+      select: { number: true, state: true },
+    }),
+  ).toEqual([{ number: 1, state: "RETURNED" }]);
+  expect(
+    await owner.outboxEvent.count({
+      where: {
+        type: "m05.final-evaluation.returned",
+        payload: { path: ["finalEvaluationId"], equals: draft.id },
+      },
+    }),
+  ).toBe(1);
+  // TC-G22: sửa bản đã trả phải có lý do.
+  const next = await writeFinal(
+    t,
+    person.id,
+    { id: done.id, expectedVersion: done.version, ...content, score: 9 },
+    false,
+  );
+  const edit = { id: next.id, expectedVersion: next.version };
+  await expect(
+    writeFinal(t, person.id, edit, true, crypto.randomUUID()),
+  ).rejects.toMatchObject({ code: "CHANGE_REASON_REQUIRED" });
+  await writeFinal(
+    t,
+    person.id,
+    { ...edit, changeReason: "Cộng điểm chuyên cần" },
+    true,
+    crypto.randomUUID(),
+  );
+});
