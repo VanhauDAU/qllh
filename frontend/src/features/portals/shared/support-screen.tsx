@@ -14,6 +14,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest } from "@/lib/api-client";
 import { IMAGE_ACCEPT, uploadImage } from "@/lib/image-upload";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { useFormSubmit } from "../account/form-status";
 import { DataPanel } from "./data-panel";
 import { PageHeader } from "./page-header";
@@ -29,6 +30,7 @@ export function SupportScreen() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const upload = useFormSubmit();
   const send = useFormSubmit();
+  const submitGuard = useSubmitGuard(send.pending || upload.pending);
 
   async function addImage(file: File) {
     await upload.run(
@@ -58,6 +60,7 @@ export function SupportScreen() {
       />
       <DataPanel className="max-w-3xl">
         <form
+          method="post"
           onSubmit={(event) => {
             event.preventDefault();
             const element = event.currentTarget;
@@ -176,7 +179,7 @@ export function SupportScreen() {
               <FieldDescription>{t("supportImagesHint")}</FieldDescription>
             </Field>
             <Field orientation="horizontal" className="justify-end">
-              <Button type="submit" disabled={send.pending || upload.pending}>
+              <Button type="submit" {...submitGuard}>
                 {send.pending ? t("formSaving") : t("supportSend")}
               </Button>
             </Field>

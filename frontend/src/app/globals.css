@@ -56,3 +56,10 @@
     transform: rotate(-6deg);
   }
 }
+
+/* Nút gửi bị khóa trong lúc chờ hydrate (useSubmitGuard): giữ nguyên vẻ ngoài để
+   không chớp mờ khi tải trang. !important vì từng nhóm nút tự đặt kiểu :disabled. */
+button[data-hydrating]:disabled {
+  opacity: 1 !important;
+  cursor: progress !important;
+}

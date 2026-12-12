@@ -23,6 +23,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { ActionDialog } from "../shared/action-dialog";
 import { DataPanel } from "../shared/data-panel";
 
@@ -47,6 +48,7 @@ export function AccountLookup({ timeZone }: { timeZone: string }) {
   const errorText = useErrorText();
   const ids = { email: useId(), reason: useId(), name: useId(), slug: useId() };
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [error, setError] = useState("");
   const [student, setStudent] = useState<Student | null>(null);
   const [lastQuery, setLastQuery] = useState<{
@@ -91,6 +93,7 @@ export function AccountLookup({ timeZone }: { timeZone: string }) {
       >
         <form
           className="p-4"
+          method="post"
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -118,7 +121,7 @@ export function AccountLookup({ timeZone }: { timeZone: string }) {
               />
               <FieldDescription>{t("studentLookupAudit")}</FieldDescription>
             </Field>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" {...submitGuard}>
               <Search />
               {t("studentLookupButton")}
             </Button>

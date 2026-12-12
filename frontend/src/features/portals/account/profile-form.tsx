@@ -16,6 +16,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { DataPanel } from "../shared/data-panel";
 import { useFormSubmit } from "./form-status";
 
@@ -53,6 +54,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
   const t = useTranslations();
   const id = useId();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   const zones = TIMEZONES.includes(profile.timezone)
     ? TIMEZONES
     : [profile.timezone, ...TIMEZONES];
@@ -60,6 +62,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
   return (
     <form
       className="grid gap-4"
+      method="post"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -203,7 +206,7 @@ export function ProfileForm({ profile }: { profile: ProfileValues }) {
         </FieldGroup>
       </DataPanel>
       <div className="flex justify-end">
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" {...submitGuard}>
           {pending ? t("formSaving") : t("profileSave")}
         </Button>
       </div>

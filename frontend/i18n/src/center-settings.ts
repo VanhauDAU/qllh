@@ -4,8 +4,9 @@
  */
 export const centerSettings = {
   vi: {
-    navSectionOperations: "Vận hành",
-    navSectionTeaching: "Giảng dạy",
+    navSectionClasses: "Lớp & học viên",
+    navSectionMaterials: "Học liệu & bài tập",
+    navSectionAdmissions: "Tuyển sinh & học phí",
     navCenterSettings: "Cài đặt trung tâm",
 
     csDescription:
@@ -78,8 +79,9 @@ export const centerSettings = {
     csAccountAction: "Tài khoản của bạn",
   },
   en: {
-    navSectionOperations: "Operations",
-    navSectionTeaching: "Teaching",
+    navSectionClasses: "Classes & students",
+    navSectionMaterials: "Materials & assignments",
+    navSectionAdmissions: "Admissions & tuition",
     navCenterSettings: "Center settings",
 
     csDescription:
@@ -150,8 +152,9 @@ export const centerSettings = {
     csAccountAction: "Your account",
   },
   "zh-CN": {
-    navSectionOperations: "运营",
-    navSectionTeaching: "教学",
+    navSectionClasses: "班级与学员",
+    navSectionMaterials: "教学资料与作业",
+    navSectionAdmissions: "招生与学费",
     navCenterSettings: "机构设置",
 
     csDescription: "机构的所有设置集中在一处：品牌、公开页面、集成和限额。",

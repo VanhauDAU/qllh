@@ -13,6 +13,7 @@ import {
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { apiRequest } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { useFormSubmit } from "../account/form-status";
 import { ActionDialog } from "../shared/action-dialog";
 
@@ -36,8 +37,10 @@ export function WorkspaceProfileForm({
   const t = useTranslations();
   const id = useId();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   return (
     <form
+      method="post"
       onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -137,7 +140,7 @@ export function WorkspaceProfileForm({
           />
         </Field>
         <Field orientation="horizontal" className="justify-end">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" {...submitGuard}>
             {pending ? t("formSaving") : t("workspaceSave")}
           </Button>
         </Field>
