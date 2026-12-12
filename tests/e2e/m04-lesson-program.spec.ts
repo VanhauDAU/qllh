@@ -1,215 +1,135 @@
 import { randomUUID } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { activateStudent } from "@qllh/backend/m02";
+import { expect, test } from "@playwright/test";
+import { saveClassSyllabus } from "@qllh/services";
+import { cleanupFixtures, owner } from "../support/m01-fixtures";
+import { cleanupM04, m04Document, m04Share } from "../support/m04-fixtures";
+import { act, actSyllabus } from "../support/program-fixtures";
 import {
-  hashToken,
-  issueClassInvitations,
-  m02TokenLink,
-  saveLessonPlan,
-} from "@qllh/services";
-import {
-  activeTeacher,
-  cleanupFixtures,
-  fixtureIds,
-  owner,
-  resetLoopbackSignInLimit,
-} from "../support/m01-fixtures";
-import { m03Class, m03Lesson } from "../support/m03-fixtures";
-import {
-  cleanupM04,
-  m04Document,
-  m04Root,
-  m04Share,
-} from "../support/m04-fixtures";
+  audit,
+  programPortal,
+  signIn,
+  type ProgramPortal,
+} from "../support/program-portal";
 
 /*
- * E2E tab Chương trình (ADR 0013 đợt 3): `?tab=tai-lieu` chuyển sang
- * `chuong-trinh`; giáo viên soạn tổng quan và giáo án (tự lưu, tải lại vẫn
- * còn); học viên chỉ đọc, không thấy ghi chú riêng. Kiểm a11y, tràn ngang ở
- * 375/768/1440 px, Việt/Trung và Sáng/Tối; ảnh ở
+ * E2E giao diện tab Chương trình (ADR 0013, ADR 0015; E12): `?tab=tai-lieu`
+ * chuyển sang `chuong-trinh`, tự lưu, mọi trạng thái công bố, hai cổng. Kiểm
+ * a11y và tràn ngang ở 360/390/768/1440 px, Việt/Anh/Trung, Sáng/Tối; ảnh ở
  * tests/e2e/screenshots/m04-lesson-program.
  */
 const suffix = randomUUID().slice(0, 8);
-const ids = fixtureIds(suffix);
-const teacherPassword = `Chuongtrinh-${suffix}-A!`;
-const studentPassword = `Hocvien-${suffix}-B!`;
-const studentEmail = ids.email("program-student");
-const TZ = "Asia/Ho_Chi_Minh";
-const screenshotRoot = "tests/e2e/screenshots/m04-lesson-program";
+const shots = "tests/e2e/screenshots/m04-lesson-program";
+/** Chỉ lưu ảnh tiêu biểu cho gọn kho mã; mọi cỡ và ngôn ngữ vẫn được kiểm. */
+const keepShot = (viewport: string, locale: string) =>
+  ["390", "1440"].includes(viewport) && locale !== "en";
 const SECRET = `Ghi chú bí mật ${suffix}`;
-let teacher: { userId: string; workspaceId: string };
+const TITLE = "Bài 5 — Hỏi đường";
+let portal: ProgramPortal;
+let student: Awaited<ReturnType<ProgramPortal["enrol"]>>;
 let classId = "";
-let membershipId = "";
-let emptyLessonCode = "";
+let mainId = "";
+let emptyId = "";
+let scheduledId = "";
+let lockedId = "";
 let sharedName = "";
 
-async function signIn(page: Page, portal: string, email: string, pw: string) {
-  await resetLoopbackSignInLimit();
-  await page.goto(portal);
-  await page.getByRole("textbox", { name: "Email" }).fill(email);
-  await page.locator('input[name="password"]').fill(pw);
-  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Đăng nhập", exact: true }),
-  ).toHaveCount(0, { timeout: 30_000 });
-}
-
-async function audit(page: Page) {
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
-  const report = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  expect(
-    report.violations
-      .filter((v) => v.impact === "serious" || v.impact === "critical")
-      .map((v) => ({
-        id: v.id,
-        targets: v.nodes.map((n) => [n.target, n.failureSummary]),
-      })),
-  ).toEqual([]);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth + 1,
-    ),
-  ).toBe(true);
-}
-
 test.beforeAll(async () => {
-  teacher = await activeTeacher(suffix, "program-ui", teacherPassword);
-  const actor = {
-    id: teacher.userId,
-    role: "TEACHER" as const,
-    requestId: ids.requestId,
-  };
-  const klass = await m03Class(owner, {
-    workspaceId: teacher.workspaceId,
-    teacherId: teacher.userId,
-    tag: suffix,
-  });
-  classId = klass.id;
-  const issued = await issueClassInvitations(actor, classId, {
-    recipients: [{ email: studentEmail, name: "Học viên chương trình" }],
-  });
-  expect(issued.results[0]?.outcome).toBe("ISSUED");
-  const invitation = await owner.invitation.findFirstOrThrow({
-    where: { workspaceId: teacher.workspaceId, emailNormalized: studentEmail },
-  });
-  const token = new URL(
-    m02TokenLink(
-      "m02.invitation.issued",
-      invitation.id,
-      invitation.tokenVersion,
-    )!,
-  ).searchParams.get("token")!;
-  await owner.invitation.update({
-    where: { id: invitation.id },
-    data: {
-      tokenHash: hashToken(token),
-      lastSentAt: new Date(),
-      deliveryStatus: "SENT",
-    },
-  });
-  const activated = await activateStudent(
-    {
-      token,
-      name: "Học viên chương trình",
-      phoneE164: `+847${Date.now().toString().slice(-8)}`,
-      password: studentPassword,
-      locale: "vi",
-      timezone: TZ,
-    },
-    new Headers(),
-  );
-  expect(activated.enrolled).toBe(true);
-  membershipId = (
-    await owner.membership.findFirstOrThrow({
-      where: { classId, student: { user: { email: studentEmail } } },
-    })
-  ).id;
-
+  portal = await programPortal(suffix, "program-ui");
+  const { actor, teacher } = portal;
+  classId = (await portal.addClass()).id;
+  student = await portal.enrol(classId, "mai");
   const base = { workspaceId: teacher.workspaceId, teacherId: teacher.userId };
-  await m04Root(owner, teacher.workspaceId, teacher.userId);
   sharedName = `Giáo trình lớp ${suffix}`;
   const shared = await m04Document(owner, { ...base, name: sharedName });
   await m04Share(owner, { ...base, versionId: shared.version.id, classId });
 
-  const day = 24 * 3_600_000;
-  const ready = await m03Lesson(owner, {
-    ...base,
-    classId,
-    startsAt: new Date(Date.now() + 2 * day),
-  });
-  const empty = await m03Lesson(owner, {
-    ...base,
-    classId,
-    startsAt: new Date(Date.now() + 9 * day),
-  });
-  emptyLessonCode = empty.code;
-  await saveLessonPlan(actor, ready.id, {
-    title: `Bài 5 — Hỏi đường ${suffix}`,
+  const plan = (title: string) => ({
+    title,
     objectives: "Hỏi và chỉ đường bằng 5 mẫu câu.",
+    content: "Từ vựng: rẽ trái, rẽ phải, đi thẳng.\nMẫu câu: … ở đâu?",
+    preparation: "Mang theo bản đồ khu phố.",
+    studentNotes: "Học thuộc 5 mẫu câu, làm bài 3 trang 42.",
+    teacherNote: SECRET,
     steps: [
       { title: "Khởi động", minutes: 10, note: "Trò chơi bản đồ" },
       { title: "Bài mới", minutes: 40, note: "" },
-      { title: "Luyện tập theo cặp", minutes: 30, note: "" },
     ],
-    content: "Từ vựng: rẽ trái, rẽ phải, đi thẳng.\nMẫu câu: … ở đâu?",
-    preparation: "Bản đồ in A3",
-    studentNotes: "Học thuộc 5 mẫu câu, làm bài 3 trang 42.",
-    teacherNote: SECRET,
+  });
+  const done = await portal.addLesson(classId, -7, "COMPLETED");
+  const hidden = await portal.addLesson(classId, -3, "COMPLETED");
+  const main = await portal.addLesson(classId, 2);
+  const scheduled = await portal.addLesson(classId, 5);
+  const locked = await portal.addLesson(classId, 9);
+  const empty = await portal.addLesson(classId, 12);
+  await portal.addLesson(classId, 16, "DRAFT");
+  await portal.addLesson(classId, 19, "CANCELLED");
+  mainId = main.id;
+  emptyId = empty.id;
+  scheduledId = scheduled.id;
+  lockedId = locked.id;
+  await portal.plan(done.id, plan("Bài 3 — Chào hỏi"));
+  await portal.plan(hidden.id, plan("Bài 4 — Số đếm"));
+  await portal.plan(main.id, plan(TITLE));
+  await portal.plan(scheduled.id, plan("Bài 6 — Gọi món"));
+  await portal.plan(locked.id, plan("Bài 7 — Đặt phòng"));
+  await act(actor, classId, [done.id, hidden.id, main.id], "PUBLISH_NOW");
+  await act(actor, classId, hidden.id, "HIDE");
+  await act(actor, classId, scheduled.id, "SCHEDULE", {
+    release: { mode: "BEFORE_START", offsetMinutes: 1440 },
+  });
+  await portal.plan(main.id, {
+    ...plan(TITLE),
+    content: "Từ vựng mới: ngã tư, vòng xuyến.",
+  });
+  await saveClassSyllabus(actor, classId, {
+    overview: "Khóa 24 buổi, mục tiêu A2.\nMỗi tuần hai buổi.",
     expectedVersion: 0,
   });
+  await actSyllabus(actor, classId, "PUBLISH_NOW");
 });
 
 test.afterAll(async () => {
-  await cleanupM04(owner, [teacher.workspaceId]);
+  await cleanupM04(owner, [portal.teacher.workspaceId]);
   await cleanupFixtures(suffix);
   await owner.$disconnect();
 });
 
 const VIEWPORTS = [
-  { name: "375", width: 375, height: 812 },
+  { name: "360", width: 360, height: 740 },
+  { name: "390", width: 390, height: 844 },
   { name: "768", width: 768, height: 1024 },
   { name: "1440", width: 1440, height: 900 },
 ];
+const LOOKS = [
+  ["vi", "light"],
+  ["zh-CN", "dark"],
+  ["en", "light"],
+] as const;
 
-test("giáo viên soạn tổng quan và giáo án; học viên chỉ đọc", async ({
+test("tab cũ chuyển hướng; tổng quan và giáo án tự lưu, tải lại vẫn còn", async ({
   page,
-  browser,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "tự đổi khung nhìn bên trong");
-  test.setTimeout(300_000);
-  const baseURL = info.project.use.baseURL ?? "http://localhost:3000";
-  await signIn(page, "/giaovien", ids.email("program-ui"), teacherPassword);
-
-  // Q09: tab cũ "Tài liệu" chuyển sang "Chương trình".
+  test.skip(info.project.name !== "desktop", "cùng một luồng ở hai khung nhìn");
+  await signIn(page, "/giaovien", portal.teacherLogin);
   await page.goto(`/giaovien/lop-hoc/${classId}?tab=tai-lieu`);
   await expect(page).toHaveURL(/tab=chuong-trinh/);
-  const syllabus = page.getByRole("textbox", {
+  const overview = page.getByRole("textbox", {
     name: "Tổng quan chương trình",
   });
-  await syllabus.fill(`Khóa 24 buổi, mục tiêu A2 ${suffix}.`);
+  await overview.fill("Khóa 24 buổi, mục tiêu A2.\nMỗi tuần ba buổi.");
   await expect(page.getByRole("status").getByText("Đã lưu")).toBeVisible({
     timeout: 10_000,
   });
+  await expect(
+    page.getByRole("button", { name: "Cập nhật tổng quan" }),
+  ).toBeVisible();
   await expect(page.getByRole("link", { name: sharedName })).toBeVisible();
 
-  // Soạn giáo án buổi chưa có: tự lưu, tải lại vẫn còn.
-  await page
-    .getByRole("button", { name: new RegExp(`Buổi ${emptyLessonCode}`) })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/buoi=/);
+  await page.goto(
+    `/giaovien/lop-hoc/${classId}?tab=chuong-trinh&buoi=${emptyId}`,
+  );
   const title = page.getByRole("textbox", { name: "Tên bài", exact: true });
-  await title.fill(`Bài 6 — Mua sắm ${suffix}`);
+  await title.fill("Bài 8 — Mua sắm");
   await page.getByRole("button", { name: "Thêm bước" }).first().click();
   await page
     .getByRole("textbox", { name: "Tên bước 1" })
@@ -221,99 +141,97 @@ test("giáo viên soạn tổng quan và giáo án; học viên chỉ đọc", a
     page.getByRole("status").getByText("Đã lưu").first(),
   ).toBeVisible({ timeout: 10_000 });
   await page.reload();
-  await expect(
-    page.getByRole("textbox", { name: "Tên bài", exact: true }),
-  ).toHaveValue(`Bài 6 — Mua sắm ${suffix}`);
+  await expect(title).toHaveValue("Bài 8 — Mua sắm");
   await expect(page.getByRole("textbox", { name: "Tên bước 1" })).toHaveValue(
     "Khởi động bằng ảnh",
   );
+});
 
-  // Ảnh + a11y: mọi khung nhìn, Việt/Sáng và Trung/Tối.
-  for (const [locale, theme] of [
-    ["vi", "light"],
-    ["zh-CN", "dark"],
-  ] as const) {
+test("giáo viên: mọi cỡ màn, ngôn ngữ, Sáng/Tối", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "tự đổi khung nhìn bên trong");
+  test.setTimeout(600_000);
+  const url = info.project.use.baseURL!;
+  await signIn(page, "/giaovien", portal.teacherLogin);
+  for (const [locale, theme] of LOOKS) {
     await page.context().addCookies([
-      { name: "locale", value: locale, url: baseURL },
-      { name: "theme", value: theme, url: baseURL },
+      { name: "locale", value: locale, url },
+      { name: "theme", value: theme, url },
     ]);
     await page.emulateMedia({ colorScheme: theme });
     for (const viewport of VIEWPORTS) {
+      const shot = async (name: string) =>
+        keepShot(viewport.name, locale) &&
+        page.screenshot({
+          path: `${shots}/teacher-${viewport.name}-${locale}-${theme}-${name}.png`,
+          fullPage: true,
+        });
       await page.setViewportSize(viewport);
       await page.goto(`/giaovien/lop-hoc/${classId}?tab=chuong-trinh`);
       await expect(page.getByRole("link", { name: sharedName })).toBeVisible();
       await audit(page);
-      await page.screenshot({
-        path: `${screenshotRoot}/teacher-${viewport.name}-${locale}-${theme}-overview.png`,
-        fullPage: true,
-      });
-      await page
-        .getByRole("button", { name: new RegExp(`Hỏi đường ${suffix}`) })
-        .first()
-        .click();
-      await expect(page).toHaveURL(/buoi=/);
-      // Giáo viên thấy ghi chú riêng trong ô nhập của mình.
-      await expect
-        .poll(() =>
-          page.evaluate(
-            (secret) =>
-              [...document.querySelectorAll("textarea")].some(
-                (area) => area.value === secret,
-              ),
-            SECRET,
-          ),
-        )
-        .toBe(true);
-      await audit(page);
-      await page.screenshot({
-        path: `${screenshotRoot}/teacher-${viewport.name}-${locale}-${theme}-lesson.png`,
-        fullPage: true,
-      });
+      await shot("overview");
+      for (const [name, id] of [
+        ["lesson", mainId],
+        ["scheduled", scheduledId],
+      ] as const) {
+        await page.goto(
+          `/giaovien/lop-hoc/${classId}?tab=chuong-trinh&buoi=${id}`,
+        );
+        await expect(page.getByRole("tab").first()).toBeVisible();
+        await audit(page);
+        await shot(name);
+      }
     }
   }
+});
 
-  // Học viên: chỉ đọc, không thấy ghi chú riêng.
-  const context = await browser.newContext();
-  const student = await context.newPage();
-  await signIn(student, "/hocvien", studentEmail, studentPassword);
-  await student.goto(`/hocvien/lop-hoc/${membershipId}?tab=tai-lieu`);
-  await expect(student).toHaveURL(/tab=chuong-trinh/);
-  await expect(
-    student.getByText(`Khóa 24 buổi, mục tiêu A2 ${suffix}.`),
-  ).toBeVisible();
-  for (const [locale, theme] of [
-    ["vi", "light"],
-    ["zh-CN", "dark"],
-  ] as const) {
-    await context.addCookies([
-      { name: "locale", value: locale, url: baseURL },
-      { name: "theme", value: theme, url: baseURL },
+test("học viên: chỉ đọc bản đã công bố ở mọi cỡ màn", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "tự đổi khung nhìn bên trong");
+  test.setTimeout(600_000);
+  const url = info.project.use.baseURL!;
+  await signIn(page, "/hocvien", student);
+  await page.goto(`/hocvien/lop-hoc/${student.membershipId}?tab=tai-lieu`);
+  await expect(page).toHaveURL(/tab=chuong-trinh/);
+  for (const [locale, theme] of LOOKS) {
+    await page.context().addCookies([
+      { name: "locale", value: locale, url },
+      { name: "theme", value: theme, url },
     ]);
-    await student.emulateMedia({ colorScheme: theme });
+    await page.emulateMedia({ colorScheme: theme });
     for (const viewport of VIEWPORTS) {
-      await student.setViewportSize(viewport);
-      await student.goto(`/hocvien/lop-hoc/${membershipId}?tab=chuong-trinh`);
-      await expect(student.getByText(sharedName)).toBeVisible();
-      await audit(student);
-      await student.screenshot({
-        path: `${screenshotRoot}/student-${viewport.name}-${locale}-${theme}-overview.png`,
-        fullPage: true,
-      });
-      await student
-        .getByRole("button", { name: new RegExp(`Hỏi đường ${suffix}`) })
-        .first()
-        .click();
-      await expect(
-        student.getByText(`Bài 5 — Hỏi đường ${suffix}`).first(),
-      ).toBeVisible();
-      await expect(student.getByText(SECRET)).toHaveCount(0);
-      await expect(student.getByRole("textbox")).toHaveCount(0);
-      await audit(student);
-      await student.screenshot({
-        path: `${screenshotRoot}/student-${viewport.name}-${locale}-${theme}-lesson.png`,
-        fullPage: true,
-      });
+      const shot = async (name: string) =>
+        keepShot(viewport.name, locale) &&
+        page.screenshot({
+          path: `${shots}/student-${viewport.name}-${locale}-${theme}-${name}.png`,
+          fullPage: true,
+        });
+      await page.setViewportSize(viewport);
+      await page.goto(
+        `/hocvien/lop-hoc/${student.membershipId}?tab=chuong-trinh`,
+      );
+      await expect(page.getByText(sharedName)).toBeVisible();
+      // Tên bài chưa công bố không xuất hiện ở bất kỳ đâu.
+      await expect(page.getByText("Đặt phòng")).toHaveCount(0);
+      await expect(page.getByText("Gọi món")).toHaveCount(0);
+      await audit(page);
+      await shot("overview");
+      await page.goto(
+        `/hocvien/lop-hoc/${student.membershipId}?tab=chuong-trinh&buoi=${mainId}`,
+      );
+      await expect(page.getByText("rẽ trái, rẽ phải")).toBeVisible();
+      for (const hidden of [SECRET, "Trò chơi bản đồ", "vòng xuyến"])
+        await expect(page.getByText(hidden)).toHaveCount(0);
+      await expect(page.getByRole("textbox")).toHaveCount(0);
+      await audit(page);
+      await shot("lesson");
+      await page.goto(
+        `/hocvien/lop-hoc/${student.membershipId}?tab=chuong-trinh&buoi=${lockedId}`,
+      );
+      await expect(page.locator("section[role=status]")).toBeVisible();
+      await audit(page);
+      await shot("locked");
     }
   }
-  await context.close();
 });

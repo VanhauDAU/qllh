@@ -36,8 +36,9 @@ import { cleanupM04 } from "../support/m04-fixtures";
 
 /*
  * Chương trình lớp (ADR 0013 đợt 3): giáo án tự lưu có phiên bản, sao chép,
- * mẫu theo workspace (≤ 30), tổng quan lớp; học viên đọc qua projection không
- * có ghi chú riêng, chỉ buổi đã công bố và chưa hủy; RLS theo workspace;
+ * mẫu theo workspace (≤ 30), tổng quan lớp. Từ ADR 0015 mọi thứ ở đây là BẢN
+ * SOẠN: học viên chỉ thấy lịch buổi, không thấy chữ nào cho tới khi công bố
+ * (phần công bố ở m04-program-publication.test.ts). RLS theo workspace;
  * migration chuyển `Lesson.plan` sang `LessonPlan.content` (Q07).
  */
 const suffix = randomUUID().slice(0, 8);
@@ -274,8 +275,8 @@ describe("M04 giáo án — tự lưu", () => {
     ).toBe("SYLLABUS_STALE");
     const program = await getProgram(actor(), classId);
     expect(program.syllabus).toMatchObject({
-      overview: "Khóa 24 buổi, mục tiêu A2.",
-      version: 1,
+      hasDraft: true,
+      visibility: "NEVER",
     });
     const filled = program.lessons.filter((item) => item.plan);
     expect(filled.length).toBeGreaterThan(0);
@@ -319,7 +320,7 @@ describe("M04 chương trình — đồng bộ realtime", () => {
     }
   });
 
-  it("lưu giáo án/tổng quan lớp báo giáo viên và học viên của lớp (không tạo thông báo)", async () => {
+  it("lưu giáo án chỉ báo giáo viên, học viên không nhận gì (không tạo thông báo)", async () => {
     const payloads: Array<{ u: string; id: string; k: string; c: string }> = [];
     const listener = listenChannels({
       channels: [REALTIME_CHANNEL],
@@ -339,13 +340,19 @@ describe("M04 chương trình — đồng bộ realtime", () => {
       const wait = Date.now();
       const mine = () =>
         payloads.filter(
-          (row) => row.k === "program_changed" && row.id === classId,
+          (row) => row.k.startsWith("program_") && row.id === classId,
         );
-      while (mine().length < 2 && Date.now() - wait < 5000)
+      while (mine().length < 1 && Date.now() - wait < 5000)
         await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(new Set(mine().map((row) => row.u))).toEqual(
-        new Set([teacher.userId, person.user.id]),
-      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(mine()).toEqual([
+        {
+          u: teacher.userId,
+          id: classId,
+          k: "program_draft_changed",
+          c: "SYNC",
+        },
+      ]);
       expect(mine().every((row) => row.c === "SYNC")).toBe(true);
       // Tín hiệu đồng bộ không phải thông báo: chuông không có dòng mới.
       expect(
@@ -440,7 +447,7 @@ describe("M04 mẫu giáo án", () => {
 });
 
 describe("M04 chương trình — học viên và RLS", () => {
-  it("học viên đọc giáo án qua projection: không có ghi chú riêng, chỉ buổi đã công bố chưa hủy", async () => {
+  it("học viên thấy buổi đã công bố lịch, chưa hủy, nhưng không thấy chữ nào của bản soạn (ADR 0015)", async () => {
     const published = await lesson();
     const draft = await lesson({ status: "DRAFT" });
     const cancelled = await lesson();
@@ -460,13 +467,11 @@ describe("M04 chương trình — học viên và RLS", () => {
     expect(seen).not.toContain(draft.id);
     expect(seen).not.toContain(cancelled.id);
     const item = mine.lessons.find((row) => row.id === published.id)!;
-    expect(item.plan).toMatchObject({
-      title: plan.title,
-      studentNotes: plan.studentNotes,
-    });
-    expect(item.plan).not.toHaveProperty("teacherNote");
-    expect(JSON.stringify(mine)).not.toContain("BÍ MẬT");
-    // Projection SQL không có cột ghi chú riêng.
+    expect(item.contentStatus).toBe("LOCKED");
+    expect(mine.overview).toEqual({ visibility: "LOCKED" });
+    for (const text of ["BÍ MẬT", plan.title, plan.content, "mục tiêu A2"])
+      expect(JSON.stringify(mine)).not.toContain(text);
+    // Hàm SQL cũ vẫn gọi được nhưng không trả chữ của bản soạn.
     const columns = await actorTransaction(
       studentActor(),
       (tx) =>
@@ -475,7 +480,15 @@ describe("M04 chương trình — học viên và RLS", () => {
     );
     expect(columns.length).toBeGreaterThan(0);
     expect(Object.keys(columns[0]!)).not.toContain("teacherNote");
-    expect(mine.overview).toBe("Khóa 24 buổi, mục tiêu A2.");
+    expect(JSON.stringify(columns)).not.toContain(plan.content);
+    expect(
+      columns.every(
+        (row) =>
+          row.hasPlan === false &&
+          row.content === "" &&
+          JSON.stringify(row.steps) === "[]",
+      ),
+    ).toBe(true);
   });
 
   it("học viên không có membership / giáo viên khác không đọc được", async () => {

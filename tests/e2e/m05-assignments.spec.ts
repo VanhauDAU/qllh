@@ -468,7 +468,10 @@ test("bài tập của buổi: tạo, gỡ, gắn lại; học viên thấy bài
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.goto(program);
-      await expect(page.getByText(/Viết thư giới thiệu/)).toBeVisible();
+      // "Quay lại <trang trước>" cũng có thể chứa tên bài: chỉ lấy dòng của bài.
+      await expect(
+        page.getByRole("link", { name: /^Viết thư giới thiệu/ }),
+      ).toBeVisible();
       await audit(page);
       await page.screenshot({
         path: `${root}/lesson-${viewport.name}-${name}.png`,

@@ -77,6 +77,7 @@ describe("tín hiệu đồng bộ Chương trình (realtime SYNC)", () => {
 
   it("ignores unknown sync kinds", () => {
     expect(topicsForSync("program_changed")).toEqual(["program"]);
+    expect(topicsForSync("program_draft_changed")).toEqual(["program"]);
     expect(topicsForSync("schedule_changed")).toEqual(["schedule"]);
     expect(topicsForSync("something_new")).toEqual([]);
   });
