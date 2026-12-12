@@ -13,6 +13,10 @@ import {
   M04_SETTING_BOUNDS,
   M04_SETTING_DEFAULTS,
   type M04SettingKey,
+  M05_FLAG_DEFAULTS,
+  M05_SETTING_BOUNDS,
+  M05_SETTING_DEFAULTS,
+  type M05SettingKey,
   supportRequestSchema,
 } from "@qllh/domain";
 import {
@@ -44,6 +48,19 @@ const m04SettingSchemas = Object.fromEntries(
   }),
 ) as Record<M04SettingKey, z.ZodCoercedNumber>;
 
+/** M05 (thiết kế M05 mục 5.5): số nguyên trong biên S13-C, Admin chỉ được hạ. */
+const m05SettingSchemas = Object.fromEntries(
+  (Object.keys(M05_SETTING_DEFAULTS) as M05SettingKey[]).map((key) => {
+    const [min, max] = M05_SETTING_BOUNDS[key];
+    return [key, z.coerce.number().int().min(min).max(max)];
+  }),
+) as Record<M05SettingKey, z.ZodCoercedNumber>;
+
+const flagSchema = z.union([
+  z.boolean(),
+  z.enum(["true", "false"]).transform((value) => value === "true"),
+]);
+
 const settingRegistry = {
   "workspace.default_storage_bytes": z.coerce
     .bigint()
@@ -55,10 +72,7 @@ const settingRegistry = {
   "ui.default_page_size": z.coerce.number().int().min(10).max(100),
   "auth.activation_hours": z.coerce.number().int().min(1).max(168),
   // Tắt = bỏ qua ClamAV (vẫn kiểm tra định dạng/kích thước); xem quy tắc lưu trữ V1.
-  "media.virus_scan_enabled": z.union([
-    z.boolean(),
-    z.enum(["true", "false"]).transform((value) => value === "true"),
-  ]),
+  "media.virus_scan_enabled": flagSchema,
   // M02 (thiết kế M02 mục 5.8; biên ở M02_SETTING_BOUNDS).
   "admission.invitation_hold_hours": m02Bounded(
     "admission.invitation_hold_hours",
@@ -77,6 +91,9 @@ const settingRegistry = {
   "protection.minor_policy_version": z.string().trim().max(50),
   ...m03SettingSchemas,
   ...m04SettingSchemas,
+  ...m05SettingSchemas,
+  // Nhắc hạn nộp bài (M05 mục 12.7): tắt = không gửi nhắc 24 giờ/1 giờ.
+  "assignment.reminders_enabled": flagSchema,
   // Tích hợp Google Meet (ADR 0008): tắt cho tới khi Google xác minh ứng dụng.
   "integrations.google_meet_enabled": z.union([
     z.boolean(),
@@ -104,6 +121,8 @@ export const settingDefaults: Record<SettingKey, string | number | boolean> = {
   ...M02_SETTING_DEFAULTS,
   ...M03_SETTING_DEFAULTS,
   ...M04_SETTING_DEFAULTS,
+  ...M05_SETTING_DEFAULTS,
+  ...M05_FLAG_DEFAULTS,
   ...INTEGRATION_SETTING_DEFAULTS,
 };
 

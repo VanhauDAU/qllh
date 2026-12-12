@@ -12,6 +12,9 @@ const M04_OWNED: MediaPurpose[] = [
   "DOCUMENT_THUMB",
   // Ảnh nhật ký cũ (ADR 0013) còn đếm tới khi job mồ côi xóa xong.
   "JOURNAL_IMAGE",
+  // Tệp bài nộp và tệp chữa của M05 đi cùng pipeline (F-05).
+  "SUBMISSION_FILE",
+  "GRADE_FILE",
 ];
 const DAY_MS = 86_400_000;
 

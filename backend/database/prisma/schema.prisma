@@ -78,10 +78,14 @@ enum MediaPurpose {
   DOCUMENT_THUMB
   /// Ngừng dùng từ ADR 0013 (nhật ký đã xóa); ảnh cũ được dọn bởi job mồ côi.
   JOURNAL_IMAGE
-  // Khai báo sẵn, chưa mở API: M05 bài tập/bài nộp, M06 biên lai học phí.
+  /// Không dùng: tệp đề bài là phiên bản kho (M05-D08).
   ASSIGNMENT_FILE
+  /// Tệp bài nộp của học viên (M05-D07).
   SUBMISSION_FILE
+  // Khai báo sẵn, chưa mở API: M06 biên lai học phí.
   TUITION_RECEIPT
+  /// Tệp chữa của giáo viên (M05, Q08).
+  GRADE_FILE
 }
 
 enum MediaStatus {
@@ -410,6 +414,22 @@ model Workspace {
   lessonPlanTemplates LessonPlanTemplate[]
   classSyllabi        ClassSyllabus[]
 
+  // M05
+  assignments           Assignment[]
+  assignmentRevisions   AssignmentRevision[]
+  assignmentAttachments AssignmentAttachment[]
+  assignmentTargets     AssignmentTarget[]
+  assignmentDueChanges  AssignmentDueChange[]
+  submissions           Submission[]
+  submissionAttempts    SubmissionAttempt[]
+  submissionFiles       SubmissionFile[]
+  resubmitRequests      ResubmitRequest[]
+  gradeRevisions        GradeRevision[]
+  gradeAttachments      GradeAttachment[]
+  gradePrivateNotes     GradePrivateNote[]
+  gradeDisputes         GradeDispute[]
+  finalEvaluations      FinalEvaluation[]
+
   // Tích hợp (ADR 0008)
   integrations       WorkspaceIntegration[]
   oauthConnectStates OAuthConnectState[]
@@ -630,6 +650,8 @@ model MediaAsset {
   derived          MediaAsset[]        @relation("MediaDerived")
   reservation      UploadReservation?
   documentVersions DocumentVersion[]
+  submissionFiles  SubmissionFile[]
+  gradeAttachments GradeAttachment[]
 
   @@unique([workspaceId, id])
   @@index([ownerUserId, purpose, status])
@@ -968,6 +990,8 @@ model Classroom {
   documentShares      DocumentShare[]
   completionMaterials CompletionMaterial[]
   syllabus            ClassSyllabus?
+  // M05
+  assignments         Assignment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, code])
@@ -1237,18 +1261,21 @@ model Membership {
   createdAt           DateTime         @default(now()) @db.Timestamptz
   updatedAt           DateTime         @updatedAt @db.Timestamptz
 
-  workspace  Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  classroom  Classroom            @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
-  student    WorkspaceStudent     @relation(fields: [workspaceId, studentId], references: [workspaceId, id], onDelete: Restrict)
-  invitation Invitation?          @relation(fields: [workspaceId, invitationId], references: [workspaceId, id], onDelete: Restrict)
-  changes    MembershipChange[]
-  snapshots  CompletionSnapshot[]
-  receivable Receivable?
-  requests   MembershipRequest[]
-  joinEvents LessonJoinEvent[]
-  rosters    AttendanceRoster[]
-  absences   AbsenceRequest[]
-  feedback   LessonFeedback[]
+  workspace         Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom         Classroom            @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  student           WorkspaceStudent     @relation(fields: [workspaceId, studentId], references: [workspaceId, id], onDelete: Restrict)
+  invitation        Invitation?          @relation(fields: [workspaceId, invitationId], references: [workspaceId, id], onDelete: Restrict)
+  changes           MembershipChange[]
+  snapshots         CompletionSnapshot[]
+  receivable        Receivable?
+  requests          MembershipRequest[]
+  joinEvents        LessonJoinEvent[]
+  rosters           AttendanceRoster[]
+  absences          AbsenceRequest[]
+  feedback          LessonFeedback[]
+  // M05
+  assignmentTargets AssignmentTarget[]
+  finalEvaluations  FinalEvaluation[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, invitationId])
@@ -1650,6 +1677,8 @@ model Lesson {
   lessonDocuments LessonDocument[]
   feedback        LessonFeedback[]
   lessonPlan      LessonPlan?
+  // M05
+  assignments     Assignment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, classId, code])
@@ -2063,11 +2092,12 @@ model DocumentVersion {
   createdById      String
   createdAt        DateTime          @default(now()) @db.Timestamptz
 
-  document           Document            @relation("DocumentVersions", fields: [workspaceId, documentId], references: [workspaceId, id], onDelete: Restrict)
-  asset              MediaAsset?         @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
-  currentOf          Document?           @relation("CurrentVersion")
-  shares             DocumentShare[]
-  lessonDocuments    LessonDocument[]
+  document              Document               @relation("DocumentVersions", fields: [workspaceId, documentId], references: [workspaceId, id], onDelete: Restrict)
+  asset                 MediaAsset?            @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
+  currentOf             Document?              @relation("CurrentVersion")
+  shares                DocumentShare[]
+  lessonDocuments       LessonDocument[]
+  assignmentAttachments AssignmentAttachment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, documentId, number])
@@ -2345,4 +2375,466 @@ model ClassSyllabus {
   classroom Classroom @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([workspaceId, classId])
+}
+
+// ---------------------------------------------------------------------------
+// M05 — Bài tập, bài nộp, chấm điểm (ADR 0011, thiết kế M05 mục 5)
+// ---------------------------------------------------------------------------
+
+enum AssignmentKind {
+  VOCABULARY
+  GRAMMAR
+  LISTENING
+  SPEAKING
+  READING
+  WRITING
+  MIXED
+  OTHER
+}
+
+enum AssignmentScope {
+  CLASS
+  INDIVIDUAL
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  WITHDRAWN
+}
+
+enum AssignmentCloseReason {
+  MANUAL
+  CLASS_COMPLETED
+}
+
+enum AssignmentChangeKind {
+  INITIAL
+  MINOR
+  MAJOR
+}
+
+/// Ghi âm/video là FILE thuộc nhóm âm thanh/video.
+enum SubmissionForm {
+  TEXT
+  FILE
+  LINK
+}
+
+enum TargetSource {
+  PUBLISH
+  INDIVIDUAL
+  JOINED
+  RETURNED
+}
+
+enum DueChangeKind {
+  CLASS
+  INDIVIDUAL
+  RESUBMIT
+}
+
+enum AttemptStatus {
+  DRAFT
+  SUBMITTED
+  SUPERSEDED
+  RETAINED
+}
+
+enum ResubmitStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+}
+
+enum GradeMode {
+  NUMERIC
+  FEEDBACK_ONLY
+  PASS_FAIL
+}
+
+enum GradeStatus {
+  DRAFT
+  RETURNED
+}
+
+/// Tên riêng vì M03 đã có DisputeStatus với giá trị khác.
+enum GradeDisputeStatus {
+  PENDING
+  KEPT
+  CORRECTED
+  WITHDRAWN
+}
+
+/// Bài tập của một lớp. Nội dung đề nằm ở AssignmentRevision (bất biến sau khi công bố).
+model Assignment {
+  id                 String                 @id @default(cuid())
+  workspaceId        String
+  classId            String
+  lessonId           String?
+  /// BT001… tuần tự trong workspace (CodeCounter series BT).
+  code               String                 @db.VarChar(20)
+  kind               AssignmentKind         @default(MIXED)
+  scope              AssignmentScope        @default(CLASS)
+  status             AssignmentStatus       @default(DRAFT)
+  draftRevisionId    String?
+  currentRevisionId  String?
+  allowedForms       SubmissionForm[]
+  /// null = không hạn (khác với đã đóng).
+  dueAt              DateTime?              @db.Timestamptz
+  allowLate          Boolean                @default(false)
+  /// Học viên đã chọn khi soạn bài riêng; công bố mới tạo AssignmentTarget.
+  draftMembershipIds String[]               @default([])
+  scheduledPublishAt DateTime?              @db.Timestamptz
+  scheduledById      String?
+  notifyOnPublish    Boolean                @default(true)
+  publishedAt        DateTime?              @db.Timestamptz
+  closedAt           DateTime?              @db.Timestamptz
+  closeReason        AssignmentCloseReason?
+  withdrawnAt        DateTime?              @db.Timestamptz
+  withdrawReason     String?                @db.VarChar(1000)
+  /// Mã + tiêu đề bỏ dấu, cập nhật khi lưu đề.
+  searchText         String                 @default("") @db.VarChar(400)
+  createdById        String
+  version            Int                    @default(0)
+  createdAt          DateTime               @default(now()) @db.Timestamptz
+  updatedAt          DateTime               @updatedAt @db.Timestamptz
+
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  classroom       Classroom             @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
+  lesson          Lesson?               @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
+  revisions       AssignmentRevision[]  @relation("AssignmentRevisions")
+  draftRevision   AssignmentRevision?   @relation("AssignmentDraft", fields: [workspaceId, draftRevisionId], references: [workspaceId, id], onDelete: Restrict)
+  currentRevision AssignmentRevision?   @relation("AssignmentCurrent", fields: [workspaceId, currentRevisionId], references: [workspaceId, id], onDelete: Restrict)
+  targets         AssignmentTarget[]
+  dueChanges      AssignmentDueChange[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, code])
+  @@unique([workspaceId, draftRevisionId])
+  @@unique([workspaceId, currentRevisionId])
+  @@index([workspaceId, classId, status, dueAt])
+  @@index([workspaceId, lessonId])
+  @@index([status, scheduledPublishAt])
+  @@index([status, dueAt])
+}
+
+/// Bản đề: văn bản thuần (Q15). Khi `publishedAt` có giá trị thì bất biến.
+model AssignmentRevision {
+  id            String               @id @default(cuid())
+  workspaceId   String
+  assignmentId  String
+  number        Int
+  title         String               @default("") @db.VarChar(150)
+  body          String               @default("") @db.VarChar(30000)
+  /// [{ url https, label ≤ 200 }] — tối đa 10, kiểm bằng Zod.
+  links         Json                 @default("[]")
+  gradeMode     GradeMode            @default(NUMERIC)
+  maxScore      Decimal?             @db.Decimal(7, 2)
+  changeKind    AssignmentChangeKind @default(INITIAL)
+  changeNote    String?              @db.VarChar(1000)
+  publishedAt   DateTime?            @db.Timestamptz
+  publishedById String?
+  createdById   String
+  version       Int                  @default(0)
+  createdAt     DateTime             @default(now()) @db.Timestamptz
+  updatedAt     DateTime             @updatedAt @db.Timestamptz
+
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  assignment  Assignment             @relation("AssignmentRevisions", fields: [workspaceId, assignmentId], references: [workspaceId, id], onDelete: Restrict)
+  draftOf     Assignment?            @relation("AssignmentDraft")
+  currentOf   Assignment?            @relation("AssignmentCurrent")
+  attachments AssignmentAttachment[]
+  attempts    SubmissionAttempt[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, assignmentId, number])
+}
+
+/// Tệp đề bài = phiên bản tài liệu kho, ghim phiên bản (M05-D08).
+model AssignmentAttachment {
+  id          String   @id @default(cuid())
+  workspaceId String
+  revisionId  String
+  versionId   String
+  caption     String?  @db.VarChar(200)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  revision   AssignmentRevision @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Restrict)
+  docVersion DocumentVersion    @relation(fields: [workspaceId, versionId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, revisionId, versionId])
+  @@index([workspaceId, versionId])
+}
+
+/// Một học viên (membership) được giao một bài (M05-D04).
+model AssignmentTarget {
+  id              String       @id @default(cuid())
+  workspaceId     String
+  assignmentId    String
+  membershipId    String
+  source          TargetSource
+  assignedAt      DateTime     @default(now()) @db.Timestamptz
+  individualDueAt DateTime?    @db.Timestamptz
+  revokedAt       DateTime?    @db.Timestamptz
+  revokeReason    String?      @db.VarChar(1000)
+  version         Int          @default(0)
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+  updatedAt       DateTime     @updatedAt @db.Timestamptz
+
+  workspace  Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  assignment Assignment            @relation(fields: [workspaceId, assignmentId], references: [workspaceId, id], onDelete: Restrict)
+  membership Membership            @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+  submission Submission?
+  resubmits  ResubmitRequest[]
+  dueChanges AssignmentDueChange[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, assignmentId, membershipId])
+  @@index([workspaceId, membershipId, revokedAt])
+  @@index([individualDueAt])
+}
+
+/// Lịch sử đổi hạn (ASSIGNMENT-013) — chỉ ghi thêm.
+model AssignmentDueChange {
+  id                String        @id @default(cuid())
+  workspaceId       String
+  assignmentId      String
+  targetId          String?
+  resubmitRequestId String?
+  kind              DueChangeKind
+  fromDueAt         DateTime?     @db.Timestamptz
+  toDueAt           DateTime?     @db.Timestamptz
+  reason            String?       @db.VarChar(1000)
+  actorId           String
+  createdAt         DateTime      @default(now()) @db.Timestamptz
+
+  workspace  Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  assignment Assignment        @relation(fields: [workspaceId, assignmentId], references: [workspaceId, id], onDelete: Restrict)
+  target     AssignmentTarget? @relation(fields: [workspaceId, targetId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, assignmentId, createdAt])
+}
+
+/// Bài nộp của một học viên; ghi chỉ qua hàm SQL `m05_member_*`.
+model Submission {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  targetId         String
+  /// BN001… tuần tự trong workspace (CodeCounter series BN).
+  code             String   @db.VarChar(20)
+  draftAttemptId   String?
+  currentAttemptId String?
+  replacementCount Int      @default(0)
+  version          Int      @default(0)
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  workspace      Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  target         AssignmentTarget    @relation(fields: [workspaceId, targetId], references: [workspaceId, id], onDelete: Restrict)
+  attempts       SubmissionAttempt[] @relation("SubmissionAttempts")
+  draftAttempt   SubmissionAttempt?  @relation("SubmissionDraft", fields: [workspaceId, draftAttemptId], references: [workspaceId, id], onDelete: Restrict)
+  currentAttempt SubmissionAttempt?  @relation("SubmissionCurrent", fields: [workspaceId, currentAttemptId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, targetId])
+  @@unique([workspaceId, code])
+  @@unique([workspaceId, draftAttemptId])
+  @@unique([workspaceId, currentAttemptId])
+}
+
+/// Một lần nộp. Rời DRAFT thì nội dung bất biến (trigger).
+model SubmissionAttempt {
+  id                String        @id @default(cuid())
+  workspaceId       String
+  submissionId      String
+  number            Int
+  /// Bản đề ghim lúc nộp.
+  revisionId        String
+  state             AttemptStatus @default(DRAFT)
+  text              String        @default("") @db.VarChar(20000)
+  /// [{ url https, label ≤ 200 }] — tối đa 5.
+  links             Json          @default("[]")
+  submittedAt       DateTime?     @db.Timestamptz
+  late              Boolean       @default(false)
+  resubmitRequestId String?
+  version           Int           @default(0)
+  createdAt         DateTime      @default(now()) @db.Timestamptz
+  updatedAt         DateTime      @updatedAt @db.Timestamptz
+
+  workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  submission      Submission         @relation("SubmissionAttempts", fields: [workspaceId, submissionId], references: [workspaceId, id], onDelete: Restrict)
+  revision        AssignmentRevision @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Restrict)
+  resubmitRequest ResubmitRequest?   @relation("ResubmitAnswer", fields: [workspaceId, resubmitRequestId], references: [workspaceId, id], onDelete: Restrict)
+  draftOf         Submission?        @relation("SubmissionDraft")
+  currentOf       Submission?        @relation("SubmissionCurrent")
+  files           SubmissionFile[]
+  retainedFor     ResubmitRequest[]  @relation("ResubmitPrevious")
+  grades          GradeRevision[]
+  privateNote     GradePrivateNote?
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, submissionId, number])
+  @@index([workspaceId, state, submittedAt])
+}
+
+/// Một tệp có thể thuộc nhiều lần nộp của cùng bài nộp (tham chiếu, không sao chép).
+model SubmissionFile {
+  id          String   @id @default(cuid())
+  workspaceId String
+  attemptId   String
+  assetId     String
+  position    Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attempt   SubmissionAttempt @relation(fields: [workspaceId, attemptId], references: [workspaceId, id], onDelete: Restrict)
+  asset     MediaAsset        @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, attemptId, assetId])
+  @@index([workspaceId, assetId])
+}
+
+/// Yêu cầu nộp lại: tối đa một OPEN mỗi học viên (partial unique).
+model ResubmitRequest {
+  id                String         @id @default(cuid())
+  workspaceId       String
+  targetId          String
+  previousAttemptId String
+  dueAt             DateTime?      @db.Timestamptz
+  reason            String         @db.VarChar(1000)
+  status            ResubmitStatus @default(OPEN)
+  createdById       String
+  resolvedAt        DateTime?      @db.Timestamptz
+  createdAt         DateTime       @default(now()) @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @db.Timestamptz
+
+  workspace       Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  target          AssignmentTarget    @relation(fields: [workspaceId, targetId], references: [workspaceId, id], onDelete: Restrict)
+  previousAttempt SubmissionAttempt   @relation("ResubmitPrevious", fields: [workspaceId, previousAttemptId], references: [workspaceId, id], onDelete: Restrict)
+  /// Lần nộp trả lời yêu cầu (tối đa một lần SUBMITTED).
+  answers         SubmissionAttempt[] @relation("ResubmitAnswer")
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, targetId, createdAt])
+  @@index([status, dueAt])
+}
+
+/// Bản chấm; RETURNED thì bất biến. Học viên chỉ đọc RETURNED qua projection.
+model GradeRevision {
+  id           String      @id @default(cuid())
+  workspaceId  String
+  attemptId    String
+  number       Int
+  state        GradeStatus @default(DRAFT)
+  mode         GradeMode
+  score        Decimal?    @db.Decimal(7, 2)
+  maxScore     Decimal?    @db.Decimal(7, 2)
+  passed       Boolean?
+  feedback     String      @default("") @db.VarChar(10000)
+  changeReason String?     @db.VarChar(1000)
+  graderId     String
+  returnedAt   DateTime?   @db.Timestamptz
+  version      Int         @default(0)
+  createdAt    DateTime    @default(now()) @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @db.Timestamptz
+
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attempt     SubmissionAttempt @relation(fields: [workspaceId, attemptId], references: [workspaceId, id], onDelete: Restrict)
+  attachments GradeAttachment[]
+  disputes    GradeDispute[]    @relation("DisputedGrade")
+  resolves    GradeDispute[]    @relation("DisputeResult")
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, attemptId, number])
+  @@index([workspaceId, state, returnedAt])
+}
+
+model GradeAttachment {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  gradeRevisionId String
+  assetId         String
+  position        Int      @default(0)
+  createdAt       DateTime @default(now()) @db.Timestamptz
+
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  gradeRevision GradeRevision @relation(fields: [workspaceId, gradeRevisionId], references: [workspaceId, id], onDelete: Restrict)
+  asset         MediaAsset    @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, gradeRevisionId, assetId])
+  @@index([workspaceId, assetId])
+}
+
+/// Ghi chú riêng của giáo viên — bảng riêng, policy chỉ TEACHER (GRADING-007).
+model GradePrivateNote {
+  attemptId   String   @id
+  workspaceId String
+  body        String   @default("") @db.VarChar(5000)
+  updatedById String
+  version     Int      @default(0)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+  updatedAt   DateTime @updatedAt @db.Timestamptz
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  attempt   SubmissionAttempt @relation(fields: [workspaceId, attemptId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, attemptId])
+}
+
+/// Đề nghị xem lại kết quả (Q10): tối đa một PENDING mỗi bản chấm.
+model GradeDispute {
+  id                  String             @id @default(cuid())
+  workspaceId         String
+  gradeRevisionId     String
+  requestedById       String
+  body                String             @db.VarChar(2000)
+  status              GradeDisputeStatus @default(PENDING)
+  response            String?            @db.VarChar(2000)
+  resolvedById        String?
+  resolvedAt          DateTime?          @db.Timestamptz
+  resultingRevisionId String?
+  version             Int                @default(0)
+  createdAt           DateTime           @default(now()) @db.Timestamptz
+  updatedAt           DateTime           @updatedAt @db.Timestamptz
+
+  workspace         Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  gradeRevision     GradeRevision  @relation("DisputedGrade", fields: [workspaceId, gradeRevisionId], references: [workspaceId, id], onDelete: Restrict)
+  resultingRevision GradeRevision? @relation("DisputeResult", fields: [workspaceId, resultingRevisionId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, gradeRevisionId])
+}
+
+/// Đánh giá tổng kết nhập tay (GRADING-014) — không tự tính từ điểm bài.
+model FinalEvaluation {
+  id           String      @id @default(cuid())
+  workspaceId  String
+  membershipId String
+  number       Int
+  state        GradeStatus @default(DRAFT)
+  score        Decimal?    @db.Decimal(7, 2)
+  maxScore     Decimal?    @db.Decimal(7, 2)
+  passed       Boolean?
+  comment      String      @default("") @db.VarChar(5000)
+  changeReason String?     @db.VarChar(1000)
+  graderId     String
+  returnedAt   DateTime?   @db.Timestamptz
+  version      Int         @default(0)
+  createdAt    DateTime    @default(now()) @db.Timestamptz
+  updatedAt    DateTime    @updatedAt @db.Timestamptz
+
+  workspace  Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [workspaceId, membershipId], references: [workspaceId, id], onDelete: Restrict)
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, membershipId, number])
 }

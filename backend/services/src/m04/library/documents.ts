@@ -1168,6 +1168,8 @@ export async function libraryStats(actor: M02Actor) {
               usedBytes: Number(usage.readyBytes),
               reservedBytes: Number(usage.reservedBytes),
               limitBytes: Number(usage.limitBytes),
+              // Bài nộp và tệp chữa nằm chung dung lượng (M05, F-06).
+              submissionBytes: Number(usage.submissionBytes),
             }
           : null,
       };

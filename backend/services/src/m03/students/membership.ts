@@ -18,6 +18,7 @@ import {
   withCapacityLock,
   type CapacityLock,
 } from "../../m02/shared/coordinator";
+import { runMembershipHooks } from "../../m02/shared/membership-hooks";
 import { assertSeatAvailable } from "../../m02/shared/occupancy";
 import { M03_EVENTS } from "../shared/events";
 import { m03Error } from "../shared/errors";
@@ -176,6 +177,17 @@ export async function changeMembershipInLock(
       actorId: context.actorId,
     },
   });
+  if (action === "RETURN")
+    await runMembershipHooks({
+      tx,
+      workspaceId,
+      classId: membership.classId,
+      membershipId,
+      reason: "RETURNED",
+      now: lock.now,
+      actorId: context.actorId,
+      requestId: context.requestId,
+    });
   if (action === "PAUSE" || action === "WITHDRAW") {
     const absences = await tx.absenceRequest.findMany({
       where: {

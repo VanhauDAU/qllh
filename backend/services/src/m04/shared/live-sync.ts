@@ -10,7 +10,12 @@ import type { Prisma } from "@qllh/database";
  * Loại tín hiệu phải khớp `SYNC_KINDS` ở `frontend/src/features/realtime/catalog.ts`.
  */
 export const SYNC_CATEGORY = "SYNC";
-export type SyncKind = "program_changed" | "schedule_changed";
+export type SyncKind =
+  | "program_changed"
+  | "schedule_changed"
+  // M05: chỉ phát qua `signalAssignment` (đúng người được giao bài).
+  | "assignments_changed"
+  | "grading_changed";
 
 export async function signalSync(
   tx: Prisma.TransactionClient,

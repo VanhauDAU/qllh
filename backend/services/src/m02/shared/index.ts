@@ -5,5 +5,6 @@ export * from "./coordinator";
 export * from "./crypto";
 export * from "./errors";
 export * from "./events";
+export * from "./membership-hooks";
 export * from "./occupancy";
 export * from "./settings";
