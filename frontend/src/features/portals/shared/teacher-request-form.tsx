@@ -15,6 +15,7 @@ import { Input } from "@qllh/ui/components/input";
 import { apiRequest } from "@/lib/api-client";
 import { useFormSubmit } from "../account/form-status";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 
 export function TeacherRequestForm({
   mode,
@@ -25,6 +26,7 @@ export function TeacherRequestForm({
 }) {
   const t = useTranslations();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   const idPrefix = `teacher-${mode}`;
 
   async function submit(formData: FormData) {
@@ -60,7 +62,7 @@ export function TeacherRequestForm({
   );
 
   const form = (
-    <form onSubmit={submitForm(submit)}>
+    <form method="post" onSubmit={submitForm(submit)}>
       <FieldGroup className="gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {field("name", t("name"), {
@@ -88,7 +90,7 @@ export function TeacherRequestForm({
             : null}
         </div>
         <Field orientation="horizontal" className="justify-end">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" {...submitGuard}>
             {pending
               ? t("formSaving")
               : mode === "provision"
