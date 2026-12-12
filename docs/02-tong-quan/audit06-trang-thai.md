@@ -31,3 +31,18 @@ Không có migration, dependency hay biến môi trường mới.
 
 - Chọn đúng đề nghị xem lại (M05R-04) và trả hàng loạt (M05R-03) thuộc PR4.
 - Chưa kiểm trên thiết bị thật; E2E mới chạy các tệp M05, M04 (giáo án, kho, công bố, hai thiết bị) và chế độ giảng dạy. CI của PR phải xác nhận đúng SHA (TC-G03).
+
+## PR3 — Hẹn giao bài M05
+
+Chủ dự án duyệt D03–D05, D09 và D30 ngày 12/12/2026. Xem [ADR 0016](../adr/0016-m05-hen-giao-ban-da-chot.md) để biết cách chốt, chuyển đổi và quay về phiên bản trước.
+
+- Xác nhận hẹn chốt đề, tệp, hạn, cách nộp, buổi và cách giao. Tự lưu vẫn ghi riêng vào bản đang soạn. Nếu chọn giao bản đã hẹn, phần đề mới vẫn sửa được và phần cấu hình đổi có thể mở trong một bài nháp mới.
+- Hủy buổi dừng những lịch gắn với buổi. Bộ xử lý chạy riêng từng lịch, thử lại lỗi tạm thời theo nhịp công bố giáo án và báo lỗi cần giáo viên xử lý.
+- `POST …/schedule` và `POST …/unschedule` nhận `expectedVersion`, `draftToken` và `releaseId` (`null` khi chưa có lịch). Cập nhật lịch dùng lại `POST …/schedule` với ID cũ. `POST …/publish` với bài đang hẹn còn cần `source` (`SCHEDULED` hoặc `DRAFT`). Xóa bài đang hẹn cũng cần ID lịch và mã nháp.
+- `GET …/draft` cung cấp bản đã hẹn, cờ nội dung thay đổi, lý do thất bại và cấu hình chưa áp dụng cho giáo viên. `POST …/copy` nhận `recoveryReleaseId` khi giáo viên tạo bản nháp từ cấu hình đã lưu. `GET /api/m03/lessons/{lessonId}/cancel` xem số lịch bị ảnh hưởng, `POST` kiểm lại số đếm nếu giao diện gửi kèm.
+- Kiểm chuyển đổi riêng với một lịch cũ. Migration báo một lịch cần xác nhận lại, giữ đúng nội dung nháp, ghi một dòng nhật ký và một thông báo cho chủ workspace.
+
+## Quyết định đã duyệt để làm ở PR4
+
+- D11: Khi kết thúc buổi, báo nếu chưa điểm danh. Giáo viên vẫn có thể kết thúc.
+- D13: Khi nội dung hoặc danh sách đã xem thay đổi, dừng thao tác và hỏi giáo viên xác nhận lại.
