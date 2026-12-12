@@ -54,13 +54,19 @@ export const feedbackDraftSchema = z
   });
 export type FeedbackDraftInput = z.input<typeof feedbackDraftSchema>;
 
-/** Gửi: danh sách học viên, hoặc mọi bản Sẵn sàng/Có sửa chưa gửi của buổi. */
-export const feedbackSendSchema = z.union([
-  z.object({
-    membershipIds: z
-      .array(z.string().min(1).max(40))
-      .min(1)
-      .max(FEEDBACK_LIMITS.sendBatchMax),
-  }),
-  z.object({ all: z.literal(true) }),
-]);
+/** Gửi: từng nhận xét đúng phiên bản giáo viên đã xem và xác nhận (Audit 06, D13). */
+export const feedbackSendSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        membershipId: z.string().min(1).max(40),
+        expectedVersion: z.number().int().min(0),
+      }),
+    )
+    .min(1)
+    .max(FEEDBACK_LIMITS.sendBatchMax)
+    .refine(
+      (items) =>
+        new Set(items.map((item) => item.membershipId)).size === items.length,
+    ),
+});

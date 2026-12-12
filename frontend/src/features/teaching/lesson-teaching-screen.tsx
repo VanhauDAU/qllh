@@ -205,7 +205,10 @@ function TeachingContent({
     drafts,
     editing,
     reloadMatrix: reloadRecords,
-    reloadFeedback: reloadBoard,
+    readBoard: async () => {
+      const fresh = await reloadBoard();
+      return fresh.isSuccess ? fresh.data : undefined;
+    },
   });
   const finish = useFinishLesson({
     lesson,
@@ -215,7 +218,7 @@ function TeachingContent({
     board,
     editing,
     drafts,
-    sendFeedback: flow.send,
+    sendFeedback: flow.sendItems,
     reloadLesson,
     onDone: reloadAfterAction,
   });
@@ -249,6 +252,10 @@ function TeachingContent({
         updating={updating}
         onChanged={reloadAfterAction}
         onFinish={() => finish.changeOpen(true)}
+        onAttendance={() => {
+          setSection("students");
+          window.scrollTo({ top: 0 });
+        }}
         renderFinishDialog={(finalFocus) => (
           <FinishLessonDialog
             finish={finish}

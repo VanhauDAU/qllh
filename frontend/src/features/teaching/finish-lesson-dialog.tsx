@@ -18,6 +18,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import type { Mark } from "@/features/m03/attendance/status";
 import { useErrorText } from "@/lib/api-client";
 import { AttendanceTiles } from "./attendance-tiles";
+import { FinishLessonChanges } from "./finish-lesson-changes";
 import { SectionFailure, SectionLoading } from "./teaching-section-state";
 import { FINISH_STEPS, finishBlock } from "./finish-lesson-logic";
 import type { useFinishLesson } from "./use-finish-lesson";
@@ -42,6 +43,7 @@ const failureLabel = {
   FINISH_ATTENDANCE_FAILED: "teachFinishAttendanceFailed",
   FINISH_ATTENDANCE_CONFLICT: "teachFinishAttendanceConflict",
   FINISH_FEEDBACK_CONFLICT: "teachFinishFeedbackConflict",
+  FINISH_REVIEW_CHANGED: "teachFinishReviewTitle",
   FINISH_LESSON_CHANGED: "teachFinishLessonChanged",
   FINISH_NOT_AVAILABLE: "teachFinishNotAvailable",
   EARLY_NEEDS_REASON: "teachFinishReasonRequired",
@@ -104,7 +106,8 @@ function FinishForm({
   const [reason, setReason] = useState("");
   const [choice, setChoice] = useState<boolean | null>(null);
   const sendCount = eligible ? (feedback?.ids.length ?? 0) : 0;
-  const send = choice ?? sendCount > 0;
+  const send = choice ?? true;
+  const changes = finish.changesFor(send);
   const block = finishBlock({ ...finish, reason });
   const conflict = block && block !== "EARLY_NEEDS_REASON" ? block : null;
   const failed = FINISH_STEPS.find(
@@ -126,8 +129,7 @@ function FinishForm({
       className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ready)
-          void finish.submit(reason, send ? (feedback?.ids ?? []) : []);
+        if (ready) void finish.submit(reason, send);
       }}
     >
       <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5">
@@ -137,6 +139,9 @@ function FinishForm({
           ) : (
             <SectionLoading />
           )
+        ) : null}
+        {changes.length ? (
+          <FinishLessonChanges changes={changes} stopped={Boolean(failed)} />
         ) : null}
         {feedback ? (
           <>
@@ -227,7 +232,8 @@ function FinishForm({
             {t("teachOffline")}
           </p>
         ) : null}
-        {finish.running || Object.keys(finish.progress).length ? (
+        {finish.running ||
+        (!changes.length && Object.keys(finish.progress).length) ? (
           <ol className="divide-y border-y" aria-live="polite">
             {FINISH_STEPS.map((step) => {
               const state = finish.progress[step];
@@ -278,7 +284,13 @@ function FinishForm({
         >
           {finish.running
             ? t("teachFinishRunning")
-            : t(failed ? "retry" : "teachFinish")}
+            : t(
+                changes.length
+                  ? "teachFinishReviewConfirm"
+                  : failed
+                    ? "retry"
+                    : "teachFinish",
+              )}
         </AlertDialogAction>
       </AlertDialogFooter>
     </form>

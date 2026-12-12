@@ -449,9 +449,10 @@ export async function saveFeedbackDraft(
 }
 
 /**
- * Gửi nhận xét: chép bản nháp sang cột `sent*`. `{ all: true }` gửi mọi bản
- * Sẵn sàng / Có sửa chưa gửi; danh sách cụ thể thì bản chưa có mức báo
- * `FEEDBACK_EMPTY`, bản đã trùng bản gửi được bỏ qua.
+ * Gửi nhận xét: chép bản nháp sang cột `sent*`, đúng phiên bản giáo viên đã
+ * xác nhận. Một bản đã đổi ở nơi khác thì cả lô dừng với
+ * `FEEDBACK_PREVIEW_CHANGED` (D13). Bản chưa có mức báo `FEEDBACK_EMPTY`, bản
+ * trùng bản đã gửi được bỏ qua.
  */
 export async function sendFeedback(
   actor: M02Actor,
@@ -480,22 +481,21 @@ export async function sendFeedback(
           })
         : [];
       const byMember = new Map(all.map((row) => [row.membershipId, row]));
-      let targets: FeedbackRow[];
-      if ("all" in input) {
-        targets = all.filter(
-          (row) =>
-            eligible.has(row.membershipId) &&
-            feedbackSendable(stateOf(row), row.rating),
-        );
-      } else {
-        targets = [];
-        for (const id of new Set(input.membershipIds)) {
-          if (!eligible.has(id)) throw m04Error("FEEDBACK_NOT_ELIGIBLE");
-          const row = byMember.get(id);
-          if (!row?.rating)
-            throw m04Error("FEEDBACK_EMPTY", { membershipId: id });
-          if (feedbackSendable(stateOf(row), row.rating)) targets.push(row);
-        }
+      const changed = input.items
+        .filter(
+          (item) =>
+            !eligible.has(item.membershipId) ||
+            (byMember.get(item.membershipId)?.version ?? 0) !==
+              item.expectedVersion,
+        )
+        .map((item) => item.membershipId);
+      if (changed.length)
+        throw m04Error("FEEDBACK_PREVIEW_CHANGED", { membershipIds: changed });
+      const targets: FeedbackRow[] = [];
+      for (const { membershipId } of input.items) {
+        const row = byMember.get(membershipId);
+        if (!row?.rating) throw m04Error("FEEDBACK_EMPTY", { membershipId });
+        if (feedbackSendable(stateOf(row), row.rating)) targets.push(row);
       }
       if (!targets.length) return { sent: 0, updated: 0 };
       const now = await dbNow(tx);

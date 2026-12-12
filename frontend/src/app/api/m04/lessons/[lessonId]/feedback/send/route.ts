@@ -4,7 +4,7 @@ import { sendFeedback } from "@qllh/services";
 import { jsonResponse, readJson } from "@/lib/m01-route";
 
 type Context = { params: Promise<{ lessonId: string }> };
-/** Gửi nhận xét cho học viên: `{ membershipIds }` hoặc `{ all: true }`. */
+/** Gửi nhận xét cho học viên: `{ items: [{ membershipId, expectedVersion }] }`. */
 export async function POST(request: Request, context: Context) {
   try {
     return jsonResponse({

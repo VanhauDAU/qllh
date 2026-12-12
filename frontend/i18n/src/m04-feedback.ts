@@ -103,6 +103,7 @@ export const m04Feedback = {
       "Điểm danh đã được lưu. Chỉ cần gửi lại nhận xét.",
     m04FbCancel: "Hủy",
     m04FbSentToast: "Đã gửi {count} nhận xét.",
+    m04FbPreviewChanged: "Nhận xét vừa đổi ở nơi khác. Xem lại rồi gửi.",
     m04FbStaleToast:
       "Nhận xét vừa được sửa ở nơi khác. Bản bạn đang soạn vẫn được giữ.",
     m04FbConflictTitle: "Nhận xét này vừa được lưu ở nơi khác",
@@ -265,6 +266,8 @@ export const m04Feedback = {
       "Attendance has been saved. Just send the feedback again.",
     m04FbCancel: "Cancel",
     m04FbSentToast: "Sent {count} feedback.",
+    m04FbPreviewChanged:
+      "Feedback was just changed elsewhere. Review it, then send.",
     m04FbStaleToast:
       "This feedback was just changed elsewhere. Your draft has been kept.",
     m04FbConflictTitle: "This feedback was just saved elsewhere",
@@ -419,6 +422,7 @@ export const m04Feedback = {
     m04FbSendFailedAttendanceSaved: "点名已保存，只需重新发送评语。",
     m04FbCancel: "取消",
     m04FbSentToast: "已发送 {count} 条评语。",
+    m04FbPreviewChanged: "评语刚在别处更改，请查看后再发送。",
     m04FbStaleToast: "该评语刚在别处被修改，您正在编辑的草稿已保留。",
     m04FbConflictTitle: "该评语刚在别处被保存",
     m04FbConflictBody: "您的草稿仍在下方，未覆盖已保存的版本。当前已保存：",

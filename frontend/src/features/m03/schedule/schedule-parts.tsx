@@ -211,6 +211,7 @@ export function ReasonDialog({
   reasonLabel,
   successText,
   children,
+  primaryAction,
   onSubmit,
   onDone,
   finalFocus,
@@ -227,6 +228,8 @@ export function ReasonDialog({
   reasonLabel?: React.ReactNode;
   successText: string;
   children?: React.ReactNode;
+  /** Việc nên làm hơn: thành nút chính, nút xác nhận lùi xuống nút phụ. */
+  primaryAction?: React.ReactNode;
   onSubmit: (reason: string) => Promise<ApiResult>;
   onDone: () => void;
   finalFocus?: () => HTMLElement | null;
@@ -298,18 +301,28 @@ export function ReasonDialog({
             />
           </div>
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="outline" />}>
-              {t(destructive ? "modalClose" : "actionCancel")}
-            </DialogClose>
+            {primaryAction ? null : (
+              <DialogClose render={<Button type="button" variant="outline" />}>
+                {t(destructive ? "modalClose" : "actionCancel")}
+              </DialogClose>
+            )}
             <Button
               type="submit"
-              variant={destructive ? "destructive" : "default"}
+              variant={
+                destructive
+                  ? "destructive"
+                  : primaryAction
+                    ? "outline"
+                    : "default"
+              }
+              className={primaryAction ? "min-h-11" : undefined}
               disabled={
                 pending || unavailable || (reasonRequired && !reason.trim())
               }
             >
               {teaching && pending ? t("formSaving") : submitLabel}
             </Button>
+            {primaryAction}
           </DialogFooter>
         </form>
       </DialogContent>

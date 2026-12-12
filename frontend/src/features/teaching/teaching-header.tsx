@@ -59,6 +59,7 @@ export function TeachingHeader({
   updating,
   onChanged,
   onFinish,
+  onAttendance,
   renderFinishDialog,
   children,
 }: {
@@ -69,6 +70,7 @@ export function TeachingHeader({
   updating: boolean;
   onChanged: () => unknown;
   onFinish: () => void;
+  onAttendance: () => void;
   renderFinishDialog: (finalFocus: () => HTMLElement | null) => React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -88,6 +90,7 @@ export function TeachingHeader({
     now,
     onChanged,
     dialogFocus: finalFocus,
+    onAttendance,
     teaching: true,
   });
   const busy = actions.pending || updating;
