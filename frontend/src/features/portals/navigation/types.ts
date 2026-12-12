@@ -18,10 +18,14 @@ export type NavLink = {
 /**
  * Một nhóm trên sidebar: chữ nhỏ phía trên và đường kẻ bên dưới. Nhóm đầu
  * tiên (trang dùng hằng ngày) không cần nhãn.
+ *
+ * Nhóm có `icon` là mục cha thu/mở (cổng giáo viên): mỗi lúc chỉ một nhóm mở,
+ * mục chưa có `href` được ẩn, và nhóm chỉ còn một mục thì hiện thẳng mục đó.
  */
 export type NavSection = {
   id: string;
   label?: MessageKey;
+  icon?: LucideIcon;
   items: NavLink[];
 };
 
