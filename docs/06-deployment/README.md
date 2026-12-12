@@ -60,12 +60,14 @@ Cập nhật phiên bản: dùng deploy tự động bên dưới. Không build 
 
 ## Deploy tự động qua GitHub Actions
 
-Merge PR vào `main` là workflow [`deploy.yml`](../../.github/workflows/deploy.yml) tự chạy (hoặc chạy tay ở tab Actions → _Deploy production_ → _Run workflow_):
+Merge PR vào `main` kích hoạt [Deploy production](../../.github/workflows/deploy.yml). Có thể chạy lại từ Actions → _Deploy production_ → _Run workflow_ và chọn `main`. Cả hai cách dùng cùng cổng kiểm tra.
 
-1. Build ba image `web`, `worker`, `migrate` trên máy GitHub có cache Docker, đẩy lên `ghcr.io/<owner>/qllh-*:<commit>` (package riêng tư; server đăng nhập bằng token ngắn hạn của chính lượt chạy, đăng xuất ngay sau khi kéo).
-2. Đồng bộ mã nguồn (compose, Caddyfile, scripts) vào `/srv/qllh`, giữ nguyên `backend/.env*`, `frontend/.env*`, `.deployed-commit`.
-3. [`scripts/deploy-server.sh`](../../scripts/deploy-server.sh) trên server: kéo image, gắn tag cũ `qllh-*:<commit trước>` để quay lại, gắn image mới thành `qllh-*:latest`, `up -d --no-build` (migrate → worker → web), chờ web healthy. Có migration mới thì chụp database trước khi đổi image. Web không healthy sau 120 giây thì tự quay về bản trước (migration đã chạy không bị hoàn tác, xem mục [Migration và quay lại bản trước](#migration-và-quay-lại-bản-trước)). Chỉ giữ bản đang chạy và một bản trước; việc dọn image cũ chạy ngầm sau khi web đã healthy (log ở `~/qllh-cleanup.log`) nên workflow kết thúc ngay. Image worker và migrate dùng chung mọi lớp (stage `backend-runtime` trong `Dockerfile`, chỉ thư viện của backend) nên server chỉ tải một lần.
-4. Gọi `https://<domain>/health/ready` từ ngoài.
+1. Workflow gọi [Foundation checks](../../.github/workflows/ci.yml) trên đúng SHA đã kích hoạt deploy. Cả `quality` và `integration` phải thành công trước khi build image phát hành, đồng bộ mã hoặc SSH. Job `docker` của CI bỏ qua trên `main` vì lượt phát hành sẽ tự build image.
+2. Job phát hành chạy tuần tự. Nó so SHA đã kiểm tra với HEAD hiện tại của `main` khi đến lượt và trước khi SSH. Nếu đã có commit mới, job kết thúc trước khi đồng bộ mã trên máy chủ.
+3. Job build và đẩy ba image `web`, `worker`, `migrate` vào `ghcr.io/<owner>/qllh-*:<SHA>`. Nó đồng bộ đúng mã nguồn của SHA đó vào `/srv/qllh`, giữ env, `.deployed-commit` và `backups/`. Máy chủ dùng token ngắn hạn của lượt chạy để kéo image và xóa cấu hình đăng nhập khi kết thúc.
+4. [Script deploy](../../scripts/deploy-server.sh) kiểm tra migration, chụp database khi cần rồi chạy Compose. Cả web lẫn worker phải ở trạng thái `running` và `healthy`. Sau đó workflow kiểm tra thêm `https://<domain>/health/ready` từ ngoài.
+
+**Cài đặt GitHub do chủ dự án thực hiện.** Bảo vệ nhánh `main` bằng ruleset hoặc branch protection. Yêu cầu PR, đặt `quality` và `integration` là required checks của GitHub Actions, yêu cầu cập nhật với nhánh đích và chặn force push. Trong Settings → Environments → `production` → Deployment branches and tags, chọn _Selected branches and tags_ và chỉ cho phép nhánh `main`. Duyệt thời điểm bảo trì trước khi đưa migration unsafe lên `main`.
 
 Image `worker`/`migrate` chạy TypeScript bằng `tsx` nên không chứa bản build Next.js; mỗi lần deploy server chỉ kéo phần thay đổi (mã nguồn và bản build web), lớp `node_modules` chỉ kéo lại khi `pnpm-lock.yaml` đổi.
 
@@ -93,7 +95,7 @@ Giữ nguyên database, env và bucket R2: làm theo [chuyen-may-chu.md](chuyen-
 
 ## Migration và quay lại bản trước
 
-Quay lại bản trước chỉ đổi image, **không hoàn tác migration**. Ngoài ra web cũ vẫn phục vụ trong lúc `migrate` chạy. Vì vậy mã của bản trước phải chạy được trên schema mới:
+Quay lại bản trước chỉ đổi image, giữ schema hiện tại. Với migration tương thích ngược, web và worker cũ tiếp tục hoạt động trong lúc migrate. Phát triển migration tương thích ngược theo các bước sau.
 
 1. **Chỉ thêm, rồi mới bớt.** Đợt 1: thêm cột/bảng (cột mới cho phép NULL hoặc có `DEFAULT`), mã ghi cả hai nơi nếu cần. Đợt 2, ở lần deploy sau khi đợt 1 đã chạy ổn: mới xóa/đổi tên cột, thêm `NOT NULL` hay ràng buộc.
 2. **Khai báo khi có câu lệnh rủi ro.** `tests/unit/migration-safety.test.ts` chặn `DROP`, `RENAME`, `SET NOT NULL`, đổi kiểu cột, thêm cột `NOT NULL` không `DEFAULT`, thêm ràng buộc lên bảng cũ… nếu migration chưa có một trong hai dòng:
@@ -105,10 +107,12 @@ Quay lại bản trước chỉ đổi image, **không hoàn tác migration**. N
 
 3. **Diễn tập.** PR có migration mới thì CI chạy test tích hợp của nhánh đích trên schema mới (`scripts/rollback-rehearsal.sh`). Chạy tay với database thử đã migrate: `bash scripts/rollback-rehearsal.sh origin/main`.
 
-Khi deploy, `scripts/deploy-server.sh`:
+Khi deploy, script đối chiếu migration với `_prisma_migrations` và kéo đủ image mới trước khi dừng dịch vụ.
 
-- so migration trong mã nguồn với `_prisma_migrations`; có cái mới thì `pg_dump` vào `/srv/qllh/backups/pre-migrate/` (chỉ chủ tệp đọc được, giữ 5 bản). Chụp lỗi thì dừng deploy, bản đang chạy giữ nguyên;
-- lỗi sau đó: quay về image trước, không chạy lại `migrate`. Riêng khi migration `unsafe` đã áp dụng thì **không** tự quay về (bản cũ có thể ghi sai dữ liệu) mà in lệnh phục hồi.
+- **Migration tương thích ngược.** Với database đang dùng, chụp bằng `pg_dump` trước khi cập nhật image. Nếu deploy lỗi và trạng thái migration xác định được, quay về image trước bằng `--no-deps` để tránh chạy lại migrate.
+- **Migration unsafe đang chờ.** Dừng web và worker rồi kiểm tra trạng thái của từng container trước khi chụp. Nếu còn nguồn ghi bên ngoài Compose, chủ dự án phải dừng nguồn đó trước khi triển khai. Script kiểm mục lục bằng `pg_restore --list` trước khi chạy migrate. Nếu chụp lỗi, script bật lại các container cũ đã chạy trước đó và báo deploy thất bại.
+- **Migration unsafe đã bắt đầu hoặc chưa xác định được trạng thái database.** Giữ web và worker dừng để kiểm tra. Một dòng chưa có `finished_at` và chưa được đánh dấu hoàn tác đủ để chặn việc quay về image cũ. Dấu bảo trì trong `backups/pre-migrate/.unsafe-cutover` giữ đường dẫn bản chụp và tag cũ qua các lần chạy lại. Đối chiếu schema rồi sửa tiến, hoặc xin chủ dự án duyệt phục hồi từ bản chụp mà script in ra.
+- Bản chụp nằm ở `/srv/qllh/backups/pre-migrate/`, chỉ chủ tệp đọc được. Sau khi deploy thành công, script giữ 5 bản mới nhất và dọn tag image cũ trong cùng lượt deploy.
 
 Bản chụp này nằm cùng máy và không mã hóa, chỉ để quay lại nhanh; **không thay thế** backup ngoài VPS ở mục dưới. Migration `unsafe` hoặc sửa dữ liệu hàng loạt: chạy thêm `pnpm backup` trước khi merge vào `main`.
 
@@ -118,9 +122,9 @@ Phục hồi bản chụp (trên server). **Dữ liệu ghi sau lúc chụp khô
 CONFIRM_RESTORE=yes bash scripts/restore-snapshot.sh backups/pre-migrate/<tệp>.dump <commit trước>
 ```
 
-Script nạp vào database mới trước rồi mới đổi tên, nên tệp hỏng thì database đang dùng không bị đụng tới. Database cũ được giữ với tên `qllh_before_restore_<giờ UTC>`; xóa khi không còn cần đối chiếu.
+Script nạp vào database mới, dừng web, worker và migrate rồi đổi tên database. Database lỗi được giữ với tên `qllh_before_restore_<giờ UTC>` để đối chiếu. Sau khi khởi động image cũ, kiểm tra cả web và worker.
 
-Migration lỗi giữa chừng làm Prisma từ chối mọi lượt migrate sau (`P3009`). Sửa nguyên nhân rồi đánh dấu đã hoàn tác trước khi deploy lại:
+Migration lỗi giữa chừng làm Prisma chặn các lượt migrate sau (`P3009`). Chỉ đánh dấu đã hoàn tác sau khi đã đối chiếu và xác nhận các thay đổi của migration lỗi đã được hoàn tác. Sửa nguyên nhân trước khi thử lại.
 
 ```sh
 bash scripts/compose.sh -f compose.production.yaml run --rm migrate pnpm --filter @qllh/database exec prisma migrate resolve --rolled-back <tên migration>
