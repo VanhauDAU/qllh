@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { AssignmentIssue } from "@qllh/domain/client";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { formatDateTime } from "@/lib/format";
 import { apiRequest, type ApiResult } from "@/lib/api-client";
 import { DueField } from "../due-field";
 import { useAssignmentText } from "../labels";
@@ -30,11 +31,13 @@ type Common = {
   onOpenChange: (open: boolean) => void;
   onIssues: (issues: AssignmentIssue[]) => void;
   onDone: () => void;
+  onStale: () => void;
+  finalFocus: () => HTMLElement | null;
 };
 
 /** Gửi lệnh; thiếu thông tin thì đóng hộp và chỉ chỗ thiếu trong trình soạn. */
 async function run(
-  { onIssues, onDone, onOpenChange }: Common,
+  { onIssues, onDone, onOpenChange, onStale }: Common,
   request: () => Promise<ApiResult>,
 ): Promise<ApiResult> {
   const result = await request();
@@ -45,12 +48,22 @@ async function run(
     return { ok: false, code: "HANDLED" };
   }
   if (result.ok) onDone();
+  else if (
+    result.code === "ASSIGNMENT_DRAFT_STALE" ||
+    result.code === "ASSIGNMENT_ALREADY_PUBLISHED"
+  )
+    onStale();
   return result;
 }
 
-function Summary({ editor, value }: Pick<Common, "editor" | "value">) {
+export function ScheduleSummary({
+  editor,
+  value,
+  publishAt,
+}: Pick<Common, "editor" | "value"> & { publishAt?: string | null }) {
   const t = useTranslations();
   const text = useAssignmentText();
+  const locale = useLocale();
   const active = editor.members.filter((member) => member.status === "ACTIVE");
   const students =
     value.scope === "CLASS"
@@ -58,17 +71,39 @@ function Summary({ editor, value }: Pick<Common, "editor" | "value">) {
       : active.filter((member) =>
           value.membershipIds.includes(member.membershipId),
         ).length;
+  const zone =
+    publishAt &&
+    new Intl.DateTimeFormat(locale, {
+      timeZone: editor.class.timezone,
+      timeZoneName: "shortOffset",
+    })
+      .formatToParts(new Date(publishAt))
+      .find((part) => part.type === "timeZoneName")?.value;
   const rows = [
+    ...(publishAt
+      ? [
+          [
+            t("m05AssignmentsPublishAt"),
+            `${formatDateTime(publishAt, locale, editor.class.timezone)}${zone ? ` · ${zone}` : ""}`,
+          ],
+        ]
+      : []),
     [t("m05AssignmentsClass"), editor.class.name],
     [
       t("m05AssignmentsAudience"),
       value.scope === "CLASS"
-        ? t("m05AssignmentsWholeClassCount", { count: students })
-        : t("m05AssignmentsStudentsCount", { count: students }),
+        ? publishAt
+          ? t("m05AssignmentsScheduleClassAudience")
+          : t("m05AssignmentsWholeClassCount", { count: students })
+        : t("m05AssignmentsStudentsCount", {
+            count: publishAt ? value.membershipIds.length : students,
+          }),
     ],
     [t("m05AssignmentsDue"), text.due(value.dueAt, editor.class.timezone)],
     [t("m05AssignmentsForms"), text.forms(value.allowedForms)],
     [t("m05AssignmentsGrading"), text.grade(value.gradeMode, value.maxScore)],
+    [t("m05AssignmentsTitle"), value.title],
+    [t("m05AssignmentsFiles"), String(value.attachments.length)],
   ];
   return (
     <dl className="grid gap-x-4 gap-y-2 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
@@ -84,14 +119,38 @@ function Summary({ editor, value }: Pick<Common, "editor" | "value">) {
 
 export function PublishDialog(props: Common) {
   const t = useTranslations();
-  const { editor, value, expectedVersion, onOpenChange } = props;
+  const {
+    editor,
+    value,
+    expectedVersion,
+    draftToken,
+    onOpenChange,
+    finalFocus,
+  } = props;
+  const release = editor.release;
+  const [source, setSource] = useState<"DRAFT" | "SCHEDULED">(
+    release ? "SCHEDULED" : "DRAFT",
+  );
+  const chosen =
+    release && source === "SCHEDULED"
+      ? {
+          ...release.settings,
+          ...release.content,
+          attachments: release.attachments.map(({ versionId, caption }) => ({
+            versionId,
+            caption: caption ?? "",
+          })),
+        }
+      : value;
   return (
     <ActionDialog
       open
       onOpenChange={onOpenChange}
+      finalFocus={finalFocus}
+      compactScroll
       title={t("m05AssignmentsPublishTitle")}
       description={
-        value.notifyOnPublish
+        chosen.notifyOnPublish
           ? t("m05AssignmentsPublishHint")
           : t("m05AssignmentsPublishQuietHint")
       }
@@ -101,36 +160,83 @@ export function PublishDialog(props: Common) {
       onSubmit={() =>
         run(props, () =>
           apiRequest(assignmentApi(editor.id, "/publish"), {
-            body: { expectedVersion },
+            body: {
+              expectedVersion,
+              draftToken,
+              source,
+              releaseId: release?.id ?? null,
+            },
           }),
         )
       }
     >
-      <Summary editor={editor} value={value} />
+      {release ? (
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 font-medium">
+            {t("m05AssignmentsPublishChoose")}
+          </legend>
+          <label className="flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            <input
+              type="radio"
+              name="publish-source"
+              checked={source === "SCHEDULED"}
+              onChange={() => setSource("SCHEDULED")}
+            />
+            {t("m05AssignmentsPublishScheduled")}
+          </label>
+          <label className="flex min-h-11 items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            <input
+              type="radio"
+              name="publish-source"
+              checked={source === "DRAFT"}
+              onChange={() => setSource("DRAFT")}
+            />
+            {t("m05AssignmentsPublishDraft")}
+          </label>
+        </fieldset>
+      ) : null}
+      <ScheduleSummary editor={editor} value={chosen} />
     </ActionDialog>
   );
 }
 
 export function ScheduleDialog(props: Common) {
   const t = useTranslations();
-  const { editor, value, expectedVersion, onOpenChange } = props;
+  const {
+    editor,
+    value,
+    expectedVersion,
+    draftToken,
+    onOpenChange,
+    finalFocus,
+  } = props;
   const [publishAt, setPublishAt] = useState<string | null>(
     editor.scheduledPublishAt,
   );
+  const label = editor.release
+    ? t("m05AssignmentsReschedule")
+    : t("m05AssignmentsSchedule");
   return (
     <ActionDialog
       open
       onOpenChange={onOpenChange}
-      title={t("m05AssignmentsSchedule")}
+      finalFocus={finalFocus}
+      compactScroll
+      title={label}
       description={t("m05AssignmentsScheduleHint")}
-      submitLabel={t("m05AssignmentsSchedule")}
+      submitLabel={label}
       successText={t("m05AssignmentsScheduled")}
       reason={false}
       onSubmit={async () =>
         publishAt
           ? run(props, () =>
               apiRequest(assignmentApi(editor.id, "/schedule"), {
-                body: { expectedVersion, publishAt },
+                body: {
+                  expectedVersion,
+                  draftToken,
+                  releaseId: editor.release?.id ?? null,
+                  publishAt,
+                },
               }),
             )
           : { ok: false, code: "VALIDATION_ERROR" }
@@ -144,7 +250,7 @@ export function ScheduleDialog(props: Common) {
         defaultTime="07:00"
         onChange={setPublishAt}
       />
-      <Summary editor={editor} value={value} />
+      <ScheduleSummary editor={editor} value={value} publishAt={publishAt} />
     </ActionDialog>
   );
 }

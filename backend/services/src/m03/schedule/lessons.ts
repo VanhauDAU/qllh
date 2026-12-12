@@ -1135,6 +1135,32 @@ async function withLockedLesson<T>(
   );
 }
 
+function pendingAssignmentCount(tx: Tx, workspaceId: string, lessonId: string) {
+  return tx.assignmentRelease.count({
+    where: { workspaceId, lessonId, status: "PENDING" },
+  });
+}
+
+export function previewLessonCancellation(actor: M02Actor, lessonId: string) {
+  return teacherTransaction(
+    actor,
+    { write: false },
+    async ({ tx, workspaceId }) => {
+      const lesson = await findLesson(tx, workspaceId, lessonId);
+      if (lesson.status !== "SCHEDULED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: lesson.status });
+      return {
+        version: lesson.version,
+        pendingAssignments: await pendingAssignmentCount(
+          tx,
+          workspaceId,
+          lesson.id,
+        ),
+      };
+    },
+  );
+}
+
 /** Hủy buổi đã công bố: lý do bắt buộc (SCHEDULE-032). */
 export async function cancelLesson(
   actor: M02Actor,
@@ -1149,6 +1175,12 @@ export async function cancelLesson(
     async ({ tx, workspaceId, row, now }) => {
       if (row.status !== "SCHEDULED")
         throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      if (
+        input.expectedPendingAssignments !== undefined &&
+        input.expectedPendingAssignments !==
+          (await pendingAssignmentCount(tx, workspaceId, row.id))
+      )
+        throw m03Error("LESSON_STATE_INVALID", { reason: "STALE_VERSION" });
       const updated = await tx.lesson.update({
         where: { id: row.id },
         data: {
@@ -1361,29 +1393,34 @@ export async function draftDependents(
   workspaceId: string,
   ids: readonly string[],
 ) {
-  const [makeups, feedback, lessonDocuments, assignments] = await Promise.all([
-    tx.lesson.groupBy({
-      by: ["makeupForId"],
-      where: { workspaceId, makeupForId: { in: [...ids] } },
-      _count: { _all: true },
-    }),
-    tx.lessonFeedback.groupBy({
-      by: ["lessonId"],
-      where: { workspaceId, lessonId: { in: [...ids] } },
-      _count: { _all: true },
-    }),
-    tx.lessonDocument.groupBy({
-      by: ["lessonId"],
-      where: { workspaceId, lessonId: { in: [...ids] }, removedAt: null },
-      _count: { _all: true },
-    }),
-    // M05 (F-04): bài tập gắn buổi; giáo viên gỡ khỏi buổi trước khi xóa.
-    tx.assignment.groupBy({
-      by: ["lessonId"],
-      where: { workspaceId, lessonId: { in: [...ids] } },
-      _count: { _all: true },
-    }),
-  ]);
+  const [makeups, feedback, lessonDocuments, assignments, pinned] =
+    await Promise.all([
+      tx.lesson.groupBy({
+        by: ["makeupForId"],
+        where: { workspaceId, makeupForId: { in: [...ids] } },
+        _count: { _all: true },
+      }),
+      tx.lessonFeedback.groupBy({
+        by: ["lessonId"],
+        where: { workspaceId, lessonId: { in: [...ids] } },
+        _count: { _all: true },
+      }),
+      tx.lessonDocument.groupBy({
+        by: ["lessonId"],
+        where: { workspaceId, lessonId: { in: [...ids] }, removedAt: null },
+        _count: { _all: true },
+      }),
+      // M05 (F-04): bài tập gắn buổi; giáo viên gỡ khỏi buổi trước khi xóa.
+      tx.assignment.groupBy({
+        by: ["lessonId"],
+        where: { workspaceId, lessonId: { in: [...ids] } },
+        _count: { _all: true },
+      }),
+      tx.assignmentRelease.findMany({
+        where: { workspaceId, lessonId: { in: [...ids] }, status: "PENDING" },
+        select: { lessonId: true, assignment: { select: { lessonId: true } } },
+      }),
+    ]);
   const result = new Map<
     string,
     {
@@ -1408,6 +1445,9 @@ export async function draftDependents(
     entry(row.lessonId).lessonDocuments = row._count._all;
   for (const row of assignments)
     if (row.lessonId) entry(row.lessonId).assignments = row._count._all;
+  for (const row of pinned)
+    if (row.lessonId && row.lessonId !== row.assignment.lessonId)
+      entry(row.lessonId).assignments += 1;
   return result;
 }
 

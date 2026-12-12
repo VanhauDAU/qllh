@@ -62,6 +62,13 @@ export const m03Schedule = {
     m03ScheduleCancelHint:
       "Học viên sẽ được báo buổi bị hủy. Bạn có thể tạo buổi bù hoặc khôi phục sau.",
     m03ScheduleCompleteLesson: "Hoàn thành buổi {code}",
+    m03ScheduleNoAttendance: "Buổi này chưa điểm danh",
+    m03ScheduleAttendanceMissing: "Còn {count} học viên chưa điểm danh",
+    m03ScheduleNoAttendanceHint: "Bạn vẫn kết thúc được và điểm danh sau.",
+    m03ScheduleCompleteAnyway: "Vẫn kết thúc",
+    m03ScheduleCheckingAttendance: "Đang kiểm tra điểm danh…",
+    m03ScheduleAttendanceUnknown:
+      "Chưa kiểm tra được buổi này đã điểm danh hay chưa.",
     m03ScheduleCompleteHint:
       "Đánh dấu buổi đã dạy xong. Nếu buổi chưa kết thúc, cần ghi lý do.",
     m03ScheduleReopenLesson: "Mở lại buổi {code}",
@@ -382,6 +389,15 @@ export const m03Schedule = {
     m03ScheduleCancelHint:
       "Students will be told the lesson is cancelled. You can add a make-up lesson or restore it later.",
     m03ScheduleCompleteLesson: "Complete lesson {code}",
+    m03ScheduleNoAttendance: "Attendance hasn't been taken for this lesson",
+    m03ScheduleAttendanceMissing:
+      "{count, plural, one {# student has} other {# students have}} no attendance yet",
+    m03ScheduleNoAttendanceHint:
+      "You can still finish now and take attendance later.",
+    m03ScheduleCompleteAnyway: "Finish anyway",
+    m03ScheduleCheckingAttendance: "Checking attendance…",
+    m03ScheduleAttendanceUnknown:
+      "Couldn't check whether attendance has been taken.",
     m03ScheduleCompleteHint:
       "Mark the lesson as taught. A reason is required if it has not ended yet.",
     m03ScheduleReopenLesson: "Reopen lesson {code}",
@@ -696,6 +712,12 @@ export const m03Schedule = {
     m03ScheduleCancelLesson: "取消课次 {code}",
     m03ScheduleCancelHint: "学员会收到取消通知。之后可以安排补课或恢复。",
     m03ScheduleCompleteLesson: "完成课次 {code}",
+    m03ScheduleNoAttendance: "本课次尚未点名",
+    m03ScheduleAttendanceMissing: "还有 {count} 名学员未点名",
+    m03ScheduleNoAttendanceHint: "仍可先结束课次，稍后再补点名。",
+    m03ScheduleCompleteAnyway: "仍然结束",
+    m03ScheduleCheckingAttendance: "正在检查考勤…",
+    m03ScheduleAttendanceUnknown: "无法确认本课次是否已点名。",
     m03ScheduleCompleteHint: "将课次标记为已上课。课次尚未结束时需填写原因。",
     m03ScheduleReopenLesson: "重新打开课次 {code}",
     m03ScheduleReopenHint: "将课次恢复为已排课以更正错误。原因会记入历史。",

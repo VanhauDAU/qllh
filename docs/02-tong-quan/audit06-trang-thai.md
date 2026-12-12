@@ -29,5 +29,28 @@ Không có migration, dependency hay biến môi trường mới.
 
 ## Còn để ngỏ
 
-- Chọn đúng đề nghị xem lại (M05R-04) và trả hàng loạt (M05R-03) thuộc PR4.
+- Chọn đúng đề nghị xem lại (M05R-04) và trả hàng loạt (M05R-03) chưa làm, cần PR riêng.
 - Chưa kiểm trên thiết bị thật; E2E mới chạy các tệp M05, M04 (giáo án, kho, công bố, hai thiết bị) và chế độ giảng dạy. CI của PR phải xác nhận đúng SHA (TC-G03).
+
+## PR3 — Hẹn giao bài M05
+
+Chủ dự án duyệt D03–D05, D09 và D30 ngày 12/12/2026. Xem [ADR 0016](../adr/0016-m05-hen-giao-ban-da-chot.md) để biết cách chốt, chuyển đổi và quay về phiên bản trước.
+
+- Xác nhận hẹn chốt đề, tệp, hạn, cách nộp, buổi và cách giao. Tự lưu vẫn ghi riêng vào bản đang soạn. Nếu chọn giao bản đã hẹn, phần đề mới vẫn sửa được và phần cấu hình đổi có thể mở trong một bài nháp mới.
+- Hủy buổi dừng những lịch gắn với buổi. Bộ xử lý chạy riêng từng lịch, thử lại lỗi tạm thời theo nhịp công bố giáo án và báo lỗi cần giáo viên xử lý.
+- `POST …/schedule` và `POST …/unschedule` nhận `expectedVersion`, `draftToken` và `releaseId` (`null` khi chưa có lịch). Cập nhật lịch dùng lại `POST …/schedule` với ID cũ. `POST …/publish` với bài đang hẹn còn cần `source` (`SCHEDULED` hoặc `DRAFT`). Xóa bài đang hẹn cũng cần ID lịch và mã nháp.
+- `GET …/draft` cung cấp bản đã hẹn, cờ nội dung thay đổi, lý do thất bại và cấu hình chưa áp dụng cho giáo viên. `POST …/copy` nhận `recoveryReleaseId` khi giáo viên tạo bản nháp từ cấu hình đã lưu. `GET /api/m03/lessons/{lessonId}/cancel` xem số lịch bị ảnh hưởng, `POST` kiểm lại số đếm nếu giao diện gửi kèm.
+- Kiểm chuyển đổi riêng với một lịch cũ. Migration báo một lịch cần xác nhận lại, giữ đúng nội dung nháp, ghi một dòng nhật ký và một thông báo cho chủ workspace.
+
+## PR4: kết thúc buổi và gửi nhận xét an toàn
+
+Nhánh `fix/m03-finish-lesson-confirm`. Chủ dự án duyệt D11 và D13 ngày 12/12/2026.
+
+| Quyết định | Trước khi sửa                                                                                                                                               | Cách sửa                                                                                                                                                         |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D11        | Đánh dấu đã dạy từ Lịch học hoặc menu trang buổi không cho biết buổi chưa điểm danh.                                                                        | Hộp đọc lại điểm danh lúc mở, báo rõ và đưa tới chỗ điểm danh; vẫn kết thúc được. Máy chủ không chặn.                                                            |
+| D13        | Kết thúc buổi và "Gửi tất cả" gửi bản mới nhất trên máy chủ, kể cả bản vừa bị sửa ở máy khác sau khi giáo viên xác nhận; học viên mới thêm tự thành Có mặt. | Chốt nội dung và danh sách lúc xác nhận, so lại trước khi ghi, khác thì cho xem và hỏi lại. Máy chủ kiểm phiên bản từng nhận xét, lệch một bản thì không gửi lô. |
+
+**Hợp đồng đã đổi:** `POST /api/m04/lessons/{id}/feedback/send` chỉ nhận `{ items: [{ membershipId, expectedVersion }] }`; bỏ `{ all: true }` và `{ membershipIds }`. Không có migration, dependency hay biến môi trường mới.
+
+**Lúc triển khai:** tab mở từ trước sẽ báo lỗi khi gửi nhận xét và không gửi gì; tải lại trang là gửi được. Nháp không mất.

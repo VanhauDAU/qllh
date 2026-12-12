@@ -38,6 +38,15 @@ export const teachingMessages = {
     teachFinishFeedbackConflict: "Đóng hộp và chọn nội dung nhận xét muốn giữ.",
     teachFinishLessonChanged:
       "Lịch buổi vừa thay đổi. Hãy kiểm tra rồi thử lại.",
+    teachFinishReviewTitle: "Có thay đổi từ nơi khác",
+    teachFinishReviewHint: "Xem nội dung mới rồi xác nhận lại.",
+    teachFinishReviewConfirm: "Đã xem, kết thúc buổi",
+    teachFinishReviewAdded: "Vừa vào danh sách của buổi.",
+    teachFinishReviewRemoved: "Không còn trong danh sách của buổi.",
+    teachFinishReviewNotSent: "Sẽ không gửi nhận xét này.",
+    teachFinishElsewhere: "Buổi đã được kết thúc ở nơi khác",
+    teachFinishElsewhereHint:
+      "Điểm danh hoặc nhận xét ở máy này chưa lưu hay chưa gửi. Hãy kiểm tra lại.",
     teachFinishNotAvailable: "Hiện chưa thể kết thúc buổi này.",
     teachFinishReasonRequired:
       "Buổi chưa hết giờ. Hãy nhập lý do kết thúc sớm.",
@@ -111,6 +120,15 @@ export const teachingMessages = {
       "Close this dialog and choose which feedback to keep.",
     teachFinishLessonChanged:
       "The lesson schedule changed. Review it and try again.",
+    teachFinishReviewTitle: "Something changed elsewhere",
+    teachFinishReviewHint: "Review the latest content, then confirm again.",
+    teachFinishReviewConfirm: "Reviewed, end lesson",
+    teachFinishReviewAdded: "Just added to this lesson's list.",
+    teachFinishReviewRemoved: "No longer on this lesson's list.",
+    teachFinishReviewNotSent: "This feedback won't be sent.",
+    teachFinishElsewhere: "The lesson was ended elsewhere",
+    teachFinishElsewhereHint:
+      "Attendance or feedback on this device hasn't been saved or sent. Please check it.",
     teachFinishNotAvailable: "This lesson can’t be ended right now.",
     teachFinishReasonRequired:
       "The lesson hasn’t reached its end time. Enter a reason to end early.",
@@ -181,6 +199,14 @@ export const teachingMessages = {
     teachFinishAttendanceConflict: "请关闭对话框并选择要保留的考勤结果。",
     teachFinishFeedbackConflict: "请关闭对话框并选择要保留的评语。",
     teachFinishLessonChanged: "课次安排刚刚发生变化，请确认后重试。",
+    teachFinishReviewTitle: "内容已在别处更改",
+    teachFinishReviewHint: "请查看最新内容后再次确认。",
+    teachFinishReviewConfirm: "已查看，结束课次",
+    teachFinishReviewAdded: "刚加入本课次名单。",
+    teachFinishReviewRemoved: "已不在本课次名单中。",
+    teachFinishReviewNotSent: "此评语不会发送。",
+    teachFinishElsewhere: "课次已在别处结束",
+    teachFinishElsewhereHint: "本设备上的考勤或评语尚未保存或发送，请检查。",
     teachFinishNotAvailable: "当前无法结束此课次。",
     teachFinishReasonRequired: "尚未到下课时间，请填写提前结束的原因。",
     teachPlanMarkStep: "完成第 {number} 步",

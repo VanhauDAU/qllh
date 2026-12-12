@@ -20,6 +20,8 @@ export type AssignmentFileState = (typeof assignmentFileStates)[number];
 
 export const assignmentIssues = [
   "CLASS_NOT_ACTIVE",
+  "LINKED_LESSON_CANCELLED",
+  "LINKED_LESSON_MISSING",
   "TITLE_REQUIRED",
   "CONTENT_REQUIRED",
   "FORM_REQUIRED",

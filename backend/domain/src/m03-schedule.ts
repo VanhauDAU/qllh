@@ -360,8 +360,11 @@ export const lessonVersionSchema = z.object({ expectedVersion: versionSchema });
 export const lessonCancelSchema = z.object({
   expectedVersion: versionSchema,
   reason: m03ReasonSchema,
+  expectedPendingAssignments: z.number().int().min(0).optional(),
 });
-export const lessonReopenSchema = lessonCancelSchema;
+export const lessonReopenSchema = lessonCancelSchema.omit({
+  expectedPendingAssignments: true,
+});
 export const lessonCompleteSchema = z.object({
   expectedVersion: versionSchema,
   note: optionalText(M03_LIMITS.reasonMax).optional(),

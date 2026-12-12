@@ -1,6 +1,6 @@
-import { feedbackSendable, feedbackState } from "@qllh/domain/client";
 import {
   columnSummary,
+  serverDraft,
   type GridMatrix,
 } from "@/features/m03/attendance/grid/grid-logic";
 import type { TeacherLesson } from "@/features/m03/schedule/schedule-parts";
@@ -9,7 +9,16 @@ import type {
   FeedbackBoard,
   FeedbackContent,
 } from "@/features/m04/feedback/types";
+import {
+  canSendFeedback,
+  type SendItem,
+} from "@/features/m04/feedback/send-review";
 import type { ApiResult } from "@/lib/api-client";
+import {
+  lessonReview,
+  reviewChanges,
+  type LessonReview,
+} from "./finish-lesson-review";
 
 export const FINISH_STEPS = [
   "flush",
@@ -37,13 +46,7 @@ export function feedbackForFinish(
     if (!student.eligible) continue;
     const content = contentFor(student);
     if (!student.feedback.sent && !content.rating) missing++;
-    if (
-      feedbackSendable(
-        feedbackState(content, student.feedback.sent),
-        content.rating,
-      )
-    )
-      ids.push(student.membershipId);
+    if (canSendFeedback(student, content)) ids.push(student.membershipId);
   }
   return { ids, missing };
 }
@@ -104,23 +107,35 @@ type Operations = {
     matrix: GridMatrix,
     column: NonNullable<ReturnType<typeof finishColumn>>,
   ) => Promise<boolean>;
-  send: (ids: string[]) => Promise<ApiResult>;
+  send: (items: SendItem[]) => Promise<ApiResult>;
   complete: (lesson: TeacherLesson, reason: string) => Promise<ApiResult>;
   failureCode: (error: unknown) => string;
 };
 
-/** Chạy một lần xác nhận. Mỗi lần thử lại bắt đầu từ kết quả hiện có trên máy chủ. */
+/**
+ * `elsewhere`: thiết bị khác đã kết thúc buổi, còn điểm danh hoặc nhận xét ở đây
+ * chưa lưu/chưa gửi — không được báo như đã xong hết.
+ */
+export type FinishOutcome = "done" | "elsewhere" | false;
+
+/**
+ * Chạy một lần xác nhận. Mỗi lần thử lại bắt đầu từ kết quả hiện có trên máy chủ.
+ * Danh sách, điểm danh hoặc nhận xét khác bản đã xác nhận thì dừng để hỏi lại (D13).
+ */
 export async function runFinishLesson(
   ops: Operations,
   {
-    requestedIds,
+    reviewed,
+    sendFeedback,
     reason,
     attendanceConflict,
     feedbackConflict,
     unsynced,
     now,
   }: {
-    requestedIds: readonly string[];
+    /** Những gì giáo viên đang thấy lúc bấm xác nhận. */
+    reviewed: LessonReview;
+    sendFeedback: boolean;
     reason: string;
     attendanceConflict: (matrix: GridMatrix) => boolean;
     feedbackConflict: boolean;
@@ -128,9 +143,9 @@ export async function runFinishLesson(
     now: () => number;
   },
   update: (step: FinishStep, state: FinishStepState) => void,
-) {
+): Promise<FinishOutcome> {
   let step: FinishStep = "complete";
-  const fail = (code: string) => {
+  const fail = (code: string): false => {
     update(step, { status: "error", code });
     return false;
   };
@@ -138,24 +153,50 @@ export async function runFinishLesson(
   const skip = (skipped: FinishStep) => update(skipped, { status: "skipped" });
   try {
     const initial = await ops.readLesson();
-    if (initial.lesson.status === "COMPLETED") {
-      done("complete");
-      return true;
-    }
+    const completed = initial.lesson.status === "COMPLETED";
     if (
-      initial.lesson.status !== "SCHEDULED" ||
-      initial.classroom?.status !== "ACTIVE"
+      !completed &&
+      (initial.lesson.status !== "SCHEDULED" ||
+        initial.classroom?.status !== "ACTIVE")
     )
       return fail("FINISH_NOT_AVAILABLE");
-    step = "flush";
+    if (!completed) step = "flush";
     let records = await ops.readRecords();
-    const confirmed = new Set(requestedIds);
     const pending = () =>
-      feedbackForFinish(
-        records.board.students,
-        (student) => student.feedback,
-      ).ids.filter((id) => confirmed.has(id));
+      records.board.students.flatMap((student): SendItem[] =>
+        sendFeedback &&
+        reviewed.get(student.membershipId)?.ready &&
+        canSendFeedback(student, student.feedback)
+          ? [
+              {
+                membershipId: student.membershipId,
+                expectedVersion: student.feedback.version,
+              },
+            ]
+          : [],
+      );
     let roster = finishColumn(records.matrix, initial.lesson.id);
+    const changed = () =>
+      Boolean(
+        roster &&
+        reviewChanges(
+          reviewed,
+          lessonReview(
+            records.matrix,
+            roster.index,
+            serverDraft(roster.column),
+            records.board,
+            (student) => student.feedback,
+          ),
+          { feedback: sendFeedback },
+        ).length,
+      );
+    if (completed) {
+      done("complete");
+      return unsynced || roster?.ready || pending().length
+        ? "elsewhere"
+        : "done";
+    }
     if (!roster || roster.column.state !== "open" || !records.board.lesson.open)
       return fail("FINISH_NOT_AVAILABLE");
     const block = finishBlock({
@@ -174,7 +215,7 @@ export async function runFinishLesson(
         eligible: roster?.eligible ?? 0,
         unsynced,
         needsAttendance: Boolean(roster?.ready),
-        feedbackIds: pending(),
+        feedbackIds: pending().map((item) => item.membershipId),
       });
     if (remaining().includes("flush")) {
       update(step, { status: "running" });
@@ -192,6 +233,7 @@ export async function runFinishLesson(
     } else skip(step);
 
     step = "attendance";
+    if (changed()) return fail("FINISH_REVIEW_CHANGED");
     if (remaining().includes(step)) {
       update(step, { status: "running" });
       if (!(await ops.save(records.matrix, roster)))
@@ -203,7 +245,17 @@ export async function runFinishLesson(
     step = "feedback";
     if (remaining().includes(step)) {
       update(step, { status: "running" });
-      const result = await ops.send(pending());
+      let result = await ops.send(pending());
+      if (!result.ok && result.code === "FEEDBACK_PREVIEW_CHANGED") {
+        records = await ops.readRecords();
+        roster = finishColumn(records.matrix, initial.lesson.id);
+        if (changed()) return fail("FINISH_REVIEW_CHANGED");
+        // Chỉ lệch phiên bản, nội dung vẫn đúng bản đã xác nhận.
+        const rest = pending();
+        result = rest.length
+          ? await ops.send(rest)
+          : { ok: true, data: undefined };
+      }
       if (!result.ok) return fail(result.code);
       done(step);
     } else skip(step);
@@ -237,7 +289,7 @@ export async function runFinishLesson(
       }
     }
     done(step);
-    return true;
+    return "done";
   } catch (error) {
     return fail(ops.failureCode(error));
   }

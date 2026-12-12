@@ -50,6 +50,8 @@ export const m04Errors = {
       "Học viên không có trong danh sách của buổi này.",
     err_FEEDBACK_STALE:
       "Nhận xét vừa được sửa ở nơi khác. Hãy tải lại để xem bản mới nhất.",
+    err_FEEDBACK_PREVIEW_CHANGED:
+      "Nhận xét hoặc danh sách học viên vừa đổi ở nơi khác. Xem lại rồi gửi.",
     err_FEEDBACK_EMPTY: "Chọn mức đánh giá trước khi gửi nhận xét.",
     err_FEEDBACK_INVALID: "Nội dung nhận xét không hợp lệ.",
     err_FEEDBACK_ATTENDANCE_REQUIRED:
@@ -137,6 +139,8 @@ export const m04Errors = {
     err_FEEDBACK_NOT_ELIGIBLE: "This student is not on the lesson roster.",
     err_FEEDBACK_STALE:
       "This feedback was just changed elsewhere. Reload to see the latest version.",
+    err_FEEDBACK_PREVIEW_CHANGED:
+      "Feedback or the student list was just changed elsewhere. Review it, then send.",
     err_FEEDBACK_EMPTY: "Choose a rating before sending feedback.",
     err_FEEDBACK_INVALID: "The feedback content is invalid.",
     err_FEEDBACK_ATTENDANCE_REQUIRED:
@@ -217,6 +221,8 @@ export const m04Errors = {
       "课次尚未开始、已取消或班级已不再进行，暂不能点评。",
     err_FEEDBACK_NOT_ELIGIBLE: "该学员不在本课次名单中。",
     err_FEEDBACK_STALE: "该评语刚在别处被修改，请刷新查看最新版本。",
+    err_FEEDBACK_PREVIEW_CHANGED:
+      "评语或学员名单刚在别处更改，请查看后再发送。",
     err_FEEDBACK_EMPTY: "发送前请先选择评价等级。",
     err_FEEDBACK_INVALID: "评语内容无效。",
     err_FEEDBACK_ATTENDANCE_REQUIRED: "发送评语前需要先保存本课次考勤。",

@@ -811,3 +811,126 @@ test("TM-09 — bố cục và a11y ở bốn độ rộng, ba ngôn ngữ, hai 
     }
   }
 });
+
+test("TM-12 — máy khác sửa nhận xét sau khi mở hộp: dừng, cho xem bản mới rồi mới gửi", async ({
+  page,
+}) => {
+  const feedback = await owner.lessonFeedback.create({
+    data: {
+      workspaceId: teacher.workspaceId,
+      lessonId: lesson.id,
+      membershipId: members[0]!,
+      createdById: teacher.userId,
+      rating: "OK",
+      message: "Bản đã xem",
+    },
+  });
+  await signIn(page);
+  await openLesson(page);
+  const dialog = await finishDialog(page);
+  const submit = dialog.getByRole("button", {
+    name: "Kết thúc buổi",
+    exact: true,
+  });
+  await expect(submit).toBeEnabled();
+  await page.waitForLoadState("networkidle");
+  await owner.lessonFeedback.update({
+    where: { id: feedback.id },
+    data: {
+      rating: "NEEDS_EFFORT",
+      message: "Bản sửa ở máy khác",
+      version: { increment: 1 },
+    },
+  });
+  await submit.click();
+  const review = dialog
+    .getByRole("alert")
+    .filter({ hasText: "Có thay đổi từ nơi khác" });
+  await expect(review).toBeVisible();
+  await expect(review).toBeFocused();
+  await expect(review).toContainText(names[0]!);
+  await expect(review).toContainText("Bản sửa ở máy khác");
+  const before = await owner.lesson.findUniqueOrThrow({
+    where: { id: lesson.id },
+  });
+  expect(before.status).toBe("SCHEDULED");
+  expect(before.attendanceVersion).toBe(0);
+  expect(
+    (
+      await owner.lessonFeedback.findUniqueOrThrow({
+        where: { id: feedback.id },
+      })
+    ).sentAt,
+  ).toBeNull();
+
+  await dialog
+    .getByRole("button", { name: "Đã xem, kết thúc buổi", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  const sent = await owner.lessonFeedback.findUniqueOrThrow({
+    where: { id: feedback.id },
+  });
+  expect(sent.sentMessage).toBe("Bản sửa ở máy khác");
+  expect(sent.sendCount).toBe(1);
+});
+
+test("TM-13 — kết thúc khi chưa điểm danh: báo rõ ở Lịch học và menu trang buổi", async ({
+  page,
+}) => {
+  await signIn(page);
+  const complete = async () => {
+    await page
+      .getByRole("button", { name: `Thao tác cho buổi ${lesson.code}` })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Đánh dấu đã dạy", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog", { name: /Hoàn thành buổi/ });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+  const tab = `/giaovien/lop-hoc/${klass.id}?tab=lich-hoc`;
+  const openSchedule = async () => {
+    await page.goto(tab);
+    await page.getByRole("tab", { name: /^Đã qua/ }).click();
+  };
+
+  await openSchedule();
+  let dialog = await complete();
+  await expect(dialog.getByText("Buổi này chưa điểm danh")).toBeVisible();
+  await dialog.getByRole("link", { name: "Điểm danh", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(lessonHref(lesson.id)));
+  await expect(markGroup(page)).toBeVisible();
+
+  // Trong trang buổi: đóng hộp và đưa về phần điểm danh, không chuyển trang.
+  await selectSection(page, "plan", "Giáo án");
+  dialog = await complete();
+  await dialog.getByRole("button", { name: "Điểm danh", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(markGroup(page)).toBeVisible();
+
+  // Không kiểm tra được thì nói thẳng, không coi là đã điểm danh.
+  await openSchedule();
+  await page.route("**/attendance/matrix?**", (route) =>
+    route.fulfill({ status: 403, json: { error: { code: "FORBIDDEN" } } }),
+  );
+  dialog = await complete();
+  await expect(dialog.getByText(/Chưa kiểm tra được buổi này/)).toBeVisible();
+  await page.unroute("**/attendance/matrix?**");
+  await dialog.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(dialog.getByText("Buổi này chưa điểm danh")).toBeVisible();
+
+  // Vẫn kết thúc được; không tự lưu điểm danh hộ giáo viên.
+  await dialog
+    .getByRole("button", { name: "Vẫn kết thúc", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => {
+      const row = await owner.lesson.findUniqueOrThrow({
+        where: { id: lesson.id },
+      });
+      return [row.status, row.attendanceVersion];
+    })
+    .toEqual(["COMPLETED", 0]);
+});

@@ -8,6 +8,7 @@ import {
   classAllows,
   DomainError,
   m05LinkSchema,
+  toSearchText,
   type AssignmentContentFacts,
   type AssignmentContentInput,
   type AssignmentFileState,
@@ -313,3 +314,6 @@ export function memberDto(
     status: row.status,
   };
 }
+
+export const assignmentSearchText = (code: string, title: string) =>
+  toSearchText(code, title).slice(0, 400);

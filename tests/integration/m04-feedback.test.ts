@@ -236,7 +236,85 @@ describe("M04 nhận xét theo buổi — nháp", () => {
   });
 });
 
+/** Các mục gửi đúng phiên bản đang hiện trên màn giáo viên. */
+async function shown(lessonId: string, ids = members.map((m) => m.id)) {
+  const board = await getLessonFeedbackBoard(actor(), lessonId);
+  return {
+    items: board.students
+      .filter((s) => ids.includes(s.membershipId) && s.feedback.rating)
+      .map((s) => ({
+        membershipId: s.membershipId,
+        expectedVersion: s.feedback.version,
+      })),
+  };
+}
+
 describe("M04 nhận xét theo buổi — gửi", () => {
+  it("D13: một bản đổi sau khi xác nhận thì dừng cả lô, không gửi nội dung chưa xem", async () => {
+    const row = await lesson();
+    await saveLessonAttendance(actor(), row.id, {
+      expectedAttendanceVersion: 0,
+      entries: members.map((m) => ({ membershipId: m.id, status: "PRESENT" })),
+    });
+    for (const member of members)
+      await saveFeedbackDraft(actor(), row.id, member.id, {
+        ...content,
+        expectedVersion: 0,
+      });
+    const confirmed = await shown(row.id);
+    expect(confirmed.items).toHaveLength(2);
+    await saveFeedbackDraft(actor(), row.id, members[1]!.id, {
+      ...content,
+      message: "Sửa ở máy khác",
+      expectedVersion: 1,
+    });
+    await expect(
+      sendFeedback(actor(), row.id, confirmed),
+    ).rejects.toMatchObject({
+      code: "FEEDBACK_PREVIEW_CHANGED",
+      status: 409,
+      details: { membershipIds: [members[1]!.id] },
+    });
+    expect(
+      await owner.lessonFeedback.count({
+        where: { lessonId: row.id, sentAt: { not: null } },
+      }),
+    ).toBe(0);
+    expect(await sendFeedback(actor(), row.id, await shown(row.id))).toEqual({
+      sent: 2,
+      updated: 0,
+    });
+    // Mất phản hồi rồi gửi lại đúng lệnh cũ: không gửi lần hai.
+    expect(
+      codeOf(await rejects(() => sendFeedback(actor(), row.id, confirmed))),
+    ).toBe("FEEDBACK_PREVIEW_CHANGED");
+    expect(
+      await owner.lessonFeedback.count({
+        where: { lessonId: row.id, sendCount: 1 },
+      }),
+    ).toBe(2);
+  });
+
+  it("D13: học viên không còn trong danh sách buổi cũng phải xem lại", async () => {
+    const row = await lesson();
+    await saveLessonAttendance(actor(), row.id, {
+      expectedAttendanceVersion: 0,
+      entries: members.map((m) => ({ membershipId: m.id, status: "PRESENT" })),
+    });
+    await saveFeedbackDraft(actor(), row.id, members[0]!.id, {
+      ...content,
+      expectedVersion: 0,
+    });
+    const confirmed = await shown(row.id);
+    await owner.attendanceRoster.updateMany({
+      where: { lessonId: row.id, membershipId: members[0]!.id },
+      data: { eligible: false, ineligibleReason: "PAUSED_AT_START" },
+    });
+    expect(
+      codeOf(await rejects(() => sendFeedback(actor(), row.id, confirmed))),
+    ).toBe("FEEDBACK_PREVIEW_CHANGED");
+  });
+
   it("cần lưu điểm danh trước; học viên chỉ thấy bản đã gửi của mình; sửa chỉ lộ ra khi gửi lại", async () => {
     const row = await lesson();
     await saveFeedbackDraft(actor(), row.id, members[0]!.id, {
@@ -244,7 +322,11 @@ describe("M04 nhận xét theo buổi — gửi", () => {
       expectedVersion: 0,
     });
     expect(
-      codeOf(await rejects(() => sendFeedback(actor(), row.id, { all: true }))),
+      codeOf(
+        await rejects(async () =>
+          sendFeedback(actor(), row.id, await shown(row.id)),
+        ),
+      ),
     ).toBe("FEEDBACK_ATTENDANCE_REQUIRED");
 
     await saveLessonAttendance(actor(), row.id, {
@@ -260,12 +342,14 @@ describe("M04 nhận xét theo buổi — gửi", () => {
     expect(
       codeOf(
         await rejects(() =>
-          sendFeedback(actor(), row.id, { membershipIds: [members[1]!.id] }),
+          sendFeedback(actor(), row.id, {
+            items: [{ membershipId: members[1]!.id, expectedVersion: 1 }],
+          }),
         ),
       ),
     ).toBe("FEEDBACK_EMPTY");
 
-    expect(await sendFeedback(actor(), row.id, { all: true })).toEqual({
+    expect(await sendFeedback(actor(), row.id, await shown(row.id))).toEqual({
       sent: 1,
       updated: 0,
     });
@@ -315,7 +399,7 @@ describe("M04 nhận xét theo buổi — gửi", () => {
         await getMyLessonFeedback(studentActor(people[0]!), members[0]!.id)
       ).items.find((item) => item.lessonId === row.id)?.rating,
     ).toBe("GREAT");
-    expect(await sendFeedback(actor(), row.id, { all: true })).toEqual({
+    expect(await sendFeedback(actor(), row.id, await shown(row.id))).toEqual({
       sent: 0,
       updated: 1,
     });
@@ -325,7 +409,7 @@ describe("M04 nhận xét theo buổi — gửi", () => {
       ).items.find((item) => item.lessonId === row.id),
     ).toMatchObject({ rating: "EXCELLENT", sendCount: 2 });
     // Gửi lại khi không có gì mới: không tạo sự kiện.
-    expect(await sendFeedback(actor(), row.id, { all: true })).toEqual({
+    expect(await sendFeedback(actor(), row.id, await shown(row.id))).toEqual({
       sent: 0,
       updated: 0,
     });
@@ -384,7 +468,7 @@ describe("M04 nhận xét theo buổi — gửi", () => {
       ...content,
       expectedVersion: 0,
     });
-    await sendFeedback(actor(), row.id, { membershipIds: [members[0]!.id] });
+    await sendFeedback(actor(), row.id, await shown(row.id, [members[0]!.id]));
     expect(
       (await listFeedbackInbox(actor())).items.map((item) => item.lessonId),
     ).not.toContain(row.id);

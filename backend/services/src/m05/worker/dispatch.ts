@@ -271,6 +271,25 @@ async function publishFailed(ctx: Context) {
   const assignment = await assignmentOf(ctx);
   const teacher = await workspaceOwner(ctx.tx, ctx.workspaceId);
   if (assignment?.status !== "DRAFT" || !teacher) return 0;
+  const releaseId = str(ctx.payload.releaseId);
+  if (releaseId) {
+    const current = await ctx.tx.assignment.findFirst({
+      where: { id: assignment.id, workspaceId: ctx.workspaceId },
+      select: { publishFailedAt: true },
+    });
+    if (
+      !current?.publishFailedAt ||
+      !(await ctx.tx.assignmentRelease.count({
+        where: {
+          id: releaseId,
+          workspaceId: ctx.workspaceId,
+          finishedAt: current.publishFailedAt,
+          status: { in: ["FAILED", "CANCELLED"] },
+        },
+      }))
+    )
+      return 0;
+  }
   return send(ctx, {
     kind: "assignment_publish_failed",
     assignment,

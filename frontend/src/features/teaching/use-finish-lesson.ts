@@ -5,10 +5,11 @@ import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
 import type { useAttendanceEditing } from "@/features/m03/attendance/grid/use-attendance-editing";
 import type { GridMatrix } from "@/features/m03/attendance/grid/grid-logic";
-import { completeLesson } from "@/features/m03/schedule/lesson-actions";
+import { completeLesson } from "@/features/m03/schedule/complete-lesson-dialog";
 import type { FeedbackBoard } from "@/features/m04/feedback/types";
 import type { useFeedbackDrafts } from "@/features/m04/feedback/use-feedback-drafts";
 import type { useSendLessonFeedback } from "@/features/m04/feedback/use-send-lesson-feedback";
+import type { SendItem } from "@/features/m04/feedback/send-review";
 import { ApiQueryError, useApiQuery } from "@/lib/api-query";
 import {
   finishBlock,
@@ -19,6 +20,11 @@ import {
   type FinishStep,
   type FinishStepState,
 } from "./finish-lesson-logic";
+import {
+  lessonReview,
+  reviewChanges,
+  type LessonReview,
+} from "./finish-lesson-review";
 
 export type LessonRefetch = ReturnType<
   typeof useApiQuery<FinishLessonDetail>
@@ -44,7 +50,7 @@ export function useFinishLesson({
   board: ReturnType<typeof useApiQuery<FeedbackBoard>>;
   editing: ReturnType<typeof useAttendanceEditing>;
   drafts: ReturnType<typeof useFeedbackDrafts>;
-  sendFeedback: ReturnType<typeof useSendLessonFeedback>["send"];
+  sendFeedback: ReturnType<typeof useSendLessonFeedback>["sendItems"];
   reloadLesson: LessonRefetch;
   onDone: () => Promise<void>;
 }) {
@@ -53,6 +59,23 @@ export function useFinishLesson({
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<Progress>({});
   const lock = useRef(false);
+  /** Bản giáo viên đã thấy; khác bản này thì hộp nêu chỗ đổi và hỏi lại. */
+  const [seen, setSeen] = useState<LessonReview | null>(null);
+  const readReview = () => {
+    const roster = finishColumn(matrix.data, lesson.id);
+    return matrix.data && roster && board.data
+      ? lessonReview(
+          matrix.data,
+          roster.index,
+          editing.draftFor(roster.column),
+          board.data,
+          drafts.contentFor,
+        )
+      : null;
+  };
+  const review = open ? readReview() : null;
+  // Mở hộp khi trang chưa tải xong: bản đầu tiên hiện ra là bản đã thấy.
+  if (review && !seen) setSeen(review);
   const hasAttendanceConflict = (data: GridMatrix | undefined) => {
     const roster = finishColumn(data, lesson.id);
     return Boolean(
@@ -88,6 +111,7 @@ export function useFinishLesson({
     if (lock.current) return false;
     if (value) {
       setProgress({});
+      setSeen(readReview());
       // Ưu tiên bản mới khi mở, rồi kiểm tra lại ngay trước lúc ghi.
       void Promise.all([reloadLesson(), matrix.refetch(), board.refetch()]);
     }
@@ -95,14 +119,16 @@ export function useFinishLesson({
     return true;
   }
 
-  async function submit(reason: string, ids: readonly string[]) {
+  async function submit(reason: string, sendSelected: boolean) {
     if (
       lock.current ||
+      !review ||
       !online ||
       finishBlock({ attendanceConflict, feedbackConflict, early, reason })
     )
       return;
     lock.current = true;
+    setSeen(review);
     setRunning(true);
     setProgress((current) =>
       Object.fromEntries(
@@ -112,7 +138,7 @@ export function useFinishLesson({
     const startedAt = Date.now();
     let clockOffset = now - startedAt;
     try {
-      const ok = await runFinishLesson(
+      const outcome = await runFinishLesson(
         {
           readLesson,
           readRecords: async () => {
@@ -129,13 +155,14 @@ export function useFinishLesson({
               quiet: true,
               classStatus: latest.classroom.status,
             }),
-          send: (pending) => sendFeedback(pending, { prepared: true }),
+          send: (items: SendItem[]) => sendFeedback(items),
           complete: completeLesson,
           failureCode: (error) =>
             error instanceof ApiQueryError ? error.code : "INTERNAL_ERROR",
         },
         {
-          requestedIds: ids,
+          reviewed: review,
+          sendFeedback: sendSelected,
           reason,
           attendanceConflict: hasAttendanceConflict,
           feedbackConflict,
@@ -150,9 +177,13 @@ export function useFinishLesson({
           );
         },
       );
-      if (!ok) return;
+      if (!outcome) return;
       setOpen(false);
-      toast.success(t("teachFinishDone"));
+      if (outcome === "done") toast.success(t("teachFinishDone"));
+      else
+        toast.warning(t("teachFinishElsewhere"), {
+          description: t("teachFinishElsewhereHint"),
+        });
       await onDone();
     } finally {
       lock.current = false;
@@ -168,6 +199,11 @@ export function useFinishLesson({
     early,
     attendanceConflict,
     feedbackConflict,
+    /** Chỗ khác bản đã thấy; bỏ phần nhận xét khi giáo viên không gửi. */
+    changesFor: (sendSelected: boolean) =>
+      seen && review && !running
+        ? reviewChanges(seen, review, { feedback: sendSelected })
+        : [],
     submit,
   };
 }

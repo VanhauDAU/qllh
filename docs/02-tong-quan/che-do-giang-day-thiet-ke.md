@@ -104,8 +104,17 @@ Bấm xác nhận chạy lần lượt: đẩy nháp → lưu điểm danh → g
 
 - Mỗi bước hiện đang chạy, xong hoặc lỗi. Lỗi thì dừng, giữ hộp, nêu bước đã xong. Bấm **Thử lại** chỉ chạy phần còn lại; không gửi lại nhận xét đã gửi.
 - Còn xung đột điểm danh hoặc nhận xét: nút xác nhận khóa, nói phải chọn bản nào trước.
-- Buổi bị đổi ở nơi khác (lệch phiên bản): tải lại buổi rồi cho thử lại; nếu buổi đã được đánh dấu dạy xong ở nơi khác thì coi là xong.
+- Buổi bị đổi ở nơi khác (lệch phiên bản): tải lại buổi rồi cho thử lại; nếu buổi đã được đánh dấu dạy xong ở nơi khác thì coi là xong. Máy này còn điểm danh chưa lưu hoặc nhận xét chưa gửi thì nói rõ, không báo như đã xong hết.
+- **Chỉ ghi và gửi đúng những gì giáo viên đã xem** (Audit 06, D13). Lúc bấm xác nhận, hộp chốt danh sách học viên, dấu điểm danh sẽ lưu và nội dung nhận xét sẽ gửi. Đẩy nháp xong thì đọc lại máy chủ và so **nội dung** (không so phiên bản, vì chính lần lưu nháp cũng tăng phiên bản). Khác thì dừng **trước khi lưu điểm danh**, nêu tên học viên, cho xem nội dung mới; nút chính thành "Đã xem, kết thúc buổi". Bỏ chọn gửi nhận xét thì nhận xét đổi không chặn.
+- Lệnh gửi kèm phiên bản từng nhận xét; bị sửa đúng lúc gửi thì máy chủ từ chối cả lô (`FEEDBACK_PREVIEW_CHANGED`) và hộp hỏi lại như trên.
 - Lớp không có học viên đủ điều kiện: bỏ qua bước điểm danh và nhận xét.
+
+**Đánh dấu đã dạy từ Lịch học hoặc menu "⋯"** (Audit 06, D11) không lưu điểm danh và không gửi nhận xét. Điểm danh không bắt buộc, máy chủ không chặn, nhưng hộp đọc lại điểm danh lúc mở:
+
+- chưa điểm danh: báo "Buổi này chưa điểm danh"; nút chính **Điểm danh** mở trang buổi (đang ở trang buổi thì đưa về phần học viên), **Vẫn kết thúc** là nút phụ;
+- mới điểm danh một phần: nêu số học viên còn thiếu;
+- không có học viên cần điểm danh: không cảnh báo;
+- không đọc được: nói chưa kiểm tra được và cho thử lại, không coi là đã điểm danh.
 
 ## 5. Dấu tích bước
 
@@ -147,3 +156,5 @@ Lịch của học viên không đổi.
 | TM-09 | 375px, 768px, desktop không tràn ngang; Sáng/Tối; vi/en/zh-CN; axe không có lỗi nghiêm trọng                     |
 | TM-10 | Tab Điểm danh, Nhận xét, Chương trình của lớp hoạt động như trước                                                |
 | TM-11 | Học viên và giáo viên workspace khác không mở được trang                                                         |
+| TM-12 | Máy khác sửa nhận xét sau khi mở hộp: chưa lưu, chưa gửi gì; xem bản mới rồi mới gửi đúng bản đó                 |
+| TM-13 | Đánh dấu đã dạy từ Lịch học và menu khi chưa điểm danh: báo rõ, có nút Điểm danh, vẫn kết thúc được              |
