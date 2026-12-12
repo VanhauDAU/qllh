@@ -408,6 +408,18 @@ test("ma trận 30 học viên × 20 bài và các màn kết quả ở 375/768/
                 .click();
               await checkLayout(screen.page);
             }
+            if (screen.name === "editor") {
+              const scale = screen.page.getByText("/100", { exact: true });
+              expect(
+                await scale.evaluate((element) => {
+                  const row = element.parentElement!;
+                  return (
+                    element.getBoundingClientRect().right <=
+                    row.getBoundingClientRect().right + 1
+                  );
+                }),
+              ).toBe(true);
+            }
             if (
               (locale === "vi" && theme === "light" && width !== 768) ||
               (locale === "zh-CN" && theme === "dark" && width === 768)

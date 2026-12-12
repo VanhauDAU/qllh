@@ -491,7 +491,7 @@ function Editor({
                             step="0.01"
                             min="0"
                             max={data.maxScore ?? undefined}
-                            className="h-14 w-32 text-center text-3xl! font-semibold tabular-nums"
+                            className="h-14 w-32 min-w-0 shrink text-center text-3xl! font-semibold tabular-nums"
                             value={value.score}
                             aria-invalid={
                               problem?.code === "SCORE_OUT_OF_RANGE"
@@ -500,7 +500,7 @@ function Editor({
                               update({ ...value, score: e.target.value })
                             }
                           />
-                          <span className="text-xl text-muted-foreground">
+                          <span className="shrink-0 text-xl text-muted-foreground">
                             /{data.maxScore}
                           </span>
                         </span>
