@@ -98,7 +98,6 @@ export const CLASS_TABS = [
     id: "bai-tap",
     icon: BookOpenCheck,
     label: "m02ClassroomsTabAssignments",
-    coming: "m02ClassroomsComingAssignments",
   },
   {
     id: "tien-do",

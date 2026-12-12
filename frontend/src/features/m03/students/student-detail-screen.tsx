@@ -8,7 +8,7 @@ import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { BackButton } from "@/features/portals/shared/back-navigation";
 import { SectionTabs, pickTab } from "@/features/portals/shared/section-tabs";
-import { ComingTab } from "@/features/m02/classrooms/class-detail/simple-tabs";
+import { StudentResultsTab } from "@/features/m05/grading/student-results-tab";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import { CorrectionDialog } from "./correction-dialog";
 import { ReviewRequestDialog } from "./requests-table";
@@ -135,7 +135,7 @@ export function StudentDetailScreen({ studentId }: { studentId: string }) {
       ) : null}
       {active === "diem-danh" ? <AttendanceTab student={student} /> : null}
       {active === "bai-tap" ? (
-        <ComingTab compact description={t("m03StudentsAssignmentsComing")} />
+        <StudentResultsTab studentId={student.id} />
       ) : null}
       {active === "hoc-phi" ? <FeesTab members={student.memberships} /> : null}
       {active === "ghi-chu" ? (

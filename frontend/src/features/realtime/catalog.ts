@@ -24,7 +24,11 @@ export type RealtimeTopic =
   | "classes"
   | "integration"
   /** Chương trình lớp: giáo án, tổng quan lớp (tín hiệu đồng bộ, không thông báo). */
-  | "program";
+  | "program"
+  /** M05: danh sách bài, trang bài, ô Bài tập của buổi. */
+  | "assignments"
+  /** M05: chấm bài, bảng điểm, kết quả. */
+  | "grading";
 
 export const REALTIME_TOPICS: readonly RealtimeTopic[] = [
   "notifications",
@@ -38,6 +42,8 @@ export const REALTIME_TOPICS: readonly RealtimeTopic[] = [
   "classes",
   "integration",
   "program",
+  "assignments",
+  "grading",
 ];
 
 /** Tiền tố khóa i18n của từng nhóm (giữ nguyên khóa đã có từ M02–M04). */
@@ -46,6 +52,7 @@ export const MESSAGE_PREFIX = {
   m03Schedule: "m03ScheduleNotify_",
   m03Attendance: "m03AttendanceNotify_",
   m04: "m04Notify_",
+  m05: "m05Notify_",
   integration: "integrationNotify_",
 } as const;
 
@@ -133,6 +140,25 @@ export const NOTIFICATION_KINDS: Readonly<Record<string, KindSpec>> = {
   quota_80: spec("m04", "info", "documents"),
   quota_90: spec("m04", "negative", "documents"),
   quota_100: spec("m04", "negative", "documents"),
+  // M05 bài tập, bài nộp, chấm điểm (thiết kế M05 mục 12.7)
+  assignment_published: spec("m05", "important", "assignments"),
+  assignment_due_changed: spec("m05", "important", "assignments"),
+  assignment_changed: spec("m05", "important", "assignments"),
+  assignment_withdrawn: spec("m05", "info", "assignments"),
+  assignment_due_24h: spec("m05", "info", "assignments"),
+  assignment_due_1h: spec("m05", "important", "assignments"),
+  assignment_publish_failed: spec("m05", "negative", "assignments"),
+  submission_resubmit_requested: spec(
+    "m05",
+    "important",
+    "assignments",
+    "grading",
+  ),
+  submission_received: spec("m05", "info", "assignments", "grading"),
+  grade_returned: spec("m05", "positive", "grading", "assignments"),
+  grade_corrected: spec("m05", "info", "grading", "assignments"),
+  grade_dispute_opened: spec("m05", "important", "grading"),
+  grade_dispute_resolved: spec("m05", "info", "grading"),
   // Tích hợp Google Meet
   lesson_link_updated: spec("integration", "info", "schedule"),
   google_reconnect_required: spec("integration", "negative", "integration"),
@@ -147,6 +173,8 @@ export const SYNC_CATEGORY = "SYNC";
 export const SYNC_KINDS: Readonly<Record<string, readonly RealtimeTopic[]>> = {
   program_changed: ["program"],
   schedule_changed: ["schedule"],
+  assignments_changed: ["assignments"],
+  grading_changed: ["grading"],
 };
 
 export function isSyncSignal(signal: { category: string }) {
@@ -203,7 +231,7 @@ export type NotificationParams = {
   count: number | null;
   /** M03: giờ bắt đầu buổi (ISO), hiển thị theo múi giờ người xem. */
   startsAt?: string | null;
-  /** M04: mã buổi hiển thị (B003). */
+  /** M04: mã buổi (B003); M05: mã bài tập (BT001). */
   code?: string | null;
 };
 

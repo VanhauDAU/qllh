@@ -19,6 +19,11 @@ import { m04Program } from "./m04-program";
 import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
+import { m05Shared } from "./m05-shared";
+import { m05Errors } from "./m05-errors";
+import { m05Assignments } from "./m05-assignments";
+import { m05Submissions } from "./m05-submissions";
+import { m05Grading } from "./m05-grading";
 import { mascotMessages } from "./mascot";
 import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
@@ -2483,6 +2488,11 @@ function compose<L extends Locale>(locale: L) {
     ...m04Library[locale],
     ...m04Feedback[locale],
     ...m04Program[locale],
+    ...m05Shared[locale],
+    ...m05Errors[locale],
+    ...m05Assignments[locale],
+    ...m05Submissions[locale],
+    ...m05Grading[locale],
     ...teacherHome[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
@@ -2513,6 +2523,11 @@ export const messageParts = {
   m04Library,
   m04Feedback,
   m04Program,
+  m05Shared,
+  m05Errors,
+  m05Assignments,
+  m05Submissions,
+  m05Grading,
   teacherHome,
   centerSettings,
   studentPortal,
