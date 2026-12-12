@@ -28,6 +28,7 @@ import {
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
 import { useErrorText } from "@/lib/api-client";
+import { LessonHomeworkPanel } from "@/features/m05/grading/lesson-homework-panel";
 import { useApiQuery } from "@/lib/api-query";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { useQueryNavigate } from "@/features/portals/shared/query-link";
@@ -346,6 +347,12 @@ function LessonFeedback({
               />
             ) : (
               <LessonOverview
+                homework={
+                  <LessonHomeworkPanel
+                    lessonId={lesson.id}
+                    membershipId={null}
+                  />
+                }
                 stats={{
                   eligible: students.length,
                   rated: students.filter((s) => drafts.contentFor(s).rating)
@@ -399,6 +406,10 @@ function LessonFeedback({
                 lessonCode={data.lesson.code}
                 content={drafts.contentFor(selected)}
                 emailEnabled={data.emailEnabled}
+              />
+              <LessonHomeworkPanel
+                lessonId={data.lesson.id}
+                membershipId={selected.membershipId}
               />
               <RecentFeedbackList items={selected.recent} />
             </aside>

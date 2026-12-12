@@ -15,6 +15,8 @@ export type QuotaMeterProps = {
   reservedBytes: Bytes;
   /** Tổng dung lượng của workspace. */
   limitBytes: Bytes;
+  /** Phần bài nộp và tệp chữa nằm trong `usedBytes` (M05); 0/bỏ trống thì ẩn. */
+  submissionBytes?: Bytes;
   /** Nút "Xem tệp lớn nhất" trong banner cảnh báo (bỏ trống thì không hiện nút). */
   onShowLargest?: () => void;
   /** `compact`: một dòng gọn cho đầu trang Kho tài liệu. */
@@ -38,6 +40,7 @@ export function QuotaMeter({
   usedBytes,
   reservedBytes,
   limitBytes,
+  submissionBytes = 0,
   onShowLargest,
   variant = "full",
   className,
@@ -55,6 +58,14 @@ export function QuotaMeter({
   const reservedWidth = Math.min(100 - usedWidth, reservedRatio * 100);
   const percent = formatPercent(Math.min(usedRatio, 9.99), locale);
   const fmt = (value: number) => formatBytes(value, locale);
+
+  const submissions = Math.max(0, toNumber(submissionBytes));
+  const submissionNote =
+    submissions > 0 ? (
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {t("m05QuotaSubmissions", { size: fmt(submissions) })}
+      </p>
+    ) : null;
 
   const bar = (
     <div
@@ -134,6 +145,7 @@ export function QuotaMeter({
           </span>
         </div>
         {bar}
+        {submissionNote}
         {banner}
       </div>
     );
@@ -184,6 +196,7 @@ export function QuotaMeter({
           </div>
         ))}
       </dl>
+      {submissionNote}
       {banner}
     </section>
   );

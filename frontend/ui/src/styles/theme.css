@@ -156,6 +156,25 @@
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
+  /* Trên iOS, phần hiển thị của ô ngày/giờ có kích thước nội tại riêng.
+   * Để khung input co theo cột, vẫn dùng trình chọn ngày/giờ của hệ điều hành. */
+  @media (pointer: coarse) {
+    input[data-slot="input"]:is(
+        [type="date"],
+        [type="time"],
+        [type="datetime-local"]
+      ) {
+      appearance: none;
+      display: block;
+    }
+
+    input[data-slot="input"]::-webkit-date-and-time-value {
+      min-inline-size: 0;
+      margin: 0;
+      text-align: start;
+    }
+  }
+
   html[lang="zh-CN"] body {
     font-family: "Noto Sans SC", "Noto Sans", system-ui, sans-serif;
   }

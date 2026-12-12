@@ -1,6 +1,7 @@
 import type { createDatabaseClient } from "@qllh/database";
 import { cleanupM03 } from "./m03-fixtures";
 import { cleanupM04 } from "./m04-fixtures";
+import { cleanupM05 } from "./m05-fixtures";
 
 type Owner = ReturnType<typeof createDatabaseClient>;
 
@@ -46,6 +47,8 @@ export async function cleanupM02(
     where: { outboxEventId: { in: eventIds } },
   });
   await owner.outboxEvent.deleteMany({ where: { id: { in: eventIds } } });
+  // M05 tham chiếu membership/buổi/phiên bản tài liệu: dọn đầu tiên.
+  await cleanupM05(owner, workspaceIds);
   // M04 tham chiếu buổi/lớp/đối tượng, M03 tham chiếu membership/lớp: dọn trước.
   await cleanupM04(owner, workspaceIds);
   await cleanupM03(owner, workspaceIds);

@@ -19,6 +19,12 @@ import {
 } from "@qllh/domain";
 
 export const UPLOAD_API = "/api/m04/uploads";
+/** Học viên tải tệp bài nộp: cùng giao thức, quyền kiểm theo bài (M05 mục 8.5). */
+export const MEMBER_UPLOAD_API = "/api/m05/me/uploads";
+
+export function uploadApi(purpose: M04UploadPurpose) {
+  return purpose === "SUBMISSION_FILE" ? MEMBER_UPLOAD_API : UPLOAD_API;
+}
 
 export type UploadPhase =
   | "queued"
@@ -243,6 +249,10 @@ export class UploadJob {
     };
   }
 
+  private get api() {
+    return uploadApi(this.options.purpose);
+  }
+
   get state() {
     return this.snapshot;
   }
@@ -277,13 +287,9 @@ export class UploadJob {
     const uploadId = this.ticket?.uploadId;
     this.update({ phase: "cancelled", code: null });
     if (uploadId)
-      await callApi(
-        this.deps,
-        `${UPLOAD_API}/${encodeURIComponent(uploadId)}`,
-        {
-          method: "DELETE",
-        },
-      ).catch(() => undefined);
+      await callApi(this.deps, `${this.api}/${encodeURIComponent(uploadId)}`, {
+        method: "DELETE",
+      }).catch(() => undefined);
   }
 
   private async run(): Promise<UploadSnapshot> {
@@ -339,7 +345,7 @@ export class UploadJob {
     this.stage = "create";
     this.update({ uploadId: null, loaded: 0 });
     if (old)
-      void callApi(this.deps, `${UPLOAD_API}/${encodeURIComponent(old)}`, {
+      void callApi(this.deps, `${this.api}/${encodeURIComponent(old)}`, {
         method: "DELETE",
       }).catch(() => undefined);
   }
@@ -354,14 +360,22 @@ export class UploadJob {
     };
     const result = await this.withRetries(
       () =>
-        callApi<UploadTicket>(this.deps, UPLOAD_API, {
+        callApi<UploadTicket>(this.deps, this.api, {
           method: "POST",
           body,
           signal,
         }),
       signal,
     );
-    if (!result.ok) throw apiFailure(result);
+    if (!result.ok) {
+      // Hết chỗ là kho của giáo viên: học viên cần lời nhắn khác, không số liệu.
+      if (
+        result.code === "QUOTA_EXCEEDED" &&
+        this.options.purpose === "SUBMISSION_FILE"
+      )
+        throw failure("CLASS_QUOTA_EXCEEDED");
+      throw apiFailure(result);
+    }
     const ticket = result.data;
     if (!ticket?.uploadId) throw failure("UNAVAILABLE");
     this.ticket = ticket;
@@ -506,7 +520,7 @@ export class UploadJob {
       () =>
         callApi<{ parts: UploadPartUrl[] }>(
           this.deps,
-          `${UPLOAD_API}/${uploadId}/parts`,
+          `${this.api}/${uploadId}/parts`,
           { method: "POST", body: { partNumbers }, signal },
         ),
       signal,
@@ -530,7 +544,7 @@ export class UploadJob {
       () =>
         callApi<UploadStatusView | null>(
           this.deps,
-          `${UPLOAD_API}/${encodeURIComponent(ticket.uploadId)}/complete`,
+          `${this.api}/${encodeURIComponent(ticket.uploadId)}/complete`,
           { method: "POST", body, signal },
         ),
       signal,
@@ -546,7 +560,7 @@ export class UploadJob {
     for (;;) {
       const result = await callApi<UploadStatusView>(
         this.deps,
-        `${UPLOAD_API}/${uploadId}`,
+        `${this.api}/${uploadId}`,
         { method: "GET", signal },
       );
       if (!result.ok) {

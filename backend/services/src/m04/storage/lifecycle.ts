@@ -27,6 +27,9 @@ const M04_OWNED: MediaPurpose[] = [
   "DOCUMENT_THUMB",
   // Ảnh nhật ký cũ (ADR 0013): migration đặt ORPHANED, job này xóa và trừ dung lượng.
   "JOURNAL_IMAGE",
+  // Tệp bài nộp và tệp chữa của M05 đi cùng pipeline (F-05).
+  "SUBMISSION_FILE",
+  "GRADE_FILE",
 ];
 /** Trạng thái còn tính vào `readyBytes` (thiết kế 8.5). */
 const COUNTED = ["READY", "TRASHED", "ORPHANED"] as const;

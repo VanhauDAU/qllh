@@ -20,10 +20,14 @@ export const mediaPurposes = [
   "DOCUMENT_THUMB",
   /** Ngừng dùng (ADR 0013); giữ để khớp enum Prisma. */
   "JOURNAL_IMAGE",
-  // Khai báo sẵn, chưa mở API (M05, M06).
+  /** Không dùng: tệp đề bài là phiên bản kho (M05-D08); giữ để khớp enum. */
   "ASSIGNMENT_FILE",
+  /** Tệp bài nộp của học viên (M05-D07). */
   "SUBMISSION_FILE",
+  // Khai báo sẵn, chưa mở API (M06).
   "TUITION_RECEIPT",
+  /** Tệp chữa của giáo viên (M05, Q08). */
+  "GRADE_FILE",
 ] as const;
 export type MediaPurpose = (typeof mediaPurposes)[number];
 
@@ -323,19 +327,26 @@ export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 export const formatGroupSchema = z.enum(formatGroups);
 export const uploadPurposeSchema = z.enum(m04UploadPurposes);
 
-/** `POST /api/m04/uploads` */
+/**
+ * Ngữ cảnh theo mục đích: `DOCUMENT_FILE` → folderId/documentId;
+ * `SUBMISSION_FILE` → membershipId + assignmentId; `GRADE_FILE` → gradeRevisionId.
+ */
+export const uploadContextSchema = z.object({
+  folderId: z.string().min(1).max(40).optional(),
+  documentId: z.string().min(1).max(40).optional(),
+  membershipId: z.string().min(1).max(40).optional(),
+  assignmentId: z.string().min(1).max(40).optional(),
+  gradeRevisionId: z.string().min(1).max(40).optional(),
+});
+export type UploadContext = z.output<typeof uploadContextSchema>;
+
+/** `POST /api/m04/uploads` (giáo viên) và `POST /api/m05/me/uploads` (học viên). */
 export const createUploadSchema = z.object({
   purpose: uploadPurposeSchema,
   name: z.string().trim().min(1).max(255),
   bytes: z.number().int().positive().max(1_000_000_000),
   declaredMime: z.string().trim().max(100).default("application/octet-stream"),
-  /** Ngữ cảnh theo mục đích: DOCUMENT_FILE → folderId/documentId. */
-  context: z
-    .object({
-      folderId: z.string().min(1).max(40).optional(),
-      documentId: z.string().min(1).max(40).optional(),
-    })
-    .default({}),
+  context: uploadContextSchema.default({}),
 });
 export type CreateUploadInput = z.input<typeof createUploadSchema>;
 

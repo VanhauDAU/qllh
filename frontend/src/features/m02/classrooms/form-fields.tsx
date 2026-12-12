@@ -384,7 +384,7 @@ export function WeekdayPicker({
       aria-labelledby={labelledBy}
       aria-describedby={props["aria-describedby"]}
       aria-invalid={props["aria-invalid"]}
-      className="flex flex-wrap gap-1.5"
+      className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap"
     >
       {order.map((day) => {
         const checked = value.includes(day);
@@ -402,7 +402,7 @@ export function WeekdayPicker({
               )
             }
             className={cn(
-              "min-h-11 min-w-11 rounded-lg border px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "min-h-11 min-w-0 rounded-lg border px-1 text-xs sm:min-w-11 sm:px-2 font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               checked
                 ? "border-primary bg-primary text-primary-foreground"
                 : "bg-background text-muted-foreground hover:bg-muted hover:text-foreground dark:bg-input/30",

@@ -1,9 +1,9 @@
 "use client";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   BellRing,
-  BookOpenCheck,
   ClipboardCheck,
   Mail,
   NotebookText,
@@ -116,6 +116,7 @@ export function LessonOverview({
   planHref,
   emailEnabled,
   attendance,
+  homework,
   onStart,
 }: {
   stats: { eligible: number; rated: number; sent: number; sendable: number };
@@ -133,6 +134,8 @@ export function LessonOverview({
     href: string;
     onSave: () => void;
   } | null;
+  /** Ô Bài tập của buổi (M05). */
+  homework: ReactNode;
   onStart: (() => void) | null;
 }) {
   const t = useTranslations();
@@ -312,13 +315,7 @@ export function LessonOverview({
               </li>
             </ul>
           </div>
-          <p className="flex items-center gap-2 border-t pt-3 text-sm text-muted-foreground">
-            <BookOpenCheck aria-hidden className="size-4" />
-            {t("m04FbHomework")}
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-              {t("m04FbComing")}
-            </span>
-          </p>
+          {homework}
         </section>
       </div>
 

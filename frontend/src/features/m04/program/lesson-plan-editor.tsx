@@ -42,6 +42,7 @@ import { MascotNotice } from "@/features/mascot";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
+import { LessonAssignmentsSection } from "@/features/m05/assignments/lesson-assignments-section";
 import { LessonDocumentsSection } from "../library/lesson-documents";
 import {
   ApplyTemplateDialog,
@@ -606,13 +607,11 @@ function PlanEditor({
             lessonCode={lesson.code}
             editable={writable}
           />
-          <div className="flex items-center gap-2 border-t pt-3 text-sm text-muted-foreground">
-            <BookOpenCheck aria-hidden className="size-4" />
-            {t("m04ProgramHomework")}
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-              {t("m04ProgramComing")}
-            </span>
-          </div>
+          <LessonAssignmentsSection
+            lessonId={lesson.id}
+            lessonCode={lesson.code}
+            editable={writable}
+          />
         </section>
       ) : null}
 
