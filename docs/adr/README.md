@@ -15,3 +15,4 @@
 | [0011](0011-m05-assignments-grading.md)         | M05 (Proposed): bản đề bất biến, đối tượng giao, điểm chính thức đã trả       |
 | [0012](0012-realtime-sse-notifications.md)      | Realtime: SSE + LISTEN/NOTIFY, âm báo giọng Pinky, cài đặt theo thiết bị      |
 | [0013](0013-thay-nhat-ky-bang-nhan-xet.md)      | Thay nhật ký bằng Nhận xét · Chương trình · Tiến độ; Điểm danh nhập trực tiếp |
+| [0014](0014-che-do-giang-day.md)                | Chế độ giảng dạy: một trang cho một buổi, ghép lại bộ xử lý có sẵn            |

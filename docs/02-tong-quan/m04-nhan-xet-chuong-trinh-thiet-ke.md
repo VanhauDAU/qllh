@@ -24,6 +24,8 @@ Mục tiêu: luồng đúng, không rải rác nhiều nơi, chạy ổn định
 | Nhận xét và gửi           | Tab **Nhận xét** của lớp                                                                                                                                        | Trang “Cần nhận xét” `/giaovien/nhan-xet`, popup buổi học, trang chủ                                                                                                                                                                                                                              |
 | Theo dõi tiến bộ          | Tab **Tiến độ** (chỉ đọc)                                                                                                                                       | Hồ sơ học viên                                                                                                                                                                                                                                                                                    |
 
+**Trang buổi học** `/giaovien/buoi-hoc/[lessonId]` ([ADR 0014](../adr/0014-che-do-giang-day.md), 12/12/2026) cho làm điểm danh, nhận xét, soạn giáo án của một buổi ngay tại chỗ. Trang chỉ ghép lại đúng bộ xử lý và thành phần của các tab trong bảng trên, không có logic ghi riêng. Popup buổi học nhắc trong bảng đã được thay bằng trang này.
+
 **Quy tắc điểm danh duy nhất** (giữ đúng M03 mục 9 bước 2, chủ dự án chốt lại 11/12/2026):
 
 - Ô của buổi đã diễn ra luôn có dấu. **Mặc định là Có mặt**; học viên có đơn báo vắng đã duyệt (không cần xác nhận lại) thì mặc định Vắng có phép. Không có trạng thái “học viên chưa điểm danh”.
