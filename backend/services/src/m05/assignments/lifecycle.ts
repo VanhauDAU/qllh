@@ -31,7 +31,8 @@ import {
   revisionFiles,
   type Scope,
 } from "./common";
-import { assertGradeConfig, assertLesson, assignmentSearchText } from "./draft";
+import { assertGradeConfig, assertLesson } from "./draft";
+import { assignmentSearchText } from "./common";
 
 type Locked = Awaited<ReturnType<typeof lockAssignment>>;
 const iso = (value: Date | null) => value?.toISOString() ?? null;

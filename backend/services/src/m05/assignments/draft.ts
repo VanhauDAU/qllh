@@ -17,20 +17,20 @@ import {
   assignmentDraftSchema,
   assignmentFileProblem,
   assignmentRevisionDraftSchema,
+  assignmentRecoverySchema,
   assignmentStage,
-  assignmentVersionSchema,
+  assignmentDeleteSchema,
   DomainError,
   M05_EVENTS,
   M05_LIMITS,
   normalizeName,
-  toSearchText,
   type AssignmentContentInput,
 } from "@qllh/domain";
 import { withIdempotency, type IdempotencyOptions } from "../../m01/shared";
 import type { M02Actor } from "../../m02/shared";
 import { createFolder } from "../../m04/library/folders";
 import { nextAssignmentCode } from "../shared/codes";
-import { lockAssignment, teacherTransaction } from "../shared/context";
+import { dbNow, lockAssignment, teacherTransaction } from "../shared/context";
 import { m05Error, withM05Errors } from "../shared/errors";
 import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
@@ -39,6 +39,7 @@ import {
   assertDraftToken,
   assertExpected,
   assignmentLimits,
+  assignmentSearchText,
   draftTokenOf,
   filesByVersion,
   hasGrades,
@@ -56,8 +57,16 @@ import {
 /** Thư mục kho chứa tệp tải lên trong trình soạn đề (Q02). */
 export const ASSIGNMENT_FOLDER_NAME = "Tệp bài tập";
 
-export const assignmentSearchText = (code: string, title: string) =>
-  toSearchText(code, title).slice(0, 400);
+import {
+  assertReleaseId,
+  configDifferences,
+  draftSettings,
+  pendingRelease,
+  releaseAttachments,
+  releasePreview,
+  sameContent,
+  stopRelease,
+} from "./release-store";
 
 const invalid = (field: string, details?: Record<string, unknown>) =>
   new DomainError("VALIDATION_ERROR", undefined, 400, { field, ...details });
@@ -205,30 +214,71 @@ export async function copyAssignment(
       teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
         guard(tx, async () => {
           const scope = { tx, workspaceId };
+          const locked = input.recoveryReleaseId
+            ? await lockAssignment(scope, assignmentId)
+            : null;
           const source = await tx.assignment.findFirst({
             where: { id: assignmentId, workspaceId },
             include: { currentRevision: true, draftRevision: true },
           });
-          const from = source?.currentRevision ?? source?.draftRevision;
+          const from = locked
+            ? (source?.draftRevision ?? source?.currentRevision)
+            : (source?.currentRevision ?? source?.draftRevision);
           if (!source || !from) throw m05Error("ASSIGNMENT_NOT_FOUND");
-          const klass = await lockClassShared(
-            scope,
-            input.classId ?? source.classId,
-          );
+          const klass = locked
+            ? locked.classroom
+            : await lockClassShared(scope, input.classId ?? source.classId);
+          const classId = locked
+            ? locked.classId
+            : (input.classId ?? source.classId);
           assertClassOpen(klass.status);
+          const saved =
+            input.recoveryReleaseId &&
+            (await tx.assignmentRelease.findFirst({
+              where: {
+                workspaceId,
+                assignmentId,
+                id: input.recoveryReleaseId,
+                status: "PUBLISHED",
+                recoveryHandledAt: null,
+              },
+              select: { id: true, recovery: true },
+            }));
+          const recovery =
+            saved && assignmentRecoverySchema.safeParse(saved.recovery);
+          if (input.recoveryReleaseId && !recovery)
+            throw m05Error("ASSIGNMENT_DRAFT_STALE");
+          const config =
+            recovery && recovery.success ? recovery.data.settings : null;
+          if (input.recoveryReleaseId && !config)
+            throw m05Error("ASSIGNMENT_DRAFT_STALE");
+          if (config?.lessonId)
+            await assertLesson(scope, classId, config.lessonId);
           const files = await revisionFiles(scope, from.id);
           const usable = files.filter((file) => file.fileState === "READY");
+          if (config && files.length !== usable.length)
+            throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", {
+              issues: ["FILE_ERROR"],
+            });
           const { assignment, revision } = await insertAssignment(
             scope,
             actor,
             {
-              classId: klass.id,
-              lessonId: null,
+              classId,
+              lessonId: config?.lessonId ?? null,
               data: {
-                kind: source.kind,
-                allowedForms: source.allowedForms,
-                allowLate: source.allowLate,
-                notifyOnPublish: source.notifyOnPublish,
+                kind: config?.kind ?? source.kind,
+                allowedForms: config?.allowedForms ?? source.allowedForms,
+                allowLate: config?.allowLate ?? source.allowLate,
+                notifyOnPublish:
+                  config?.notifyOnPublish ?? source.notifyOnPublish,
+                ...(config
+                  ? {
+                      scope: config.scope,
+                      draftMembershipIds: config.membershipIds,
+                      dueAt: config.dueAt,
+                    }
+                  : {}),
               },
               revision: {
                 title: from.title,
@@ -249,6 +299,11 @@ export async function copyAssignment(
                 position,
               })),
             });
+          if (saved && config)
+            await tx.assignmentRelease.update({
+              where: { id: saved.id },
+              data: { recoveryHandledAt: await dbNow(tx) },
+            });
           await recordM05(tx, {
             event: M05_EVENTS.assignmentCreated,
             actorId: actor.id,
@@ -256,7 +311,11 @@ export async function copyAssignment(
             requestId: actor.requestId,
             targetType: "Assignment",
             targetId: assignment.id,
-            after: { classId: klass.id, copiedFrom: source.id },
+            after: {
+              classId,
+              copiedFrom: source.id,
+              recoveryReleaseId: input.recoveryReleaseId,
+            },
           });
           await signalAssignment(tx, assignment.id, "assignments_changed", {
             teacherOnly: true,
@@ -287,7 +346,7 @@ export async function deleteAssignment(
   assignmentId: string,
   rawInput: unknown,
 ) {
-  const input = assignmentVersionSchema.parse(rawInput);
+  const input = assignmentDeleteSchema.parse(rawInput);
   return withM05Errors(() =>
     teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
@@ -296,10 +355,24 @@ export async function deleteAssignment(
         throw m05Error("ASSIGNMENT_ALREADY_PUBLISHED");
       assertClassOpen(row.classroom.status);
       assertExpected(row.version, input.expectedVersion);
-      // Hàm tín hiệu đọc bài để tìm người nhận nên gọi trước khi xóa.
-      await signalAssignment(tx, row.id, "assignments_changed", {
-        teacherOnly: true,
-      });
+      assertDraftToken(row, input.draftToken);
+      const pending = await pendingRelease(scope, row.id);
+      assertReleaseId(pending, input.releaseId ?? null);
+      if (pending && !input.draftToken)
+        throw m05Error("ASSIGNMENT_DRAFT_STALE");
+      if (pending)
+        await stopRelease(
+          scope,
+          { ...pending, classId: row.classId },
+          { actorId: actor.id, requestId: actor.requestId },
+          "CANCELLED",
+          ["DRAFT_DELETED"],
+          false,
+        );
+      else
+        await signalAssignment(tx, row.id, "assignments_changed", {
+          teacherOnly: true,
+        });
       await tx.assignment.update({
         where: { id: row.id },
         data: {
@@ -345,48 +418,108 @@ export async function getAssignmentEditor(
       const revision = row?.draftRevision ?? row?.currentRevision;
       if (!row || !revision) throw m05Error("ASSIGNMENT_NOT_FOUND");
       const drafting = row.status === "DRAFT";
-      const [klass, limits, files, gradeLocked, submitted, members, lessons] =
-        await Promise.all([
-          loadClass(scope, row.classId),
-          assignmentLimits(tx),
-          revisionFiles(scope, revision.id),
-          drafting ? false : hasGrades(scope, row.id),
-          drafting ? 0 : countSubmitted(scope, row.id),
-          tx.membership.findMany({
-            where: {
-              workspaceId,
-              classId: row.classId,
-              status: { in: ["ACTIVE", "PAUSED"] },
-            },
-            select: memberSelect,
-          }),
-          tx.lesson.findMany({
-            where: {
-              workspaceId,
-              classId: row.classId,
-              OR: [
-                { status: { not: "CANCELLED" } },
-                ...(row.lessonId ? [{ id: row.lessonId }] : []),
-              ],
-            },
-            select: { id: true, code: true, title: true, startsAt: true },
-            orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-          }),
-        ]);
+      const [
+        klass,
+        limits,
+        files,
+        gradeLocked,
+        submitted,
+        members,
+        lessons,
+        pending,
+        recovered,
+      ] = await Promise.all([
+        loadClass(scope, row.classId),
+        assignmentLimits(tx),
+        revisionFiles(scope, revision.id),
+        drafting ? false : hasGrades(scope, row.id),
+        drafting ? 0 : countSubmitted(scope, row.id),
+        tx.membership.findMany({
+          where: {
+            workspaceId,
+            classId: row.classId,
+            status: { in: ["ACTIVE", "PAUSED"] },
+          },
+          select: memberSelect,
+        }),
+        tx.lesson.findMany({
+          where: {
+            workspaceId,
+            classId: row.classId,
+            OR: [
+              { status: { not: "CANCELLED" } },
+              ...(row.lessonId ? [{ id: row.lessonId }] : []),
+            ],
+          },
+          select: { id: true, code: true, title: true, startsAt: true },
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        }),
+        drafting ? pendingRelease(scope, row.id) : null,
+        drafting
+          ? null
+          : tx.assignmentRelease.findFirst({
+              where: {
+                workspaceId,
+                assignmentId: row.id,
+                status: "PUBLISHED",
+                recoveryHandledAt: null,
+              },
+              select: { id: true, recovery: true },
+            }),
+      ]);
+      const hasUnscheduledChanges = pending
+        ? configDifferences(draftSettings(row), pending).length > 0 ||
+          !sameContent(
+            revision,
+            await releaseAttachments(scope, revision.id),
+            pending,
+          )
+        : false;
+      const recovery = assignmentRecoverySchema.safeParse(recovered?.recovery);
+      const scheduledPublishAt = pending?.publishAt ?? null;
+      const pinnedFiles =
+        pending &&
+        (await filesByVersion(
+          scope,
+          pending.attachments.map((file) => file.versionId),
+        ));
       return {
         id: row.id,
         code: row.code,
-        stage: assignmentStage(row),
+        stage: assignmentStage({ ...row, scheduledPublishAt }),
         /** Bài đã công bố: đang soạn bản sửa (có thể chưa có gì thay đổi). */
         revising: !drafting,
         hasDraft: row.draftRevisionId !== null,
         version: drafting ? row.version : (row.draftRevision?.version ?? 0),
         draftToken: draftTokenOf(row),
         assignmentVersion: row.version,
-        scheduledPublishAt: row.scheduledPublishAt,
+        scheduledPublishAt,
+        release:
+          pending && pinnedFiles
+            ? {
+                ...releasePreview(pending),
+                files: pending.attachments.flatMap(({ versionId, caption }) => {
+                  const file = pinnedFiles.get(versionId);
+                  return file ? [{ ...file, caption: caption ?? "" }] : [];
+                }),
+              }
+            : null,
+        hasUnscheduledChanges,
+        unappliedChanges:
+          recovery.success && recovered
+            ? { id: recovered.id, ...recovery.data }
+            : null,
+        publishFailureReasons: row.publishFailureReasons,
         /** Lần hẹn gần nhất không thành, chưa hẹn lại hay công bố. */
         publishFailedAt: row.publishFailedAt,
         updatedAt: revision.updatedAt,
+        workspaceWritable:
+          (
+            await tx.workspace.findFirst({
+              where: { id: workspaceId },
+              select: { status: true },
+            })
+          )?.status === "ACTIVE",
         gradeLocked,
         submittedCount: submitted,
         class: klass,

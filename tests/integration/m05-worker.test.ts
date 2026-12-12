@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { M05_EVENTS } from "@qllh/domain";
+import { M05_EVENTS, PROGRAM_PUBLICATION_LIMITS } from "@qllh/domain";
 import {
   assignmentTodos,
+  cancelLesson,
   changeAssignmentDue,
+  deleteAssignment,
+  previewLessonCancellation,
+  restoreLesson,
+  unscheduleAssignment,
   changeMembership,
   cleanupM05Workspace,
   completeClass,
@@ -100,6 +105,22 @@ async function makeStudent(
     },
     membershipId: membership.id,
   };
+}
+
+async function schedule(id: string, publishAt: Date) {
+  const editor = await getAssignmentEditor(actor(), id);
+  return scheduleAssignment(actor(), id, {
+    expectedVersion: editor.version,
+    draftToken: editor.draftToken,
+    releaseId: editor.release?.id ?? null,
+    publishAt,
+  });
+}
+
+async function waitForDeparture(date: Date) {
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.max(0, date.getTime() - Date.now()) + 35),
+  );
 }
 
 const fixture = (
@@ -564,25 +585,211 @@ describe("nhắc hạn", () => {
   });
 });
 
+describe("hẹn giao bản đã chốt", () => {
+  it("giao V1 và giữ V2 khi người soạn sửa bài sau lúc hẹn", async () => {
+    await makeStudent();
+    const row = await draft();
+    const editor = await getAssignmentEditor(actor(), row.id);
+    const publishAt = later(2_000);
+    const receipt = await scheduleAssignment(actor(), row.id, {
+      expectedVersion: editor.version,
+      draftToken: editor.draftToken,
+      releaseId: null,
+      publishAt,
+    });
+    await saveAssignmentDraft(actor(), row.id, {
+      expectedVersion: receipt.version,
+      draftToken: editor.draftToken,
+      title: "Đề đang sửa V2",
+      body: "Viết 200 chữ.",
+      links: [],
+      attachments: [],
+      gradeMode: "NUMERIC",
+      maxScore: 20,
+      kind: "MIXED",
+      scope: "CLASS",
+      membershipIds: [],
+      lessonId: null,
+      allowedForms: ["FILE"],
+      dueAt: later(2 * DAY),
+      allowLate: true,
+      notifyOnPublish: false,
+    });
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.max(0, publishAt.getTime() - Date.now()) + 50),
+    );
+    await runM05ScheduledPublish("it:sealed-publish");
+    expect(
+      await owner.assignment.findUniqueOrThrow({
+        where: { id: row.id },
+        include: { currentRevision: true, draftRevision: true },
+      }),
+    ).toMatchObject({
+      status: "PUBLISHED",
+      kind: "WRITING",
+      allowedForms: ["TEXT"],
+      dueAt: null,
+      allowLate: false,
+      notifyOnPublish: true,
+      currentRevision: {
+        title: "Viết đoạn văn",
+        body: "Viết 100 chữ.",
+        maxScore: expect.anything(),
+      },
+      draftRevision: { title: "Đề đang sửa V2", body: "Viết 200 chữ." },
+    });
+  });
+  it("lỗi một lịch không chặn lịch sau; mỗi lần thử có giãn cách và dừng khi hết lượt", async () => {
+    const publishAt = later(600);
+    const fail = await draft();
+    const good = await draft();
+    const first = await schedule(fail.id, publishAt);
+    await schedule(good.id, publishAt);
+    await waitForDeparture(publishAt);
+    const crash = async (_scope: unknown, id: string) => {
+      if (id === first.releaseId)
+        throw Object.assign(new Error("lỗi tạm thời"), { code: "P2034" });
+    };
+    const outcome = await runM05ScheduledPublish(ids.requestId, {
+      beforeCommit: crash,
+    });
+    expect(outcome).toMatchObject({ retry: 1, published: 1 });
+    const firstAttempt = await owner.assignmentRelease.findUniqueOrThrow({
+      where: { id: first.releaseId },
+    });
+    expect(firstAttempt).toMatchObject({
+      status: "PENDING",
+      attemptCount: 1,
+      lastErrorCode: "P2034",
+    });
+    expect(firstAttempt.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    await runM05ScheduledPublish(ids.requestId, { beforeCommit: crash });
+    for (
+      let attempt = 2;
+      attempt <= PROGRAM_PUBLICATION_LIMITS.releaseAttemptsMax;
+      attempt++
+    ) {
+      await owner.assignmentRelease.update({
+        where: { id: first.releaseId },
+        data: { nextAttemptAt: new Date() },
+      });
+      await runM05ScheduledPublish(ids.requestId, { beforeCommit: crash });
+    }
+    expect(
+      await owner.assignmentRelease.findUniqueOrThrow({
+        where: { id: first.releaseId },
+      }),
+    ).toMatchObject({
+      status: "FAILED",
+      attemptCount: PROGRAM_PUBLICATION_LIMITS.releaseAttemptsMax,
+      reasons: ["RETRY_EXHAUSTED"],
+    });
+    expect(await dispatch(M05_EVENTS.assignmentPublishFailed, fail.id)).toBe(1);
+  });
+
+  it("hủy buổi chốt đúng lịch gắn buổi; khôi phục không tự giao lại", async () => {
+    const linked = await m03Lesson(owner, {
+      workspaceId: teacher.workspaceId,
+      classId,
+      teacherId: teacher.userId,
+      startsAt: later(DAY),
+    });
+    const row = await draft({ lessonId: linked.id });
+    const first = await schedule(row.id, later(HOUR));
+    const other = await draft({ lessonId: linked.id });
+    await publishAssignment(actor(), other.id, {
+      expectedVersion: other.version,
+    });
+    expect(await previewLessonCancellation(actor(), linked.id)).toMatchObject({
+      pendingAssignments: 1,
+    });
+    const cancelled = await cancelLesson(actor(), linked.id, {
+      expectedVersion: linked.version,
+      expectedPendingAssignments: 1,
+      reason: "Đổi lịch học",
+    });
+    expect(
+      await owner.assignmentRelease.findUniqueOrThrow({
+        where: { id: first.releaseId },
+      }),
+    ).toMatchObject({
+      status: "CANCELLED",
+      reasons: ["LINKED_LESSON_CANCELLED"],
+    });
+    expect(await dispatch(M05_EVENTS.assignmentPublishFailed, row.id)).toBe(1);
+    await expect(schedule(row.id, later(HOUR))).rejects.toMatchObject({
+      code: "ASSIGNMENT_NOT_PUBLISHABLE",
+      details: { issues: ["LINKED_LESSON_CANCELLED"] },
+    });
+    await restoreLesson(actor(), linked.id, {
+      expectedVersion: cancelled.version,
+    });
+    expect((await getAssignmentEditor(actor(), row.id)).stage).toBe("DRAFT");
+    expect((await getAssignmentEditor(actor(), other.id)).stage).toBe("OPEN");
+  });
+
+  it.each(["cancel", "replace", "delete"] as const)(
+    "worker đua với %s, đúng một lịch được xử lý",
+    async (operation) => {
+      const row = await draft();
+      const publishAt = later(450);
+      const receipt = await schedule(row.id, publishAt);
+      const editor = await getAssignmentEditor(actor(), row.id);
+      const command = {
+        expectedVersion: editor.version,
+        draftToken: editor.draftToken,
+        releaseId: receipt.releaseId,
+      };
+      await waitForDeparture(publishAt);
+      const [worker, mutation] = await Promise.allSettled([
+        runM05ScheduledPublish(ids.requestId),
+        operation === "cancel"
+          ? unscheduleAssignment(actor(), row.id, command)
+          : operation === "replace"
+            ? scheduleAssignment(actor(), row.id, {
+                ...command,
+                publishAt: later(HOUR),
+              })
+            : deleteAssignment(actor(), row.id, command),
+      ]);
+      expect(worker.status).toBe("fulfilled");
+      const after = await owner.assignment.findUnique({
+        where: { id: row.id },
+      });
+      if (mutation.status === "rejected") {
+        expect(after?.status).toBe("PUBLISHED");
+        expect(mutation.reason).toMatchObject({
+          code: "ASSIGNMENT_ALREADY_PUBLISHED",
+        });
+      } else if (operation === "delete") {
+        expect(after).toBeNull();
+      } else {
+        expect(after?.status).toBe("DRAFT");
+        const release = await owner.assignmentRelease.findUniqueOrThrow({
+          where: { id: receipt.releaseId },
+        });
+        expect(release.status).toBe(
+          operation === "cancel" ? "CANCELLED" : "SUPERSEDED",
+        );
+      }
+    },
+  );
+});
+
 describe("hẹn đăng không thành", () => {
   it("báo giáo viên, hiện ở Việc cần làm tới khi hẹn lại", async () => {
     const student = await makeStudent();
-    const row = await draft({ dueAt: later(2 * DAY) });
-    await scheduleAssignment(actor(), row.id, {
-      expectedVersion: row.version,
-      publishAt: later(HOUR),
+    const row = await draft({
+      scope: "INDIVIDUAL",
+      membershipIds: [student.membershipId],
     });
+    const publishAt = later(400);
+    await schedule(row.id, publishAt);
     await owner.membership.update({
       where: { id: student.membershipId },
       data: { status: "PAUSED" },
     });
-    await owner.assignment.update({
-      where: { id: row.id },
-      data: {
-        scheduledPublishAt: new Date(Date.now() - MINUTE),
-        dueAt: new Date(Date.now() - 1000),
-      },
-    });
+    await waitForDeparture(publishAt);
     await runM05ScheduledPublish("it:publish");
     expect(await dispatch(M05_EVENTS.assignmentPublishFailed, row.id)).toBe(1);
     expect(await kinds(teacher.userId)).toEqual(["assignment_publish_failed"]);
@@ -602,10 +809,7 @@ describe("hẹn đăng không thành", () => {
       where: { id: row.id },
       data: { dueAt: null },
     });
-    await scheduleAssignment(actor(), row.id, {
-      expectedVersion: editor.version,
-      publishAt: later(HOUR),
-    });
+    await schedule(row.id, later(HOUR));
     expect(
       (await assignmentTodos(actor(), { classId })).publishFailed.count,
     ).toBe(0);
@@ -640,10 +844,7 @@ describe("vòng đời lớp", () => {
       teacherId: teacher.userId,
     });
     const planned = await draft();
-    await scheduleAssignment(actor(), planned.id, {
-      expectedVersion: planned.version,
-      publishAt: later(HOUR),
-    });
+    await schedule(planned.id, later(HOUR));
     expect((await completionPreview(actor(), classId)).warnings).toMatchObject({
       assignmentsToClose: 1,
       assignmentSchedulesToCancel: 1,
@@ -662,6 +863,9 @@ describe("vòng đời lớp", () => {
       status: "DRAFT",
       scheduledPublishAt: null,
     });
+    expect((await getAssignmentEditor(actor(), planned.id)).stage).toBe(
+      "DRAFT",
+    );
     expect(
       await owner.resubmitRequest.findUniqueOrThrow({
         where: { id: request.id },
@@ -694,13 +898,9 @@ describe("vòng đời lớp", () => {
       ).id;
       await makeStudent();
       const row = await draft();
-      await owner.assignment.update({
-        where: { id: row.id },
-        data: {
-          scheduledPublishAt: new Date(Date.now() - MINUTE),
-          scheduledById: teacher.userId,
-        },
-      });
+      const publishAt = later(1_000);
+      await schedule(row.id, publishAt);
+      await waitForDeparture(publishAt);
       await Promise.all([complete(), runM05ScheduledPublish(`it:${round}`)]);
       const after = await owner.assignment.findUniqueOrThrow({
         where: { id: row.id },

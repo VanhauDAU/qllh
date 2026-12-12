@@ -582,9 +582,17 @@ if (m05Ready) {
   await boss.work(M05_QUEUES.assignmentPublish, async (jobs) => {
     const result = await runM05ScheduledPublish(
       `job:${jobs[0]?.id ?? "assignment-publish"}`,
+      {
+        onOutcome: (entry) => {
+          if (entry.outcome === "retry" || entry.outcome === "failed")
+            logger.warn(entry, "M05 scheduled assignment could not publish");
+          else if (entry.outcome === "published")
+            logger.info(entry, "M05 scheduled assignment published");
+        },
+      },
     );
-    if (result.published || result.failed)
-      logger.info(result, "M05 scheduled assignments published");
+    if (result.published || result.failed || result.retry)
+      logger.info(result, "M05 scheduled assignment sweep");
   });
   // Nhắc hạn nộp trước 24 giờ và 1 giờ (thiết kế M05 mục 8.13).
   await boss.work(M05_QUEUES.reminders, async (jobs) => {

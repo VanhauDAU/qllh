@@ -1,4 +1,6 @@
 import "./completion";
+import "./lesson-lifecycle";
+export { M05_QUEUES, runM05ScheduledPublish } from "./scheduled-worker";
 
 export {
   ASSIGNMENT_FOLDER_NAME,
@@ -14,9 +16,7 @@ export {
 export type { AssignmentFile, AssignmentLimits } from "./common";
 export * from "./lifecycle";
 export {
-  M05_QUEUES,
   publishAssignment,
-  runM05ScheduledPublish,
   scheduleAssignment,
   unscheduleAssignment,
 } from "./publish";
