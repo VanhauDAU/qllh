@@ -21,7 +21,7 @@ Layout gốc đặt `title.template` là `%s · BichTaiEDU` (mặc định `Bich
 
 ## Biểu mẫu nhạy cảm
 
-Bấm gửi trước khi React hydrate xong thì trình duyệt tự gửi biểu mẫu; không ghi `method` là GET, đưa mật khẩu lên URL, lịch sử và nhật ký máy chủ. Vì vậy `<form>` có mật khẩu, mã TOTP, token, mã truy cập hoặc thuộc luồng tài khoản phải có đủ:
+Bấm gửi trước khi React hydrate xong thì trình duyệt tự gửi biểu mẫu; không ghi `method` là GET, đưa mật khẩu lên URL, lịch sử và nhật ký máy chủ. Vì vậy `<form>` có mật khẩu, mã TOTP, token, mã truy cập hoặc thông tin cá nhân (email, số điện thoại, ngày sinh, ghi chú về học viên…) phải có đủ:
 
 - `method="post"`: lớp bảo đảm chính. Next.js vẽ lại trang bình thường khi nhận POST gốc, người dùng chỉ phải nhập lại.
 - `const submitGuard = useSubmitGuard(pending);` (`frontend/src/lib/use-submit-guard.ts`) và `<Button type="submit" {...submitGuard}>`: khóa nút tới khi hydrate xong, không làm nút mờ đi; dữ liệu đã gõ vẫn giữ nguyên.

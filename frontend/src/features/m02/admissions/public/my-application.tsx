@@ -8,6 +8,7 @@ import { Button } from "@qllh/ui/components/button";
 import { FieldGroup } from "@qllh/ui/components/field";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { AdmissionBadge } from "../admission-badge";
 import {
@@ -47,6 +48,7 @@ export function MyApplication({
   const router = useRouter();
   const errorText = useErrorText();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   return (
     <div className="grid gap-4">
@@ -71,6 +73,7 @@ export function MyApplication({
       ) : null}
       {app.editable ? (
         <form
+          method="post"
           onSubmit={async (event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -97,7 +100,7 @@ export function MyApplication({
               includeBirthDate={false}
             />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" {...submitGuard}>
                 {t("m02AdmissionsSave")}
               </Button>
               <Button

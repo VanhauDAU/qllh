@@ -179,6 +179,42 @@ test.afterAll(async () => {
   await owner.$disconnect();
 });
 
+test("application form without JavaScript keeps personal data out of the URL", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  const urls: string[] = [];
+  page.on("request", (request) => urls.push(request.url()));
+  const path = `/${slug}/lop/${classCode}`;
+  await page.goto(path);
+  await page.locator('input[name="name"]').fill("Người thử gửi sớm");
+  await page.locator('input[name="email"]').fill("gui-som@example.invalid");
+  await page.locator('input[name="phoneE164"]').fill("0931234567");
+  const submit = page.getByRole("button", { name: "Gửi đơn đăng ký" });
+  await expect(submit).toBeDisabled();
+  await expect(submit).toHaveCSS("opacity", "1");
+
+  // Kể cả khi nút không bị khóa: trình duyệt gửi POST, trang vẫn bình thường.
+  await submit.evaluate((button: HTMLButtonElement) => {
+    button.form!.noValidate = true;
+    button.disabled = false;
+  });
+  const [response] = await Promise.all([
+    page.waitForResponse((item) => item.request().method() === "POST"),
+    submit.click(),
+  ]);
+  expect(response.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: className })).toBeVisible();
+  for (const url of [...urls, page.url()]) {
+    const query = new URL(url).searchParams;
+    for (const key of ["name", "email", "phoneE164"])
+      expect(query.has(key), url).toBe(false);
+  }
+  expect(new URL(page.url()).pathname).toBe(path);
+  await context.close();
+});
+
 test("guest applies, verifies, teacher approves and student changes temporary password", async ({
   browser,
 }) => {

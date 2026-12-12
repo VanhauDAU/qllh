@@ -9,8 +9,8 @@ import { useSubmitGuard } from "../../frontend/src/lib/use-submit-guard";
 
 /**
  * Bấm gửi trước khi React hydrate xong thì trình duyệt tự gửi biểu mẫu; thiếu
- * `method` là GET, đưa mật khẩu lên URL, lịch sử và nhật ký máy chủ. Vì vậy mọi
- * `<form>` nhạy cảm phải có `method="post"` và nút gửi dùng `useSubmitGuard`.
+ * `method` là GET, đưa mật khẩu hoặc thông tin cá nhân lên URL, lịch sử và nhật
+ * ký máy chủ. Vì vậy mọi `<form>` nhạy cảm phải có `method="post"` và nút gửi dùng `useSubmitGuard`.
  */
 const srcDir = join(process.cwd(), "frontend/src");
 
@@ -18,12 +18,12 @@ const srcDir = join(process.cwd(), "frontend/src");
 const SECRET_FIELD =
   /<PasswordInput\b|type="password"|one-time-code|name="(?:\w*password|token|code|otp|totp|secret)"/i;
 
-/** Luồng tài khoản chỉ hỏi email: không có ô bí mật nhưng vẫn phải giữ kín. */
-const ACCOUNT_FORMS = [
-  "components/auth-recovery-forms.tsx",
-  "features/portals/account/security-forms.tsx",
-  "features/m02/admissions/public/invitation-link.tsx",
-];
+/**
+ * Thông tin cá nhân: email, số điện thoại, ngày sinh, trường đơn đăng ký, hồ sơ,
+ * ghi chú về học viên và nội dung xin hỗ trợ.
+ */
+const PERSONAL_FIELD =
+  /<ApplicationFields\b|\btype(?:=|: )"(?:email|tel)"|name="(?:birthDate|privateNote|experience|content)"/;
 
 type Form = { name: string; method?: string; text: string; submits: string[] };
 
@@ -80,7 +80,7 @@ const forms = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
   .map((path) => path.split("\\").join("/"))
   .flatMap((file) =>
     formsIn(file, readFileSync(join(srcDir, file), "utf8")).filter(
-      (form) => ACCOUNT_FORMS.includes(file) || SECRET_FIELD.test(form.text),
+      (form) => SECRET_FIELD.test(form.text) || PERSONAL_FIELD.test(form.text),
     ),
   );
 
@@ -97,9 +97,18 @@ describe("sensitive forms", () => {
       "components/totp-panel.tsx": 2,
       "features/m02/accounts/first-login-form.tsx": 1,
       "features/m02/admissions/public/access-request-form.tsx": 1,
+      "features/m02/admissions/public/application-form.tsx": 1,
       "features/m02/admissions/public/invitation-link.tsx": 2,
+      "features/m02/admissions/public/my-application.tsx": 1,
+      "features/m02/admissions/teacher/application-detail.tsx": 1,
+      "features/portals/account/profile-form.tsx": 1,
       "features/portals/account/security-forms.tsx": 2,
+      "features/portals/admin/account-lookup.tsx": 1,
+      "features/portals/shared/draft-screen.tsx": 1,
       "features/portals/shared/login-form.tsx": 1,
+      "features/portals/shared/support-screen.tsx": 1,
+      "features/portals/shared/teacher-request-form.tsx": 1,
+      "features/portals/teacher/workspace-forms.tsx": 1,
     });
   });
 

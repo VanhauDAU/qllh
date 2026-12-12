@@ -10,6 +10,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import type { FeeChoice, FeePolicy } from "@qllh/domain/client";
 import { apiRequest } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import {
   FeeChoicePicker,
   hasFeeChoice,
@@ -77,6 +78,7 @@ export function ApplicationDetail({
 }) {
   const t = useTranslations();
   const { pending, run } = useFormSubmit();
+  const submitGuard = useSubmitGuard(pending);
   const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
   const open = app.status === "PENDING" || app.status === "WAITLISTED";
   const action = (name: string, body: unknown = {}) =>
@@ -221,6 +223,7 @@ export function ApplicationDetail({
         ) : null}
         <form
           className="space-y-2"
+          method="post"
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -249,7 +252,7 @@ export function ApplicationDetail({
               {t("m02AdmissionsPrivateNoteHint")}
             </FieldDescription>
           </Field>
-          <Button type="submit" size="sm" variant="outline" disabled={pending}>
+          <Button type="submit" size="sm" variant="outline" {...submitGuard}>
             {t("m02AdmissionsSaveNote")}
           </Button>
         </form>

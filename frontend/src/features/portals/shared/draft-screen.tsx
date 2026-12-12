@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
 import { Button } from "@qllh/ui";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 
 type Draft = {
   introduction: string | null;
@@ -19,6 +20,7 @@ export function DraftScreen() {
   const t = useTranslations();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const load = useCallback(async () => {
     const response = await fetch("/api/m01/public-profile-draft");
     if (response.ok)
@@ -65,7 +67,7 @@ export function DraftScreen() {
       {draft ? (
         <div className="portal-stack">
           <section className="portal-panel portal-form">
-            <form className="form" onSubmit={submitForm(save)}>
+            <form className="form" method="post" onSubmit={submitForm(save)}>
               <label className="field">
                 <span>{t("draftIntro")}</span>
                 <textarea
@@ -86,7 +88,7 @@ export function DraftScreen() {
                   rows={7}
                 />
               </label>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" {...submitGuard}>
                 {pending ? t("formSaving") : t("draftSave")}
               </Button>
             </form>

@@ -9,6 +9,7 @@ import { Field, FieldGroup, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { ApplicationFields, readApplicationFields } from "./application-fields";
 
 /**
@@ -32,6 +33,7 @@ export function ApplicationForm({
   const locale = useLocale();
   const errorText = useErrorText();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [done, setDone] = useState<null | {
     status: string;
     code?: string | null;
@@ -62,6 +64,7 @@ export function ApplicationForm({
 
   return (
     <form
+      method="post"
       onSubmit={async (event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -189,7 +192,7 @@ export function ApplicationForm({
           />
           <span>{t("m02AdmissionsMarketingConsent")}</span>
         </label>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" {...submitGuard}>
           {pending ? t("formSaving") : t("m02AdmissionsSubmitApplication")}
         </Button>
       </FieldGroup>

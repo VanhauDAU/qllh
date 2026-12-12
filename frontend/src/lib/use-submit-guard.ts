@@ -5,7 +5,8 @@ import { useSyncExternalStore } from "react";
 const subscribe = () => () => {};
 
 /**
- * Thuộc tính cho nút gửi của biểu mẫu nhạy cảm (mật khẩu, TOTP, mã kích hoạt…).
+ * Thuộc tính cho nút gửi của biểu mẫu nhạy cảm (mật khẩu, TOTP, token, thông tin
+ * cá nhân…).
  *
  * Trước khi React hydrate xong, `onSubmit` chưa chạy nên trình duyệt tự gửi
  * biểu mẫu; khóa nút gửi chặn cả bấm chuột lẫn phím Enter. Biểu mẫu vẫn phải có
