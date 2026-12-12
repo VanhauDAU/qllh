@@ -561,20 +561,20 @@ describe("công bố", () => {
     ).toMatchObject({ details: { issues: ["DUE_BEFORE_SCHEDULE"] } });
     const scheduled = await scheduleAssignment(actor(), good.id, {
       ...(await command(good.id)),
-      publishAt: instant(900),
+      publishAt: instant(3_500),
     });
     expect((await getAssignment(actor(), good.id)).stage).toBe("SCHEDULED");
     await unscheduleAssignment(actor(), good.id, await command(good.id));
     const again = await scheduleAssignment(actor(), good.id, {
       ...(await command(good.id)),
-      publishAt: instant(900),
+      publishAt: instant(3_500),
     });
     expect(again.version).toBe(scheduled.version + 2);
 
-    const bad = await draft({ dueAt: instant(1_200) });
+    const bad = await draft({ dueAt: instant(4_000) });
     await scheduleAssignment(actor(), bad.id, {
       ...(await command(bad.id)),
-      publishAt: instant(900),
+      publishAt: instant(3_500),
     });
     const future = await draft();
     await scheduleAssignment(actor(), future.id, {
@@ -582,7 +582,7 @@ describe("công bố", () => {
       publishAt: later(1),
     });
     await new Promise((resolve) =>
-      setTimeout(resolve, Math.max(0, now + 1250 - Date.now())),
+      setTimeout(resolve, Math.max(0, now + 4_050 - Date.now())),
     );
     await Promise.all([
       runM05ScheduledPublish(ids.requestId),
@@ -821,7 +821,7 @@ describe("công bố", () => {
       attachments: [{ versionId: pinned.version.id, caption: "" }],
     });
     const editor = await getAssignmentEditor(actor(), row.id);
-    const publishAt = new Date(Date.now() + 900);
+    const publishAt = new Date(Date.now() + 2_000);
     const release = await scheduleAssignment(actor(), row.id, {
       expectedVersion: editor.version,
       draftToken: editor.draftToken,
@@ -857,7 +857,7 @@ describe("công bố", () => {
   it("workspace bị khóa: bài hẹn chờ, mở khóa xong mới công bố", async () => {
     const row = await draft();
     const draftEditor = await getAssignmentEditor(actor(), row.id);
-    const publishAt = new Date(Date.now() + 400);
+    const publishAt = new Date(Date.now() + 1_500);
     await scheduleAssignment(actor(), row.id, {
       expectedVersion: row.version,
       draftToken: draftEditor.draftToken,

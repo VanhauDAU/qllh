@@ -640,9 +640,9 @@ describe("hẹn giao bản đã chốt", () => {
     });
   });
   it("lỗi một lịch không chặn lịch sau; mỗi lần thử có giãn cách và dừng khi hết lượt", async () => {
-    const publishAt = later(600);
     const fail = await draft();
     const good = await draft();
+    const publishAt = later(2_500);
     const first = await schedule(fail.id, publishAt);
     await schedule(good.id, publishAt);
     await waitForDeparture(publishAt);
@@ -733,11 +733,11 @@ describe("hẹn giao bản đã chốt", () => {
       workspaceId: teacher.workspaceId,
       classId,
       teacherId: teacher.userId,
-      startsAt: later(DAY),
+      startsAt: later(3 * DAY),
     });
     await makeStudent();
     const row = await draft({ lessonId: linked.id });
-    const publishAt = later(900);
+    const publishAt = later(2_000);
     const receipt = await schedule(row.id, publishAt);
     await waitForDeparture(publishAt);
     await Promise.all([
@@ -772,7 +772,7 @@ describe("hẹn giao bản đã chốt", () => {
     "worker đua với %s, đúng một lịch được xử lý",
     async (operation) => {
       const row = await draft();
-      const publishAt = later(450);
+      const publishAt = later(1_500);
       const receipt = await schedule(row.id, publishAt);
       const editor = await getAssignmentEditor(actor(), row.id);
       const command = {
@@ -823,7 +823,7 @@ describe("hẹn đăng không thành", () => {
       scope: "INDIVIDUAL",
       membershipIds: [student.membershipId],
     });
-    const publishAt = later(400);
+    const publishAt = later(1_500);
     await schedule(row.id, publishAt);
     await owner.membership.update({
       where: { id: student.membershipId },

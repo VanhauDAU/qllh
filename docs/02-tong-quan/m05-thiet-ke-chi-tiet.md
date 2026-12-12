@@ -286,7 +286,7 @@ Mỗi `Submission` có tối đa một `DRAFT` và một `currentAttemptId`. L�
 **Công bố** (một transaction, khóa Workspace → `Classroom FOR SHARE` → `Assignment FOR UPDATE`):
 
 1. Điều kiện (lỗi `ASSIGNMENT_NOT_PUBLISHABLE` kèm danh sách lý do): workspace và lớp `ACTIVE`; có tiêu đề và nội dung hoặc tệp; ≥1 hình thức nộp; tệp đề bài `READY` (`OBJECT_NOT_READY`) và trong giới hạn; `dueAt` (nếu có) > `dbNow`; `INDIVIDUAL` có ≥1 học viên `ACTIVE`; `NUMERIC` có thang hợp lệ.
-2. Chốt bản nháp: `publishedAt`, `currentRevisionId = draftRevisionId`, `draftRevisionId = null`, `status = PUBLISHED`.
+2. Ghi bản đề được chọn vào `currentRevisionId`, đặt `publishedAt` và chuyển sang `PUBLISHED`. Nếu giao bản đã hẹn và bản đang soạn đã đổi đề, giữ bản đang soạn trong `draftRevisionId`.
 3. Tạo target: `CLASS` → mọi membership `ACTIVE` của lớp (`source = PUBLISH`); `INDIVIDUAL` → danh sách đã chọn, kiểm lại `ACTIVE`.
 4. Outbox `m05.assignment.published` (ID + danh sách target, không nội dung), audit.
 
