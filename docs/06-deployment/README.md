@@ -10,7 +10,7 @@ Next local đọc backend env trong `next.config.ts` trên server; worker tự �
 
 Quyết định: [ADR 0005](../adr/0005-production-deploy-r2-no-scanner.md). Một VPS chạy `db`, `migrate`, `worker`, `web`, `caddy` bằng `compose.production.yaml`; tệp lưu trên **Cloudflare R2** (không chạy RustFS), **không có ClamAV** (`VIRUS_SCANNER=none` đặt sẵn trong compose), không Mailpit, không publish DB. Caddy cấp HTTPS. Bộ này cần khoảng 1,5–2 GB RAM; build image Next.js cần thêm RAM, nên build trên máy ≥ 4 GB hoặc build ở nơi khác.
 
-Gợi ý hạ tầng miễn phí: Oracle Cloud Always Free, máy Ampere A1 (ARM, đến 4 OCPU/24 GB), Ubuntu 24.04, region gần Việt Nam (Singapore/Tokyo). Mọi image đang dùng đều có bản arm64. Lưu ý: home region không đổi được; nâng tài khoản lên Pay As You Go (vẫn miễn phí trong hạn mức, đặt cảnh báo ngân sách) để máy rỗi không bị thu hồi; mở 80/443 ở cả Security List của VCN lẫn iptables trong máy.
+Gợi ý hạ tầng miễn phí: Oracle Cloud Always Free, máy Ampere A1 (ARM, đến 4 OCPU/24 GB), Ubuntu 24.04, region gần Việt Nam (Singapore/Tokyo). Các image nền đều có bản arm64, nhưng `deploy.yml` hiện chỉ build image x64: dùng máy ARM thì phải thêm `platforms` vào workflow trước. Lưu ý: home region không đổi được; nâng tài khoản lên Pay As You Go (vẫn miễn phí trong hạn mức, đặt cảnh báo ngân sách) để máy rỗi không bị thu hồi; mở 80/443 ở cả Security List của VCN lẫn iptables trong máy.
 
 ### 1. Tên miền và R2
 
@@ -86,6 +86,10 @@ echo "<commit> $(date -Iseconds)" > .deployed-commit
 ```
 
 `--no-deps` để không chạy lại `migrate` của bản cũ.
+
+## Chuyển sang máy chủ hoặc tài khoản Azure khác
+
+Giữ nguyên database, env và bucket R2: làm theo [chuyen-may-chu.md](chuyen-may-chu.md). Không chạy worker ở hai máy cùng lúc.
 
 ## Migration và quay lại bản trước
 
