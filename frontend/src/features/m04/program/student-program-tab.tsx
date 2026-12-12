@@ -10,6 +10,7 @@ import { useQueryNavigate } from "@/features/portals/shared/query-link";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
+import { MemberLessonAssignments } from "@/features/m05/assignments/member-lesson-assignments";
 import { MemberDocumentsList } from "../library/member-documents";
 import { memberProgramHref } from "./links";
 import { card, PlanView } from "./plan-view";
@@ -34,7 +35,7 @@ export function StudentProgramTab({ membershipId }: { membershipId: string }) {
   // thái học của học viên: tự cập nhật (gộp nhịp tự lưu của giáo viên — chờ lâu
   // hơn mặc định để không tải lại liên tục khi đang gõ).
   useLiveRefresh(
-    ["documents", "program", "schedule", "membership"],
+    ["documents", "program", "schedule", "membership", "assignments"],
     () => query.refetch(),
     { delayMs: 3000 },
   );
@@ -164,6 +165,10 @@ export function StudentProgramTab({ membershipId }: { membershipId: string }) {
                 description={t("m04ProgramStudentNoPlanHint")}
               />
             )}
+            <MemberLessonAssignments
+              items={lesson.assignments}
+              timeZone={lesson.timezone}
+            />
             <section className="grid gap-3 pb-20 lg:pb-0">
               <h3 className="flex items-center gap-2 text-base font-semibold">
                 <Paperclip

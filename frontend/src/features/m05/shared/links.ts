@@ -42,3 +42,9 @@ export const memberFileHref = (
   download = false,
 ) =>
   `/api/m05/me/files/${id(assetId)}?membershipId=${id(membershipId)}${download ? "&download=1" : ""}`;
+
+/** Màn chấm bài và Bảng điểm do `feat/m05-grading` mở; bật khi nhánh đó xong. */
+export const GRADING_ENABLED = false as boolean;
+
+/** Trang bài tập của học viên do `feat/m05-submissions` mở; bật khi nhánh đó xong. */
+export const MEMBER_ASSIGNMENTS_ENABLED = false as boolean;

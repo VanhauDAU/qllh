@@ -1,0 +1,286 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { AssignmentIssue } from "@qllh/domain/client";
+import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { apiRequest, type ApiResult } from "@/lib/api-client";
+import { DueField } from "../due-field";
+import { useAssignmentText } from "../labels";
+import { assignmentApi, type AssignmentEditorView } from "../types";
+import type { DraftValue } from "./draft-value";
+
+/** Máy chủ nêu lý do chưa công bố được: trả về để trình soạn chỉ ra chỗ thiếu. */
+export function issuesOf(result: ApiResult): AssignmentIssue[] | null {
+  return !result.ok &&
+    result.code === "ASSIGNMENT_NOT_PUBLISHABLE" &&
+    Array.isArray(result.details?.issues)
+    ? (result.details.issues as AssignmentIssue[])
+    : null;
+}
+
+type Common = {
+  editor: AssignmentEditorView;
+  value: DraftValue;
+  expectedVersion: number;
+  onOpenChange: (open: boolean) => void;
+  onIssues: (issues: AssignmentIssue[]) => void;
+  onDone: () => void;
+};
+
+/** Gửi lệnh; thiếu thông tin thì đóng hộp và chỉ chỗ thiếu trong trình soạn. */
+async function run(
+  { onIssues, onDone, onOpenChange }: Common,
+  request: () => Promise<ApiResult>,
+): Promise<ApiResult> {
+  const result = await request();
+  const issues = issuesOf(result);
+  if (issues) {
+    onOpenChange(false);
+    onIssues(issues);
+    return { ok: false, code: "HANDLED" };
+  }
+  if (result.ok) onDone();
+  return result;
+}
+
+function Summary({ editor, value }: Pick<Common, "editor" | "value">) {
+  const t = useTranslations();
+  const text = useAssignmentText();
+  const active = editor.members.filter((member) => member.status === "ACTIVE");
+  const students =
+    value.scope === "CLASS"
+      ? active.length
+      : active.filter((member) =>
+          value.membershipIds.includes(member.membershipId),
+        ).length;
+  const rows = [
+    [t("m05AssignmentsClass"), editor.class.name],
+    [
+      t("m05AssignmentsAudience"),
+      value.scope === "CLASS"
+        ? t("m05AssignmentsWholeClassCount", { count: students })
+        : t("m05AssignmentsStudentsCount", { count: students }),
+    ],
+    [t("m05AssignmentsDue"), text.due(value.dueAt, editor.class.timezone)],
+    [t("m05AssignmentsForms"), text.forms(value.allowedForms)],
+    [t("m05AssignmentsGrading"), text.grade(value.gradeMode, value.maxScore)],
+  ];
+  return (
+    <dl className="grid gap-x-4 gap-y-2 rounded-lg bg-muted/50 p-3 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+      {rows.map(([label, content]) => (
+        <div key={label} className="sm:contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-medium break-words">{content}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function PublishDialog(props: Common) {
+  const t = useTranslations();
+  const { editor, value, expectedVersion, onOpenChange } = props;
+  return (
+    <ActionDialog
+      open
+      onOpenChange={onOpenChange}
+      title={t("m05AssignmentsPublishTitle")}
+      description={
+        value.notifyOnPublish
+          ? t("m05AssignmentsPublishHint")
+          : t("m05AssignmentsPublishQuietHint")
+      }
+      submitLabel={t("m05AssignmentsPublish")}
+      successText={t("m05AssignmentsPublished")}
+      reason={false}
+      onSubmit={() =>
+        run(props, () =>
+          apiRequest(assignmentApi(editor.id, "/publish"), {
+            body: { expectedVersion },
+          }),
+        )
+      }
+    >
+      <Summary editor={editor} value={value} />
+    </ActionDialog>
+  );
+}
+
+export function ScheduleDialog(props: Common) {
+  const t = useTranslations();
+  const { editor, value, expectedVersion, onOpenChange } = props;
+  const [publishAt, setPublishAt] = useState<string | null>(
+    editor.scheduledPublishAt,
+  );
+  return (
+    <ActionDialog
+      open
+      onOpenChange={onOpenChange}
+      title={t("m05AssignmentsSchedule")}
+      description={t("m05AssignmentsScheduleHint")}
+      submitLabel={t("m05AssignmentsSchedule")}
+      successText={t("m05AssignmentsScheduled")}
+      reason={false}
+      onSubmit={async () =>
+        publishAt
+          ? run(props, () =>
+              apiRequest(assignmentApi(editor.id, "/schedule"), {
+                body: { expectedVersion, publishAt },
+              }),
+            )
+          : { ok: false, code: "VALIDATION_ERROR" }
+      }
+    >
+      <DueField
+        label={t("m05AssignmentsPublishAt")}
+        value={publishAt}
+        timeZone={editor.class.timezone}
+        presets={false}
+        defaultTime="07:00"
+        onChange={setPublishAt}
+      />
+      <Summary editor={editor} value={value} />
+    </ActionDialog>
+  );
+}
+
+type DueMode = "KEEP" | "CLASS" | "SUBMITTED";
+
+/**
+ * Đăng bản sửa của bài đã giao. "Sửa lỗi nhỏ" không ảnh hưởng bài đã nộp; "Đổi
+ * yêu cầu" báo cho học viên và cho chọn hạn mới.
+ */
+export function ReviseDialog(props: Common) {
+  const t = useTranslations();
+  const ids = useId();
+  const { editor, expectedVersion, onOpenChange } = props;
+  const [kind, setKind] = useState<"MINOR" | "MAJOR">("MINOR");
+  const [mode, setMode] = useState<DueMode>("KEEP");
+  const [dueAt, setDueAt] = useState<string | null>(null);
+  const major = kind === "MAJOR";
+  const kinds = [
+    {
+      id: "MINOR" as const,
+      title: t("m05AssignmentsMinor"),
+      hint: t("m05AssignmentsMinorHint"),
+    },
+    {
+      id: "MAJOR" as const,
+      title: t("m05AssignmentsMajor"),
+      hint: t("m05AssignmentsMajorHint"),
+    },
+  ];
+  const modes: Array<{ id: DueMode; label: string }> = [
+    { id: "KEEP", label: t("m05AssignmentsDueKeep") },
+    { id: "CLASS", label: t("m05AssignmentsDueClass") },
+    ...(editor.submittedCount
+      ? [
+          {
+            id: "SUBMITTED" as const,
+            label: t("m05AssignmentsDueSubmitted", {
+              count: editor.submittedCount,
+            }),
+          },
+        ]
+      : []),
+  ];
+  return (
+    <ActionDialog
+      open
+      onOpenChange={onOpenChange}
+      title={t("m05AssignmentsReviseTitle")}
+      description={t("m05AssignmentsReviseHint")}
+      submitLabel={t("m05AssignmentsRevise")}
+      successText={t("m05AssignmentsRevised")}
+      reason={false}
+      onSubmit={(form) =>
+        run(props, () =>
+          apiRequest(assignmentApi(editor.id, "/revise"), {
+            body: {
+              expectedVersion,
+              changeKind: kind,
+              changeNote: String(form.get("note") ?? ""),
+              due:
+                !major || mode === "KEEP" ? { mode: "KEEP" } : { mode, dueAt },
+            },
+          }),
+        )
+      }
+    >
+      <fieldset className="grid gap-2">
+        <legend className="sr-only">{t("m05AssignmentsReviseTitle")}</legend>
+        {kinds.map((item) => (
+          <label
+            key={item.id}
+            className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+          >
+            <input
+              type="radio"
+              name="kind"
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+              checked={kind === item.id}
+              onChange={() => setKind(item.id)}
+            />
+            <span>
+              <span className="block font-medium">{item.title}</span>
+              <span className="block text-muted-foreground">{item.hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <Field>
+        <FieldLabel htmlFor={`${ids}-note`}>
+          {major
+            ? t("m05AssignmentsChangeNoteRequired")
+            : t("m05AssignmentsChangeNote")}
+        </FieldLabel>
+        <Textarea
+          id={`${ids}-note`}
+          name="note"
+          rows={2}
+          required={major}
+          maxLength={1000}
+        />
+        <FieldDescription>{t("m05AssignmentsChangeNoteHint")}</FieldDescription>
+      </Field>
+      {major ? (
+        <fieldset className="grid gap-1">
+          <legend className="mb-1 text-sm font-medium">
+            {t("m05AssignmentsDue")}
+          </legend>
+          {modes.map((item) => (
+            <label
+              key={item.id}
+              className="flex min-h-10 cursor-pointer items-center gap-3 text-sm"
+            >
+              <input
+                type="radio"
+                name="due-mode"
+                className="size-4 shrink-0 accent-primary"
+                checked={mode === item.id}
+                onChange={() => setMode(item.id)}
+              />
+              {item.label}
+            </label>
+          ))}
+          {mode === "KEEP" ? null : (
+            <div className="mt-2">
+              <DueField
+                label={t("m05AssignmentsNewDue")}
+                value={dueAt}
+                timeZone={editor.class.timezone}
+                clearLabel={
+                  mode === "CLASS" ? t("m05AssignmentsDueNoneShort") : undefined
+                }
+                onChange={setDueAt}
+              />
+            </div>
+          )}
+        </fieldset>
+      ) : null}
+    </ActionDialog>
+  );
+}

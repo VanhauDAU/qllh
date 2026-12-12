@@ -1,4 +1,5 @@
-import type { LessonPlanContent } from "@qllh/domain/client";
+import type { AssignmentKind } from "@qllh/domain";
+import type { LessonPlanContent, SubmissionLabel } from "@qllh/domain/client";
 
 export type LessonStatus = "DRAFT" | "SCHEDULED" | "COMPLETED" | "CANCELLED";
 
@@ -82,5 +83,13 @@ export type MemberProgram = {
     timezone: string;
     status: "SCHEDULED" | "COMPLETED";
     plan: MemberPlan | null;
+    /** Bài tập của buổi, chỉ bài học viên được giao (M05 Q03). */
+    assignments: Array<{
+      id: string;
+      title: string;
+      kind: AssignmentKind;
+      dueAt: string | null;
+      label: SubmissionLabel;
+    }>;
   }>;
 };
