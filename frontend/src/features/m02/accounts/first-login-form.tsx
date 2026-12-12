@@ -8,6 +8,7 @@ import { PasswordInput } from "@/components/password-input";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 
 /**
  * Lần đăng nhập đầu của tài khoản do giáo viên cấp (ADR 0009): đặt mật khẩu
@@ -24,6 +25,7 @@ export function FirstLoginForm({
   const t = useTranslations();
   const errorText = useErrorText();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [mismatch, setMismatch] = useState(false);
 
   async function submit(form: FormData) {
@@ -51,7 +53,7 @@ export function FirstLoginForm({
   }
 
   return (
-    <form className="form" onSubmit={submitForm(submit)}>
+    <form className="form" method="post" onSubmit={submitForm(submit)}>
       {/* Gợi ý cho trình quản lý mật khẩu: lưu mật khẩu mới cho đúng email. */}
       <input
         type="email"
@@ -102,7 +104,7 @@ export function FirstLoginForm({
         />
       </label>
 
-      <Button disabled={pending} type="submit">
+      <Button {...submitGuard} type="submit">
         {pending ? t("formSaving") : t("m02AccountsFirstLoginSubmit")}
       </Button>
 

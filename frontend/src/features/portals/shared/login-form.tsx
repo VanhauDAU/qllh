@@ -10,6 +10,7 @@ import { authClient } from "@/lib/auth-client";
 import { purgeExpiredDraftBackups } from "@/lib/autosave/draft-backup";
 import { formatDateTime } from "@/lib/format";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { DeviceIcon, useDeviceLabel, type DeviceSummary } from "./device-label";
 import { PasswordInput } from "@/components/password-input";
 import { GoogleLogo } from "@/components/google-logo";
@@ -65,6 +66,7 @@ export function LoginForm({
       ),
     });
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
   const [credentials, setCredentials] = useState<Credentials>();
   const [challenge, setChallenge] = useState<string>();
   const [sessions, setSessions] = useState<SessionChoice[]>([]);
@@ -160,7 +162,7 @@ export function LoginForm({
     <div className="login-panel">
       <h1 className="login-title">{labels.heading}</h1>
 
-      <form className="login-form" onSubmit={submitForm(submit)}>
+      <form className="login-form" method="post" onSubmit={submitForm(submit)}>
         {googleError ? (
           <p className="alert alert-error" role="alert">
             {googleError}
@@ -226,7 +228,7 @@ export function LoginForm({
           </div>
         ) : null}
 
-        <button className="login-submit" disabled={pending} type="submit">
+        <button className="login-submit" {...submitGuard} type="submit">
           {labels.login}
         </button>
 

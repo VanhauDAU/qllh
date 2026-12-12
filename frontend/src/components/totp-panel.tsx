@@ -6,6 +6,7 @@ import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { authClient } from "@/lib/auth-client";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { PasswordInput } from "@/components/password-input";
 
 export function TotpPanel({
@@ -28,6 +29,7 @@ export function TotpPanel({
   const [codes, setCodes] = useState<string[]>([]);
   const errorText = useErrorText();
   const [pending, setPending] = useState(false);
+  const submitGuard = useSubmitGuard(pending);
 
   async function enable(formData: FormData) {
     setPending(true);
@@ -61,7 +63,7 @@ export function TotpPanel({
   return (
     <div className="form">
       {mode === "setup" && !uri ? (
-        <form className="form" onSubmit={submitForm(enable)}>
+        <form className="form" method="post" onSubmit={submitForm(enable)}>
           <label className="field">
             <span>{labels.password}</span>
             <PasswordInput
@@ -70,7 +72,7 @@ export function TotpPanel({
               required
             />
           </label>
-          <Button disabled={pending} type="submit">
+          <Button {...submitGuard} type="submit">
             {labels.setup}
           </Button>
         </form>
@@ -88,7 +90,7 @@ export function TotpPanel({
       ) : null}
 
       {mode === "challenge" || uri ? (
-        <form className="form" onSubmit={submitForm(verify)}>
+        <form className="form" method="post" onSubmit={submitForm(verify)}>
           <label className="field">
             <span>{labels.code}</span>
             <Input
@@ -100,7 +102,7 @@ export function TotpPanel({
               required
             />
           </label>
-          <Button disabled={pending} type="submit">
+          <Button {...submitGuard} type="submit">
             {labels.verify}
           </Button>
         </form>

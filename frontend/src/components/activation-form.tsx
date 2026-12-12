@@ -7,6 +7,7 @@ import { Button, Input } from "@qllh/ui";
 import { toast } from "@qllh/ui/components/sonner";
 import { useErrorText } from "@/lib/api-client";
 import { submitForm } from "@/lib/form-submit";
+import { useSubmitGuard } from "@/lib/use-submit-guard";
 import { PasswordInput } from "@/components/password-input";
 
 export type ActivationLabels = {
@@ -40,6 +41,7 @@ export function ActivationForm({
   const [pending, setPending] = useState(false);
   const errorText = useErrorText();
   const [success, setSuccess] = useState(false);
+  const submitGuard = useSubmitGuard(pending || success);
 
   async function submit(formData: FormData) {
     setPending(true);
@@ -69,7 +71,7 @@ export function ActivationForm({
   }
 
   return (
-    <form className="form" onSubmit={submitForm(submit)}>
+    <form className="form" method="post" onSubmit={submitForm(submit)}>
       {token ? (
         // Mã đến từ link trong email: không bắt người dùng nhìn chuỗi dài.
         <p className="alert alert-info flex items-center gap-2" role="status">
@@ -129,7 +131,7 @@ export function ActivationForm({
         </label>
       </div>
 
-      <Button disabled={pending || success} type="submit">
+      <Button {...submitGuard} type="submit">
         {labels.activate}
       </Button>
     </form>
