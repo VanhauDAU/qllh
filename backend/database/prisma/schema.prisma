@@ -2104,12 +2104,13 @@ model DocumentVersion {
   createdById      String
   createdAt        DateTime          @default(now()) @db.Timestamptz
 
-  document              Document               @relation("DocumentVersions", fields: [workspaceId, documentId], references: [workspaceId, id], onDelete: Restrict)
-  asset                 MediaAsset?            @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
-  currentOf             Document?              @relation("CurrentVersion")
-  shares                DocumentShare[]
-  lessonDocuments       LessonDocument[]
-  assignmentAttachments AssignmentAttachment[]
+  document                     Document                      @relation("DocumentVersions", fields: [workspaceId, documentId], references: [workspaceId, id], onDelete: Restrict)
+  asset                        MediaAsset?                   @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Restrict)
+  currentOf                    Document?                     @relation("CurrentVersion")
+  shares                       DocumentShare[]
+  lessonDocuments              LessonDocument[]
+  assignmentAttachments        AssignmentAttachment[]
+  assignmentReleaseAttachments AssignmentReleaseAttachment[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, documentId, number])
@@ -2483,39 +2484,40 @@ enum GradeDisputeStatus {
 
 /// Bài tập của một lớp. Nội dung đề nằm ở AssignmentRevision (bất biến sau khi công bố).
 model Assignment {
-  id                 String                 @id @default(cuid())
-  workspaceId        String
-  classId            String
-  lessonId           String?
+  id                    String                 @id @default(cuid())
+  workspaceId           String
+  classId               String
+  lessonId              String?
   /// BT001… tuần tự trong workspace (CodeCounter series BT).
-  code               String                 @db.VarChar(20)
-  kind               AssignmentKind         @default(MIXED)
-  scope              AssignmentScope        @default(CLASS)
-  status             AssignmentStatus       @default(DRAFT)
-  draftRevisionId    String?
-  currentRevisionId  String?
-  allowedForms       SubmissionForm[]
+  code                  String                 @db.VarChar(20)
+  kind                  AssignmentKind         @default(MIXED)
+  scope                 AssignmentScope        @default(CLASS)
+  status                AssignmentStatus       @default(DRAFT)
+  draftRevisionId       String?
+  currentRevisionId     String?
+  allowedForms          SubmissionForm[]
   /// null = không hạn (khác với đã đóng).
-  dueAt              DateTime?              @db.Timestamptz
-  allowLate          Boolean                @default(false)
+  dueAt                 DateTime?              @db.Timestamptz
+  allowLate             Boolean                @default(false)
   /// Học viên đã chọn khi soạn bài riêng; công bố mới tạo AssignmentTarget.
-  draftMembershipIds String[]               @default([])
-  scheduledPublishAt DateTime?              @db.Timestamptz
-  scheduledById      String?
+  draftMembershipIds    String[]               @default([])
+  scheduledPublishAt    DateTime?              @db.Timestamptz
+  scheduledById         String?
   /// Lần hẹn gần nhất không công bố được; xóa khi hẹn lại hoặc công bố.
-  publishFailedAt    DateTime?              @db.Timestamptz
-  notifyOnPublish    Boolean                @default(true)
-  publishedAt        DateTime?              @db.Timestamptz
-  closedAt           DateTime?              @db.Timestamptz
-  closeReason        AssignmentCloseReason?
-  withdrawnAt        DateTime?              @db.Timestamptz
-  withdrawReason     String?                @db.VarChar(1000)
+  publishFailedAt       DateTime?              @db.Timestamptz
+  publishFailureReasons String[]               @default([])
+  notifyOnPublish       Boolean                @default(true)
+  publishedAt           DateTime?              @db.Timestamptz
+  closedAt              DateTime?              @db.Timestamptz
+  closeReason           AssignmentCloseReason?
+  withdrawnAt           DateTime?              @db.Timestamptz
+  withdrawReason        String?                @db.VarChar(1000)
   /// Mã + tiêu đề bỏ dấu, cập nhật khi lưu đề.
-  searchText         String                 @default("") @db.VarChar(400)
-  createdById        String
-  version            Int                    @default(0)
-  createdAt          DateTime               @default(now()) @db.Timestamptz
-  updatedAt          DateTime               @updatedAt @db.Timestamptz
+  searchText            String                 @default("") @db.VarChar(400)
+  createdById           String
+  version               Int                    @default(0)
+  createdAt             DateTime               @default(now()) @db.Timestamptz
+  updatedAt             DateTime               @updatedAt @db.Timestamptz
 
   workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   classroom       Classroom             @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
@@ -2525,6 +2527,7 @@ model Assignment {
   currentRevision AssignmentRevision?   @relation("AssignmentCurrent", fields: [workspaceId, currentRevisionId], references: [workspaceId, id], onDelete: Restrict)
   targets         AssignmentTarget[]
   dueChanges      AssignmentDueChange[]
+  releases        AssignmentRelease[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, code])
@@ -2534,6 +2537,68 @@ model Assignment {
   @@index([workspaceId, lessonId])
   @@index([status, scheduledPublishAt])
   @@index([status, dueAt])
+}
+
+enum AssignmentReleaseStatus {
+  PENDING
+  PUBLISHED
+  CANCELLED
+  SUPERSEDED
+  FAILED
+}
+
+/// Bản đã chốt. Index lịch chờ, RLS và trigger nằm trong migration ADR 0016.
+model AssignmentRelease {
+  id                String                  @id @default(cuid())
+  workspaceId       String
+  assignmentId      String
+  publishAt         DateTime                @db.Timestamptz
+  requestedById     String
+  createdAt         DateTime                @default(now()) @db.Timestamptz
+  sealedAt          DateTime?               @db.Timestamptz
+  status            AssignmentReleaseStatus @default(PENDING)
+  nextAttemptAt     DateTime                @db.Timestamptz
+  attemptCount      Int                     @default(0)
+  lastErrorCode     String?
+  finishedAt        DateTime?               @db.Timestamptz
+  reasons           String[]                @default([])
+  recovery          Json?
+  recoveryHandledAt DateTime?               @db.Timestamptz
+  kind              AssignmentKind
+  scope             AssignmentScope
+  membershipIds     String[]
+  /// Chụp từ buổi của bài lúc hẹn. Lịch đã kết thúc giữ ID kể cả khi buổi bị xóa.
+  lessonId          String?
+  dueAt             DateTime?               @db.Timestamptz
+  allowLate         Boolean
+  allowedForms      SubmissionForm[]
+  notifyOnPublish   Boolean
+  title             String                  @db.VarChar(150)
+  body              String                  @db.VarChar(30000)
+  links             Json
+  gradeMode         GradeMode
+  maxScore          Decimal?                @db.Decimal(7, 2)
+
+  assignment  Assignment                    @relation(fields: [workspaceId, assignmentId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "AssignmentRelease_workspaceId_assignmentId_fkey")
+  attachments AssignmentReleaseAttachment[]
+
+  @@unique([workspaceId, id], map: "AssignmentRelease_workspaceId_id_key")
+  @@index([workspaceId, assignmentId], map: "assignment_release_history")
+}
+
+model AssignmentReleaseAttachment {
+  id          String  @id @default(cuid())
+  workspaceId String
+  releaseId   String
+  versionId   String
+  caption     String? @db.VarChar(200)
+  position    Int
+
+  release    AssignmentRelease @relation(fields: [workspaceId, releaseId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "AssignmentReleaseAttachment_workspaceId_releaseId_fkey")
+  docVersion DocumentVersion   @relation(fields: [workspaceId, versionId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "AssignmentReleaseAttachment_workspaceId_versionId_fkey")
+
+  @@unique([workspaceId, releaseId, versionId], map: "AssignmentReleaseAttachment_workspaceId_releaseId_versionId_key")
+  @@index([workspaceId, versionId], map: "assignment_release_attachment_version")
 }
 
 /// Bản đề: văn bản thuần (Q15). Khi `publishedAt` có giá trị thì bất biến.

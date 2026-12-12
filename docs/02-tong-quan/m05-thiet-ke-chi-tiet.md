@@ -283,14 +283,16 @@ Mỗi `Submission` có tối đa một `DRAFT` và một `currentAttemptId`. L�
 
 ### 8.2 Công bố và hẹn giờ (`ASSIGNMENT-008/010`)
 
-**Công bố** (một transaction, khóa `Assignment FOR UPDATE` rồi `Classroom FOR SHARE`):
+**Công bố** (một transaction, khóa Workspace → `Classroom FOR SHARE` → `Assignment FOR UPDATE`):
 
 1. Điều kiện (lỗi `ASSIGNMENT_NOT_PUBLISHABLE` kèm danh sách lý do): workspace và lớp `ACTIVE`; có tiêu đề và nội dung hoặc tệp; ≥1 hình thức nộp; tệp đề bài `READY` (`OBJECT_NOT_READY`) và trong giới hạn; `dueAt` (nếu có) > `dbNow`; `INDIVIDUAL` có ≥1 học viên `ACTIVE`; `NUMERIC` có thang hợp lệ.
 2. Chốt bản nháp: `publishedAt`, `currentRevisionId = draftRevisionId`, `draftRevisionId = null`, `status = PUBLISHED`.
 3. Tạo target: `CLASS` → mọi membership `ACTIVE` của lớp (`source = PUBLISH`); `INDIVIDUAL` → danh sách đã chọn, kiểm lại `ACTIVE`.
 4. Outbox `m05.assignment.published` (ID + danh sách target, không nội dung), audit.
 
-**Hẹn giờ:** `scheduledPublishAt > dbNow`. Job mỗi phút gọi `publishDueAssignments` chạy đúng luồng trên với `SYSTEM` gắn workspace, kiểm lại mọi điều kiện. Thất bại (lớp kết thúc/khóa, tệp bị xóa, hạn đã qua, không còn học viên) → giữ nháp, xóa hẹn, thông báo web cho giáo viên kèm lý do. Workspace `LOCKED`: bỏ qua lượt này, không đăng.
+**Hẹn giờ ([ADR 0016](../adr/0016-m05-hen-giao-ban-da-chot.md)):** giờ giao phải sau giờ database. Xác nhận chốt nội dung, cấu hình, phiên bản tệp và danh sách đã chọn của bài riêng. Lưu nháp sau đó không đổi lịch. Cập nhật lịch thay bản cũ trong cùng transaction. Công bố ngay hỏi giao bản đã hẹn hay bản đang soạn. Giao bản đã hẹn thì giữ phần đề mới thành nháp sửa đề và giữ cấu hình mới để xử lý riêng.
+
+**Worker:** quét lịch chờ từng trang theo giờ và ID. Mỗi lịch có một transaction với `SYSTEM` gắn workspace, kiểm đúng lịch, lớp, hạn, đối tượng, buổi và tệp trước khi gọi đường công bố chung. Bài cả lớp lấy người đang học lúc giao; bài riêng lọc danh sách đã chốt. Lỗi nghiệp vụ dừng lịch, giữ nháp và báo giáo viên. Lỗi tạm thời thử lại hữu hạn theo chính sách ADR 0015. Workspace `LOCKED` giữ lịch và bỏ qua lượt. Học viên chỉ đọc được bài sau khi có quyền từ lượt giao.
 
 ### 8.3 Người vào lớp sau, tạm nghỉ, quay lại (`ASSIGNMENT-014–016`, `STUDENT-019`, R-10)
 
@@ -409,7 +411,7 @@ isOverdue(now) = effectiveDue IS NOT NULL AND now > effectiveDue AND chưa có l
 
 - **Hiệu ứng kết thúc lớp** `m05.assignments` (trong transaction M02): mọi bài `PUBLISHED` → `CLOSED (CLASS_COMPLETED)`; hủy hẹn công bố; yêu cầu nộp lại đang mở giữ nguyên nhưng không nộp được; preview kết thúc lớp hiện số bài đang mở, bài nộp chưa chấm, kết quả nháp chưa trả (cảnh báo, không chặn — `TRANSFER-015`).
 - **Mở lại lớp:** bài không tự mở lại; giáo viên mở lại từng bài (mục 8.8).
-- **Lesson hooks:** hủy buổi không đổi bài tập (bài vẫn hiện ở tab Bài tập, buổi đã hủy hiện theo quy tắc của tab Chương trình). `deleteDraftLesson` coi bài có `lessonId` là phụ thuộc (`LESSON_HAS_DEPENDENTS`, F-04).
+- **Lesson hooks:** hủy buổi giữ nguyên bài đã giao. Lịch chờ gắn với buổi bị hủy, nháp được giữ và giáo viên được báo. Khôi phục buổi không hồi sinh lịch. `deleteDraftLesson` coi bài có `lessonId` là phụ thuộc (`LESSON_HAS_DEPENDENTS`, F-04).
 
 ### 8.15 Xuất CSV (`ASSIGNMENT-026`, `GRADING-019`)
 
