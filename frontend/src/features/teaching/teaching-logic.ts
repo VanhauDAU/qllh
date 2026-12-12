@@ -10,10 +10,14 @@ import type { TeacherLesson } from "@/features/m03/schedule/schedule-parts";
 const MINUTE = 60_000;
 type LessonClock = Pick<TeacherLesson, "status" | "startsAt" | "endsAt">;
 
+/** Chỉ đếm phút trong vòng một giờ quanh buổi; xa hơn thì số phút không còn dễ đọc. */
+const COUNTDOWN_WINDOW = 60 * MINUTE;
+
 export function lessonCountdown(lesson: LessonClock, now: number) {
   if (lesson.status !== "SCHEDULED") return null;
   const start = Date.parse(lesson.startsAt);
   const end = Date.parse(lesson.endsAt);
+  if (now < start - COUNTDOWN_WINDOW) return null;
   if (now < start)
     return {
       key: "teachStartsIn",
@@ -24,6 +28,8 @@ export function lessonCountdown(lesson: LessonClock, now: number) {
       key: "teachTimeLeft",
       count: Math.ceil((end - now) / MINUTE),
     } as const;
+  if (now > end + COUNTDOWN_WINDOW)
+    return { key: "teachNotMarked", count: 0 } as const;
   return {
     key: "teachOvertime",
     count: Math.floor((now - end) / MINUTE),

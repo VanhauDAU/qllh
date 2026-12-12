@@ -98,6 +98,21 @@ describe("teaching mode", () => {
     expect(lessonCountdown({ ...lesson, status: "CANCELLED" }, end)).toBeNull();
   });
 
+  it("stops counting minutes more than an hour away from the lesson", () => {
+    expect(lessonCountdown(lesson, start - 60 * minute)).toEqual({
+      key: "teachStartsIn",
+      count: 60,
+    });
+    expect(lessonCountdown(lesson, start - 61 * minute)).toBeNull();
+    expect(lessonCountdown(lesson, end + 60 * minute)).toMatchObject({
+      key: "teachOvertime",
+      count: 60,
+    });
+    expect(lessonCountdown(lesson, end + 61 * minute)).toMatchObject({
+      key: "teachNotMarked",
+    });
+  });
+
   it("counts effective marks only for the selected lesson's eligible students", () => {
     const cell: GridCell = {
       lessonId: "lesson",

@@ -86,7 +86,8 @@ test.beforeEach(async () => {
   });
   members = [];
   names = [];
-  for (const token of ["An", "Binh"]) {
+  // Email trong database phải viết thường, nên phần phân biệt cũng viết thường.
+  for (const token of ["an", "binh"]) {
     const { user, student } = await m03Student(owner, {
       workspaceId: teacher.workspaceId,
       suffix: `${suffix}${token}`,
@@ -162,6 +163,7 @@ async function selectSection(
   label: string,
 ) {
   const pane = page.locator(`#teach-${id}`);
+  await expect(pane).toBeAttached();
   if (!(await pane.isVisible()))
     await page.getByRole("button", { name: label, exact: true }).click();
   await expect(pane).toBeVisible();
@@ -211,12 +213,13 @@ test("TM-01 — mở từ Lịch dạy và quay về đúng ngày, kiểu xem, b
     .first();
   await expect(card).toBeVisible();
   if (info.project.name === "desktop") {
-    const [popup] = await Promise.all([
-      page.waitForEvent("popup"),
+    const [tab] = await Promise.all([
+      // Tab mở bằng phím Ctrl/⌘ không có opener nên không phát sự kiện "popup".
+      page.context().waitForEvent("page"),
       card.click({ modifiers: ["ControlOrMeta"] }),
     ]);
-    await expect(popup).toHaveURL(new RegExp(`${lessonHref(lesson.id)}$`));
-    await popup.close();
+    await expect(tab).toHaveURL(new RegExp(`${lessonHref(lesson.id)}$`));
+    await tab.close();
     expect(page.url()).toBe(filtered);
   }
   await card.click();
@@ -708,7 +711,7 @@ test("TM-08 — quyền thao tác theo trạng thái buổi và lớp", async ({
 
   await owner.classroom.update({
     where: { id: klass.id },
-    data: { status: "COMPLETED" },
+    data: { status: "COMPLETED", completedAt: new Date() },
   });
   await openLesson(page);
   await expect(markGroup(page)).toBeVisible();

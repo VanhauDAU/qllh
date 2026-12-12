@@ -157,7 +157,8 @@ export function TeachingHeader({
               {lesson.title ? ` · ${lesson.title}` : ""}
             </p>
           </div>
-          <LessonStatusBadge status={lesson.status} />
+          {/* Có dòng đếm giờ bên dưới thì không cần thêm nhãn "Đã lên lịch". */}
+          {countdown ? null : <LessonStatusBadge status={lesson.status} />}
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t("m03ScheduleActionsFor", { code: lesson.code })}

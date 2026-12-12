@@ -44,7 +44,7 @@ Nằm trong nhóm `(shell)`. Menu sáng mục **Lịch dạy**. Đường dẫn 
 ### 3.1 Đầu trang (dính trên)
 
 - Quay lại (`BackButton`, mặc định về Lịch dạy).
-- Tên lớp; mã và tên buổi; ngày giờ theo múi giờ lớp; trạng thái.
+- Tên lớp; mã và tên buổi; ngày giờ theo múi giờ lớp. Trong vòng một giờ quanh buổi hiện số phút còn lại hoặc quá giờ; xa hơn hiện nhãn trạng thái, buổi đã qua thì nhắc chưa đánh dấu đã dạy.
 - Đồng hồ: "Bắt đầu sau 10 phút", "Còn 35 phút", "Quá giờ 5 phút". Tính theo giờ máy chủ (bù lệch đồng hồ máy), cập nhật mỗi 30 giây hoặc ngắn hơn. Trình đọc màn hình không đọc lại mỗi lần đổi.
 - **Một** nút chính:
 

@@ -151,7 +151,10 @@ async function openLesson(
   await expect(card).toBeVisible({ timeout: 20_000 });
   await card.click();
   await expect(page).toHaveURL(new RegExp(`${lessonHref(lessonId)}$`));
+  // Tiêu đề tab về sau nội dung khi chuyển trang phía trình duyệt.
+  await expect(page).toHaveTitle(/.+/);
   const materials = page.locator("#teach-materials");
+  await expect(materials).toBeAttached();
   const switcher = page
     .getByRole("button", { name: tab, exact: true })
     .filter({ visible: true });
