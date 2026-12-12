@@ -134,3 +134,16 @@ export function formatGrade(grade: {
     return { kind: grade.passed ? "PASSED" : "FAILED" };
   return { kind: "COMMENTED" };
 }
+
+/** Một lần gọi trả tối đa từng này bài; giao diện tự chia lô và báo tiến độ. */
+export const BULK_RETURN_CHUNK = 25;
+/**
+ * Kết quả của một mục mà máy chủ không xác nhận được (lỗi hạ tầng giữa chừng).
+ * Không có nghĩa là chưa trả: gửi lại cùng `Idempotency-Key` để biết chắc.
+ */
+export const RETURN_UNCONFIRMED = "RETURN_UNCONFIRMED";
+export type BulkReturnResult = {
+  id: string;
+  ok: boolean;
+  reason: string | null;
+};

@@ -19,6 +19,7 @@ import {
   m05Assignment,
   m05Attempt,
   m05Grade,
+  m05Resubmitted,
   cleanupM05,
 } from "../support/m05-fixtures";
 import { cleanupSubmissionFixture } from "../support/m05-submissions-fixture";
@@ -206,10 +207,7 @@ test("chấm, trả, đề nghị xem lại và sửa kết quả", async ({
     await expect(result).toContainText("Chờ giáo viên xem lại");
     await page.goto("/giaovien/cham-bai/" + attempt.id);
     await gradePane(page);
-    await page
-      .getByRole("button", { name: "Sửa kết quả", exact: true })
-      .click();
-    await gradePane(page);
+    await page.getByRole("button", { name: "Sửa theo đề nghị" }).click();
     await expect(
       page.getByRole("textbox", { name: "Lý do sửa kết quả" }),
     ).toBeVisible();
@@ -221,11 +219,12 @@ test("chấm, trả, đề nghị xem lại và sửa kết quả", async ({
       .fill("Tính thêm điểm câu hai.");
     await score.fill("9");
     await page
-      .getByRole("button", { name: "Trả kết quả và chấm bài tiếp theo" })
+      .getByRole("button", { name: "Trả kết quả và gửi trả lời" })
       .click();
     await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
     await learner.goto("/hocvien/bai-tap/" + a.id + "#ket-qua");
     await expect(result).toContainText("9/10");
+    await expect(result).toContainText("Câu thứ hai của em đúng.");
     await result.getByText(/Lịch sử kết quả/).click();
     await expect(result).toContainText("6/10");
     await checkLayout(learner);
@@ -315,6 +314,203 @@ test("hai thiết bị: trả ở máy khác không làm mất phần đang ch�
       .toEqual([returned, { state: "DRAFT", feedback: "Nhận xét của máy A." }]);
   } finally {
     await otherContext.close();
+  }
+});
+test("trả hàng loạt đúng danh sách đã xem và trả lời đề nghị của lần nộp cũ", async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Đổi kích thước ngay trong ca này.",
+  );
+  test.setTimeout(240_000);
+  const members = [membershipId];
+  for (const [index, name] of [
+    "Nguyễn Minh Anh · 欧阳明月",
+    "Trần Quốc Bảo",
+    "Lê Thu Hà",
+  ].entries()) {
+    const row = await m03Student(owner, {
+      workspaceId: teacher.workspaceId,
+      suffix,
+      name: "bulk" + index,
+      code: "HVB" + index,
+    });
+    await owner.user.update({ where: { id: row.user.id }, data: { name } });
+    members.push(
+      (
+        await m03Membership(owner, {
+          workspaceId: teacher.workspaceId,
+          classId,
+          studentId: row.student.id,
+          joinedAt: new Date(Date.now() - 86_400_000 * 3),
+        })
+      ).id,
+    );
+  }
+  const title = "Luyện viết câu chào · 问候语";
+  const { targets } = await assignment({ title, membershipIds: members });
+  const attempts = [];
+  for (const target of targets)
+    attempts.push(
+      await m05Attempt(owner, { targetId: target.id, text: "你好！" }),
+    );
+  const draft = (index: number, score: number | null) =>
+    m05Grade(owner, {
+      attemptId: attempts[index]!.id,
+      teacherId: teacher.userId,
+      state: "DRAFT",
+      ...(score === null ? {} : { score }),
+    });
+  const first = await draft(0, 8);
+  const second = await draft(1, 9);
+  const third = await draft(2, 7);
+  await owner.gradeRevision.update({
+    where: { id: third.id },
+    data: { score: null },
+  });
+  const states = async (...grades: { id: string }[]) =>
+    Promise.all(
+      grades.map(
+        async ({ id }) =>
+          (await owner.gradeRevision.findUniqueOrThrow({ where: { id } }))
+            .state,
+      ),
+    );
+  /** Ba cỡ màn, hai ngôn ngữ, hai nền; chụp lại ba tổ hợp để xem bằng mắt. */
+  async function matrix(name: string, open: (locale: string) => Promise<void>) {
+    for (const [width, locale, theme] of [
+      [375, "vi", "light"],
+      [375, "zh-CN", "dark"],
+      [768, "zh-CN", "dark"],
+      [1280, "vi", "light"],
+    ] as const) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.context().addCookies(
+        Object.entries({ locale, theme }).map(([key, value]) => ({
+          name: key,
+          value,
+          url: info.project.use.baseURL!,
+        })),
+      );
+      await open(locale);
+      await checkLayout(page);
+      await page.screenshot({
+        path: `${screenshotRoot}/${name}-${width}-${locale}-${theme}.png`,
+        animations: "disabled",
+      });
+    }
+  }
+  const studentContext = await browser.newContext({
+    baseURL: info.project.use.baseURL,
+  });
+  const learner = await studentContext.newPage();
+  try {
+    await signIn(page, true);
+    const row = page.getByRole("listitem").filter({ hasText: title });
+    const dialog = page.getByRole("dialog");
+    await matrix("bulk", async (locale) => {
+      await page.goto("/giaovien/cham-bai");
+      await row
+        .getByRole("button", {
+          name: locale === "vi" ? "Trả hàng loạt" : "批量返还",
+        })
+        .click();
+      await expect(dialog).toContainText("8/10");
+      await expect(dialog).toContainText("Trần Quốc Bảo");
+    });
+
+    // TC-G09: chấm xong thêm một bài khi hộp đang mở, lô đã chốt không đổi.
+    const late = await draft(3, 10);
+    await page.route("**/api/m05/grades/return-bulk", async (route) => {
+      // Máy chủ đã trả xong nhưng phản hồi không về tới trình duyệt.
+      await route.fetch();
+      await route.abort();
+    });
+    await dialog.getByRole("button", { name: "Trả 2 bài" }).click();
+    await expect(dialog.getByText("Chưa rõ đã trả hay chưa")).toHaveCount(2);
+    await expect(
+      dialog.getByRole("button", { name: "Thử lại 2 bài" }),
+    ).toBeEnabled();
+    // Chuột còn nằm trên nút vừa bấm: đo màu lúc bình thường, không phải lúc rê.
+    await page.mouse.move(0, 0);
+    await checkLayout(page);
+    await page.screenshot({
+      path: `${screenshotRoot}/bulk-unconfirmed-1280-vi-light.png`,
+      animations: "disabled",
+    });
+    await page.unrouteAll();
+    await dialog.getByRole("button", { name: "Thử lại 2 bài" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await states(first, second, third, late)).toEqual([
+      "RETURNED",
+      "RETURNED",
+      "DRAFT",
+      "DRAFT",
+    ]);
+    expect(
+      await owner.outboxEvent.count({
+        where: { dedupeKey: { endsWith: first.id } },
+      }),
+    ).toBe(1);
+
+    // TC-G14: học viên đề nghị xem lại lần nộp 1, rồi có lần nộp 2.
+    await signIn(learner);
+    await learner.goto(`/hocvien/bai-tap/${targets[0]!.assignmentId}#ket-qua`);
+    const result = learner.locator("#ket-qua");
+    await result.getByRole("button", { name: "Đề nghị xem lại" }).click();
+    const ask = learner.getByRole("dialog");
+    await ask.getByRole("textbox").fill("Cô xem lại giúp em câu thứ nhất.");
+    await ask.getByRole("button", { name: "Đề nghị xem lại" }).click();
+    await expect(result).toContainText("Chờ giáo viên xem lại");
+    await m05Resubmitted(owner, {
+      targetId: targets[0]!.id,
+      teacherId: teacher.userId,
+      text: "您好！",
+    });
+
+    await page.goto("/giaovien/cham-bai?loc=disputes");
+    await row.getByText(/Đề nghị xem lại · 1/).click();
+    await row.getByRole("link", { name: /Lần nộp 1/ }).click();
+    await expect(page).toHaveURL(new RegExp(attempts[0]!.id));
+    const reply = (locale: string) =>
+      page.getByRole("textbox", {
+        name: locale === "vi" ? "Phản hồi cho học viên" : "回复学员",
+      });
+    await matrix("review", async (locale) => {
+      await page.goto(`/giaovien/cham-bai/${attempts[0]!.id}?loc=disputes`);
+      if (page.viewportSize()!.width < 768)
+        await page
+          .getByRole("button", {
+            name: locale === "vi" ? "Chấm" : "批改",
+            exact: true,
+          })
+          .click();
+      await expect(
+        page.getByText("Cô xem lại giúp em câu thứ nhất."),
+      ).toBeVisible();
+      await page
+        .getByRole("button", {
+          name: locale === "vi" ? "Giữ kết quả" : "保留原成绩",
+        })
+        .click();
+      await reply(locale).fill("Câu thứ nhất đã tính đủ điểm.");
+    });
+    await page
+      .getByRole("button", { name: "Gửi trả lời, giữ kết quả" })
+      .click();
+    await expect(reply("vi")).toHaveCount(0);
+    await learner.reload();
+    await expect(result).toContainText("Câu thứ nhất đã tính đủ điểm.");
+    expect(
+      await owner.gradeRevision.count({
+        where: { attemptId: attempts[0]!.id },
+      }),
+    ).toBe(1);
+  } finally {
+    await studentContext.close();
   }
 });
 test("ma trận 30 học viên × 20 bài và các màn kết quả ở 375/768/1280 px", async ({

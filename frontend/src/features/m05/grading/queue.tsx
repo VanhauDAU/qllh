@@ -13,9 +13,8 @@ import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
-import { ActionDialog } from "@/features/portals/shared/action-dialog";
-import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { gradingHref } from "../shared/links";
+import { BulkReturnDialog } from "./bulk-return-dialog";
 import { Resource, selectStyle, type Queue } from "./resources";
 export function QueueScreen() {
   const t = useTranslations();
@@ -28,7 +27,6 @@ export function QueueScreen() {
     </>
   );
 }
-type Report = { name: string; reason: string | null }[];
 function QueueList({
   items,
   refresh,
@@ -36,9 +34,10 @@ function QueueList({
   items: Queue;
   refresh: () => Promise<unknown>;
 }) {
-  const t = useTranslations(),
-    error = useErrorText();
-  const [report, setReport] = useState<Report>();
+  const t = useTranslations();
+  // Hộp trả hàng loạt nằm ngoài danh sách: bài tập biến mất khỏi hàng chờ sau
+  // khi trả xong thì biên nhận vẫn còn.
+  const [bulk, setBulk] = useState<Queue[number]>();
   const params = useSearchParams();
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [klass, setClass] = useState(params.get("lop") ?? "");
@@ -102,21 +101,6 @@ function QueueList({
           ))}
         </select>
       </div>
-      {report && (
-        <p role="status">
-          {t("m05GradingBulkDone", {
-            ready: report.filter((r) => !r.reason).length,
-            skip: report.filter((r) => r.reason).length,
-          })}
-          {report
-            .filter((r) => r.reason)
-            .map((r, i) => (
-              <span className="block" key={i}>
-                {r.name} · {error(r.reason ?? undefined)}
-              </span>
-            ))}
-        </p>
-      )}
       <DataPanel>
         {groups.length ? (
           <ul className="divide-y">
@@ -124,7 +108,7 @@ function QueueList({
               const first =
                 (filter === "drafts" ? g.drafts[0]?.attemptId : null) ??
                 (filter === "ungraded" ? g.ungraded[0] : null) ??
-                g.disputes[0] ??
+                g.disputes[0]?.attemptId ??
                 g.ungraded[0] ??
                 g.drafts[0]?.attemptId;
               return (
@@ -147,10 +131,31 @@ function QueueList({
                       })}
                     </p>
                     {g.disputes.length > 0 && (
-                      <p className="mt-2 flex items-center gap-1 text-sm font-medium text-primary">
-                        <MessageCircle size={15} />
-                        {t("m05AssignmentsDispute")} · {g.disputes.length}
-                      </p>
+                      <details className="mt-1">
+                        <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-sm font-medium text-primary">
+                          <MessageCircle size={15} />
+                          {t("m05AssignmentsDispute")} · {g.disputes.length}
+                          <ChevronDown size={14} />
+                        </summary>
+                        <ul>
+                          {g.disputes.map((d) => (
+                            <li key={d.id}>
+                              <Link
+                                className="inline-flex min-h-11 items-center text-sm underline wrap-anywhere"
+                                href={
+                                  gradingHref(d.attemptId) +
+                                  (scope.size ? "?" + scope : "")
+                                }
+                              >
+                                {d.name} ·{" "}
+                                {t("m05SubmissionsAttempt", {
+                                  number: d.attemptNumber,
+                                })}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
                     <details className="mt-1">
                       <summary className="flex min-h-11 w-fit cursor-pointer items-center gap-1 text-sm text-muted-foreground">
@@ -172,7 +177,13 @@ function QueueList({
                       </a>
                     </details>
                     {g.drafts.length > 0 && (
-                      <Bulk group={g} refresh={refresh} setReport={setReport} />
+                      <Button
+                        variant="outline"
+                        className="min-h-11"
+                        onClick={() => setBulk(g)}
+                      >
+                        {t("m05GradingBulk")}
+                      </Button>
                     )}
                   </div>
                   {first && (
@@ -197,78 +208,14 @@ function QueueList({
           <EmptyState title={t("m05GradingEmptyQueue")} mascot="empty" />
         )}
       </DataPanel>
+      {bulk && (
+        <BulkReturnDialog
+          group={bulk}
+          live={items.find((g) => g.id === bulk.id)}
+          refresh={refresh}
+          onClose={() => setBulk(undefined)}
+        />
+      )}
     </div>
-  );
-}
-function Bulk({
-  group,
-  refresh,
-  setReport,
-}: {
-  group: Queue[number];
-  refresh: () => Promise<unknown>;
-  setReport: (r: Report) => void;
-}) {
-  const t = useTranslations(),
-    error = useErrorText();
-  const [open, setOpen] = useState(false);
-  const key = useIdempotencyKey();
-  const ready = group.drafts.filter((d) => !d.reason);
-  const skip = group.drafts.filter((d) => d.reason);
-  return (
-    <>
-      <Button
-        variant="outline"
-        className="min-h-11"
-        onClick={() => setOpen(true)}
-      >
-        {t("m05GradingBulk")}
-      </Button>
-      <ActionDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t("m05GradingBulk")}
-        submitLabel={t("m05GradingReturn")}
-        reason={false}
-        description={t("m05GradingBulkCount", {
-          ready: ready.length,
-          skip: skip.length,
-        })}
-        onSubmit={async () => {
-          if (!ready.length) {
-            setReport(skip);
-            return { ok: true, data: null };
-          }
-          const res = await apiRequest<
-            { id: string; ok: boolean; reason: string | null }[]
-          >("/api/m05/grades/return-bulk", {
-            idempotencyKey: key.keyFor(ready.map((d) => [d.id, d.version])),
-            body: {
-              items: ready.map((d) => ({
-                gradeId: d.id,
-                expectedVersion: d.version,
-              })),
-            },
-          });
-          if (res.ok) {
-            setReport([
-              ...skip,
-              ...res.data.map((r) => ({
-                name: ready.find((d) => d.id === r.id)!.name,
-                reason: r.reason,
-              })),
-            ]);
-            void refresh();
-          }
-          return res;
-        }}
-      >
-        {skip.map((d) => (
-          <p key={d.id}>
-            {d.name} · {error(d.reason ?? undefined)}
-          </p>
-        ))}
-      </ActionDialog>
-    </>
   );
 }

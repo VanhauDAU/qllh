@@ -29,7 +29,7 @@ Không có migration, dependency hay biến môi trường mới.
 
 ## Còn để ngỏ
 
-- Chọn đúng đề nghị xem lại (M05R-04) và trả hàng loạt (M05R-03) chưa làm, cần PR riêng.
+- Chọn đúng đề nghị xem lại (M05R-04) và trả hàng loạt (M05R-03): xem mục cuối tệp.
 - Chưa kiểm trên thiết bị thật; E2E mới chạy các tệp M05, M04 (giáo án, kho, công bố, hai thiết bị) và chế độ giảng dạy. CI của PR phải xác nhận đúng SHA (TC-G03).
 
 ## PR3 — Hẹn giao bài M05
@@ -63,3 +63,17 @@ Nhánh `fix/m03-finish-lesson-confirm`. Chủ dự án duyệt D11 và D13 ngày
 - **Kiểm thử.** Qua 580 ca unit và 421 ca integration trên database và bucket tạm, gồm 35 ca worker M05. Smoke test nền chạy riêng với worker để tránh worker đọc cùng outbox trong các ca còn lại. Lint, typecheck, format và build đều qua.
 - **Phần chấm điểm song song.** Nhánh `fix/m05-bulk-return-disputes` xử lý việc chặn tạo bản chấm đầu tiên sau khi lần nộp đã bị thay. Worker giữ tệp khi giao dịch chấm đã hoàn tất trước bước đánh dấu.
 - **Cần chủ dự án xác nhận.** Mục 12.7 (N22) ghi “Trả kết quả” nhưng danh sách loại thông báo chỉ nêu `grade_returned` cho kết quả từng bài. Mục 8.12 quy định trả đánh giá tổng kết mà chưa nêu có báo riêng hay không. Học viên có cần nhận thông báo web khi giáo viên trả đánh giá tổng kết (`m05.final-evaluation.returned`)?
+
+## Trả hàng loạt và đề nghị xem lại
+
+Nhánh `fix/m05-bulk-return-disputes`.
+
+| Mã                 | Trước khi sửa                                                                                                                                                        | Cách sửa                                                                                                                                                           | Test                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| M05R-03            | Danh sách trong hộp đổi theo dữ liệu mới nên có thể trả bài giáo viên chưa xem; chỉ hiện số lượng. Một lỗi hạ tầng làm mất kết quả của các bài đã trả trong cùng lô. | Chốt danh sách lúc mở, hiện tên và điểm từng người; mỗi bài một kết quả, chưa rõ thì nói chưa rõ; thử lại chỉ gửi phần còn thiếu, không trả trùng; chia lô 25 bài. | TC-G09–G13            |
+| M05R-04            | Sửa điểm thường bị tính ngầm là trả lời đề nghị đầu tiên; đề nghị của lần nộp cũ làm "bài tiếp theo" mở nhầm lần nộp mới; mất phản hồi rồi gửi lại thì báo lỗi.      | Chọn rõ đề nghị và giữ hay sửa; đề nghị bị rút giữa chừng thì dừng, không công bố điểm; hàng chờ gắn với đúng lần nộp; chống gửi trùng.                            | TC-G14–G18            |
+| M05R-07 (một phần) | API tạo được bản chấm đầu tiên cho lần nộp đã bị thay.                                                                                                               | Trả `409 GRADE_DRAFT_STALE`. Phần dọn tệp xem mục trên.                                                                                                            | m05-grading-decisions |
+
+**Hợp đồng đã đổi:** `POST /api/m05/disputes/{id}/keep` cần thêm `currentGradeId`; `keep` và `correct` nhận `Idempotency-Key`, đề nghị không còn chờ trả `409 DISPUTE_NOT_PENDING`. `POST /api/m05/grades/return-bulk` có thêm lý do `RETURN_UNCONFIRMED`. `GET /api/m05/grades/queue` trả `disputes` dạng `{ id, attemptId, attemptNumber, name }` và thêm kết quả của từng nháp. Không có migration, dependency hay biến môi trường mới.
+
+**Lúc triển khai:** tab chấm bài mở từ trước cần tải lại trang; bấm "Giữ kết quả" ở tab cũ sẽ báo lỗi và không ghi gì.
