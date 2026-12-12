@@ -284,16 +284,16 @@ export function ClassScheduleTab({
   ];
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <section
         className={cn(
-          "grid overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs",
+          "grid grid-cols-1 overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs",
           planned && "lg:grid-cols-2",
         )}
       >
         {planned ? (
           <div className="grid content-start gap-3 border-b p-5 lg:border-r lg:border-b-0">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">
                 {t("m02ClassroomsPlannedSchedule")}
               </h2>

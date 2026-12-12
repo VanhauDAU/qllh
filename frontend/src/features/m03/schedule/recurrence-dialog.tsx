@@ -285,15 +285,15 @@ export function RecurrenceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         closeLabel={t("modalClose")}
-        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl [@media(max-height:32rem)]:overflow-y-auto"
       >
-        <DialogHeader className="border-b px-5 py-4">
+        <DialogHeader className="shrink-0 border-b py-4 pr-12 pl-4 sm:pl-5">
           <DialogTitle>{t("m03ScheduleCreateRecurrence")}</DialogTitle>
           <DialogDescription>
             {t("m03ScheduleCreateRecurrenceHint")}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-5 overflow-y-auto px-5 py-4">
+        <div className="grid min-h-0 grid-cols-1 gap-4 overflow-y-auto px-4 py-4 sm:gap-5 sm:px-5 [@media(max-height:32rem)]:shrink-0 [@media(max-height:32rem)]:overflow-visible">
           <div className="grid gap-1.5">
             <span id={ids.days} className="text-sm font-medium">
               {t("m03ScheduleWeekdays")}
@@ -305,8 +305,9 @@ export function RecurrenceDialog({
               onChange={setWeekdays}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4">
             <LabeledInput
+              fieldClassName="col-span-2 sm:col-span-1"
               label={t("m03ScheduleStartDate")}
               type="date"
               value={startDate}
@@ -321,6 +322,7 @@ export function RecurrenceDialog({
             <LabeledInput
               label={t("m03ScheduleDuration")}
               type="number"
+              inputMode="numeric"
               min={5}
               max={720}
               value={duration}
@@ -352,10 +354,15 @@ export function RecurrenceDialog({
               <div
                 role="group"
                 aria-labelledby={ids.end}
-                className="grid grid-cols-[auto_minmax(0,1fr)] gap-2"
+                className={cn(
+                  "grid gap-2 sm:grid-cols-[auto_minmax(0,1fr)]",
+                  endKind === "count" &&
+                    "grid-cols-[minmax(0,3fr)_minmax(0,2fr)]",
+                )}
               >
                 <NativeSelect
                   aria-label={t("m03ScheduleEnds")}
+                  className="w-full"
                   value={endKind}
                   onChange={(event) =>
                     setEndKind(event.target.value as "count" | "until")
@@ -372,6 +379,7 @@ export function RecurrenceDialog({
                   <Input
                     aria-label={t("m03ScheduleEndCount")}
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     max={1000}
                     value={count}
@@ -388,10 +396,10 @@ export function RecurrenceDialog({
               </div>
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0">
             <input
               type="checkbox"
-              className="size-4 accent-[var(--primary)]"
+              className="size-4 shrink-0 accent-[var(--primary)]"
               checked={skipHolidays}
               onChange={(event) => setSkipHolidays(event.target.checked)}
             />
@@ -463,7 +471,7 @@ export function RecurrenceDialog({
                   })}
                 </Warning>
               ) : null}
-              <ol className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+              <ol className="divide-y rounded-lg border sm:max-h-72 sm:overflow-y-auto">
                 {preview.rows.map((row) => {
                   const key = `${row.localDate} ${row.startLocal}`;
                   const muted =
@@ -540,40 +548,42 @@ export function RecurrenceDialog({
             </section>
           ) : null}
         </div>
-        <DialogFooter className="m-0 flex-wrap items-center border-t px-5 py-3">
+        <DialogFooter className="m-0 shrink-0 flex-col px-4 py-3 sm:flex-wrap sm:items-center sm:px-5">
           {footerHint ? (
-            <p className="mr-auto text-xs text-muted-foreground sm:max-w-64">
+            <p className="text-xs text-muted-foreground sm:max-w-64">
               {footerHint}
             </p>
           ) : null}
-          <DialogClose render={<Button type="button" variant="outline" />}>
-            {t("actionCancel")}
-          </DialogClose>
-          <Button
-            type="button"
-            variant={preview ? "outline" : "default"}
-            disabled={!rule || busy}
-            onClick={() => void runPreview()}
-          >
-            <Eye aria-hidden />
-            {t("m03SchedulePreview")}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!preview || blocked || busy}
-            onClick={() => void create(false)}
-          >
-            {t("m03ScheduleCreateDrafts")}
-          </Button>
-          <Button
-            type="button"
-            disabled={!preview || blocked || busy}
-            onClick={() => void create(true)}
-          >
-            <CalendarPlus aria-hidden />
-            {t("m03ScheduleCreateAndPublish")}
-          </Button>
+          <div className="grid grid-cols-2 gap-2 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:min-w-0 max-sm:[&>button]:py-2 max-sm:[&>button]:leading-tight max-sm:[&>button]:whitespace-normal sm:ml-auto sm:flex sm:flex-wrap sm:justify-end">
+            <DialogClose render={<Button type="button" variant="outline" />}>
+              {t("actionCancel")}
+            </DialogClose>
+            <Button
+              type="button"
+              variant={preview ? "outline" : "default"}
+              disabled={!rule || busy}
+              onClick={() => void runPreview()}
+            >
+              <Eye aria-hidden />
+              {t("m03SchedulePreview")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!preview || blocked || busy}
+              onClick={() => void create(false)}
+            >
+              {t("m03ScheduleCreateDrafts")}
+            </Button>
+            <Button
+              type="button"
+              disabled={!preview || blocked || busy}
+              onClick={() => void create(true)}
+            >
+              <CalendarPlus aria-hidden />
+              {t("m03ScheduleCreateAndPublish")}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -582,15 +592,17 @@ export function RecurrenceDialog({
 
 export function LabeledInput({
   label,
+  fieldClassName,
   onChange,
   ...props
 }: Omit<React.ComponentProps<typeof Input>, "onChange"> & {
   label: string;
+  fieldClassName?: string;
   onChange: (value: string) => void;
 }) {
   const id = useId();
   return (
-    <div className="grid gap-1.5">
+    <div className={cn("grid min-w-0 gap-1.5", fieldClassName)}>
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
