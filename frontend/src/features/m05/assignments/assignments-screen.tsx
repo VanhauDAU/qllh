@@ -7,7 +7,12 @@ import { Award, Plus } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { useLiveRouterRefresh } from "@/features/realtime/use-live-refresh";
-import { assignmentHref, GRADING_ENABLED, GRADING_PATH } from "../shared/links";
+import {
+  assignmentEditorHref,
+  assignmentHref,
+  GRADING_ENABLED,
+  GRADING_PATH,
+} from "../shared/links";
 import { AssignmentsBrowser } from "./assignments-browser";
 import { CreateAssignmentDialog } from "./create-dialog";
 import type { AssignmentRowView } from "./types";
@@ -16,6 +21,7 @@ export type TodosView = {
   totals: { ungraded: number; gradeDrafts: number; disputes: number };
   assignments: number;
   items: AssignmentRowView[];
+  publishFailed: { count: number; items: AssignmentRowView[] };
 };
 
 /** Menu Bài tập của giáo viên (thiết kế 12.1). */
@@ -45,12 +51,25 @@ export function AssignmentsScreen({ todos }: { todos: TodosView }) {
   );
 }
 
-/** "Việc cần làm": chỉ hiện khi có bài chờ chấm, kết quả chưa trả, đề nghị. */
+/** "Việc cần làm": hẹn đăng không thành, bài chờ chấm, kết quả chưa trả, đề nghị. */
 function Todos({ todos }: { todos: TodosView }) {
   const t = useTranslations();
-  const { totals } = todos;
-  if (!todos.items.length) return null;
+  const { totals, publishFailed } = todos;
+  const links = [
+    ...publishFailed.items.map((item) => ({
+      item,
+      href: assignmentEditorHref(item.id),
+    })),
+    ...todos.items.map((item) => ({
+      item,
+      href: assignmentHref(item.id, "bai-nop"),
+    })),
+  ];
+  if (!links.length) return null;
   const parts = [
+    publishFailed.count
+      ? t("m05AssignmentsTodoPublishFailed", { count: publishFailed.count })
+      : null,
     totals.disputes
       ? t("m05AssignmentsTodoDisputes", { count: totals.disputes })
       : null,
@@ -75,18 +94,18 @@ function Todos({ todos }: { todos: TodosView }) {
         </h2>
         <p className="text-sm">{parts.join(" · ")}</p>
         <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          {todos.items.map((item) => (
+          {links.map(({ item, href }) => (
             <Link
               key={item.id}
-              href={assignmentHref(item.id, "bai-nop")}
+              href={href}
               className="max-w-full truncate underline underline-offset-2"
             >
-              {item.title}
+              {item.title || item.code}
             </Link>
           ))}
         </p>
       </div>
-      {GRADING_ENABLED ? (
+      {GRADING_ENABLED && todos.items.length ? (
         <Link
           href={GRADING_PATH}
           className={buttonVariants({

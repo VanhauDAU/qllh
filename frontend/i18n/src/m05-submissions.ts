@@ -35,6 +35,7 @@ export const m05Submissions = {
     m05SubmissionsFilesFull:
       "Đã dùng hết chỗ đính kèm. Gỡ một tệp để thêm tệp khác.",
     m05SubmissionsFileWaiting: "Tệp đang được kiểm tra",
+    m05SubmissionsFileReplaced: "Đã gỡ sau khi bạn nộp bài mới.",
     m05SubmissionsFileMissing: "Tệp này không còn dùng được.",
     m05SubmissionsSaved: "Đã lưu nháp {time}",
     m05SubmissionsPrivateDraft: "Giáo viên chưa thấy bản nháp.",
@@ -140,6 +141,7 @@ export const m05Submissions = {
     m05SubmissionsFilesFull:
       "Attachment limit reached. Remove a file to add another.",
     m05SubmissionsFileWaiting: "File is being checked",
+    m05SubmissionsFileReplaced: "Removed after you submitted a new version.",
     m05SubmissionsFileMissing: "This file is no longer available.",
     m05SubmissionsSaved: "Draft saved at {time}",
     m05SubmissionsPrivateDraft: "Your teacher can’t see this draft.",
@@ -243,6 +245,7 @@ export const m05Submissions = {
     m05SubmissionsFileCounts: "{count}/{max} 个文件 · {size}/{total}",
     m05SubmissionsFilesFull: "附件已达上限。移除一个文件后可继续添加。",
     m05SubmissionsFileWaiting: "正在检查文件",
+    m05SubmissionsFileReplaced: "重新提交后已移除。",
     m05SubmissionsFileMissing: "此文件已不可用。",
     m05SubmissionsSaved: "草稿已于 {time} 保存",
     m05SubmissionsPrivateDraft: "老师还看不到这份草稿。",

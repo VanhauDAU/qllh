@@ -2,3 +2,4 @@
 // submissions/, grading/, worker/) — xem docs/02-tong-quan/m05-phan-cong.md mục 3.
 export * from "./shared/index";
 export * from "./assignments/index";
+export * from "./worker/index";

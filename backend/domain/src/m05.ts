@@ -92,6 +92,8 @@ export const M05_LIMITS = {
   finalCommentMax: 5000,
   /** Bài tập tối đa trong một buổi (thiết kế 12.4). */
   assignmentsPerLesson: 20,
+  /** Nháp bài làm được giữ bao lâu sau khi bài đóng hoặc thu hồi (mục 14). */
+  closedDraftDays: 30,
   /** Ghi âm trên trình duyệt (Q05). */
   recordingMaxSeconds: 600,
   defaultMaxScore: 10,
