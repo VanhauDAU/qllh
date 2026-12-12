@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AlertTriangle, CalendarOff, X } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -34,8 +35,16 @@ import {
   useCalendar,
   type CalendarItem,
 } from "./schedule-week";
-import { useLessonActions } from "./lesson-actions";
-import { LessonDetailDialog } from "./lesson-detail-dialog";
+import { lessonHref } from "@/features/teaching/links";
+import { useQueryNavigate } from "@/features/portals/shared/query-link";
+import {
+  noScheduleFilters,
+  readScheduleUrl,
+  SCHEDULE_STATUSES,
+  validScheduleFilters,
+  writeScheduleUrl,
+  type ScheduleFilters,
+} from "./calendar-url";
 
 type CalendarLesson = TeacherLesson & {
   classCode: string | null;
@@ -57,26 +66,40 @@ type TeacherCalendar = {
   holidays: Holiday[];
 };
 
-const STATUSES = ["SCHEDULED", "COMPLETED", "DRAFT", "CANCELLED"] as const;
-
 /**
  * Lịch dạy (SCHEDULE-053): lịch Tuần/Tháng mọi lớp của workspace,
  * lọc Khóa học → Lớp → Trạng thái (lọc ngay trên trình duyệt, kèm số buổi),
  * nhắc buổi đã qua chưa hoàn thành; ngày nghỉ đánh dấu trên lịch và trên
  * buổi trùng ngày nghỉ (chỉ cảnh báo — Q08); quản lý ngày nghỉ của workspace.
- * Thao tác trên từng buổi làm tại tab Lịch học của lớp.
+ * Mở thẳng trang giảng dạy của buổi và lưu lịch đang xem trong URL.
  */
 export function TeacherScheduleScreen() {
   const t = useTranslations();
   const errorText = useErrorText();
   const time = useLessonTime();
-  const week = useCalendar();
+  const params = useSearchParams();
+  const navigate = useQueryNavigate();
+  const url = readScheduleUrl(params);
+  const week = useCalendar({
+    initial: url.calendar,
+    onChange: (calendar) => {
+      const next = writeScheduleUrl(
+        new URLSearchParams(params),
+        calendar,
+        url.filters,
+      );
+      navigate(next.size ? `?${next}` : "?", { replace: true });
+    },
+  });
+  const { ready, today } = week;
+  useEffect(() => {
+    if (!ready || readScheduleUrl(params).calendar.anchor) return;
+    const next = new URLSearchParams(params);
+    next.set("date", today);
+    navigate(`?${next}`, { replace: true });
+  }, [params, ready, today, navigate]);
   const ids = { course: useId(), klass: useId(), status: useId() };
-  const [courseId, setCourseId] = useState("");
-  const [classId, setClassId] = useState("");
-  const [status, setStatus] = useState("");
   const [holidaysOpen, setHolidaysOpen] = useState(false);
-  const [selected, setSelected] = useState<CalendarLesson | null>(null);
 
   // Cache theo khoảng đang xem: quay lại tuần/tháng đã xem hiện ngay; chuyển
   // khoảng giữ lịch cũ trong lúc tải khoảng mới thay vì nháy về khung chờ.
@@ -93,12 +116,17 @@ export function TeacherScheduleScreen() {
   const error = !data && calendar.error ? errorText(calendar.error.code) : null;
   const load = () => calendar.refetch();
 
-  const actions = useLessonActions({
-    now: Date.now(),
-    onChanged: () => void load(),
-  });
-
   const classes = useMemo(() => data?.classes ?? [], [data]);
+  const filters = validScheduleFilters(url.filters, classes);
+  const { courseId, classId, status } = filters;
+  const changeFilters = (nextFilters: ScheduleFilters) => {
+    const next = writeScheduleUrl(
+      new URLSearchParams(params),
+      url.calendar,
+      nextFilters,
+    );
+    navigate(next.size ? `?${next}` : "?", { replace: true });
+  };
   const courseOf = useMemo(
     () => new Map(classes.map((item) => [item.id, item.course.id])),
     [classes],
@@ -167,7 +195,7 @@ export function TeacherScheduleScreen() {
       cancelled: row.status === "CANCELLED",
       makeup: row.kind === "MAKEUP",
       draft: row.status === "DRAFT",
-      onSelect: () => setSelected(row),
+      href: lessonHref(row.id),
       tags: [
         row.status !== "SCHEDULED" ? t(LESSON_STATUS_LABEL[row.status]) : "",
         row.kind !== "REGULAR" ? t(LESSON_KIND_LABEL[row.kind]) : "",
@@ -182,14 +210,6 @@ export function TeacherScheduleScreen() {
         : undefined,
     };
   };
-
-  // Lấy bản mới nhất của buổi đang mở sau mỗi lần tải lại.
-  const current = selected
-    ? (lessons.find((row) => row.id === selected.id) ?? selected)
-    : null;
-  const currentClass = current
-    ? classes.find((item) => item.id === current.classId)
-    : undefined;
 
   return (
     <>
@@ -216,9 +236,9 @@ export function TeacherScheduleScreen() {
             label={t("m03ScheduleCourse")}
             value={courseId}
             onChange={(value) => {
-              setCourseId(value);
-              if (classId && value && courseOf.get(classId) !== value)
-                setClassId("");
+              changeFilters(
+                validScheduleFilters({ ...filters, courseId: value }, classes),
+              );
             }}
             options={[
               { value: "", label: t("m03ScheduleAllCourses") },
@@ -232,7 +252,7 @@ export function TeacherScheduleScreen() {
             id={ids.klass}
             label={t("m03ScheduleClass")}
             value={classId}
-            onChange={setClassId}
+            onChange={(value) => changeFilters({ ...filters, classId: value })}
             options={[
               { value: "", label: t("m03ScheduleAllClasses") },
               ...classOptions.map((item) => ({
@@ -245,10 +265,15 @@ export function TeacherScheduleScreen() {
             id={ids.status}
             label={t("m03ScheduleStatus")}
             value={status}
-            onChange={setStatus}
+            onChange={(value) =>
+              changeFilters({
+                ...filters,
+                status: SCHEDULE_STATUSES.find((item) => item === value) ?? "",
+              })
+            }
             options={[
               { value: "", label: t("m03ScheduleAllStatuses") },
-              ...STATUSES.map((value) => ({
+              ...SCHEDULE_STATUSES.map((value) => ({
                 value,
                 label: `${t(LESSON_STATUS_LABEL[value])} (${count((row) => row.status === value)})`,
               })),
@@ -258,11 +283,7 @@ export function TeacherScheduleScreen() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => {
-                setCourseId("");
-                setClassId("");
-                setStatus("");
-              }}
+              onClick={() => changeFilters(noScheduleFilters)}
             >
               <X aria-hidden />
               {t("m03ScheduleClearFilters")}
@@ -324,29 +345,6 @@ export function TeacherScheduleScreen() {
         onOpenChange={setHolidaysOpen}
         onChanged={() => void load()}
       />
-      {current ? (
-        <LessonDetailDialog
-          lesson={current}
-          className={current.className ?? ""}
-          classCode={current.classCode ?? ""}
-          editable={
-            currentClass?.status === "ACTIVE" ||
-            currentClass?.status === "DRAFT"
-          }
-          canPublish={currentClass?.status === "ACTIVE"}
-          canTakeAttendance={
-            currentClass?.status === "ACTIVE" ||
-            currentClass?.status === "COMPLETED"
-          }
-          now={Date.now()}
-          onOpenChange={(open) => !open && setSelected(null)}
-          onAction={(action) => {
-            if (action !== "copyLink") setSelected(null);
-            actions.run(action, current);
-          }}
-        />
-      ) : null}
-      {actions.dialogs}
     </>
   );
 }

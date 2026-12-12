@@ -29,6 +29,7 @@ export function AttendanceConflictNotice({
   code,
   rows,
   historical = false,
+  embedded = false,
   onResolve,
 }: {
   kind: LessonConflict["kind"];
@@ -36,6 +37,7 @@ export function AttendanceConflictNotice({
   rows: readonly ConflictRow[];
   /** Có ô quá hạn sửa thường: phải xác nhận "sửa lịch sử" (M03 8.7). */
   historical?: boolean;
+  embedded?: boolean;
   onResolve: (
     choice: "mine" | "server",
     historicalAdjustment: boolean,
@@ -126,6 +128,7 @@ export function AttendanceConflictNotice({
           {t(kind === "draft" ? "m03ConflictUseTheirs" : "m03ConflictUseSaved")}
         </Button>
         <Button
+          variant={embedded ? "outline" : "default"}
           className="min-h-11"
           disabled={busy !== null || (historical && !confirmed)}
           onClick={() => void choose("mine")}
@@ -168,14 +171,17 @@ export function AttendanceConflicts({
   lessons,
   rows,
   readOnly,
+  lessonId,
 }: {
   editing: ReturnType<typeof useAttendanceEditing>;
   lessons: readonly GridLesson[];
   rows: readonly GridRow[];
   readOnly: boolean;
+  lessonId?: string;
 }) {
   if (readOnly) return null;
   return lessons.map((lesson, index) => {
+    if (lessonId && lesson.id !== lessonId) return null;
     const conflict = editing.conflictFor(lesson, rows, index);
     return conflict ? (
       <LessonConflictNotice
@@ -183,6 +189,7 @@ export function AttendanceConflicts({
         lesson={lesson}
         conflict={conflict}
         resolve={editing.resolveConflict}
+        embedded={Boolean(lessonId)}
       />
     ) : null;
   });
@@ -192,7 +199,9 @@ function LessonConflictNotice({
   lesson,
   conflict,
   resolve,
+  embedded,
 }: {
+  embedded: boolean;
   lesson: GridLesson;
   conflict: LessonConflict;
   resolve: ReturnType<typeof useAttendanceEditing>["resolveConflict"];
@@ -205,6 +214,7 @@ function LessonConflictNotice({
   if (settled) return null;
   return (
     <AttendanceConflictNotice
+      embedded={embedded}
       kind={conflict.kind}
       code={lesson.code}
       rows={conflict.items}

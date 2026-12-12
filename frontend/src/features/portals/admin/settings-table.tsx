@@ -26,6 +26,10 @@ export type SettingRow = {
   /** Giá trị gốc (byte, số) gửi cho hộp sửa. */
   value: string;
   unit?: "gb" | "mb";
+  /** Giá trị nhỏ nhất nhập được (mặc định 1; 5 với GB). */
+  min?: number;
+  /** Cấu hình bật/tắt: hộp sửa hiện lựa chọn thay cho ô số. */
+  flag?: { on: string; off: string };
   override?: SettingOverride;
 };
 
@@ -84,6 +88,8 @@ export async function SettingsTable({
                 label={row.label}
                 value={row.value}
                 unit={row.unit}
+                min={row.min}
+                flag={row.flag}
                 version={row.override?.version}
               />
             </TableCell>

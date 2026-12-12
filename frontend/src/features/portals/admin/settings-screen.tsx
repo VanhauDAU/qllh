@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { getAdminOperations, settingDefaults } from "@qllh/services";
 import { m04SettingRows } from "@/features/m04/storage/admin-m04-settings";
+import { m05SettingRows } from "@/features/m05/shared/admin-m05-settings";
 import { formatBytes } from "@/lib/format";
 import { DataPanel } from "../shared/data-panel";
 import { PageHeader } from "../shared/page-header";
@@ -70,6 +71,17 @@ export async function SettingsScreen() {
       >
         <SettingsTable
           rows={await m04SettingRows(overrides, locale)}
+          locale={locale}
+          timeZone={timeZone}
+        />
+      </DataPanel>
+      <DataPanel
+        className="mt-4"
+        title={t("m05SettingsTitle")}
+        description={t("m05SettingsDescription")}
+      >
+        <SettingsTable
+          rows={await m05SettingRows(overrides, locale)}
           locale={locale}
           timeZone={timeZone}
         />

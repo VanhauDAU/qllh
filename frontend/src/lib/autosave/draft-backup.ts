@@ -43,15 +43,22 @@ function storage(): Storage | null {
   }
 }
 
+// Dữ liệu trợ giúp theo thiết bị vẫn dùng được trong phiên khi storage bị chặn.
+const deviceMemory = new Map<string, DraftBackup<unknown>>();
+
 function removeWhere(match: (key: string, store: Storage) => boolean) {
   const store = storage();
   if (!store) return;
-  const keys: string[] = [];
-  for (let index = 0; index < store.length; index += 1) {
-    const key = store.key(index);
-    if (key?.startsWith(PREFIX) && match(key, store)) keys.push(key);
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < store.length; index += 1) {
+      const key = store.key(index);
+      if (key?.startsWith(PREFIX) && match(key, store)) keys.push(key);
+    }
+    keys.forEach((key) => store.removeItem(key));
+  } catch {
+    // Trình duyệt chặn thao tác với storage.
   }
-  keys.forEach((key) => store.removeItem(key));
 }
 
 function parse<T>(raw: string | null, now: number): DraftBackup<T> | null {
@@ -71,6 +78,8 @@ function parse<T>(raw: string | null, now: number): DraftBackup<T> | null {
 /** Xóa bản sao quá hạn/hỏng của mọi tài khoản (mở app, mở trang đăng nhập). */
 export function purgeExpiredDraftBackups(now = Date.now()) {
   removeWhere((key, store) => !parse(store.getItem(key), now));
+  for (const [key, backup] of deviceMemory)
+    if (now - backup.savedAt > MAX_AGE_MS) deviceMemory.delete(key);
 }
 
 /**
@@ -82,6 +91,8 @@ export function activateDraftScope({ userId, workspaceId }: DraftScopeIds) {
   const prefix = `${PREFIX}${workspaceId ?? "-"}:${userId}:`;
   scopePrefix = prefix;
   removeWhere((key) => !key.startsWith(prefix));
+  for (const key of deviceMemory.keys())
+    if (!key.startsWith(prefix)) deviceMemory.delete(key);
   purgeExpiredDraftBackups();
 }
 
@@ -91,10 +102,14 @@ export function readDraftBackup<T>(
 ): DraftBackup<T> | null {
   const store = storage();
   if (!store || !scopePrefix) return null;
-  const raw = store.getItem(scopePrefix + key);
-  const backup = parse<T>(raw, now);
-  if (raw && !backup) store.removeItem(scopePrefix + key);
-  return backup;
+  try {
+    const raw = store.getItem(scopePrefix + key);
+    const backup = parse<T>(raw, now);
+    if (raw && !backup) store.removeItem(scopePrefix + key);
+    return backup;
+  } catch {
+    return null;
+  }
 }
 
 export function writeDraftBackup<T>(
@@ -104,30 +119,63 @@ export function writeDraftBackup<T>(
   now = Date.now(),
 ) {
   const store = storage();
-  if (!store || !scopePrefix) return;
+  if (!store || !scopePrefix) return false;
   try {
     store.setItem(
       scopePrefix + key,
       JSON.stringify({ value, baseVersion, savedAt: now }),
     );
+    return true;
   } catch {
-    // Hết dung lượng: vẫn còn bản trong bộ nhớ và cảnh báo khi đóng trang.
+    // Hết dung lượng: caller vẫn có thể giữ bản trong bộ nhớ.
+    return false;
   }
 }
 
 export function clearDraftBackup(key: string) {
-  if (scopePrefix) storage()?.removeItem(scopePrefix + key);
+  if (!scopePrefix) return;
+  try {
+    storage()?.removeItem(scopePrefix + key);
+  } catch {
+    // Trình duyệt chặn thao tác với storage.
+  }
 }
 
 /** Xóa bản sao của tài khoản đang đăng nhập (tài khoản vừa bị khóa). */
 export function clearScopedDraftBackups() {
   const prefix = scopePrefix;
-  if (prefix) removeWhere((key) => key.startsWith(prefix));
+  if (!prefix) return;
+  removeWhere((key) => key.startsWith(prefix));
+  for (const key of deviceMemory.keys())
+    if (key.startsWith(prefix)) deviceMemory.delete(key);
 }
 
 /** Xóa mọi bản sao bản nháp (khi đăng xuất). */
 export function clearDraftBackups() {
   removeWhere(() => true);
+  deviceMemory.clear();
+}
+
+/** Cùng phạm vi, hạn dùng và vòng đời đăng xuất với bản sao nháp. */
+export function readScopedDeviceData<T>(key: string, now = Date.now()) {
+  if (!scopePrefix) return null;
+  const scoped = scopePrefix + key;
+  const memory = deviceMemory.get(scoped);
+  if (memory && now - memory.savedAt <= MAX_AGE_MS)
+    return memory as DraftBackup<T>;
+  deviceMemory.delete(scoped);
+  return readDraftBackup<T>(key, now);
+}
+
+export function writeScopedDeviceData<T>(
+  key: string,
+  value: T,
+  savedAt = Date.now(),
+) {
+  if (!scopePrefix) return;
+  const scoped = scopePrefix + key;
+  if (writeDraftBackup(key, value, 0, savedAt)) deviceMemory.delete(scoped);
+  else deviceMemory.set(scoped, { value, baseVersion: 0, savedAt });
 }
 
 /**

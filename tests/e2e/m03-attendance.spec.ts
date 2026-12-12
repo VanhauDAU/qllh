@@ -132,9 +132,6 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
     await page.emulateMedia({ colorScheme: theme });
     const label = locale === "vi" ? "Điểm danh" : "考勤";
     await page.goto("/giaovien/diem-danh");
-    await expect(
-      page.getByRole("heading", { name: label, exact: true }),
-    ).toBeVisible();
     // Buổi fixture đang diễn ra nên lần đầu vào cổng, hộp nhắc điểm danh hiện
     // (tải bất đồng bộ). Chờ nó hiện, đóng và chờ đóng hẳn trước khi đo trang
     // phía sau; đã đóng thì trình duyệt này không hiện lại.
@@ -147,6 +144,10 @@ test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px,
       await expect(lessonAlert).toBeHidden();
       alertDismissed = true;
     }
+    // Hộp nhắc đang mở sẽ ẩn trang khỏi cây trợ năng nên kiểm tra sau khi đóng.
+    await expect(
+      page.getByRole("heading", { name: label, exact: true }),
+    ).toBeVisible();
     await audit(page);
     await page.screenshot({
       path: `${screenshotRoot}/${info.project.name}-${locale}-${theme}-tasks.png`,

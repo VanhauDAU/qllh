@@ -13,6 +13,7 @@ type TeacherActor = Awaited<ReturnType<typeof getTeacherActor>>;
 export async function teacherEntityTitle(
   fallbackKey: TitleKey,
   loadName: (actor: TeacherActor) => Promise<string>,
+  { appendFallback = true }: { appendFallback?: boolean } = {},
 ): Promise<Metadata> {
   const fallback = await translateTitle(fallbackKey);
   // Dùng actor đã cache của request (chung với layout/trang), chỉ nhận giáo viên.
@@ -22,5 +23,5 @@ export async function teacherEntityTitle(
       return loadName(actor);
     })
     .catch(() => null);
-  return { title: joinTitle(name, fallback) };
+  return { title: appendFallback || !name ? joinTitle(name, fallback) : name };
 }

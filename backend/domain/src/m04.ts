@@ -20,10 +20,14 @@ export const mediaPurposes = [
   "DOCUMENT_THUMB",
   /** Ngừng dùng (ADR 0013); giữ để khớp enum Prisma. */
   "JOURNAL_IMAGE",
-  // Khai báo sẵn, chưa mở API (M05, M06).
+  /** Không dùng: tệp đề bài là phiên bản kho (M05-D08); giữ để khớp enum. */
   "ASSIGNMENT_FILE",
+  /** Tệp bài nộp của học viên (M05-D07). */
   "SUBMISSION_FILE",
+  // Khai báo sẵn, chưa mở API (M06).
   "TUITION_RECEIPT",
+  /** Tệp chữa của giáo viên (M05, Q08). */
+  "GRADE_FILE",
 ] as const;
 export type MediaPurpose = (typeof mediaPurposes)[number];
 
@@ -247,6 +251,19 @@ export const m04ErrorCodes = [
   "PLAN_TEMPLATE_LIMIT",
   "PLAN_TEMPLATE_STALE",
   "SYLLABUS_STALE",
+  // Công bố chương trình (ADR 0015)
+  "PROGRAM_PUBLICATION_STALE",
+  "PROGRAM_LESSON_STALE",
+  "PROGRAM_POLICY_STALE",
+  "PROGRAM_EMPTY_PUBLIC_CONTENT",
+  "PROGRAM_RELEASE_TIME_PASSED",
+  "PROGRAM_NOT_PUBLISHABLE",
+  "PROGRAM_PENDING_EXISTS",
+  "PROGRAM_NO_PENDING",
+  "PROGRAM_NO_PUBLICATION",
+  "PROGRAM_PREVIEW_EXPIRED",
+  "PROGRAM_PREVIEW_MISMATCH",
+  "PROGRAM_BATCH_INVALID",
   // Chung
   "STALE_VERSION",
   "IDEMPOTENCY_CONFLICT",
@@ -309,6 +326,22 @@ export const M04_EVENTS = {
   planTemplateCreated: "m04.plan_template.created",
   planTemplateUpdated: "m04.plan_template.updated",
   planTemplateDeleted: "m04.plan_template.deleted",
+  // --- Công bố chương trình (ADR 0015) — chỉ audit; cũng là lịch sử công bố.
+  // Metadata: ID, số bản, mốc, lý do; không có nội dung giáo án.
+  programPublished: "m04.program.publication.published",
+  programScheduled: "m04.program.publication.scheduled",
+  programRescheduled: "m04.program.publication.rescheduled",
+  programPendingReplaced: "m04.program.publication.pending_replaced",
+  programPendingCancelled: "m04.program.publication.pending_cancelled",
+  programReleaseFailed: "m04.program.publication.release_failed",
+  programHidden: "m04.program.publication.hidden",
+  programShown: "m04.program.publication.shown",
+  programMigrated: "m04.program.publication.migrated",
+  syllabusPublished: "m04.program.syllabus.published",
+  syllabusHidden: "m04.program.syllabus.hidden",
+  syllabusShown: "m04.program.syllabus.shown",
+  syllabusMigrated: "m04.program.syllabus.migrated",
+  programPolicyUpdated: "m04.program.policy.updated",
 } as const;
 export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 
@@ -323,19 +356,26 @@ export type M04Event = (typeof M04_EVENTS)[keyof typeof M04_EVENTS];
 export const formatGroupSchema = z.enum(formatGroups);
 export const uploadPurposeSchema = z.enum(m04UploadPurposes);
 
-/** `POST /api/m04/uploads` */
+/**
+ * Ngữ cảnh theo mục đích: `DOCUMENT_FILE` → folderId/documentId;
+ * `SUBMISSION_FILE` → membershipId + assignmentId; `GRADE_FILE` → gradeRevisionId.
+ */
+export const uploadContextSchema = z.object({
+  folderId: z.string().min(1).max(40).optional(),
+  documentId: z.string().min(1).max(40).optional(),
+  membershipId: z.string().min(1).max(40).optional(),
+  assignmentId: z.string().min(1).max(40).optional(),
+  gradeRevisionId: z.string().min(1).max(40).optional(),
+});
+export type UploadContext = z.output<typeof uploadContextSchema>;
+
+/** `POST /api/m04/uploads` (giáo viên) và `POST /api/m05/me/uploads` (học viên). */
 export const createUploadSchema = z.object({
   purpose: uploadPurposeSchema,
   name: z.string().trim().min(1).max(255),
   bytes: z.number().int().positive().max(1_000_000_000),
   declaredMime: z.string().trim().max(100).default("application/octet-stream"),
-  /** Ngữ cảnh theo mục đích: DOCUMENT_FILE → folderId/documentId. */
-  context: z
-    .object({
-      folderId: z.string().min(1).max(40).optional(),
-      documentId: z.string().min(1).max(40).optional(),
-    })
-    .default({}),
+  context: uploadContextSchema.default({}),
 });
 export type CreateUploadInput = z.input<typeof createUploadSchema>;
 

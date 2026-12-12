@@ -26,6 +26,12 @@ export async function cleanupM04(owner: Owner, workspaceIds: string[]) {
     for (const table of [
       "CompletionMaterial",
       "LessonFeedback",
+      "LessonPlanRelease",
+      "LessonPlanPublication",
+      "LessonPlanPublicRevision",
+      "ClassSyllabusPublication",
+      "ClassSyllabusPublicRevision",
+      "ClassProgramPolicy",
       "LessonPlan",
       "LessonPlanTemplate",
       "ClassSyllabus",

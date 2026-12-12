@@ -140,7 +140,11 @@ export function isPreviewable(group: FormatGroup) {
 // Mục đích đối tượng (MediaPurpose) và giới hạn theo mục đích
 // ---------------------------------------------------------------------------
 
-export const m04UploadPurposes = ["DOCUMENT_FILE"] as const;
+export const m04UploadPurposes = [
+  "DOCUMENT_FILE",
+  "SUBMISSION_FILE",
+  "GRADE_FILE",
+] as const;
 export type M04UploadPurpose = (typeof m04UploadPurposes)[number];
 
 /** Nhóm cho phép + trần byte riêng của mục đích (giới hạn thấp nhất thắng). */
@@ -149,6 +153,9 @@ export const PURPOSE_RULES: Record<
   { groups: readonly FormatGroup[]; maxBytes: number }
 > = {
   DOCUMENT_FILE: { groups: formatGroups, maxBytes: 200 * MB },
+  // S13-C: tệp bài nộp và tệp chữa ≤ 50 MB, kể cả video.
+  SUBMISSION_FILE: { groups: formatGroups, maxBytes: 50 * MB },
+  GRADE_FILE: { groups: formatGroups, maxBytes: 50 * MB },
 };
 
 export type ExtensionCheck =

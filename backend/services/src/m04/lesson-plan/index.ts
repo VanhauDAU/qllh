@@ -4,16 +4,19 @@
  *
  * Luồng chuẩn: soạn giáo án chỉ ở tab Chương trình — mọi lối vào khác (popup
  * buổi, thẻ Giáo án ở tab Nhận xét) chỉ dẫn tới. Giáo viên đọc/ghi qua
- * `teacherTransaction` (RLS theo workspace); học viên chỉ đọc qua
- * `member_lesson_plans()` / `member_class_syllabus()` — không bao giờ có
- * `teacherNote` (Q06).
+ * `teacherTransaction` (RLS theo workspace). Mọi thứ ở đây là BẢN SOẠN (ADR
+ * 0015): lưu, sao chép hay dùng mẫu không đổi gì ở phía học viên; công bố và
+ * phần đọc của học viên ở `../program-publication`.
  *
  * Ghi: tự lưu bằng `expectedVersion` (0 khi chưa có dòng); lệch → `*_STALE`.
+ * Ghi giáo án khóa hàng Lesson, ghi tổng quan khóa hàng Classroom — cùng khóa
+ * với lệnh công bố, nên bản được chốt luôn đúng phiên bản giáo viên đã xem.
  * Lớp đã kết thúc/lưu trữ hoặc buổi đã hủy → `LESSON_PLAN_LOCKED` (chỉ đọc).
  */
 import type { Prisma } from "@qllh/database";
 import {
   classAllows,
+  classPublishes,
   classSyllabusSaveSchema,
   DomainError,
   emptyLessonPlan,
@@ -24,6 +27,8 @@ import {
   lessonPlanSaveSchema,
   lessonPlanStepsSchema,
   lessonPlanWritable,
+  lessonPublishBlock,
+  normalizePublicText,
   lessonPlanTemplateCreateSchema,
   lessonPlanTemplateUpdateSchema,
   LESSON_PLAN_LIMITS,
@@ -33,14 +38,15 @@ import {
 } from "@qllh/domain";
 import { z } from "zod";
 import { writeAudit } from "../../m01/shared";
-import type { M01Actor } from "../../m01/shared";
 import type { M02Actor } from "../../m02/shared";
+import { lockClass, lockLessons } from "../../m03/schedule/common";
+import { syllabusContentHash } from "../program-publication/content";
+import { readProgramPolicy } from "../program-publication/policy";
 import {
-  m04Error,
-  signalClassChanged,
-  studentReadTransaction,
-  teacherTransaction,
-} from "../shared";
+  classProgramRows,
+  lessonPublicationDetail,
+} from "../program-publication/summary";
+import { m04Error, signalSync, teacherTransaction } from "../shared";
 
 type Tx = Prisma.TransactionClient;
 const idSchema = z.string().min(1).max(40);
@@ -101,14 +107,24 @@ function columnsOf(content: LessonPlanContent) {
   };
 }
 
-/** Tóm tắt cho danh sách buổi (cột trái) và thẻ Giáo án ở tab Nhận xét. */
-function summaryOf(content: LessonPlanContent, updatedAt: Date | null) {
-  if (lessonPlanIsEmpty(content)) return null;
+/** Tóm tắt cho danh sách buổi (cột trái); chưa soạn chữ nào → null. */
+function planSummary(row: {
+  planTitle: string | null;
+  steps: unknown;
+  hasText: boolean;
+  planUpdatedAt: Date | null;
+}) {
+  const steps = readPlanSteps(row.steps ?? []);
+  if (
+    !row.hasText &&
+    steps.every((step) => !step.title.trim() && !step.note.trim())
+  )
+    return null;
   return {
-    title: content.title,
-    stepCount: content.steps.length,
-    minutes: lessonPlanMinutes(content.steps),
-    updatedAt,
+    title: row.planTitle ?? "",
+    stepCount: steps.length,
+    minutes: lessonPlanMinutes(steps),
+    updatedAt: row.planUpdatedAt,
   };
 }
 
@@ -119,7 +135,14 @@ function summaryOf(content: LessonPlanContent, updatedAt: Date | null) {
 async function classFor(tx: Tx, workspaceId: string, classId: string) {
   const klass = await tx.classroom.findFirst({
     where: { id: idSchema.parse(classId), workspaceId },
-    select: { id: true, code: true, name: true, status: true, timezone: true },
+    select: {
+      id: true,
+      code: true,
+      name: true,
+      status: true,
+      timezone: true,
+      version: true,
+    },
   });
   if (!klass) throw new DomainError("CLASS_NOT_FOUND", undefined, 404);
   return klass;
@@ -135,6 +158,8 @@ const lessonSelect = {
   startsAt: true,
   endsAt: true,
   timezone: true,
+  publishedAt: true,
+  version: true,
   classroom: { select: { name: true, code: true, status: true } },
 } satisfies Prisma.LessonSelect;
 
@@ -178,10 +203,14 @@ async function writePlan(
   tx: Tx,
   actor: M02Actor,
   workspaceId: string,
-  lesson: LessonFacts,
+  found: LessonFacts,
   expectedVersion: number,
   content: LessonPlanContent,
 ) {
+  // Khóa rồi đọc lại: buổi có thể vừa bị hủy hoặc đang được công bố.
+  await lockLessons(tx, workspaceId, [found.id]);
+  const lesson = await lessonFor(tx, workspaceId, found.id);
+  assertLessonWritable(lesson);
   const row = await writePlanRow(
     tx,
     actor,
@@ -190,14 +219,8 @@ async function writePlan(
     expectedVersion,
     content,
   );
-  // Đồng bộ realtime: tab/thiết bị khác và học viên đang mở Chương trình.
-  await signalClassChanged(
-    tx,
-    "program_changed",
-    workspaceId,
-    lesson.classId,
-    actor.id,
-  );
+  // Chỉ báo tab/thiết bị khác của giáo viên; học viên không biết có bản soạn.
+  await signalSync(tx, "program_draft_changed", lesson.classId, [actor.id]);
   return row;
 }
 
@@ -253,31 +276,41 @@ export async function getProgram(actor: M02Actor, classId: string) {
     { write: false },
     async ({ tx, workspaceId }) => {
       const klass = await classFor(tx, workspaceId, classId);
-      const [syllabus, lessons, plans, documents, templates] =
-        await Promise.all([
-          tx.classSyllabus.findFirst({
-            where: { workspaceId, classId: klass.id },
-          }),
-          tx.lesson.findMany({
-            where: { workspaceId, classId: klass.id },
-            select: lessonSelect,
-            orderBy: [{ startsAt: "asc" }, { id: "asc" }],
-          }),
-          tx.lessonPlan.findMany({
-            where: { workspaceId, lesson: { classId: klass.id } },
-          }),
-          tx.lessonDocument.groupBy({
-            by: ["lessonId"],
-            where: {
-              workspaceId,
-              removedAt: null,
-              lesson: { classId: klass.id },
-            },
-            _count: { _all: true },
-          }),
-          tx.lessonPlanTemplate.count({ where: { workspaceId } }),
-        ]);
-      const planBy = new Map(plans.map((row) => [row.lessonId, row]));
+      const [
+        syllabus,
+        publication,
+        policy,
+        lessons,
+        rows,
+        documents,
+        templates,
+      ] = await Promise.all([
+        tx.classSyllabus.findFirst({
+          where: { workspaceId, classId: klass.id },
+          select: { overview: true, updatedAt: true },
+        }),
+        tx.classSyllabusPublication.findFirst({
+          where: { workspaceId, classId: klass.id },
+          include: { currentRevision: { select: { contentHash: true } } },
+        }),
+        readProgramPolicy(tx, workspaceId, klass.id),
+        tx.lesson.findMany({
+          where: { workspaceId, classId: klass.id },
+          select: lessonSelect,
+          orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+        }),
+        classProgramRows(tx, workspaceId, klass.id),
+        tx.lessonDocument.groupBy({
+          by: ["lessonId"],
+          where: {
+            workspaceId,
+            removedAt: null,
+            lesson: { classId: klass.id },
+          },
+          _count: { _all: true },
+        }),
+        tx.lessonPlanTemplate.count({ where: { workspaceId } }),
+      ]);
       const docsBy = new Map(
         documents.map((row) => [row.lessonId, row._count._all]),
       );
@@ -289,14 +322,21 @@ export async function getProgram(actor: M02Actor, classId: string) {
           status: klass.status,
           timezone: klass.timezone,
           writable: classWritable(klass.status),
+          publishable: classPublishes(klass.status),
         },
+        policy,
         syllabus: {
-          overview: syllabus?.overview ?? "",
-          version: syllabus?.version ?? 0,
+          hasDraft: normalizePublicText(syllabus?.overview ?? "") !== "",
           updatedAt: syllabus?.updatedAt ?? null,
+          visibility: publication?.visibility ?? "NEVER",
+          publishedAt: publication?.publishedAt ?? null,
+          hasUnpublishedChanges:
+            publication?.currentRevision != null &&
+            publication.currentRevision.contentHash !==
+              syllabusContentHash(syllabus?.overview ?? ""),
         },
         lessons: lessons.map((lesson) => {
-          const row = planBy.get(lesson.id);
+          const row = rows.get(lesson.id)!;
           return {
             id: lesson.id,
             code: lesson.code,
@@ -307,7 +347,13 @@ export async function getProgram(actor: M02Actor, classId: string) {
             endsAt: lesson.endsAt,
             timezone: lesson.timezone,
             documentCount: docsBy.get(lesson.id) ?? 0,
-            plan: row ? summaryOf(contentOf(row), row.updatedAt) : null,
+            publishedAt: lesson.publishedAt,
+            version: lesson.version,
+            planVersion: row.planVersion ?? 0,
+            plan: planSummary(row),
+            /** Có ít nhất một trường dành cho học viên. */
+            hasPublicText: row.hasPublicText,
+            publication: row.publication,
           };
         }),
         templates: { count: templates, max: LESSON_PLAN_LIMITS.templatesMax },
@@ -339,9 +385,18 @@ export async function getLessonPlan(actor: M02Actor, lessonId: string) {
           startsAt: lesson.startsAt,
           endsAt: lesson.endsAt,
           timezone: lesson.timezone,
+          publishedAt: lesson.publishedAt,
+          version: lesson.version,
         },
         writable: lessonWritable(lesson),
+        publishBlock: lessonPublishBlock(lesson.classroom.status, lesson),
         plan: planDto(row),
+        publication: await lessonPublicationDetail(
+          tx,
+          workspaceId,
+          lesson.id,
+          contentOf(row),
+        ),
       };
     },
   );
@@ -700,14 +755,33 @@ export async function getClassSyllabus(actor: M02Actor, classId: string) {
     { write: false },
     async ({ tx, workspaceId }) => {
       const klass = await classFor(tx, workspaceId, classId);
-      const row = await tx.classSyllabus.findFirst({
-        where: { workspaceId, classId: klass.id },
-      });
+      const [row, publication] = await Promise.all([
+        tx.classSyllabus.findFirst({
+          where: { workspaceId, classId: klass.id },
+        }),
+        tx.classSyllabusPublication.findFirst({
+          where: { workspaceId, classId: klass.id },
+          include: { currentRevision: true },
+        }),
+      ]);
       return {
         overview: row?.overview ?? "",
         version: row?.version ?? 0,
         updatedAt: row?.updatedAt ?? null,
         writable: classWritable(klass.status),
+        publishable: classPublishes(klass.status),
+        classVersion: klass.version,
+        publication: {
+          visibility: publication?.visibility ?? "NEVER",
+          version: publication?.version ?? 0,
+          publishedAt: publication?.publishedAt ?? null,
+          revisionNo: publication?.currentRevision?.revisionNo ?? null,
+          currentOverview: publication?.currentRevision?.overview ?? null,
+          hasUnpublishedChanges:
+            publication?.currentRevision != null &&
+            publication.currentRevision.contentHash !==
+              syllabusContentHash(row?.overview ?? ""),
+        },
       };
     },
   );
@@ -723,11 +797,10 @@ export async function saveClassSyllabus(
   if (!parsed.success)
     throw m04Error("LESSON_PLAN_INVALID", { issues: parsed.error.issues });
   const input = parsed.data;
-  return teacherTransaction(
-    actor,
-    { write: true },
-    async ({ tx, workspaceId }) => {
-      const klass = await classFor(tx, workspaceId, classId);
+  const id = idSchema.parse(classId);
+  return teacherTransaction(actor, { write: true }, ({ tx, workspaceId }) =>
+    lockClass(tx, workspaceId, [id], async () => {
+      const klass = await classFor(tx, workspaceId, id);
       if (!classWritable(klass.status))
         throw m04Error("LESSON_PLAN_LOCKED", { classStatus: klass.status });
       const existing = await tx.classSyllabus.findFirst({
@@ -750,13 +823,7 @@ export async function saveClassSyllabus(
           .catch(() => {
             throw m04Error("SYLLABUS_STALE", undefined, 409);
           });
-        await signalClassChanged(
-          tx,
-          "program_changed",
-          workspaceId,
-          klass.id,
-          actor.id,
-        );
+        await signalSync(tx, "program_draft_changed", klass.id, [actor.id]);
         return { version: row.version, updatedAt: row.updatedAt };
       }
       const updated = await tx.classSyllabus.updateMany({
@@ -776,81 +843,8 @@ export async function saveClassSyllabus(
       const row = await tx.classSyllabus.findUniqueOrThrow({
         where: { classId: klass.id },
       });
-      await signalClassChanged(
-        tx,
-        "program_changed",
-        workspaceId,
-        klass.id,
-        actor.id,
-      );
+      await signalSync(tx, "program_draft_changed", klass.id, [actor.id]);
       return { version: row.version, updatedAt: row.updatedAt };
-    },
+    }),
   );
-}
-
-// ---------------------------------------------------------------------------
-// Học viên: chỉ đọc, không có ghi chú riêng (Q06)
-// ---------------------------------------------------------------------------
-
-type MemberPlanRow = {
-  lessonId: string;
-  code: string;
-  lessonTitle: string | null;
-  startsAt: Date;
-  endsAt: Date;
-  timezone: string;
-  status: "SCHEDULED" | "COMPLETED";
-  hasPlan: boolean;
-  title: string;
-  objectives: string;
-  steps: unknown;
-  content: string;
-  preparation: string;
-  studentNotes: string;
-  updatedAt: Date | null;
-};
-
-/** Chương trình của lớp mình học: tổng quan + giáo án các buổi đã công bố. */
-export async function getMyProgram(actor: M01Actor, membershipId: string) {
-  const id = idSchema.parse(membershipId);
-  return studentReadTransaction(actor, async (tx) => {
-    const [syllabus] = await tx.$queryRaw<
-      Array<{
-        classId: string;
-        className: string;
-        overview: string;
-        updatedAt: Date | null;
-      }>
-    >`SELECT * FROM member_class_syllabus(${id})`;
-    // Không có quyền đọc (không phải membership của mình, đã rời lớp…).
-    if (!syllabus)
-      throw new DomainError("MEMBERSHIP_NOT_FOUND", undefined, 404);
-    const rows = await tx.$queryRaw<MemberPlanRow[]>`
-      SELECT * FROM member_lesson_plans(${id})`;
-    return {
-      class: { id: syllabus.classId, name: syllabus.className },
-      overview: syllabus.overview,
-      lessons: rows.map((row) => {
-        const content = {
-          title: row.title,
-          objectives: row.objectives,
-          steps: readPlanSteps(row.steps),
-          content: row.content,
-          preparation: row.preparation,
-          studentNotes: row.studentNotes,
-        };
-        const empty = lessonPlanIsEmpty({ ...content, teacherNote: "" });
-        return {
-          id: row.lessonId,
-          code: row.code,
-          title: row.lessonTitle,
-          startsAt: row.startsAt,
-          endsAt: row.endsAt,
-          timezone: row.timezone,
-          status: row.status,
-          plan: row.hasPlan && !empty ? content : null,
-        };
-      }),
-    };
-  });
 }

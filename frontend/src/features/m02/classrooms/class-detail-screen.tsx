@@ -29,6 +29,7 @@ import {
 import { ClassAttendanceTab } from "@/features/m03/attendance/class-attendance-tab";
 import { ClassFeedbackTab } from "@/features/m04/feedback/class-feedback-tab";
 import { ClassProgramTab } from "@/features/m04/program/class-program-tab";
+import { ClassAssignmentsTab } from "@/features/m05/assignments/class-assignments-tab";
 import { ACTION_LABEL, ClassHero } from "./class-detail/class-hero";
 import { OverviewTab } from "./class-detail/overview-tab";
 import { SettingsTab } from "./class-detail/settings-tab";
@@ -259,6 +260,12 @@ export function ClassDetailScreen({ classId }: { classId: string }) {
         <ClassProgramTab
           classId={classId}
           readOnly={detail.status === "ARCHIVED"}
+        />
+      )}
+      {active === "bai-tap" && (
+        <ClassAssignmentsTab
+          classId={classId}
+          readOnly={!classAllows("assignments", detail.status)}
         />
       )}
       {active === "cai-dat" && (

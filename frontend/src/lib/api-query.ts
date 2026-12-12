@@ -34,13 +34,22 @@ export const apiQueryKey = (url: string) => ["api", url] as const;
  */
 export function useApiQuery<T>(
   url: string | null,
-  options: { keepPrevious?: boolean; enabled?: boolean; cacheMs?: number } = {},
+  options: {
+    keepPrevious?: boolean;
+    enabled?: boolean;
+    cacheMs?: number;
+    /** Cho phép request trả lỗi ngay khi mất mạng thay vì đợi kết nối lại. */
+    networkMode?: "always";
+  } = {},
 ) {
   return useQuery<T, ApiQueryError>({
     placeholderData: options.keepPrevious ? keepPreviousData : undefined,
     queryKey: apiQueryKey(url ?? ""),
     enabled: url !== null && options.enabled !== false,
     retry: shouldRetry,
+    ...(options.networkMode
+      ? { networkMode: options.networkMode, refetchOnReconnect: true }
+      : {}),
     staleTime: options.cacheMs ?? 0,
     ...(options.cacheMs === undefined ? {} : { gcTime: options.cacheMs }),
     // Không tự tải lại khi quay về cửa sổ: màn hình có form đang sửa dựa vào

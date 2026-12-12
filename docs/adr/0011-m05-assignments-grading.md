@@ -1,12 +1,13 @@
 # ADR 0011 — M05: bài tập có bản đề bất biến, đối tượng giao ghi thành hàng, điểm chính thức theo bản đã trả
 
-Trạng thái: **Proposed**, 11/12/2026. Chờ chủ dự án duyệt cùng [thiết kế chi tiết M05](../02-tong-quan/m05-thiet-ke-chi-tiet.md) và trả lời Q01–Q14 của thiết kế. Chưa được code nghiệp vụ M05 trước khi ADR này chuyển sang Accepted.
+Trạng thái: **Accepted**, 12/12/2026. Chủ dự án duyệt cùng [thiết kế chi tiết M05](../02-tong-quan/m05-thiet-ke-chi-tiet.md), chấp nhận toàn bộ Q01–Q14 và chọn văn bản thuần ở Q15 (mục 18 của thiết kế).
 
 ## Bối cảnh
 
 M05 mở bài tập, bài nộp và chấm điểm (SRS chương 16–17, `AT-024`–`AT-026`; cổng "bài nộp, revision, trả và đối soát"). Nền đã có:
 
-- pipeline tệp chung không máy quét, dự trữ quota có hạn, phục vụ tệp kiểm quyền mỗi yêu cầu, chia sẻ theo phiên bản, nội dung JSON có schema và trình soạn Tiptap ([ADR 0007](0007-m04-storage-library-journal.md));
+- pipeline tệp chung không máy quét, dự trữ quota có hạn, phục vụ tệp kiểm quyền mỗi yêu cầu, chia sẻ theo phiên bản ([ADR 0007](0007-m04-storage-library-journal.md));
+- tab Chương trình, Nhận xét, tự lưu có phiên bản thay cho nhật ký và trình soạn rich text ([ADR 0013](0013-thay-nhat-ky-bang-nhan-xet.md)); thông báo tức thì ([ADR 0012](0012-realtime-sse-notifications.md));
 - trạng thái membership, quyền học viên theo lịch sử, lesson hooks ([ADR 0006](0006-m03-schedule-attendance.md));
 - completion registry và `CompletionMode` ([ADR 0004](0004-m02-admissions-capacity.md)).
 
@@ -23,11 +24,15 @@ Yêu cầu khó của M05: hạn do máy chủ quyết định; người vào l�
 7. **Tệp đề bài là phiên bản tài liệu kho** (ghim phiên bản); học viên đọc qua grant đề bài, độc lập với chia sẻ lớp (R-07). Thu hồi chia sẻ lớp cảnh báo grant đề bài còn hiệu lực.
 8. **Kết quả là các bản chấm bất biến sau khi trả.** Điểm chính thức = bản đã trả mới nhất của lần nộp còn hiệu lực/được giữ mới nhất. Không trung bình, không trọng số, không xếp hạng, không điểm 0 giả. Ghi chú riêng ở bảng riêng.
 9. **Học viên chỉ đọc qua projection SQL** và chỉ ghi qua hàm `SECURITY DEFINER` kiểm membership; bài riêng không lộ tồn tại với người khác.
-10. **Đổi so với thiết kế database V1:** không tạo `JournalAssignment` (bài tập hiện trong nhật ký theo liên kết buổi, như Tài liệu buổi ở M04 Q13 — chờ Q03); ghi chú riêng gắn với lần nộp thay vì từng bản chấm; thêm `AssignmentDueChange` để có lịch sử đổi hạn.
+10. **Đổi so với thiết kế database V1:** không tạo `JournalAssignment` (bài tập của buổi hiện trong tab Chương trình theo liên kết buổi, như Tài liệu buổi ở M04 Q13); ghi chú riêng gắn với lần nộp thay vì từng bản chấm; thêm `AssignmentDueChange` để có lịch sử đổi hạn.
+11. **Đề bài, nhận xét và bài làm là văn bản thuần** (Q06, Q15), không HTML, không thêm lại Tiptap. Đề cần trình bày đẹp thì đính kèm tệp.
+12. **Bảng điểm là một chế độ xem trong tab Bài tập**, vì tab "Bảng điểm" cũ đã thành Tiến độ (ADR 0013). Tiến độ không tính điểm bài tập.
+13. **Tín hiệu realtime của bài tập chỉ gửi người liên quan** (giáo viên và học viên có target) và không mang ID bài, để bài riêng không lộ qua kênh đồng bộ.
 
 ## Hệ quả
 
-- Cần sửa nền: membership hook ở M02/M03, đường tải lên cho học viên ở storage M04, kiểm tra tham chiếu phiên bản (nơi dùng, thùng rác, xóa vĩnh viễn) tính bài tập, `deleteDraftLesson` tính bài tập, nhóm dung lượng "Bài nộp" trên đồng hồ quota (thiết kế mục 19).
+- Cần sửa nền: membership hook ở M02/M03, đường tải lên cho học viên ở storage M04, kiểm tra tham chiếu phiên bản (nơi dùng, thùng rác, xóa vĩnh viễn) tính bài tập, `deleteDraftLesson` tính bài tập, nhóm dung lượng "Bài nộp" trên đồng hồ quota, danh mục realtime (thiết kế mục 19).
 - **Rủi ro chấp nhận mới:** học viên (không chỉ giáo viên) tải tệp lên mà không có máy quét virus; tệp chỉ tới giáo viên của lớp và đi qua cùng các lớp kiểm tra của ADR 0007. Học viên có thể dùng dung lượng của giáo viên; giới hạn bằng S13-C và số lần tự thay bài.
 - Số bản ghi tăng theo (số bài × số học viên); truy vấn bảng điểm cần index theo lớp/membership và tính điểm chính thức bằng một truy vấn.
-- Bỏ `JournalAssignment` lệch thiết kế database V1; nếu chủ dự án chọn phương án khác ở Q03 thì thêm lại bảng này.
+- Bỏ `JournalAssignment` lệch thiết kế database V1 (chủ dự án duyệt ở Q03).
+- Đề bài và nhận xét không có đậm, màu, bảng như SRS mô tả. Đổi lại không có bề mặt XSS và không thêm dependency; nếu sau này cần định dạng thì phải có quyết định mới và chuyển đổi cột văn bản.

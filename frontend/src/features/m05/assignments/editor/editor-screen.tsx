@@ -1,0 +1,573 @@
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useLocale, useNow, useTranslations } from "next-intl";
+import {
+  CalendarClock,
+  ChevronDown,
+  Eye,
+  Lock,
+  Send,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+} from "lucide-react";
+import { classAllows, type AssignmentIssue } from "@qllh/domain/client";
+import { Button } from "@qllh/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@qllh/ui/components/dropdown-menu";
+import { Input } from "@qllh/ui/components/input";
+import { Skeleton } from "@qllh/ui/components/skeleton";
+import { toast } from "@qllh/ui/components/sonner";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { LoadError } from "@/features/m02/classrooms/list-parts";
+import { SaveIndicator } from "@/features/m04/program/save-indicator";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import {
+  BackButton,
+  forgetCurrentPage,
+} from "@/features/portals/shared/back-navigation";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
+import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useApiQuery } from "@/lib/api-query";
+import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
+import { formatDateTime } from "@/lib/format";
+import { assignmentHref, ASSIGNMENTS_PATH } from "../../shared/links";
+import { card, StageBadge } from "../labels";
+import {
+  assignmentApi,
+  type AssignmentEditorView,
+  type AssignmentFileView,
+} from "../types";
+import {
+  draftIssues,
+  toDraftValue,
+  toPayload,
+  type DraftValue,
+} from "./draft-value";
+import { FilesSection } from "./files-section";
+import { LinksSection } from "./links-section";
+import { PreviewDialog } from "./preview-dialog";
+import { PublishDialog, ReviseDialog, ScheduleDialog } from "./publish-dialogs";
+import { SettingsPanel } from "./settings-panel";
+
+const TITLE_MAX = 150;
+
+/**
+ * Trình soạn đề (thiết kế 12.2). Luôn lấy bản mới nhất khi mở, không dùng bản
+ * trong bộ nhớ đệm để tránh lệch phiên bản khi tự lưu.
+ */
+export function AssignmentEditorScreen({
+  assignmentId,
+}: {
+  assignmentId: string;
+}) {
+  const t = useTranslations();
+  const errorText = useErrorText();
+  const query = useApiQuery<AssignmentEditorView>(
+    assignmentApi(assignmentId, "/draft"),
+  );
+  // Máy khác vừa lưu hoặc tệp vừa xử lý xong; đang gõ dở thì không bị ghi đè.
+  useLiveRefresh(["assignments", "documents"], () => query.refetch());
+  if (query.error && !query.isFetching)
+    return (
+      <>
+        <BackButton
+          fallbackHref={ASSIGNMENTS_PATH}
+          fallbackLabel={t("navAssignments")}
+        />
+        <LoadError
+          message={errorText(query.error.code)}
+          onRetry={() => void query.refetch()}
+        />
+      </>
+    );
+  if (!query.data || !query.isFetchedAfterMount)
+    return (
+      <div className="grid gap-4" aria-busy>
+        <span className="sr-only">{t("m05AssignmentsLoading")}</span>
+        <Skeleton className="h-14 rounded-xl" />
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <Skeleton className="h-96 rounded-xl" />
+          <Skeleton className="h-96 rounded-xl" />
+        </div>
+      </div>
+    );
+  return (
+    <Editor
+      key={`${assignmentId}:${query.data.revising}`}
+      editor={query.data}
+      refetch={() => query.refetch()}
+    />
+  );
+}
+
+function Editor({
+  editor,
+  refetch,
+}: {
+  editor: AssignmentEditorView;
+  refetch: () => Promise<unknown>;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const router = useRouter();
+  const errorText = useErrorText();
+  const ids = useId();
+  const now = useNow({ updateInterval: 60_000 });
+  const { revising } = editor;
+  const draftUrl = assignmentApi(editor.id, "/draft");
+  const writable =
+    classAllows("assignments", editor.class.status) &&
+    (!revising || editor.stage === "OPEN");
+
+  /** Tệp vừa gắn mà máy chủ chưa trả thông tin. */
+  const [extra, setExtra] = useState<Record<string, AssignmentFileView>>({});
+  const autosave = useVersionedAutosave<DraftValue>({
+    initial: toDraftValue(editor),
+    version: editor.version,
+    save: (value, expectedVersion) =>
+      apiRequest<{ version: number }>(draftUrl, {
+        method: "PUT",
+        body: { ...toPayload(value, revising), expectedVersion },
+      }),
+    staleCode: "ASSIGNMENT_DRAFT_STALE",
+    fetchLatest: async () => {
+      const latest = await apiRequest<AssignmentEditorView>(draftUrl);
+      return latest.ok
+        ? { value: toDraftValue(latest.data), version: latest.data.version }
+        : null;
+    },
+    backupKey: writable ? `assignment:${editor.id}` : undefined,
+    onSaved: () => {
+      if (Object.keys(extra).length) void refetch();
+    },
+    remote: { value: toDraftValue(editor), version: editor.version },
+  });
+  const { value } = autosave;
+
+  // Tệp tải xong gọi lại từ khay tải lên, có thể sau nhiều lần gõ: luôn cộng
+  // vào bản mới nhất chứ không phải bản lúc bấm nút tải.
+  const latest = useRef(value);
+  useEffect(() => {
+    latest.current = value;
+  }, [value]);
+  const set = (patch: Partial<DraftValue>) => {
+    latest.current = { ...latest.current, ...patch };
+    autosave.update(latest.current);
+  };
+  const server = new Map(editor.files.map((file) => [file.versionId, file]));
+  const files = value.attachments.flatMap(({ versionId, caption }) => {
+    const file = server.get(versionId) ?? extra[versionId];
+    return file ? [{ ...file, caption }] : [];
+  });
+  const addFiles = (added: AssignmentFileView[]) => {
+    const known = new Set(
+      latest.current.attachments.map((item) => item.versionId),
+    );
+    const fresh = added.filter((file) => !known.has(file.versionId));
+    if (!fresh.length) return;
+    setExtra((current) => ({
+      ...current,
+      ...Object.fromEntries(fresh.map((file) => [file.versionId, file])),
+    }));
+    set({
+      attachments: [
+        ...latest.current.attachments,
+        ...fresh.map((file) => ({ versionId: file.versionId, caption: "" })),
+      ],
+    });
+  };
+  const moveFile = (versionId: string, step: -1 | 1) => {
+    const next = [...latest.current.attachments];
+    const from = next.findIndex((item) => item.versionId === versionId);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= next.length) return;
+    [next[from], next[to]] = [next[to]!, next[from]!];
+    set({ attachments: next });
+  };
+
+  const [dialog, setDialog] = useState<
+    "publish" | "schedule" | "revise" | "delete" | "discard" | "preview" | null
+  >(null);
+  const [busy, setBusy] = useState(false);
+  /** Chỉ nhắc phần còn thiếu sau khi giáo viên đã bấm Công bố. */
+  const [checked, setChecked] = useState(false);
+  const [refused, setRefused] = useState<AssignmentIssue[]>([]);
+  const notice = useRef<HTMLDivElement>(null);
+  const current = draftIssues(editor, value, files, now);
+  const issues = checked ? [...new Set([...current, ...refused])] : [];
+  const showIssues = (list: AssignmentIssue[]) => {
+    setChecked(true);
+    setRefused(list);
+    requestAnimationFrame(() => {
+      notice.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      notice.current?.focus({ preventScroll: true });
+    });
+  };
+  const change = (patch: Partial<DraftValue>) => {
+    if (refused.length) setRefused([]);
+    set(patch);
+  };
+
+  /** Lưu nốt rồi mới mở hộp xác nhận, để công bố đúng bản đang thấy. */
+  async function ask(next: "publish" | "schedule" | "revise") {
+    const missing = draftIssues(editor, latest.current, files, new Date());
+    if (missing.length) return showIssues(missing);
+    setBusy(true);
+    const saved = await autosave.flush();
+    setBusy(false);
+    if (saved) setDialog(next);
+  }
+
+  function leave(href: string) {
+    forgetCurrentPage();
+    router.replace(href);
+  }
+
+  async function unschedule() {
+    setBusy(true);
+    const saved = await autosave.flush();
+    const result = saved
+      ? await apiRequest(assignmentApi(editor.id, "/unschedule"), {
+          body: { expectedVersion: autosave.version() },
+        })
+      : null;
+    setBusy(false);
+    if (!result) return;
+    if (!result.ok) toast.error(errorText(result.code));
+    else toast.success(t("m05AssignmentsUnscheduled"));
+    await refetch();
+  }
+
+  const dialogProps = {
+    editor,
+    value,
+    expectedVersion: autosave.version(),
+    onOpenChange: () => setDialog(null),
+    onIssues: showIssues,
+  };
+  const bodyNear = value.body.length >= editor.limits.maxBodyChars * 0.8;
+  const primary = revising ? (
+    <Button
+      className="min-h-11"
+      disabled={busy || !writable || (!editor.hasDraft && !autosave.status)}
+      onClick={() => void ask("revise")}
+    >
+      <Send aria-hidden />
+      {t("m05AssignmentsRevise")}
+    </Button>
+  ) : (
+    <Button
+      className="min-h-11"
+      disabled={busy || !writable}
+      onClick={() => void ask("publish")}
+    >
+      <Send aria-hidden />
+      {t("m05AssignmentsPublish")}
+    </Button>
+  );
+
+  return (
+    <div>
+      <BackButton
+        fallbackHref={revising ? assignmentHref(editor.id) : ASSIGNMENTS_PATH}
+        fallbackLabel={
+          revising ? t("m05AssignmentsDetail") : t("navAssignments")
+        }
+        className="mb-3"
+      />
+      <header
+        className={cn(
+          card,
+          "sticky top-18 z-10 mb-4 flex items-center gap-2 bg-card/95 p-2 pl-3 backdrop-blur sm:gap-3 sm:pl-4",
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-sm font-semibold sm:text-base">
+            {revising
+              ? t("m05AssignmentsReviseHeading", { code: editor.code })
+              : t("m05AssignmentsDraftHeading", { code: editor.code })}
+          </h1>
+          <p className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
+            <span className="truncate max-sm:hidden">{editor.class.name}</span>
+            {writable ? (
+              <SaveIndicator
+                status={autosave.status}
+                onRetry={autosave.retry}
+              />
+            ) : null}
+          </p>
+        </div>
+        <span className="hidden md:block">
+          <StageBadge stage={editor.stage} />
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 max-sm:size-11"
+          aria-label={t("m05AssignmentsPreview")}
+          onClick={() => setDialog("preview")}
+        >
+          <Eye aria-hidden />
+          <span className="max-sm:hidden">{t("m05AssignmentsPreview")}</span>
+        </Button>
+        <div className="flex shrink-0 gap-1">
+          {primary}
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11"
+                  aria-label={t("m05AssignmentsMoreActions")}
+                />
+              }
+            >
+              <ChevronDown aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {revising ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={!editor.hasDraft && !autosave.status}
+                  onClick={() => setDialog("discard")}
+                >
+                  <Undo2 aria-hidden />
+                  {t("m05AssignmentsDiscard")}
+                </DropdownMenuItem>
+              ) : (
+                <>
+                  <DropdownMenuItem
+                    disabled={!writable}
+                    onClick={() => void ask("schedule")}
+                  >
+                    <CalendarClock aria-hidden />
+                    {editor.scheduledPublishAt
+                      ? t("m05AssignmentsReschedule")
+                      : t("m05AssignmentsSchedule")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={() => setDialog("delete")}
+                  >
+                    <Trash2 aria-hidden />
+                    {t("m05AssignmentsDelete")}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 gap-4">
+        {writable ? null : (
+          <p className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-200">
+            <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {t("m05AssignmentsReadOnly")}
+          </p>
+        )}
+        {editor.scheduledPublishAt ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm">
+            <CalendarClock aria-hidden className="size-4 shrink-0" />
+            <p className="min-w-0 flex-1">
+              {t("m05AssignmentsScheduledNotice", {
+                time: formatDateTime(
+                  editor.scheduledPublishAt,
+                  locale,
+                  editor.class.timezone,
+                ),
+              })}
+            </p>
+            <Button
+              variant="outline"
+              className="min-h-10 bg-background"
+              disabled={busy}
+              onClick={() => void unschedule()}
+            >
+              {t("m05AssignmentsUnschedule")}
+            </Button>
+          </div>
+        ) : null}
+        {writable && autosave.conflict ? (
+          <AutosaveConflictNotice onResolve={autosave.resolve} />
+        ) : null}
+        {issues.length ? (
+          <div
+            ref={notice}
+            role="alert"
+            tabIndex={-1}
+            className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm outline-none"
+          >
+            <TriangleAlert
+              aria-hidden
+              className="mt-0.5 size-4 shrink-0 text-destructive"
+            />
+            <div>
+              <p className="font-medium">{t("m05AssignmentsIssuesTitle")}</p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {issues.map((issue) => (
+                  <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        ) : null}
+
+        <fieldset
+          disabled={!writable}
+          onBlur={autosave.onBlur}
+          className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]"
+        >
+          <div
+            className={cn(
+              card,
+              "grid grid-cols-1 content-start gap-6 p-4 sm:p-5",
+            )}
+          >
+            <div className="grid gap-1.5">
+              <label htmlFor={`${ids}-title`} className="text-sm font-medium">
+                {t("m05AssignmentsTitle")}
+              </label>
+              <Input
+                id={`${ids}-title`}
+                value={value.title}
+                maxLength={TITLE_MAX}
+                autoFocus={writable && !editor.content.title}
+                aria-invalid={issues.includes("TITLE_REQUIRED") || undefined}
+                placeholder={t("m05AssignmentsTitlePlaceholder")}
+                className="min-h-11 text-base font-medium"
+                onChange={(event) => change({ title: event.target.value })}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <div className="flex items-end justify-between gap-2">
+                <label htmlFor={`${ids}-body`} className="text-sm font-medium">
+                  {t("m05AssignmentsBody")}
+                </label>
+                <span
+                  className={cn(
+                    "text-xs tabular-nums",
+                    bodyNear
+                      ? "text-amber-700 dark:text-amber-300"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {new Intl.NumberFormat(locale).format(value.body.length)}/
+                  {new Intl.NumberFormat(locale).format(
+                    editor.limits.maxBodyChars,
+                  )}
+                </span>
+              </div>
+              <Textarea
+                id={`${ids}-body`}
+                value={value.body}
+                maxLength={editor.limits.maxBodyChars}
+                rows={10}
+                aria-invalid={issues.includes("CONTENT_REQUIRED") || undefined}
+                placeholder={t("m05AssignmentsBodyPlaceholder")}
+                className="min-h-56 leading-relaxed"
+                onChange={(event) => change({ body: event.target.value })}
+              />
+            </div>
+            <FilesSection
+              files={files}
+              limits={editor.limits}
+              onAdd={addFiles}
+              onMove={moveFile}
+              onRemove={(versionId) =>
+                change({
+                  attachments: latest.current.attachments.filter(
+                    (item) => item.versionId !== versionId,
+                  ),
+                })
+              }
+            />
+            <LinksSection
+              links={value.links}
+              max={editor.limits.maxLinks}
+              onChange={(links) => change({ links })}
+            />
+          </div>
+          <SettingsPanel editor={editor} value={value} onChange={change} />
+        </fieldset>
+      </div>
+
+      {dialog === "preview" ? (
+        <PreviewDialog
+          value={value}
+          files={files}
+          timeZone={editor.class.timezone}
+          onOpenChange={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "publish" ? (
+        <PublishDialog
+          {...dialogProps}
+          onDone={() => leave(assignmentHref(editor.id))}
+        />
+      ) : null}
+      {dialog === "schedule" ? (
+        <ScheduleDialog {...dialogProps} onDone={() => void refetch()} />
+      ) : null}
+      {dialog === "revise" ? (
+        <ReviseDialog
+          {...dialogProps}
+          onDone={() => leave(assignmentHref(editor.id, "de-bai"))}
+        />
+      ) : null}
+      {dialog === "delete" ? (
+        <ActionDialog
+          open
+          onOpenChange={() => setDialog(null)}
+          title={t("m05AssignmentsDeleteTitle")}
+          description={t("m05AssignmentsDeleteHint")}
+          submitLabel={t("m05AssignmentsDelete")}
+          successText={t("m05AssignmentsDeleted")}
+          destructive
+          reason={false}
+          onSubmit={async () => {
+            await autosave.flush();
+            const result = await apiRequest(assignmentApi(editor.id), {
+              method: "DELETE",
+            });
+            if (result.ok) leave(ASSIGNMENTS_PATH);
+            return result;
+          }}
+        />
+      ) : null}
+      {dialog === "discard" ? (
+        <ActionDialog
+          open
+          onOpenChange={() => setDialog(null)}
+          title={t("m05AssignmentsDiscardTitle")}
+          description={t("m05AssignmentsDiscardHint")}
+          submitLabel={t("m05AssignmentsDiscard")}
+          successText={t("m05AssignmentsDiscarded")}
+          destructive
+          reason={false}
+          onSubmit={async () => {
+            await autosave.flush();
+            const result = await apiRequest(draftUrl, {
+              method: "DELETE",
+              body: { expectedVersion: autosave.version() },
+            });
+            if (result.ok) leave(assignmentHref(editor.id, "de-bai"));
+            return result;
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

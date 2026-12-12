@@ -128,12 +128,6 @@ export const m03Schedule = {
       "Lớp {className} vừa trống một chỗ và đang có người chờ.",
     m03ScheduleNotify_pause_long:
       "Một học viên lớp {className} đã tạm nghỉ {count} ngày.",
-    m03ScheduleMinutes: "{count} phút",
-    m03ScheduleCancelledBecause: "Đã hủy: {reason}",
-    m03ScheduleCancelExplain:
-      "Hủy buổi = tạm ngưng buổi này: học viên được báo, buổi vẫn giữ trong lịch. Sau đó có thể khôi phục hoặc tạo buổi bù.",
-    m03ScheduleDeleteExplain:
-      "Buổi nháp chưa công bố, xóa sẽ không báo học viên.",
     m03SchedulePeriodMorning: "Sáng",
     m03SchedulePeriodAfternoon: "Chiều",
     m03SchedulePeriodEvening: "Tối",
@@ -307,8 +301,10 @@ export const m03Schedule = {
       "{count, plural, other {# buổi đã diễn ra chưa được điểm danh.}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, other {# buổi đã qua chưa đánh dấu hoàn thành.}}",
-    m03ScheduleTakeAttendance: "Điểm danh",
-    m03ScheduleAttendanceNotYet: "Điểm danh mở khi buổi học bắt đầu.",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, other {# lịch công bố nội dung đang chờ sẽ bị hủy; nội dung đã mở vẫn giữ.}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, other {# lịch công bố nội dung sẽ đến hạn ngay theo giờ mới và học viên sẽ xem được. Nếu chưa muốn mở, hãy hủy hẹn ở tab Chương trình trước.}}",
     m03ScheduleNote: "Ghi chú riêng",
     m03ScheduleNoteHint:
       "Chỉ giáo viên trong lớp thấy. Học viên không thấy ghi chú này.",
@@ -452,12 +448,6 @@ export const m03Schedule = {
       "A seat opened in {className} and people are waiting.",
     m03ScheduleNotify_pause_long:
       "A student in {className} has been on a break for {count} days.",
-    m03ScheduleMinutes: "{count} min",
-    m03ScheduleCancelledBecause: "Cancelled: {reason}",
-    m03ScheduleCancelExplain:
-      "Cancelling suspends this lesson: students are notified and it stays on the calendar. You can restore it or add a make-up lesson later.",
-    m03ScheduleDeleteExplain:
-      "This draft was never published; deleting it won't notify students.",
     m03SchedulePeriodMorning: "Morning",
     m03SchedulePeriodAfternoon: "Afternoon",
     m03SchedulePeriodEvening: "Evening",
@@ -635,8 +625,10 @@ export const m03Schedule = {
       "{count, plural, one {# past lesson has no attendance yet.} other {# past lessons have no attendance yet.}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, one {# past lesson is not marked as taught.} other {# past lessons are not marked as taught.}}",
-    m03ScheduleTakeAttendance: "Take attendance",
-    m03ScheduleAttendanceNotYet: "Attendance opens when the lesson starts.",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, one {# scheduled content release will be cancelled; content already open stays open.} other {# scheduled content releases will be cancelled; content already open stays open.}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, one {# scheduled content release becomes due right away with the new time, and students will see it.} other {# scheduled content releases become due right away with the new time, and students will see them.}} To keep it closed, cancel the schedule in the Program tab first.",
     m03ScheduleNote: "Private note",
     m03ScheduleNoteHint:
       "Only teachers of this class can see it. Students cannot.",
@@ -761,11 +753,6 @@ export const m03Schedule = {
       "您在 {className} 的退课申请未通过。",
     m03ScheduleNotify_seat_released: "{className} 有空位，且有学员在候补。",
     m03ScheduleNotify_pause_long: "{className} 有学员已暂停 {count} 天。",
-    m03ScheduleMinutes: "{count} 分钟",
-    m03ScheduleCancelledBecause: "已取消：{reason}",
-    m03ScheduleCancelExplain:
-      "取消即暂停本节课：学员会收到通知，课次仍保留在课表中，之后可以恢复或安排补课。",
-    m03ScheduleDeleteExplain: "草稿尚未发布，删除不会通知学员。",
     m03SchedulePeriodMorning: "上午",
     m03SchedulePeriodAfternoon: "下午",
     m03SchedulePeriodEvening: "晚上",
@@ -925,8 +912,10 @@ export const m03Schedule = {
       "{count, plural, other {# 节已上过的课次尚未点名。}}",
     m03CompletionWarn_lessonsNotCompleted:
       "{count, plural, other {# 节已过去的课次尚未标记为已上课。}}",
-    m03ScheduleTakeAttendance: "点名",
-    m03ScheduleAttendanceNotYet: "课次开始后才能点名。",
+    m03CompletionWarn_programReleasesToCancel:
+      "{count, plural, other {# 个待执行的内容发布计划将被取消；已开放的内容保持不变。}}",
+    m03ScheduleProgramDueNow:
+      "{count, plural, other {按新时间，# 个内容发布计划将立即到期，学员即可查看。如暂不开放，请先在“课程计划”中取消计划。}}",
     m03ScheduleNote: "私人备注",
     m03ScheduleNoteHint: "仅本班老师可见，学员看不到。",
     m03ScheduleNotePlaceholder: "例如：复习第 3 课，带打印资料…",

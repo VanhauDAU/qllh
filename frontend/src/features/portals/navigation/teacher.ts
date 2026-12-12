@@ -89,7 +89,11 @@ export const teacherNavigation: PortalNavigation = {
           icon: FolderOpen,
           href: "/giaovien/tai-lieu",
         },
-        { label: "navAssignments", icon: FilePen },
+        {
+          label: "navAssignments",
+          icon: FilePen,
+          href: "/giaovien/bai-tap",
+        },
         { label: "navGrading", icon: Award },
       ],
     },

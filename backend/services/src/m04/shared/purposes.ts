@@ -1,17 +1,21 @@
 /**
  * Guard theo mục đích tải lên (hợp đồng mục 4 của m04-phan-cong.md). Pipeline
  * lưu trữ gọi guard khi dự trữ (thiết kế 8.1 bước 1): kho tài liệu đăng ký
- * `DOCUMENT_FILE`. Guard ném DomainError khi ngữ cảnh không hợp lệ (thư mục
+ * `DOCUMENT_FILE`, M05 đăng ký `SUBMISSION_FILE` và `GRADE_FILE`. Guard ném DomainError khi ngữ cảnh không hợp lệ (thư mục
  * không thuộc workspace, đã khóa, quá số lượng…). Không guard nào được gọi S3 hay ghi `MediaAsset`.
  */
 import type { Prisma } from "@qllh/database";
-import type { FormatGroup, M04UploadPurpose } from "@qllh/domain";
+import type {
+  FormatGroup,
+  M04UploadPurpose,
+  UploadContext,
+} from "@qllh/domain";
 import type { M01Actor } from "../../m01/shared";
 
 export type PurposeGuardContext = {
   workspaceId: string;
   /** Ngữ cảnh client gửi kèm (`createUploadSchema.context`). */
-  context: { folderId?: string; documentId?: string };
+  context: UploadContext;
   group: FormatGroup;
   bytes: number;
   now: Date;

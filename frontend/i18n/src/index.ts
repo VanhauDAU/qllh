@@ -16,12 +16,19 @@ import { m03Students } from "./m03-students";
 import { m04Errors } from "./m04-errors";
 import { m04Feedback } from "./m04-feedback";
 import { m04Program } from "./m04-program";
+import { m04Publication } from "./m04-publication";
 import { m04Shared } from "./m04-shared";
 import { m04Storage } from "./m04-storage";
 import { m04Library } from "./m04-library";
+import { m05Shared } from "./m05-shared";
+import { m05Errors } from "./m05-errors";
+import { m05Assignments } from "./m05-assignments";
+import { m05Submissions } from "./m05-submissions";
+import { m05Grading } from "./m05-grading";
 import { mascotMessages } from "./mascot";
 import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
+import { teachingMessages } from "./teaching";
 import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
@@ -2483,7 +2490,14 @@ function compose<L extends Locale>(locale: L) {
     ...m04Library[locale],
     ...m04Feedback[locale],
     ...m04Program[locale],
+    ...m05Shared[locale],
+    ...m05Errors[locale],
+    ...m05Assignments[locale],
+    ...m05Submissions[locale],
+    ...m05Grading[locale],
+    ...m04Publication[locale],
     ...teacherHome[locale],
+    ...teachingMessages[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
@@ -2513,7 +2527,13 @@ export const messageParts = {
   m04Library,
   m04Feedback,
   m04Program,
+  m05Shared,
+  m05Errors,
+  m05Assignments,
+  m05Submissions,
+  m05Grading,
   teacherHome,
+  teachingMessages,
   centerSettings,
   studentPortal,
   mascot: mascotMessages,

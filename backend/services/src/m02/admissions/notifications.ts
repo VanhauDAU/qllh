@@ -11,6 +11,7 @@ import {
   type Prisma,
 } from "@qllh/database";
 import { DomainError, M02_LIMITS } from "@qllh/domain";
+import { memberAssignment } from "../../m05/shared/member-access";
 import { teacherTransaction } from "../shared/context";
 
 export type NotificationActor = {
@@ -146,7 +147,7 @@ export async function listNotifications(
           // M03: giờ bắt đầu buổi (ISO) để hiển thị theo múi giờ người xem.
           startsAt:
             typeof values.startsAt === "string" ? values.startsAt : null,
-          // M04: mã buổi hiển thị (B003), không phải id kỹ thuật.
+          // M04: mã buổi (B003); M05: mã bài tập — không phải id kỹ thuật.
           code: typeof values.code === "string" ? values.code : null,
         },
         readAt: row.readAt?.toISOString() ?? null,
@@ -176,6 +177,16 @@ function m04MemberTab(kind: string) {
   if (kind === "document_shared") return "?tab=chuong-trinh";
   return null;
 }
+
+/**
+ * M05 (thiết kế 12.2, 12.3, 12.5): mọi thông báo bài tập trỏ tới bài
+ * (`Assignment`); đề nghị xem lại của giáo viên trỏ tới lần nộp
+ * (`SubmissionAttempt`). Giữ khớp `frontend/src/features/m05/shared/links.ts`.
+ */
+const teacherAssignmentHref = (id: string, kind: string) =>
+  `/giaovien/bai-tap/${encodeURIComponent(id)}${kind === "submission_received" ? "?tab=bai-nop" : ""}`;
+const memberAssignmentHref = (id: string, kind: string) =>
+  `/hocvien/bai-tap/${encodeURIComponent(id)}${kind.startsWith("grade_") ? "#ket-qua" : ""}`;
 
 /** Đường dẫn mở đối tượng nếu người xem vẫn còn quyền; null nếu không. */
 async function resolveTarget(
@@ -288,6 +299,21 @@ async function resolveTarget(
           // M04: cảnh báo dung lượng → Kho tài liệu.
           case "WorkspaceStorage":
             return id === workspaceId ? "/giaovien/tai-lieu" : null;
+          // M05: bài tập → trang bài; đề nghị xem lại → màn chấm của lần nộp.
+          case "Assignment":
+            return (await tx.assignment.findFirst({
+              where: { id, workspaceId },
+              select: { id: true },
+            }))
+              ? teacherAssignmentHref(id, target.kind)
+              : null;
+          case "SubmissionAttempt":
+            return (await tx.submissionAttempt.findFirst({
+              where: { id, workspaceId, state: { not: "DRAFT" } },
+              select: { id: true },
+            }))
+              ? `/giaovien/cham-bai/${encodeURIComponent(id)}`
+              : null;
           // Tích hợp Google cần kết nối lại → thẻ Tích hợp của workspace.
           case "WorkspaceIntegration":
             return id === workspaceId
@@ -343,6 +369,12 @@ async function resolveTarget(
           }))
             ? `/hocvien/lop-hoc/${encodeURIComponent(id)}${memberTab(target.kind)}`
             : null;
+        // M05: không đọc bảng Assignment (M05-D11) — hỏi projection; bài đã thu
+        // hồi hoặc không còn được giao thì về danh sách.
+        case "Assignment":
+          return (await memberAssignment(tx, id))
+            ? memberAssignmentHref(id, target.kind)
+            : "/hocvien/bai-tap";
         default:
           return null;
       }

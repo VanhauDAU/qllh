@@ -38,7 +38,7 @@ Chủ dự án tham khảo một sản phẩm cùng ngành có 4 tab, rồi ch�
 2. **Giáo án là văn bản có cấu trúc**, không rich text.
    - `LessonPlan` mỗi buổi có các trường văn bản thường và danh sách bước.
    - `Lesson.plan` của M03 được chuyển vào `LessonPlan.content`, để chỉ còn một nơi soạn giáo án.
-   - Học viên đọc mọi phần trừ ghi chú riêng.
+   - ~~Học viên đọc mọi phần trừ ghi chú riêng.~~ Thay bằng [ADR 0015](0015-cong-bo-chuong-trinh-snapshot.md) ngày 12/12/2026: học viên chỉ đọc bản đã công bố; các bước dạy và ghi chú riêng là nội bộ.
 3. **Luồng chuẩn: một bộ xử lý, một nguồn dữ liệu.** Soạn giáo án chỉ ở tab Chương trình. Điểm danh ở tab Điểm danh của lớp (chế độ Bảng hoặc Buổi); tab Nhận xét cũng đổi được trạng thái nhưng dùng đúng bộ xử lý và popover đó (`useAttendanceEditing`, `AttendanceCellEditor`), không có logic thứ hai. Mặc định Có mặt (đơn báo vắng đã duyệt là Vắng có phép), đúng M03; giáo viên chỉ đổi ngoại lệ; buổi chỉ có Chưa lưu/Đã lưu. Gửi nhận xét lưu điểm danh trước nếu buổi chưa lưu. Mọi lối vào khác chỉ dẫn tới qua `attendanceHref`; URL `/giaovien/diem-danh/<id>` chỉ chuyển hướng. Quy tắc M03 giữ nguyên:
    - lần lưu đầu của buổi vẫn phải đủ roster; nhập dở nằm trong `AttendanceDraft`;
    - sửa một kết quả đã lưu đi qua `correctAttendanceRow`, bắt buộc có lý do;

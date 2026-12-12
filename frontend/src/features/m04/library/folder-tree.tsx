@@ -221,7 +221,7 @@ export type FolderTreeProps = {
   /** Dung lượng workspace, hiện ở cuối cột trái như Google Drive. */
   usage?: Pick<
     QuotaMeterProps,
-    "usedBytes" | "reservedBytes" | "limitBytes"
+    "usedBytes" | "reservedBytes" | "limitBytes" | "submissionBytes"
   > | null;
 };
 
@@ -531,6 +531,7 @@ function TreePanel({
             usedBytes={usage.usedBytes}
             reservedBytes={usage.reservedBytes}
             limitBytes={usage.limitBytes}
+            submissionBytes={usage.submissionBytes}
             className="min-w-0"
           />
         </div>

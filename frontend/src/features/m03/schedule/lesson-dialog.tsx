@@ -42,6 +42,7 @@ type Impact = {
   lessons: Array<{ id: string; code: string }>;
   skippedExceptions: number;
   affectedAbsences: number;
+  impact: { programReleasesDueNow?: number };
 };
 
 /** Phút giữa hai giờ "HH:MM" (qua nửa đêm thì cộng 24 giờ). */
@@ -79,12 +80,16 @@ export function LessonDialog({
   open,
   onOpenChange,
   onSaved,
+  finalFocus,
+  teaching = false,
 }: {
   classId: string;
   mode: Mode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
+  finalFocus?: () => HTMLElement | null;
+  teaching?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -239,9 +244,16 @@ export function LessonDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t("modalClose")} className="sm:max-w-lg">
+      <DialogContent
+        finalFocus={finalFocus}
+        closeLabel={t("modalClose")}
+        className={cn(
+          "max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg",
+          teaching && "motion-reduce:animate-none [&_button]:min-h-11",
+        )}
+      >
         <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>{heading}</DialogTitle>
             <DialogDescription>
               {editing
@@ -274,8 +286,9 @@ export function LessonDialog({
               </NativeSelect>
             </div>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4">
             <LabeledInput
+              fieldClassName="col-span-2 sm:col-span-1"
               label={t("m03ScheduleDate")}
               type="date"
               required
@@ -299,6 +312,7 @@ export function LessonDialog({
             <LabeledInput
               label={t("m03ScheduleDuration")}
               type="number"
+              inputMode="numeric"
               min={5}
               max={720}
               required
@@ -390,6 +404,13 @@ export function LessonDialog({
               })}
             </Warning>
           ) : null}
+          {impact?.impact.programReleasesDueNow ? (
+            <Warning>
+              {t("m03ScheduleProgramDueNow", {
+                count: impact.impact.programReleasesDueNow,
+              })}
+            </Warning>
+          ) : null}
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="outline" />}>
               {t("actionCancel")}
@@ -398,9 +419,11 @@ export function LessonDialog({
               type="submit"
               disabled={busy || !localDate || Boolean(linkError)}
             >
-              {editing && !impact
-                ? t("m03ScheduleReviewChanges")
-                : t("m03ScheduleSave")}
+              {teaching && busy
+                ? t("formSaving")
+                : editing && !impact
+                  ? t("m03ScheduleReviewChanges")
+                  : t("m03ScheduleSave")}
             </Button>
           </DialogFooter>
         </form>

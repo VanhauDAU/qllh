@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ChevronDown, MapPin, Video } from "lucide-react";
@@ -36,7 +37,7 @@ export type TimelineRow = {
   /** Nút bên phải (vào lớp, menu thao tác). */
   action?: React.ReactNode;
   /** Có: bấm ngày + nội dung buổi để mở chi tiết buổi. */
-  onOpen?: () => void;
+  href?: string;
   /**
    * Chế độ chọn nhiều: có giá trị → hiện ô chọn, bấm dòng để chọn/bỏ chọn;
    * `null` → dòng không chọn được (làm mờ, giữ thẳng hàng). Bỏ trống khi
@@ -224,7 +225,8 @@ export function LessonTimeline({
                     />
                   ) : null}
                   <OpenArea
-                    onOpen={selecting ? row.select?.onToggle : row.onOpen}
+                    href={selecting ? undefined : row.href}
+                    onOpen={row.select?.onToggle}
                     toggles={!!row.select}
                   >
                     <div
@@ -328,19 +330,29 @@ export function LessonTimeline({
 }
 
 /**
- * Vùng ngày + nội dung của một buổi: là nút mở chi tiết khi có `onOpen`,
+ * Vùng ngày + nội dung của một buổi: là liên kết khi có `href`,
  * nếu không chỉ là khung bố cục. Nút thao tác bên phải nằm ngoài vùng này.
  */
 function OpenArea({
+  href,
   onOpen,
   toggles,
   children,
 }: {
+  href?: string;
   onOpen?: () => void;
   /** Chế độ chọn: bấm vùng này bật/tắt ô chọn; bàn phím dùng ô chọn. */
   toggles?: boolean;
   children: React.ReactNode;
 }) {
+  const linkClass =
+    "-mx-2 -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50";
+  if (href)
+    return (
+      <Link href={href} prefetch={false} className={linkClass}>
+        {children}
+      </Link>
+    );
   if (!onOpen)
     return (
       <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
@@ -350,7 +362,7 @@ function OpenArea({
       type="button"
       onClick={onOpen}
       tabIndex={toggles ? -1 : undefined}
-      className="-mx-2 -my-1 flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+      className={linkClass}
     >
       {children}
     </button>

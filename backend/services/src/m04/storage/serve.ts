@@ -182,7 +182,11 @@ async function loadServable(
   };
 }
 
-/** Giáo viên (chủ workspace) xem/tải mọi đối tượng `READY` của workspace. */
+/**
+ * Giáo viên (chủ workspace) xem/tải mọi đối tượng `READY` của workspace, trừ
+ * tệp bài nộp còn trong nháp của học viên (ASSIGNMENT-009): RLS chỉ cho thấy
+ * `SubmissionFile` của lần đã nộp, không thấy thì coi như không tồn tại.
+ */
 export async function serveTeacherObject(
   actor: M02Actor,
   assetId: string,
@@ -191,7 +195,18 @@ export async function serveTeacherObject(
   const found = await teacherTransaction(
     actor,
     { write: false },
-    ({ tx, workspaceId }) => loadServable(tx, workspaceId, assetId),
+    async ({ tx, workspaceId }) => {
+      const servable = await loadServable(tx, workspaceId, assetId);
+      if (
+        servable.asset.purpose === "SUBMISSION_FILE" &&
+        !(await tx.submissionFile.findFirst({
+          where: { workspaceId, assetId },
+          select: { id: true },
+        }))
+      )
+        throw m04Error("FILE_NOT_FOUND", undefined, 404);
+      return servable;
+    },
   );
   return deliver(found.asset, {
     ...options,
@@ -218,14 +233,31 @@ export async function serveMemberObject(
     return member;
   });
   if (!access) throw m04Error("FILE_NOT_FOUND", undefined, 404);
+  return serveGrantedObject(
+    {
+      workspaceId: access.workspaceId,
+      assetId: input.assetId,
+      requestId: actor.requestId,
+    },
+    { ...options, canDownload: input.allowDownload },
+  );
+}
+
+/**
+ * Phục vụ đối tượng mà NGƯỜI GỌI ĐÃ KIỂM QUYỀN (chia sẻ M04, bài tập M05): đọc
+ * siêu dữ liệu ở ngữ cảnh SYSTEM. Không gọi trực tiếp từ route.
+ */
+export async function serveGrantedObject(
+  input: { workspaceId: string; assetId: string; requestId: string },
+  options: { mode: ServeMode; range: string | null; canDownload: boolean },
+) {
   const found = await m04SystemWorkspaceTransaction(
-    access.workspaceId,
-    actor.requestId,
-    (tx) => loadServable(tx, access.workspaceId, input.assetId),
+    input.workspaceId,
+    input.requestId,
+    (tx) => loadServable(tx, input.workspaceId, input.assetId),
   );
   return deliver(found.asset, {
     ...options,
-    canDownload: input.allowDownload,
     signedUrlSeconds: found.signedUrlSeconds,
   });
 }

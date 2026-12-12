@@ -6,6 +6,10 @@ import { Pencil } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { Field, FieldDescription, FieldLabel } from "@qllh/ui/components/field";
 import { Input } from "@qllh/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
 import { apiRequest } from "@/lib/api-client";
 import { ActionDialog } from "../shared/action-dialog";
 
@@ -19,12 +23,16 @@ export function SettingEditAction({
   label,
   value,
   unit,
+  min,
+  flag,
   version,
 }: {
   settingKey: string;
   label: string;
   value: string;
   unit?: "gb" | "mb";
+  min?: number;
+  flag?: { on: string; off: string };
   version?: number;
 }) {
   const t = useTranslations();
@@ -68,17 +76,24 @@ export function SettingEditAction({
             {t("settingValue")}
             {unit ? ` (${unit.toUpperCase()})` : ""}
           </FieldLabel>
-          <Input
-            id={inputId}
-            name="value"
-            type="number"
-            inputMode="numeric"
-            min={unit === "gb" ? 5 : 1}
-            step={1}
-            defaultValue={shown}
-            className="max-w-40"
-            required
-          />
+          {flag ? (
+            <NativeSelect id={inputId} name="value" defaultValue={value}>
+              <NativeSelectOption value="true">{flag.on}</NativeSelectOption>
+              <NativeSelectOption value="false">{flag.off}</NativeSelectOption>
+            </NativeSelect>
+          ) : (
+            <Input
+              id={inputId}
+              name="value"
+              type="number"
+              inputMode="numeric"
+              min={min ?? (unit === "gb" ? 5 : 1)}
+              step={1}
+              defaultValue={shown}
+              className="max-w-40"
+              required
+            />
+          )}
           <FieldDescription>{t("settingNewOnlyHint")}</FieldDescription>
         </Field>
       </ActionDialog>

@@ -24,6 +24,8 @@ Mục tiêu: luồng đúng, không rải rác nhiều nơi, chạy ổn định
 | Nhận xét và gửi           | Tab **Nhận xét** của lớp                                                                                                                                        | Trang “Cần nhận xét” `/giaovien/nhan-xet`, popup buổi học, trang chủ                                                                                                                                                                                                                              |
 | Theo dõi tiến bộ          | Tab **Tiến độ** (chỉ đọc)                                                                                                                                       | Hồ sơ học viên                                                                                                                                                                                                                                                                                    |
 
+**Trang buổi học** `/giaovien/buoi-hoc/[lessonId]` ([ADR 0014](../adr/0014-che-do-giang-day.md), 12/12/2026) cho làm điểm danh, nhận xét, soạn giáo án của một buổi ngay tại chỗ. Trang chỉ ghép lại đúng bộ xử lý và thành phần của các tab trong bảng trên, không có logic ghi riêng. Popup buổi học nhắc trong bảng đã được thay bằng trang này.
+
 **Quy tắc điểm danh duy nhất** (giữ đúng M03 mục 9 bước 2, chủ dự án chốt lại 11/12/2026):
 
 - Ô của buổi đã diễn ra luôn có dấu. **Mặc định là Có mặt**; học viên có đơn báo vắng đã duyệt (không cần xác nhận lại) thì mặc định Vắng có phép. Không có trạng thái “học viên chưa điểm danh”.
@@ -223,7 +225,7 @@ Mô tả đầy đủ ở kế hoạch đợt 2. Tóm tắt:
 - `LessonPlanTemplate`: tối đa 30 mẫu mỗi workspace.
 - `ClassSyllabus`: `overview` ≤ 10.000.
 - Migration chép `Lesson.plan` vào `LessonPlan.content`.
-- Projection `member_lesson_plans()` bỏ `teacherNote`, chỉ trả buổi đã công bố và chưa hủy.
+- Từ 12/12/2026 ([ADR 0015](../adr/0015-cong-bo-chuong-trinh-snapshot.md)) các bảng trên chỉ là **bản soạn**. Học viên đọc bản chốt đã công bố qua `member_program()`/`member_program_lesson()`; `member_lesson_plans()` còn lại vì tương thích, cũng chỉ đọc bản chốt và luôn trả `steps` rỗng. Xem [thiết kế công bố chương trình](m04-cong-bo-chuong-trinh-thiet-ke.md).
 
 ### 4.1 Tự lưu và bảo vệ bản nháp (12/12/2026)
 
@@ -271,18 +273,19 @@ Một nguồn cho service và giao diện: `backend/domain/src/class-access-rule
 
 | Việc                                 | Lớp được ghi      | Buổi được ghi                        |
 | ------------------------------------ | ----------------- | ------------------------------------ |
-| Giáo án, tổng quan lớp               | DRAFT, ACTIVE     | khác CANCELLED (soạn trước được)     |
+| Soạn giáo án, tổng quan lớp          | DRAFT, ACTIVE     | khác CANCELLED (soạn trước được)     |
+| Công bố nội dung (ADR 0015)          | ACTIVE            | đã công bố lịch, khác CANCELLED      |
 | Điểm danh (lưu, nháp, sửa), nhận xét | ACTIVE, COMPLETED | COMPLETED, hoặc SCHEDULED đã tới giờ |
 
 - Lớp COMPLETED: server bắt buộc lý do cho mọi lần ghi điểm danh (M03 mục 8.7). Giữ quyết định không hỏi lý do ở lưới: app gửi lý do chuẩn “Giáo viên ghi điểm danh sau khi lớp kết thúc”; sửa ô gửi lý do tự sinh mô tả thay đổi (“Có mặt → Muộn (10 phút)”).
 - Tab Điểm danh nay mở cho lớp COMPLETED giống tab Nhận xét (trước đây chỉ ACTIVE, gây lệch). Nháp điểm danh từ chối lớp không ghi được (trước đây không kiểm lớp).
 - Gửi nhận xét khi buổi chưa lưu điểm danh: hộp xác nhận liệt kê số học viên theo từng trạng thái sẽ được lưu, có liên kết xem lại, nút ghi rõ “Lưu điểm danh và gửi”. Điểm danh đã lưu mà gửi lỗi thì báo rõ chỉ cần gửi lại.
 
-| Vai trò                   | Điểm danh          | Nhận xét                | Chương trình          | Tiến độ                           |
-| ------------------------- | ------------------ | ----------------------- | --------------------- | --------------------------------- |
-| Giáo viên (chủ workspace) | ghi theo M03       | đọc/ghi/gửi             | đọc/ghi               | đọc                               |
-| Học viên                  | xem của mình (M03) | xem bản đã gửi của mình | xem trừ ghi chú riêng | xem của mình (trong tab Nhận xét) |
-| Admin                     | không              | không                   | không                 | không                             |
+| Vai trò                   | Điểm danh          | Nhận xét                | Chương trình                                          | Tiến độ                           |
+| ------------------------- | ------------------ | ----------------------- | ----------------------------------------------------- | --------------------------------- |
+| Giáo viên (chủ workspace) | ghi theo M03       | đọc/ghi/gửi             | đọc/ghi                                               | đọc                               |
+| Học viên                  | xem của mình (M03) | xem bản đã gửi của mình | xem bản đã công bố (không có bước dạy, ghi chú riêng) | xem của mình (trong tab Nhận xét) |
+| Admin                     | không              | không                   | không                                                 | không                             |
 
 ## 8. Kiểm thử
 
@@ -297,7 +300,7 @@ Xem mục Kiểm thử của kế hoạch. Mỗi đợt có integration test v�
 | Q03 | Điểm danh có một bộ xử lý dùng chung (`useAttendanceEditing` + `AttendanceCellEditor`) cho tab Điểm danh và tab Nhận xét (đổi trạng thái được như trang mẫu). Mặc định Có mặt (đơn đã duyệt là Vắng có phép); chỉ ô đã đổi vào nháp chung; Lưu ghi đủ roster; đã lưu thì sửa có lý do. Gửi nhận xét lưu điểm danh trước nếu buổi chưa lưu (luồng chuẩn mục 0, chốt 11/12/2026). |
 | Q04 | Nhận xét buổi đã bắt đầu, theo roster; hủy buổi thì ẩn.                                                                                                                                                                                                                                                                                                                         |
 | Q05 | Email nhận xét là không thiết yếu (chỉ khi `EMAIL_POLICY=all`); thông báo trong app luôn có.                                                                                                                                                                                                                                                                                    |
-| Q06 | Giáo án là văn bản có cấu trúc, không rich text; học viên đọc trừ ghi chú riêng.                                                                                                                                                                                                                                                                                                |
+| Q06 | Giáo án là văn bản có cấu trúc, không rich text; ~~học viên đọc trừ ghi chú riêng~~ — từ 12/12/2026 học viên chỉ đọc bản đã công bố, các bước dạy là nội bộ ([ADR 0015](../adr/0015-cong-bo-chuong-trinh-snapshot.md)).                                                                                                                                                         |
 | Q07 | `Lesson.plan` chuyển vào `LessonPlan.content`; hộp thoại buổi học dẫn sang Chương trình.                                                                                                                                                                                                                                                                                        |
 | Q08 | Mẫu giáo án theo workspace (≤ 30); sao chép từ buổi khác.                                                                                                                                                                                                                                                                                                                       |
 | Q09 | Gộp tab Tài liệu vào Chương trình; Bảng điểm thành Tiến độ; link cũ chuyển hướng.                                                                                                                                                                                                                                                                                               |

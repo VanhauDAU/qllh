@@ -46,6 +46,9 @@ import {
   m04EmailsForOutbox,
   m04NotificationsForOutbox,
   runM04ShareStarts,
+  M05_QUEUES,
+  runM05ScheduledPublish,
+  runProgramReleases,
   emailPolicy,
   shouldEmailEvent,
   cleanupExpiredOAuthStates,
@@ -288,6 +291,16 @@ if (!m04Ready)
   logger.error(
     { queues: m04Queues },
     "M04 queues missing: run `pnpm --filter @qllh/backend infra:init`",
+  );
+
+const m05Queues = Object.values(M05_QUEUES);
+const m05Ready = (
+  await Promise.all(m05Queues.map((name) => boss.getQueue(name)))
+).every(Boolean);
+if (!m05Ready)
+  logger.error(
+    { queues: m05Queues },
+    "M05 queues missing: run `pnpm --filter @qllh/backend infra:init`",
   );
 
 const policy = emailPolicy();
@@ -545,6 +558,26 @@ if (m04Ready) {
     );
     if (result.shares.emitted) logger.info(result, "M04 share starts emitted");
   });
+  // Mở nội dung chương trình đã hẹn (ADR 0015): chỉ mở bản giáo viên đã chốt.
+  await boss.work(M04_WORKER_QUEUES.programReleases, async (jobs) => {
+    await runProgramReleases(`job:${jobs[0]?.id ?? "program-releases"}`, {
+      onOutcome: (entry) =>
+        entry.errorCode || entry.outcome === "FAILED"
+          ? logger.warn(entry, "M04 program release did not complete")
+          : logger.info(entry, "M04 program release processed"),
+    });
+  });
+}
+
+if (m05Ready) {
+  // Công bố bài tập đã hẹn giờ (thiết kế M05 mục 8.2, 13).
+  await boss.work(M05_QUEUES.assignmentPublish, async (jobs) => {
+    const result = await runM05ScheduledPublish(
+      `job:${jobs[0]?.id ?? "assignment-publish"}`,
+    );
+    if (result.published || result.failed)
+      logger.info(result, "M05 scheduled assignments published");
+  });
 }
 
 await boss.work("email", async (jobs) => {
@@ -714,6 +747,25 @@ const shareStartsTimer = setInterval(() => {
     });
 }, 60_000);
 shareStartsTimer.unref();
+const assignmentPublishTimer = setInterval(() => {
+  if (m05Ready)
+    void boss.send(M05_QUEUES.assignmentPublish, null, {
+      singletonKey: M05_QUEUES.assignmentPublish,
+    });
+}, 60_000);
+assignmentPublishTimer.unref();
+const programReleasesTimer = setInterval(() => {
+  if (m04Ready)
+    void boss.send(M04_WORKER_QUEUES.programReleases, null, {
+      singletonKey: M04_WORKER_QUEUES.programReleases,
+    });
+}, 60_000);
+programReleasesTimer.unref();
+// Worker vừa khởi động lại: bắt kịp ngay các lịch đã qua mốc.
+if (m04Ready)
+  await boss.send(M04_WORKER_QUEUES.programReleases, null, {
+    singletonKey: "m04-program-releases-start",
+  });
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
@@ -743,6 +795,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(reminderTimer);
     clearInterval(storageTimer);
     clearInterval(shareStartsTimer);
+    clearInterval(assignmentPublishTimer);
+    clearInterval(programReleasesTimer);
     await boss.stop();
     await db.$disconnect();
     process.exit(0);

@@ -1,0 +1,59 @@
+# M05 — Nhật ký phía Codex
+
+## 12/12/2026 — Bài nộp của học viên (M05-03)
+
+Nhánh `feat/m05-submissions` từ `origin/dev` tại `5c3ce37`. Phạm vi SRS gồm
+ASSIGNMENT-007/009/011–013/017–020/027–028, STORAGE-006/040–041 và phần yêu cầu
+nộp lại của GRADING-010. Bằng chứng thuộc AT-025 và các tình huống 1, 2, 3, 9,
+11 trong mục 15.2 của thiết kế.
+
+- Học viên đọc qua projection và ghi nháp/nộp qua hàm khóa của nền. Lệnh nộp kiểm
+  giới hạn cấu hình và tệp READY, rồi đối chiếu giờ PostgreSQL được đóng dấu.
+  Tệp lỗi làm giao dịch hủy, giữ lần nộp đang có hiệu lực. Gửi lại cùng
+  `Idempotency-Key` trả biên nhận đã có.
+- Giáo viên gia hạn nhiều học viên trong một giao dịch. Hai hộp thoại
+  `ExtendDueDialog` và `ResubmitDialog` dùng API thật. Hộp thoại nộp lại tự đọc
+  yêu cầu đang mở để chuyển sang thao tác hủy. Điểm đã trả vẫn giữ nguyên khi
+  mở hoặc hủy yêu cầu.
+- Menu và tab Bài tập của học viên dùng cùng danh sách. Trang bài có đề thu gọn,
+  tự lưu có phiên bản, bản sao nháp theo phiên và bài nộp đã gửi. Ghi âm tối đa
+  10 phút, nghe lại trước khi tải. Tệp dùng khay M04 cho tiến trình, hủy và thử lại.
+- Worktree dùng cổng 3100. RustFS local chỉ trả CORS cho cổng 3000 khi kiểm tra.
+  Đã bổ sung 3100 và 3200 vào quy tắc PUT của bucket local, giữ quy tắc đang có.
+  Việc xác minh tệp trong test gọi trực tiếp hàm của M04 trên fixture.
+
+### Kiểm thử
+
+- Bộ integration M05-03 qua PostgreSQL và RustFS thật. Các tình huống 1, 2, 3, 9,
+  11 chạy 20 vòng mỗi ca. Ca 11 kiểm cả hủy lượt tải dở và dọn tệp mồ côi bằng
+  hàm purge theo workspace, gồm việc trừ quota đúng một lần.
+- E2E trên Chromium desktop và mobile, dùng RustFS thật. Ma trận ảnh danh sách
+  và trang bài kiểm 375/768/1280 px, Việt/Sáng và Trung giản thể/Tối. Thư mục
+  ảnh tại `tests/e2e/screenshots/m05-submissions`.
+- Bộ integration toàn repo có tám lỗi đếm thông báo từ outbox ở M02–M04 tại lần
+  chạy ban đầu. Chạy riêng bốn tệp trên checkout gốc `5c3ce37` vẫn tái hiện
+  sáu lỗi cùng nhóm. Các ca M05-03 đều qua trong lần chạy toàn repo.
+- Hai hộp thoại giáo viên đã được thử với API thật trong một trang kiểm thử
+  tạm, bao gồm gia hạn nhiều người, yêu cầu nộp lại và hủy. Chụp ảnh và chạy
+  axe ở cùng ba chiều rộng, hai tổ hợp ngôn ngữ/giao diện.
+- Ghi âm đã được kiểm bằng MediaRecorder giả ở unit và bằng MediaRecorder thật
+  với âm thử trên Chromium desktop/mobile. Micro thực trên Safari/iOS cần thử
+  trên thiết bị.
+
+### Yêu cầu
+
+- Sửa mẫu header trong `frontend/next.config.ts` cho `/api/m05/me/files/**` để
+  quy tắc nhúng cùng origin của tuyến phục vụ tệp được áp dụng. Hiện header
+  chung `X-Frame-Options: DENY` chặn iframe PDF của FilePreview. Trang bài mở PDF
+  ở tab mới qua URL kiểm quyền. Các định dạng còn lại vẫn dùng FilePreview.
+- Bổ sung thông tin ngữ cảnh bài nộp vào khay tải M04 để lỗi hết quota hiện
+  thông điệp cho học viên liên hệ giáo viên. Khay hiện chỉ có thông điệp quản
+  lý kho dùng chung. Backend đã loại số liệu quota khỏi lỗi trả cho học viên.
+- Bổ sung dọn tệp mất tham chiếu sau khi thay bài vào M05-06 theo STORAGE-040.
+  Bài nộp được giữ tiếp tục giữ tham chiếu đang dùng. Ca purge kiểm vòng đời
+  M04 với tài sản đã được đánh dấu.
+- Rà lại bộ đếm tự thay trong `m05_member_submit` khi giáo viên đã hủy yêu cầu
+  nộp lại. SQL chỉ tăng đếm nếu lần hiện hành đổi từ `SUBMITTED` sang
+  `SUPERSEDED`. Sau khi hủy, lần hiệu lực mang trạng thái `RETAINED`, nên lượt
+  tự thay hợp lệ ngay sau đó có thể chưa được tính. Cần giữ đúng lịch sử đã
+  duyệt và đếm theo quyết định `canSubmit`.
