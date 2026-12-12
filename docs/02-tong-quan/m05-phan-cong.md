@@ -124,7 +124,7 @@ Chủ dự án coi giao diện là phần quan trọng nhất của PR. Màn r�
 
 ## 8. Giao việc cho Codex (dán nguyên văn)
 
-### 8.1 `feat/m05-submissions` — nền đã vào `dev` (PR 149), dán được
+### 8.1 `feat/m05-submissions` — đã xong (PR 150)
 
 ```text
 Bạn làm phần "Bài nộp của học viên" (M05-03) trong repo QLLH.
@@ -226,12 +226,13 @@ pnpm lint, typecheck, format:check, test, build, test:integration và E2E của 
 có ảnh chụp, mã SRS, test đã chạy/chưa chạy, chỗ lệch thiết kế. Báo cáo bằng tiếng Việt.
 ```
 
-### 8.2 `feat/m05-grading` — chỉ dán khi `feat/m05-submissions` đã vào `dev`
+### 8.2 `feat/m05-grading` — dán khi `feat/m05-assignments` đã vào `dev`
 
 ```text
 Bạn làm phần "Chấm điểm và kết quả" (M05-04, M05-07) trong repo QLLH.
 
-Trước tiên kiểm tra PR feat/m05-submissions đã merge vào dev. Nếu chưa, dừng và báo lại.
+Trước tiên kiểm tra PR feat/m05-submissions và feat/m05-assignments đã merge vào dev. Nếu
+chưa, dừng và báo lại.
 
 ĐỌC TRƯỚC
 1. AGENTS.md, docs/01-phan-tich/quy-tac-luu-tru-v1.md
@@ -239,6 +240,7 @@ Trước tiên kiểm tra PR feat/m05-submissions đã merge vào dev. Nếu ch�
 3. docs/02-tong-quan/m05-thiet-ke-chi-tiet.md — nhất là 5.4, 7.3, 8.10–8.12, 8.14, 8.15,
    12.3–12.5, 12.8, 13, 15 và Q01–Q15 ở mục 18
 4. docs/adr/0011, 0012, 0013
+5. docs/02-tong-quan/m05-nhat-ky-claude.md — mục "Đề bài": thứ tự khóa và cờ giao diện
 
 CHUẨN BỊ
 - git worktree add ../QLLH-m05-grading -b feat/m05-grading origin/dev
@@ -255,6 +257,9 @@ LÀM
 2. Giao diện giáo viên: menu Chấm bài /giaovien/cham-bai, màn chấm, chế độ Bảng điểm trong
    tab Bài tập của lớp (?tab=bai-tap&xem=bang-diem), ô Bài tập trong tab Nhận xét, tab Bài
    tập/kết quả ở hồ sơ học viên.
+   Chỗ nối đã có sẵn: đổi GRADING_ENABLED thành true ở features/m05/shared/links.ts thì nút
+   Chấm/Xem ở tab Bài nộp, lối vào Chấm bài ở trang Bài tập và nút chọn Bảng điểm tự hiện.
+   Đây là dòng duy nhất được sửa trong file nền.
 3. Giao diện học viên: phần Kết quả trên trang bài, menu Kết quả /hocvien/ket-qua, tab Kết
    quả trong lớp.
 
