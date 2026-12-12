@@ -26,9 +26,8 @@ import {
   AlertDialogTitle,
 } from "@qllh/ui/components/alert-dialog";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
-import { toast } from "@qllh/ui/components/sonner";
 import { cn } from "@qllh/ui/lib/utils";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { EmptyState } from "@/features/portals/shared/data-panel";
 import { useQueryNavigate } from "@/features/portals/shared/query-link";
@@ -58,6 +57,7 @@ import { StudentFeedbackEditor } from "./student-feedback-editor";
 import { BlobAvatar } from "@/components/blob-avatar";
 import type { ClassFeedbackSummary, FeedbackBoard } from "./types";
 import { useFeedbackDrafts } from "./use-feedback-drafts";
+import { useSendLessonFeedback } from "./use-send-lesson-feedback";
 
 /** Buổi mặc định: buổi gần nhất đã bắt đầu (không hủy). */
 function defaultLesson(lessons: readonly GridLesson[]) {
@@ -168,13 +168,24 @@ function LessonFeedback({
     ids: string[] | null;
     count: number;
   } | null>(null);
-  const [sending, setSending] = useState(false);
 
   const lessonIndex = matrix.lessons.findIndex((item) => item.id === lesson.id);
   const rowsById = useMemo(
     () => new Map(matrix.rows.map((row) => [row.membershipId, row])),
     [matrix.rows],
   );
+
+  const { send, sending } = useSendLessonFeedback({
+    lessonId: lesson.id,
+    lesson,
+    matrix,
+    lessonIndex,
+    drafts,
+    editing,
+    reloadMatrix,
+    reloadFeedback: () => Promise.all([reloadBoard(), reloadSummary()]),
+    onSettled: () => setConfirm(null),
+  });
 
   const data = board.data ?? null;
   if (!data && board.error)
@@ -244,42 +255,6 @@ function LessonFeedback({
           : students.length - 1
         : Math.min(students.length - 1, Math.max(0, index + delta));
     select(students[next]!.membershipId);
-  };
-
-  const send = async (ids: string[] | null) => {
-    setSending(true);
-    try {
-      if (!(await drafts.flush())) return;
-      if (attendanceUnsaved) {
-        const ok = await editing.saveLesson(lesson, matrix.rows, lessonIndex, {
-          silent: true,
-          classStatus: matrix.classroom.status,
-        });
-        if (!ok) return;
-      }
-      const result = await apiRequest<{ sent: number; updated: number }>(
-        `/api/m04/lessons/${encodeURIComponent(lesson.id)}/feedback/send`,
-        { body: ids ? { membershipIds: ids } : { all: true } },
-      );
-      if (!result.ok) {
-        // Hai bước riêng: điểm danh có thể đã lưu dù nhận xét chưa gửi được —
-        // nói rõ để giáo viên không lưu lại lần nữa mà chỉ cần gửi lại.
-        toast.error(errorText(result.code), {
-          description: attendanceUnsaved
-            ? t("m04FbSendFailedAttendanceSaved")
-            : undefined,
-        });
-        if (attendanceUnsaved) await reloadMatrix();
-        return;
-      }
-      const count = result.data.sent + result.data.updated;
-      if (count) toast.success(t("m04FbSentToast", { count }));
-      await Promise.all([reloadBoard(), reloadSummary()]);
-      drafts.reset();
-    } finally {
-      setSending(false);
-      setConfirm(null);
-    }
   };
 
   const sendAllButton = (

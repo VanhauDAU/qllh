@@ -1,4 +1,5 @@
 "use client";
+import { Check, Circle, Pencil, RotateCw, Send } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
   feedbackRatings,
@@ -86,19 +87,23 @@ export function RatingPicker({
   onChange,
   disabled,
   label,
+  compact = false,
 }: {
   value: FeedbackRating | null;
   onChange: (rating: FeedbackRating | null) => void;
   disabled?: boolean;
   label: string;
+  compact?: boolean;
 }) {
   const t = useTranslations();
   return (
     <div
-      role="radiogroup"
+      role={compact ? "group" : "radiogroup"}
       aria-label={label}
       data-has-value={value !== null}
-      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+      className={
+        compact ? "flex gap-1" : "grid grid-cols-2 gap-2 sm:grid-cols-4"
+      }
     >
       {feedbackRatings.map((rating) => {
         const style = RATING_STYLE[rating];
@@ -107,14 +112,20 @@ export function RatingPicker({
           <button
             key={rating}
             type="button"
-            role="radio"
-            aria-checked={chosen}
+            role={compact ? undefined : "radio"}
+            aria-checked={compact ? undefined : chosen}
+            aria-pressed={compact ? chosen : undefined}
+            aria-label={compact ? t(style.label) : undefined}
+            title={compact ? t(style.label) : undefined}
             disabled={disabled}
             data-rating={rating}
             data-chosen={chosen}
             onClick={() => onChange(chosen ? null : rating)}
             className={cn(
-              "fb-rate flex min-h-14 items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-medium sm:min-h-24 sm:flex-col sm:gap-1.5",
+              "flex items-center justify-center rounded-xl border-2",
+              compact
+                ? "size-11"
+                : "fb-rate min-h-14 gap-2 px-3 py-2 text-sm font-medium sm:min-h-24 sm:flex-col sm:gap-1.5",
               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60",
               chosen
                 ? style.chosen
@@ -122,9 +133,11 @@ export function RatingPicker({
             )}
           >
             <span aria-hidden className="fb-rate-icon">
-              <style.icon className="size-8 sm:size-10" />
+              <style.icon
+                className={compact ? "size-6" : "size-8 sm:size-10"}
+              />
               {/* Tia bung ra mỗi lần chọn (gắn lại khi chọn lại). */}
-              {chosen
+              {chosen && !compact
                 ? SPARKS.map((angle, i) => (
                     <span
                       key={angle}
@@ -139,7 +152,7 @@ export function RatingPicker({
                   ))
                 : null}
             </span>
-            {t(style.label)}
+            {compact ? null : t(style.label)}
           </button>
         );
       })}
@@ -156,26 +169,59 @@ export const STATE_DOT: Record<FeedbackState, string> = {
   CHANGED: "bg-orange-500",
 };
 
+const STATE_ICON = {
+  EMPTY: Circle,
+  DRAFT: Pencil,
+  READY: Send,
+  SENT: Check,
+  CHANGED: RotateCw,
+} as const;
+
 export function FeedbackStateBadge({
   state,
   className,
+  compact = false,
+  descriptionId,
 }: {
   state: FeedbackState;
   className?: string;
+  compact?: boolean;
+  descriptionId?: string;
 }) {
   const t = useTranslations();
+  const Icon = STATE_ICON[state];
+  const label =
+    compact && state === "DRAFT"
+      ? t("teachFeedbackEdited")
+      : t(`m04FbState_${state}`);
   return (
     <span
+      title={compact ? label : undefined}
       className={cn(
         "inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground",
         className,
       )}
     >
-      <span
-        aria-hidden
-        className={cn("size-2 rounded-full", STATE_DOT[state])}
-      />
-      {t(`m04FbState_${state}`)}
+      {compact ? (
+        <span className="relative inline-flex">
+          <Icon aria-hidden className="size-3.5" />
+          <span
+            aria-hidden
+            className={cn(
+              "absolute -top-0.5 -right-0.5 size-1.5 rounded-full",
+              STATE_DOT[state],
+            )}
+          />
+        </span>
+      ) : (
+        <span
+          aria-hidden
+          className={cn("size-2 rounded-full", STATE_DOT[state])}
+        />
+      )}
+      <span id={descriptionId} className={compact ? "sr-only" : undefined}>
+        {label}
+      </span>
     </span>
   );
 }
@@ -210,4 +256,12 @@ export function FeedbackTags({
       ))}
     </ul>
   );
+}
+
+/** Thẻ nhanh thuộc từng mức, nên bỏ thẻ cũ khi đổi mức (Q02). */
+export function ratingPatch(
+  current: FeedbackRating | null,
+  rating: FeedbackRating | null,
+) {
+  return current === rating ? { rating } : { rating, tags: [] };
 }

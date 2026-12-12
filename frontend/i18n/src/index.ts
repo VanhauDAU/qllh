@@ -22,6 +22,7 @@ import { m04Library } from "./m04-library";
 import { mascotMessages } from "./mascot";
 import { realtimeMessages } from "./realtime";
 import { studentPortal } from "./student-portal";
+import { teachingMessages } from "./teaching";
 import { teacherHome } from "./teacher-home";
 
 /** Chuỗi lõi (M01). Chuỗi M02 nằm ở các file m02-*.ts và được gộp bên dưới. */
@@ -2484,6 +2485,7 @@ function compose<L extends Locale>(locale: L) {
     ...m04Feedback[locale],
     ...m04Program[locale],
     ...teacherHome[locale],
+    ...teachingMessages[locale],
     ...centerSettings[locale],
     ...studentPortal[locale],
     ...mascotMessages[locale],
@@ -2514,6 +2516,7 @@ export const messageParts = {
   m04Feedback,
   m04Program,
   teacherHome,
+  teachingMessages,
   centerSettings,
   studentPortal,
   mascot: mascotMessages,

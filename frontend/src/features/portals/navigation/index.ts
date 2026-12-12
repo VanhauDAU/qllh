@@ -1,3 +1,4 @@
+import { isLessonPage } from "@/features/teaching/links";
 import { portalPaths, type PortalKey } from "../paths";
 import { adminNavigation } from "./admin";
 import { studentNavigation } from "./student";
@@ -20,6 +21,7 @@ export const portalNavigation: Record<PortalKey, PortalNavigation> = {
 /** Trang chủ cổng chỉ khớp chính xác; các trang khác khớp cả trang con. */
 export function isActiveHref(pathname: string, href: string | undefined) {
   if (!href) return false;
+  if (href === "/giaovien/lich-day" && isLessonPage(pathname)) return true;
   const isPortalHome = Object.values(portalPaths).includes(
     href as (typeof portalPaths)[PortalKey],
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { isLessonPage } from "@/features/teaching/links";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -32,6 +33,7 @@ export function PortalTabBar({
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const tabs = mobileTabs(portalNavigation[portal]);
+  if (portal === "teacher" && isLessonPage(pathname)) return null;
 
   return (
     <nav

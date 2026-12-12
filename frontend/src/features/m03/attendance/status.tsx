@@ -102,11 +102,13 @@ export function StatusSegment({
   onChange,
   label,
   className,
+  compact = false,
 }: {
   value: Mark;
-  onChange: (mark: Mark) => void;
+  onChange: (mark: Mark) => unknown;
   label: string;
   className?: string;
+  compact?: boolean;
 }) {
   const t = useTranslations();
   return (
@@ -117,8 +119,17 @@ export function StatusSegment({
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         const step = event.key === "ArrowRight" ? 1 : MARKS.length - 1;
-        const next = MARKS[(MARKS.indexOf(value) + step) % MARKS.length]!;
-        onChange(next);
+        const target = event.target;
+        const focused =
+          target instanceof HTMLButtonElement
+            ? MARKS.find((mark) => mark === target.dataset.mark)
+            : undefined;
+        const next =
+          MARKS[
+            (MARKS.indexOf(compact ? (focused ?? value) : value) + step) %
+              MARKS.length
+          ]!;
+        if (onChange(next) === false && compact) return;
         const group = event.currentTarget;
         requestAnimationFrame(() =>
           group
@@ -146,7 +157,10 @@ export function StatusSegment({
             tabIndex={chosen ? 0 : -1}
             onClick={() => onChange(mark)}
             className={cn(
-              "flex min-h-10 flex-col items-center justify-center gap-0.5 rounded-[10px] px-2 text-[0.7rem] font-medium transition-colors sm:flex-row sm:gap-1.5 sm:text-xs",
+              "flex flex-col items-center justify-center gap-0.5 rounded-[10px] text-[0.7rem] font-medium motion-safe:transition-colors",
+              compact
+                ? "min-h-11 min-w-0 px-0.5 leading-tight"
+                : "min-h-10 px-2 sm:flex-row sm:gap-1.5 sm:text-xs",
               "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
               chosen
                 ? cn("border shadow-xs", c.color)
@@ -154,7 +168,9 @@ export function StatusSegment({
             )}
           >
             <c.icon aria-hidden className="size-4 shrink-0" />
-            <span className="whitespace-nowrap">{t(c.short)}</span>
+            <span className={compact ? "text-center" : "whitespace-nowrap"}>
+              {t(c.short)}
+            </span>
           </button>
         );
       })}

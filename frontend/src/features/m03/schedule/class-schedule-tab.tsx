@@ -38,7 +38,7 @@ import { DataPanel } from "@/features/portals/shared/data-panel";
 import { MascotLoader, MascotNotice } from "@/features/mascot";
 import type { ClassTabProps } from "../shared/coming";
 import { holidayLookup, type Holiday } from "./holidays-editor";
-import { LessonDetailDialog } from "./lesson-detail-dialog";
+import { lessonHref } from "@/features/teaching/links";
 import { LessonDialog, type LessonDialogMode } from "./lesson-dialog";
 import { RecurrenceDialog } from "./recurrence-dialog";
 import {
@@ -77,20 +77,14 @@ type ClassLessons = {
  * Tab Lịch học của lớp (giáo viên): thống kê số buổi, danh sách theo ngày,
  * tạo lịch lặp/buổi lẻ, công bố, sửa, hủy/bù/khôi phục, hoàn thành/mở lại,
  * xóa nháp (mục 8.11, SCHEDULE-001–047). Buổi rơi vào ngày nghỉ được gắn
- * nhãn và nhắc ở đầu tab; không tự hủy (Q08). Bấm một buổi mở cùng hộp chi
- * tiết với trang Lịch dạy (ghi chú, tài liệu buổi, nhật ký, điểm danh).
+ * nhãn và nhắc ở đầu tab; không tự hủy (Q08). Bấm buổi mở trang giảng dạy.
  */
 export function ClassScheduleTab({
   classId,
   readOnly,
-  classCode,
-  className,
   planned,
   plannedAction,
 }: ClassTabProps & {
-  /** Mã và tên lớp, hiện ở đầu hộp chi tiết buổi. */
-  classCode: string;
-  className: string;
   /** Tóm tắt lịch dự kiến của lớp (M02), hiện cạnh thống kê. */
   planned?: React.ReactNode;
   plannedAction?: React.ReactNode;
@@ -100,7 +94,6 @@ export function ClassScheduleTab({
   const [filter, setFilter] = useState<TimelineFilter>("upcoming");
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   // Chọn nhiều buổi nháp để công bố/xóa cùng lúc (giáo viên nhập lại lịch cũ
   // thường sinh hàng loạt nháp cần dọn).
   const [selecting, setSelecting] = useState(false);
@@ -171,14 +164,6 @@ export function ClassScheduleTab({
     !readOnly &&
     (data.classStatus === "ACTIVE" || data.classStatus === "DRAFT");
   const canPublish = editable && data.classStatus === "ACTIVE";
-  // Cùng điều kiện với trang Lịch dạy: server nhận điểm danh khi lớp
-  // `ACTIVE`/`COMPLETED`.
-  const canTakeAttendance =
-    data.classStatus === "ACTIVE" || data.classStatus === "COMPLETED";
-  // Đọc lại từ dữ liệu mới nhất để hộp chi tiết cập nhật sau mỗi thao tác.
-  const selected = selectedId
-    ? (data.lessons.find((row) => row.id === selectedId) ?? null)
-    : null;
   const drafts = data.lessons.filter((row) => row.status === "DRAFT");
   // Chỉ tính buổi còn là nháp ở dữ liệu mới nhất (buổi đã công bố/xóa tự rơi ra).
   const pickedDrafts = drafts.filter((row) => picked.has(row.id));
@@ -464,7 +449,7 @@ export function ClassScheduleTab({
               kind: lesson.kind,
               note: lesson.cancelReason,
               badges: holiday ? <HolidayBadge name={holiday} /> : undefined,
-              onOpen: () => setSelectedId(lesson.id),
+              href: lessonHref(lesson.id),
               select: selecting
                 ? lesson.status === "DRAFT"
                   ? {
@@ -602,23 +587,6 @@ export function ClassScheduleTab({
           open
           onOpenChange={(open) => !open && setLessonMode(null)}
           onSaved={() => void load()}
-        />
-      ) : null}
-      {selected ? (
-        <LessonDetailDialog
-          lesson={selected}
-          className={className}
-          classCode={classCode}
-          showClassLink={false}
-          editable={editable}
-          canPublish={canPublish}
-          canTakeAttendance={canTakeAttendance}
-          now={now}
-          onOpenChange={(open) => !open && setSelectedId(null)}
-          onAction={(action) => {
-            if (action !== "copyLink") setSelectedId(null);
-            actions.run(action, selected);
-          }}
         />
       ) : null}
       {actions.dialogs}

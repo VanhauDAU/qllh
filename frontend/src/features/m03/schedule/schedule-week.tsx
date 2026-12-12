@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   AlertTriangle,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
+import { calendarDate } from "./calendar-url";
 import { localDateKey } from "./schedule-parts";
 
 const DAY = 86_400_000;
@@ -44,6 +46,16 @@ function startOfDay(date: Date) {
 }
 
 export type CalendarView = "week" | "month";
+export type CalendarSelection = {
+  view: CalendarView;
+  anchor: string | null;
+  selected: string | null;
+};
+const defaultSelection: CalendarSelection = {
+  view: "week",
+  anchor: null,
+  selected: null,
+};
 
 export type CalendarDay = {
   date: Date;
@@ -57,10 +69,22 @@ export type CalendarDay = {
  * Trạng thái lịch đang xem: kiểu Tuần/Tháng, mốc ngày, ngày được chọn
  * (điện thoại và kiểu Tháng hiện chi tiết ngày đó bên dưới lưới).
  */
-export function useCalendar() {
-  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
-  const [view, setViewState] = useState<CalendarView>("week");
-  const [selected, setSelected] = useState<string | null>(null);
+export function useCalendar(options?: {
+  initial: CalendarSelection;
+  /** Có callback: đọc trạng thái từ caller để Back/Forward khôi phục đúng lịch. */
+  onChange?: (next: CalendarSelection) => void;
+}) {
+  const [local, setLocal] = useState(options?.initial ?? defaultSelection);
+  const selection = options?.onChange ? options.initial : local;
+  const { view } = selection;
+  const anchor = useMemo(
+    () => calendarDate(selection.anchor) ?? startOfDay(new Date()),
+    [selection.anchor],
+  );
+  const change = (next: CalendarSelection) => {
+    if (options?.onChange) options.onChange(next);
+    else setLocal(next);
+  };
   // Ngày "hôm nay" và nhãn khoảng phụ thuộc giờ máy người xem: chỉ dựng sau
   // khi chạy trên trình duyệt để tránh lệch hydration khi server khác múi giờ.
   const [ready, setReady] = useState(false);
@@ -91,6 +115,10 @@ export function useCalendar() {
     };
   }, [anchor, view, viewerTz]);
 
+  const selected = days.some((day) => day.key === selection.selected)
+    ? selection.selected
+    : null;
+  const keyOf = (date: Date) => localDateKey(date, viewerTz);
   const now = new Date();
   const offset =
     view === "week"
@@ -110,25 +138,22 @@ export function useCalendar() {
     offset,
     today: localDateKey(now, viewerTz),
     selected,
-    select: setSelected,
+    select: (key: string | null) => change({ ...selection, selected: key }),
     /** Đổi kiểu xem, giữ ngày đang chọn trong khoảng mới. */
     setView: (next: CalendarView) => {
-      const day = days.find((item) => item.key === selected);
-      if (day) setAnchor(startOfDay(day.date));
-      setViewState(next);
+      change({ view: next, anchor: selected ?? selection.anchor, selected });
     },
     /** Lùi/tiến `steps` tuần hoặc tháng tùy kiểu xem. */
     shift: (steps: number) => {
-      setSelected(null);
-      setAnchor((current) =>
+      const next =
         view === "week"
-          ? addDays(current, steps * 7)
-          : new Date(current.getFullYear(), current.getMonth() + steps, 1),
-      );
+          ? addDays(anchor, steps * 7)
+          : new Date(anchor.getFullYear(), anchor.getMonth() + steps, 1);
+      change({ view, anchor: keyOf(next), selected: null });
     },
     goTo: (date: Date) => {
-      setAnchor(startOfDay(date));
-      setSelected(localDateKey(date, viewerTz));
+      const key = keyOf(date);
+      change({ view, anchor: key, selected: key });
     },
   };
 }
@@ -1090,15 +1115,16 @@ function LessonCard({
           {body}
         </button>
       ) : item.href ? (
-        <a
+        <Link
           href={item.href}
+          prefetch={false}
           className={cn(
             inner,
             "rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           )}
         >
           {body}
-        </a>
+        </Link>
       ) : (
         <div className={inner}>{body}</div>
       )}
@@ -1148,9 +1174,14 @@ function LessonChip({ item, now }: { item: CalendarItem; now: number }) {
     );
   if (item.href)
     return (
-      <a href={item.href} title={title} className={className}>
+      <Link
+        href={item.href}
+        prefetch={false}
+        title={title}
+        className={className}
+      >
         {content}
-      </a>
+      </Link>
     );
   return (
     <span title={title} className={className}>

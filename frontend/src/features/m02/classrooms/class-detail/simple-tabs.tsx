@@ -15,8 +15,6 @@ export function ScheduleTab({ detail }: { detail: ClassDetail }) {
   return (
     <ClassScheduleTab
       classId={detail.id}
-      classCode={detail.code}
-      className={detail.name}
       readOnly={detail.status !== "ACTIVE" && detail.status !== "DRAFT"}
       planned={<ScheduleSummary bare value={scheduleViewFromDetail(detail)} />}
       plannedAction={

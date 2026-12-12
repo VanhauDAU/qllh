@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Lock, StickyNote } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import { toast } from "@qllh/ui/components/sonner";
+import { Skeleton } from "@qllh/ui/components/skeleton";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
 import { apiRequest, useErrorText } from "@/lib/api-client";
@@ -22,9 +23,11 @@ type Note = { body: string; version: number | null };
 export function LessonNoteSection({
   lessonId,
   editable,
+  online,
 }: {
   lessonId: string;
   editable: boolean;
+  online: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -33,6 +36,7 @@ export function LessonNoteSection({
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [composing, setComposing] = useState(false);
 
   const load = useCallback(async () => {
     const result = await apiRequest<{
@@ -53,7 +57,26 @@ export function LessonNoteSection({
     void load();
   }, [load]);
 
-  if (failed) return null;
+  if (failed)
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <p role="alert">{t("error")}</p>
+        <Button
+          variant="outline"
+          className="min-h-11"
+          onClick={() => void load()}
+        >
+          {t("retry")}
+        </Button>
+      </div>
+    );
+  if (saved === null)
+    return (
+      <Skeleton
+        className="h-16 w-full motion-reduce:animate-none"
+        aria-busy="true"
+      />
+    );
 
   const dirty = saved !== null && draft.trim() !== saved.body;
   const tooLong = draft.length > NOTE_MAX;
@@ -85,7 +108,24 @@ export function LessonNoteSection({
     toast.error(errorText(result.code));
   }
 
-  if (!editable && !saved?.body) return null;
+  if (!saved.body && !composing)
+    return (
+      <section
+        aria-label={t("m03ScheduleNote")}
+        className="flex flex-wrap items-center justify-between gap-2"
+      >
+        <p className="text-sm text-muted-foreground">{t("teachNoNote")}</p>
+        {editable ? (
+          <Button
+            variant="outline"
+            className="min-h-11"
+            onClick={() => setComposing(true)}
+          >
+            {t("teachWriteNote")}
+          </Button>
+        ) : null}
+      </section>
+    );
 
   return (
     <section className="grid gap-1.5" aria-busy={saved === null}>
@@ -101,8 +141,9 @@ export function LessonNoteSection({
         <>
           <Textarea
             id={id}
+            autoFocus={composing}
             value={draft}
-            disabled={saved === null || saving}
+            disabled={saving}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={t("m03ScheduleNotePlaceholder")}
             aria-describedby={`${id}-hint`}
@@ -130,14 +171,15 @@ export function LessonNoteSection({
                 </span>
               ) : null}
             </p>
-            {dirty ? (
+            {dirty || saving ? (
               <Button
                 size="sm"
-                variant="secondary"
-                disabled={saving || tooLong}
+                variant="outline"
+                className="min-h-11"
+                disabled={saving || tooLong || !online}
                 onClick={() => void save()}
               >
-                {t("m03ScheduleNoteSave")}
+                {t(saving ? "formSaving" : "m03ScheduleNoteSave")}
               </Button>
             ) : null}
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "@qllh/ui/components/sonner";
 import { apiRequest, useErrorText } from "@/lib/api-client";
@@ -90,9 +90,13 @@ type ReasonAction = keyof typeof reasonTitle;
 export function useLessonActions({
   now,
   onChanged,
+  dialogFocus,
+  teaching = false,
 }: {
   now: number;
-  onChanged: () => void;
+  onChanged: () => unknown;
+  dialogFocus?: () => HTMLElement | null;
+  teaching?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -105,32 +109,48 @@ export function useLessonActions({
     lesson: TeacherLesson;
   } | null>(null);
 
+  const inProgress = useRef(false);
+  const [pending, setPending] = useState(false);
+
   async function call(
     lesson: TeacherLesson,
     path: string,
     init: { method?: string },
     success: string,
   ) {
-    const result = await apiRequest(`/api/m03/lessons/${lesson.id}${path}`, {
-      ...init,
-      body: { expectedVersion: lesson.version },
-    });
-    if (!result.ok) {
-      toast.error(errorText(result.code));
-      return;
+    if (teaching) {
+      if (inProgress.current) return false;
+      inProgress.current = true;
+      setPending(true);
     }
-    toast.success(success);
-    onChanged();
+    try {
+      const result = await apiRequest(`/api/m03/lessons/${lesson.id}${path}`, {
+        ...init,
+        body: { expectedVersion: lesson.version },
+      });
+      if (!result.ok) {
+        toast.error(errorText(result.code));
+        return false;
+      }
+      toast.success(success);
+      await onChanged();
+      return true;
+    } finally {
+      if (teaching) {
+        inProgress.current = false;
+        setPending(false);
+      }
+    }
   }
 
   function run(action: LessonAction, lesson: TeacherLesson) {
     switch (action) {
       case "publish":
-        return void call(lesson, "/publish", {}, t("actionDone"));
+        return call(lesson, "/publish", {}, t("actionDone"));
       case "restore":
-        return void call(lesson, "/restore", {}, t("actionDone"));
+        return call(lesson, "/restore", {}, t("actionDone"));
       case "delete":
-        return void call(
+        return call(
           lesson,
           "",
           { method: "DELETE" },
@@ -139,7 +159,8 @@ export function useLessonActions({
       case "copyLink":
         return void navigator.clipboard
           .writeText(lesson.meetingUrl ?? "")
-          .then(() => toast.success(t("m03ScheduleLinkCopied")));
+          .then(() => toast.success(t("m03ScheduleLinkCopied")))
+          .catch(() => toast.error(t("error")));
       case "edit":
         return setLessonMode({
           classId: lesson.classId,
@@ -165,7 +186,9 @@ export function useLessonActions({
           mode={lessonMode.mode}
           open
           onOpenChange={(open) => !open && setLessonMode(null)}
-          onSaved={onChanged}
+          onSaved={() => void onChanged()}
+          finalFocus={dialogFocus}
+          teaching={teaching}
         />
       ) : null}
       {reasonFor ? (
@@ -175,7 +198,13 @@ export function useLessonActions({
           title={t(reasonTitle[reasonFor.action], {
             code: reasonFor.lesson.code,
           })}
-          description={t(reasonHint[reasonFor.action])}
+          description={
+            teaching && reasonFor.action === "complete"
+              ? t("teachMarkedDoneNotice")
+              : t(reasonHint[reasonFor.action])
+          }
+          finalFocus={dialogFocus}
+          teaching={teaching}
           submitLabel={t(reasonTitle[reasonFor.action], {
             code: reasonFor.lesson.code,
           })}
@@ -196,11 +225,11 @@ export function useLessonActions({
               },
             )
           }
-          onDone={onChanged}
+          onDone={() => void onChanged()}
         />
       ) : null}
     </>
   );
 
-  return { run, dialogs };
+  return { run, dialogs, pending };
 }
