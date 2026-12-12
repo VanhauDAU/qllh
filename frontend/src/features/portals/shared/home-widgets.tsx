@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { addLocalDays, weekdayOf } from "@qllh/domain";
 import { ChevronRight, CircleCheck, type LucideIcon } from "lucide-react";
 import { buttonVariants } from "@qllh/ui/components/button";
 import { cn } from "@qllh/ui/lib/utils";
@@ -11,8 +12,6 @@ import { zonedDayKey } from "./home-parts";
  * có nút hành động và lối tắt. Chỉ dùng màu chủ đạo cho điểm nhấn để hợp với
  * màu workspace và cả Sáng/Tối.
  */
-
-const DAY = 86_400_000;
 
 /** Thẻ đầu trang: lời chào, câu tóm tắt hôm nay, nút chính và Pinky. */
 export function HomeHero({
@@ -279,7 +278,6 @@ export function QuickActions({
   );
 }
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const LEVEL_CLASS = [
   "bg-muted",
   "bg-primary/25",
@@ -322,39 +320,32 @@ export function ActivityHeatmap({
   legendMore: string;
   summary?: React.ReactNode;
 }) {
-  // Lấy giữa trưa để không lệch ngày khi đổi giờ mùa hè.
-  const noon = (offset: number) =>
-    new Date(today.getTime() + offset * DAY + 12 * 3_600_000);
-  const weekdayIndex = Math.max(
-    0,
-    WEEKDAYS.indexOf(
-      new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short" }).format(
-        noon(0),
-      ),
-    ),
-  );
+  const todayKey = zonedDayKey(today, timeZone);
+  const weekdayIndex = (weekdayOf(todayKey) + 6) % 7;
   const firstOffset = -(weeks - 1) * 7 - weekdayIndex;
   const fullDate = new Intl.DateTimeFormat(locale, {
-    timeZone,
+    timeZone: "UTC",
     weekday: "long",
     day: "numeric",
     month: "numeric",
     year: "numeric",
   });
   const monthNumber = new Intl.DateTimeFormat("en-US", {
-    timeZone,
+    timeZone: "UTC",
     month: "numeric",
   });
   const weekdayName = new Intl.DateTimeFormat(locale, {
-    timeZone,
+    timeZone: "UTC",
     weekday: "short",
   });
 
   const columns = Array.from({ length: weeks }, (_, week) =>
     Array.from({ length: 7 }, (_, day) => {
       const offset = firstOffset + week * 7 + day;
-      const date = noon(offset);
-      const count = counts.get(zonedDayKey(date, timeZone)) ?? 0;
+      const key = addLocalDays(todayKey, offset);
+      // Các ô biểu diễn ngày lịch. Dùng UTC để định dạng chính ngày đã chọn.
+      const date = new Date(key + "T00:00:00Z");
+      const count = counts.get(key) ?? 0;
       return { offset, date, count };
     }),
   );

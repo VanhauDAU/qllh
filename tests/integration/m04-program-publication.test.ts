@@ -41,7 +41,9 @@ import {
   m03Membership,
   m03Student,
 } from "../support/m03-fixtures";
+import { readStudentAssignment } from "../../backend/services/src/m05/submissions/read";
 import { cleanupM04 } from "../support/m04-fixtures";
+import { cleanupM05, m05Assignment } from "../support/m05-fixtures";
 import {
   act,
   actSyllabus,
@@ -224,6 +226,7 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
+  await cleanupM05(owner, [teacher.workspaceId, other.workspaceId]);
   await cleanupM04(owner, [teacher.workspaceId, other.workspaceId]);
   await cleanupFixtures(suffix);
   await owner.$disconnect();
@@ -1446,4 +1449,69 @@ describe("Realtime", () => {
       await listener.close();
     }
   });
+});
+
+it("gắn bài đúng buổi trong chương trình 200 buổi và giữ quyền xem bài riêng", async () => {
+  const classId = await newClass("p200");
+  const roster = await m03Membership(owner, {
+    workspaceId: teacher.workspaceId,
+    classId,
+    studentId: person.student.id,
+    joinedAt: new Date("2026-01-01T00:00:00Z"),
+  });
+  const order = [];
+  for (let index = 0; index < 200; index++) {
+    const row = await lesson({
+      classId,
+      startsAt: new Date(Date.now() + (index + 800) * DAY),
+    });
+    const dueAt = new Date(row.endsAt.getTime() + DAY);
+    const { assignment } = await m05Assignment(owner, {
+      workspaceId: teacher.workspaceId,
+      teacherId: teacher.userId,
+      classId,
+      lessonId: row.id,
+      dueAt,
+      membershipIds: [roster.id],
+      title: "Bài " + index,
+    });
+    order.push({
+      id: row.id,
+      assignments: [
+        {
+          id: assignment.id,
+          title: "Bài " + index,
+          label: "NOT_SUBMITTED",
+          dueAt,
+        },
+      ],
+    });
+  }
+  const privateAssignment = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    scope: "INDIVIDUAL",
+    membershipIds: [roster.id],
+    title: "Bài riêng ngoài buổi",
+  });
+  await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    lessonId: order[0]!.id,
+    scope: "INDIVIDUAL",
+    title: "Bài không được giao cho em này",
+  });
+  const result = await getMyProgram(student(), roster.id);
+  expect(result.lessons).toHaveLength(200);
+  for (const [index, expected] of order.entries())
+    expect(result.lessons[index]).toMatchObject(expected);
+  expect(JSON.stringify(result)).not.toContain(privateAssignment.assignment.id);
+  expect(JSON.stringify(result)).not.toContain(
+    "Bài không được giao cho em này",
+  );
+  await expect(
+    readStudentAssignment(student(), privateAssignment.assignment.id),
+  ).resolves.toMatchObject({ title: "Bài riêng ngoài buổi" });
 });

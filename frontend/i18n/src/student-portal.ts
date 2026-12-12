@@ -83,6 +83,7 @@ export const studentPortal = {
     studentHomeDocsTitle: "Tài liệu mới",
     studentHomeDocsAll: "Xem tất cả",
     studentHomeDocsEmpty: "Chưa có tài liệu nào được chia sẻ cho bạn.",
+    studentHomeDocsError: "Chưa tải được tài liệu.",
     studentHomeKpiDocs: "Tài liệu được chia sẻ",
   },
   en: {
@@ -168,6 +169,7 @@ export const studentPortal = {
     studentHomeDocsTitle: "New materials",
     studentHomeDocsAll: "View all",
     studentHomeDocsEmpty: "No materials have been shared with you yet.",
+    studentHomeDocsError: "Couldn’t load your materials.",
     studentHomeKpiDocs: "Shared materials",
   },
   "zh-CN": {
@@ -244,6 +246,7 @@ export const studentPortal = {
     studentHomeDocsTitle: "新资料",
     studentHomeDocsAll: "查看全部",
     studentHomeDocsEmpty: "还没有与你共享的资料。",
+    studentHomeDocsError: "暂时无法加载资料。",
     studentHomeKpiDocs: "共享资料",
   },
 } as const;

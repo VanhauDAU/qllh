@@ -36,7 +36,7 @@ import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatBytes, toNumber } from "@/lib/format";
 import {
   Kpi,
-  startOfZonedDay,
+  homeCalendarWindow,
   zonedDayKey,
   zonedHour,
 } from "../shared/home-parts";
@@ -56,7 +56,6 @@ import { EnrolmentChart } from "./enrolment-chart";
 import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 /** Mở nút "Vào phòng học" trước giờ bắt đầu (giống thẻ buổi tiếp theo). */
 const ROOM_OPENS_BEFORE = 30 * 60_000;
 const UPCOMING_LIMIT = 6;
@@ -76,10 +75,11 @@ export async function TeacherHome({ workspace }: { workspace: Workspace }) {
   const t = await getTranslations();
   const { actor, profile, locale, timeZone } = await getViewer();
   const now = new Date();
-  const todayStart = startOfZonedDay(now, timeZone);
-  const tomorrowStart = new Date(todayStart.getTime() + DAY);
-  const weekEnd = new Date(todayStart.getTime() + 7 * DAY);
-  const heatFrom = new Date(todayStart.getTime() - HEATMAP_WEEKS * 7 * DAY);
+  const { todayStart, tomorrowStart, weekEnd, heatFrom } = homeCalendarWindow(
+    now,
+    timeZone,
+    HEATMAP_WEEKS,
+  );
 
   // Lịch chỉ lấy 7 ngày tới; lịch hoạt động 16 tuần lấy mốc giờ riêng trong
   // `teacherHomeInsights` để buổi hôm nay không bị cắt khi workspace lớn.

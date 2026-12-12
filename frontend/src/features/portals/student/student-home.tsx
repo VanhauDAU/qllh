@@ -30,10 +30,11 @@ import { Mascot } from "@/features/mascot";
 import { feeText } from "@/features/m02/admissions/admission-badge";
 import { MyClassGrid } from "@/features/m02/admissions/student/my-class-card";
 import { formatIcon } from "@/features/m04/shared/format-meta";
-import { DataPanel } from "../shared/data-panel";
+import { DataPanel, EmptyState } from "../shared/data-panel";
 import {
   Kpi,
-  startOfZonedDay,
+  isActivityLesson,
+  homeCalendarWindow,
   zonedDayKey,
   zonedHour,
 } from "../shared/home-parts";
@@ -48,6 +49,7 @@ import {
   type AttentionItem,
 } from "../shared/home-widgets";
 import { TodayTimeline } from "../shared/today-timeline";
+import { HomeDocumentsRetry } from "./home-documents-retry";
 import { getViewer, getViewerStudentActor } from "../shared/viewer";
 import { LiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 
@@ -79,10 +81,11 @@ export async function StudentHome() {
   const student = await getViewerStudentActor();
   if (!student) return null;
   const now = new Date();
-  const todayStart = startOfZonedDay(now, timeZone);
-  const tomorrowStart = new Date(todayStart.getTime() + DAY);
-  const weekEnd = new Date(todayStart.getTime() + 7 * DAY);
-  const heatFrom = new Date(todayStart.getTime() - HEATMAP_WEEKS * 7 * DAY);
+  const { todayStart, tomorrowStart, weekEnd, heatFrom } = homeCalendarWindow(
+    now,
+    timeZone,
+    HEATMAP_WEEKS,
+  );
 
   const [calendar, classes, invitations, applications, documents] =
     await Promise.all([
@@ -132,7 +135,7 @@ export async function StudentHome() {
   // Lịch hoạt động: buổi đã học (không tính buổi hủy), mọi lớp kể cả lớp cũ.
   const heat = new Map<string, number>();
   for (const row of all) {
-    if (row.status === "CANCELLED" || row.startsAt >= tomorrowStart) continue;
+    if (!isActivityLesson(row, now)) continue;
     const key = zonedDayKey(row.startsAt, timeZone);
     heat.set(key, (heat.get(key) ?? 0) + 1);
   }
@@ -394,7 +397,13 @@ export async function StudentHome() {
               </Link>
             }
           >
-            {recentDocuments.length ? (
+            {documents === null ? (
+              <EmptyState
+                title={t("studentHomeDocsError")}
+                icon={FolderOpen}
+                description={<HomeDocumentsRetry />}
+              />
+            ) : recentDocuments.length ? (
               <ul className="divide-y">
                 {recentDocuments.map((row) => {
                   const Icon =
@@ -476,7 +485,7 @@ export async function StudentHome() {
               href="/hocvien/tai-lieu"
               icon={FolderOpen}
               label={t("studentHomeKpiDocs")}
-              value={documents?.items.length ?? 0}
+              value={documents?.items.length ?? "—"}
             />
             <Kpi
               href="/hocvien/lop-hoc#don-dang-ky"

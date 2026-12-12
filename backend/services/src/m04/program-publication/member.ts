@@ -102,6 +102,16 @@ export async function getMyProgram(actor: M01Actor, membershipId: string) {
       Array<MemberLessonRow & { publishedTitle: string | null }>
     >`SELECT * FROM member_program(${id})`;
     const assignments = await lessonAssignments(tx, id, now);
+    const byLesson = new Map<
+      string,
+      Omit<(typeof assignments)[number], "lessonId">[]
+    >();
+    for (const { lessonId, ...item } of assignments) {
+      if (lessonId === null) continue;
+      const group = byLesson.get(lessonId);
+      if (group) group.push(item);
+      else byLesson.set(lessonId, [item]);
+    }
     return {
       class: { id: syllabus.classId, name: syllabus.className },
       overview: syllabus.updatedAt
@@ -116,9 +126,7 @@ export async function getMyProgram(actor: M01Actor, membershipId: string) {
         ...(row.open && row.publishedTitle
           ? { publishedTitle: row.publishedTitle }
           : {}),
-        assignments: assignments.flatMap(({ lessonId, ...item }) =>
-          lessonId === row.lessonId ? [item] : [],
-        ),
+        assignments: byLesson.get(row.lessonId) ?? [],
       })),
     };
   });
