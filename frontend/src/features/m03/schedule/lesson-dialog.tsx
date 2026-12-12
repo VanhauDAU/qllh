@@ -239,9 +239,12 @@ export function LessonDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t("modalClose")} className="sm:max-w-lg">
+      <DialogContent
+        closeLabel={t("modalClose")}
+        className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg"
+      >
         <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
+          <DialogHeader className="pr-8">
             <DialogTitle>{heading}</DialogTitle>
             <DialogDescription>
               {editing
@@ -274,8 +277,9 @@ export function LessonDialog({
               </NativeSelect>
             </div>
           ) : null}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4">
             <LabeledInput
+              fieldClassName="col-span-2 sm:col-span-1"
               label={t("m03ScheduleDate")}
               type="date"
               required
@@ -299,6 +303,7 @@ export function LessonDialog({
             <LabeledInput
               label={t("m03ScheduleDuration")}
               type="number"
+              inputMode="numeric"
               min={5}
               max={720}
               required

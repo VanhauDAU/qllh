@@ -79,7 +79,10 @@ export async function FilterBar({
           );
         if (field.type === "date")
           return (
-            <div key={field.name} className="grid min-w-0 gap-1">
+            <div
+              key={field.name}
+              className="grid min-w-0 gap-1 max-[359px]:col-span-2"
+            >
               <label htmlFor={id} className="text-xs text-muted-foreground">
                 {field.label}
               </label>
@@ -112,7 +115,7 @@ export async function FilterBar({
           </div>
         );
       })}
-      <div className="flex gap-2 [&>*]:flex-1 sm:[&>*]:flex-none">
+      <div className="col-span-2 flex flex-wrap gap-2 [&>*]:flex-1 max-sm:[&>*]:min-h-11 sm:[&>*]:flex-none">
         <Button type="submit" variant="secondary">
           {t("filterApply")}
         </Button>

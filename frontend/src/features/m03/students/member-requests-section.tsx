@@ -1,8 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@qllh/ui/components/native-select";
 import { apiRequest, useErrorText } from "@/lib/api-client";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { useApiQuery } from "@/lib/api-query";
@@ -23,6 +27,7 @@ export function MemberRequestsSection({
 }: MemberSectionProps) {
   void classId;
   const t = useTranslations();
+  const formId = useId();
   const errorText = useErrorText();
   // Cache: quay lại tab Yêu cầu hiện ngay rồi làm mới ngầm.
   const requests = useApiQuery<Request[]>(
@@ -76,40 +81,59 @@ export function MemberRequestsSection({
         </p>
       )}
       {(memberStatus === "ACTIVE" || memberStatus === "PAUSED") && (
-        <div className="space-y-3 rounded-xl border bg-card p-4">
-          <label className="block text-sm">
-            {t("m03StudentsRequests")}
-            <select
-              className="ml-2 rounded border bg-background p-2"
+        <div className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-1.5">
+            <label htmlFor={`${formId}-kind`} className="text-sm font-medium">
+              {t("m03StudentsRequests")}
+            </label>
+            <NativeSelect
+              id={`${formId}-kind`}
+              className="w-full"
               value={kind}
               onChange={(e) => setKind(e.target.value as typeof kind)}
             >
               {memberStatus === "ACTIVE" && (
-                <option value="PAUSE">{t("m03StudentsRequestPause")}</option>
+                <NativeSelectOption value="PAUSE">
+                  {t("m03StudentsRequestPause")}
+                </NativeSelectOption>
               )}
               {memberStatus === "PAUSED" && (
-                <option value="RETURN">{t("m03StudentsRequestReturn")}</option>
+                <NativeSelectOption value="RETURN">
+                  {t("m03StudentsRequestReturn")}
+                </NativeSelectOption>
               )}
-              <option value="WITHDRAW">
+              <NativeSelectOption value="WITHDRAW">
                 {t("m03StudentsRequestWithdraw")}
-              </option>
-            </select>
-          </label>
+              </NativeSelectOption>
+            </NativeSelect>
+          </div>
           {kind !== "RETURN" && (
-            <Input
-              type="date"
-              aria-label={t("m03StudentsEffectiveDate")}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <div className="grid min-w-0 gap-1.5">
+              <label htmlFor={`${formId}-date`} className="text-sm font-medium">
+                {t("m03StudentsEffectiveDate")}
+              </label>
+              <Input
+                id={`${formId}-date`}
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            </div>
           )}
-          <Input
-            aria-label={t("m03StudentsReason")}
-            placeholder={t("m03StudentsReason")}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <Button onClick={() => void submit()}>
+          <div className="grid min-w-0 gap-1.5 sm:col-span-2">
+            <label htmlFor={`${formId}-reason`} className="text-sm font-medium">
+              {t("m03StudentsReason")}
+            </label>
+            <Input
+              id={`${formId}-reason`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+          <Button
+            className="max-sm:min-h-11 sm:col-span-2 sm:justify-self-start"
+            onClick={() => void submit()}
+          >
             {t("m03StudentsConfirm")}
           </Button>
         </div>
