@@ -211,6 +211,11 @@ it("11/10, điểm chính thức 6 → nháp 9 → trả 9, quyền và whitelis
   expect((await readResults(student.actor, query)).results[0]?.score).toBe(
     "10",
   );
+  const audit = await owner.auditEvent.findFirstOrThrow({
+    where: { workspaceId, targetId: third.id, action: "m05.grade.corrected" },
+  });
+  expect(audit.before).toMatchObject({ score: "9", maxScore: "10" });
+  expect(audit.after).toMatchObject({ score: "10", maxScore: "10" });
   expect(await assignmentStats(t, id)).toMatchObject({
     assigned: 1,
     returned: 1,

@@ -216,6 +216,11 @@ async function publishGrade(
     throw m04Error("OBJECT_NOT_READY");
   if (grade.number > 1 && !input.changeReason)
     throw m05Error("CHANGE_REASON_REQUIRED");
+  const previous = await tx.gradeRevision.findFirst({
+    where: { workspaceId, attemptId: grade.attemptId, state: "RETURNED" },
+    orderBy: { number: "desc" },
+    select: { id: true, mode: true, score: true, maxScore: true, passed: true },
+  });
   const now = await dbNow(tx);
   await tx.gradeRevision.update({
     where: { id },
@@ -242,6 +247,21 @@ async function publishGrade(
       grade.number > 1 ? M05_EVENTS.gradeCorrected : M05_EVENTS.gradeReturned,
     targetType: "GradeRevision",
     targetId: id,
+    ...(previous && {
+      before: {
+        gradeRevisionId: previous.id,
+        mode: previous.mode,
+        score: previous.score?.toString() ?? null,
+        maxScore: previous.maxScore?.toString() ?? null,
+        passed: previous.passed,
+      },
+    }),
+    after: {
+      mode: grade.mode,
+      score: grade.score?.toString() ?? null,
+      maxScore: grade.maxScore?.toString() ?? null,
+      passed: grade.passed,
+    },
     outbox: { dedupeKey: id, payload },
   });
   await signalAssignment(tx, target.assignmentId, "grading_changed");
