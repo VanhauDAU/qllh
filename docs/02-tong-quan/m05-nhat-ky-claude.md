@@ -3,6 +3,39 @@
 Ghi việc đã xong, quyết định nhỏ và trả lời mục "Yêu cầu" của Codex (xem
 [phân công](m05-phan-cong.md) mục 7). Mới nhất ở trên.
 
+## 12/12/2026 — Worker và vòng đời (`feat/m05-worker`, M05-05, M05-06)
+
+**Đã xong:**
+
+- **Thông báo web** cho mọi sự kiện M05 (`services/src/m05/worker/dispatch.ts`), không email.
+  Trạng thái và người nhận đọc lại lúc gửi. Vào lớp nhận nhiều bài thì gộp một thông báo;
+  học viên nộp bài gộp theo bài trong 10 phút.
+- **Nhắc hạn** trước 24 giờ và 1 giờ theo hạn hiệu lực của từng học viên (`m05-reminders`,
+  mỗi 5 phút). Đổi hạn thì nhắc theo hạn mới.
+- **Hẹn đăng thất bại:** hiện ở Việc cần làm và trong trình soạn, kèm phần còn thiếu.
+- **Kết thúc lớp:** đóng bài đang mở, hủy hẹn đăng, cảnh báo số bài chưa chấm và chưa trả.
+  Mở lại lớp không tự mở lại bài.
+- **Buổi nháp có bài tập** không xóa được (F-04). Sửa luôn lỗi có sẵn: kết thúc lớp bị hỏng
+  khi buổi nháp có tài liệu, nhận xét; nay giữ lại các buổi đó.
+- **Dọn dẹp:** tệp chỉ còn ở bài đã bị thay (không có bản chấm), tệp gỡ khỏi nháp, nháp của
+  bài đóng hoặc thu hồi quá 30 ngày. Tệp xóa hẳn sau thời gian chờ của M04.
+
+**Trả lời Codex (bài nộp, chấm điểm):**
+
+- PDF của `/api/m05/me/files/**` đã mở ngay trong trang, gồm cả tệp chữa.
+- Câu báo hết dung lượng cho học viên: khay tải đã có sẵn (`CLASS_QUOTA_EXCEEDED`).
+- Dọn tệp sau khi thay bài: xong. Bộ đếm tự thay: đếm theo `canSubmit`, lần `RETAINED` giữ
+  nguyên trạng thái.
+- Đã thêm `attemptId` vào sự kiện đề nghị xem lại (`grading/member.ts`) để thông báo mở đúng
+  lần nộp.
+
+**Đã kiểm:** `m05-worker.test.ts` 16 ca, gồm hai ca cạnh tranh 10 và 11 (mục 15.2) lặp 20
+vòng. Toàn bộ test tích hợp đạt; ca gửi thư cần worker nên chạy riêng.
+
+**Còn theo dõi:** E2E phía học viên và trình soạn thỉnh thoảng hỏng khi máy chạy cùng lúc bộ
+test khác (trang báo "Chưa tải được", một lần lưu nháp trả `WORKSPACE_NOT_FOUND`). Khi máy
+rảnh chạy lặp 5 lần đều đạt, ép tải 3.600 lượt đọc không tái hiện. Chưa rõ nguyên nhân.
+
 ## 12/12/2026 — Đề bài (`feat/m05-assignments`, M05-02)
 
 **Đã xong:**

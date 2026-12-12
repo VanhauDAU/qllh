@@ -188,6 +188,11 @@ it("11/10, điểm chính thức 6 → nháp 9 → trả 9, quyền và whitelis
     { ...query, body: "Xin xem lại câu 3" },
     false,
   );
+  // Thông báo cho giáo viên mở đúng lần nộp bị đề nghị xem lại.
+  const opened = await owner.outboxEvent.findFirstOrThrow({
+    where: { payload: { path: ["disputeId"], equals: review.id } },
+  });
+  expect(opened.payload).toMatchObject({ attemptId: next.attemptId });
   const third = await correctGrade(t, second.id);
   await expect(
     returnGrade(t, third.id, { expectedVersion: third.version }),
