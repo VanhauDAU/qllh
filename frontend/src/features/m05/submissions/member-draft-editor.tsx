@@ -1,0 +1,560 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { Link2, Mic, Send, X } from "lucide-react";
+import {
+  M04_LIMITS,
+  m05LinkSchema,
+  type M05Link,
+  type SubmitDecision,
+} from "@qllh/domain";
+import { Button } from "@qllh/ui/components/button";
+import { Input } from "@qllh/ui/components/input";
+import { Textarea } from "@qllh/ui/components/textarea";
+import { cn } from "@qllh/ui/lib/utils";
+import { AutosaveConflictNotice } from "@/components/autosave-conflict-notice";
+import { FileUploader } from "@/features/m04/shared/file-uploader";
+import { useUploads } from "@/features/m04/shared/upload-tray";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import { DataPanel } from "@/features/portals/shared/data-panel";
+import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
+import {
+  useErrorText,
+  useIdempotencyKey,
+  type ApiResult,
+} from "@/lib/api-client";
+import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
+import { formatBytes, formatDateTime } from "@/lib/format";
+import { pickRecordingFormat } from "../shared/recording";
+import { RecordingDialog } from "./recording-dialog";
+import { SubmissionLink } from "./submission-content";
+import { SubmissionFiles } from "./submission-files";
+import { isCheckingFile, submitBlock } from "./submission-view";
+import {
+  cancelDraftUpload,
+  loadAssignment,
+  submitAssignment,
+  writeDraft,
+  type StudentAssignment,
+  type StudentAttempt,
+  type SubmitReceipt,
+} from "./submissions-api";
+
+type DraftValue = { text: string; links: M05Link[] };
+
+function onlineSubscription(change: () => void) {
+  window.addEventListener("online", change);
+  window.addEventListener("offline", change);
+  return () => {
+    window.removeEventListener("online", change);
+    window.removeEventListener("offline", change);
+  };
+}
+
+function textValue(attempt: StudentAttempt): DraftValue {
+  return { text: attempt.text, links: attempt.links };
+}
+
+function hourMinute(value: string | Date, locale: string, timeZone: string) {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone,
+  }).format(new Date(value));
+}
+
+export function MemberDraftEditor({
+  assignment,
+  draft,
+  decision,
+  now,
+  timeZone,
+  refresh,
+  onSubmitted,
+}: {
+  assignment: StudentAssignment;
+  draft: StudentAttempt;
+  decision: SubmitDecision;
+  now: Date;
+  timeZone: string;
+  refresh: () => Promise<ApiResult<StudentAssignment>>;
+  onSubmitted: (receipt: SubmitReceipt, draft: StudentAttempt) => void;
+}) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const id = useId();
+  const errorText = useErrorText();
+  const uploads = useUploads();
+  const idempotency = useIdempotencyKey();
+  const [savedAt, setSavedAt] = useState(draft.updatedAt);
+  const [record, setRecord] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
+  const [linkError, setLinkError] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [changeError, setChangeError] = useState<string>();
+  const [removing, setRemoving] = useState(false);
+  const [canRecord] = useState(() =>
+    Boolean(pickRecordingFormat() && navigator.mediaDevices?.getUserMedia),
+  );
+  const [saveFailure, setSaveFailure] = useState<string>();
+  const online = useSyncExternalStore(
+    onlineSubscription,
+    () => navigator.onLine,
+    () => true,
+  );
+  const { membershipId, assignmentId, limits, allowedForms } = assignment;
+  const context = { membershipId, assignmentId };
+  const attemptId = draft.attemptId;
+  const save = useCallback(
+    async (value: DraftValue, expectedVersion: number) => {
+      const result = await writeDraft<{ version: number }>(assignmentId, {
+        action: "save",
+        membershipId,
+        attemptId,
+        expectedVersion,
+        ...value,
+      });
+      setSaveFailure(result.ok ? undefined : result.code);
+      return result;
+    },
+    [assignmentId, attemptId, membershipId],
+  );
+  const autosave = useVersionedAutosave({
+    initial: textValue(draft),
+    version: draft.version,
+    save,
+    staleCode: "SUBMISSION_DRAFT_STALE",
+    backupKey: `m05-submission:${membershipId}:${attemptId}`,
+    remote: { value: textValue(draft), version: draft.version },
+    fetchLatest: async () => {
+      const result = await loadAssignment(assignmentId);
+      const latest = result.ok
+        ? result.data.attempts.find(
+            (item) => item.attemptId === attemptId && item.state === "DRAFT",
+          )
+        : null;
+      return latest
+        ? { value: textValue(latest), version: latest.version }
+        : null;
+    },
+    onSaved: () => setSavedAt(new Date().toISOString()),
+  });
+  useLiveRefresh(["assignments", "grading"], refresh, {
+    enabled:
+      !autosave.saving && !autosave.conflict && autosave.status !== "error",
+  });
+
+  const checking = draft.files.some((file) => isCheckingFile(file.status));
+  const wasUploading = uploads.busy || checking;
+  useEffect(() => {
+    if (!wasUploading) return;
+    const timer = setInterval(() => void refresh(), 2_000);
+    return () => clearInterval(timer);
+  }, [refresh, wasUploading]);
+
+  async function removeFile(assetId: string) {
+    setRemoving(true);
+    setChangeError(undefined);
+    const pending =
+      draft.files.find((file) => file.assetId === assetId)?.status ===
+      "PENDING";
+    const result = pending
+      ? await cancelDraftUpload(assetId)
+      : await writeDraft(assignmentId, {
+          action: "detach",
+          membershipId,
+          attemptId,
+          assetId,
+        });
+    if (!result.ok) setChangeError(errorText(result.code));
+    await refresh();
+    setRemoving(false);
+  }
+
+  function addLink() {
+    const parsed = m05LinkSchema.safeParse({ url: link });
+    if (!parsed.success) {
+      setLinkError(true);
+      return;
+    }
+    autosave.update({
+      ...autosave.value,
+      links: [...autosave.value.links, parsed.data],
+    });
+    setLink("");
+    setLinkError(false);
+    setLinkOpen(false);
+  }
+
+  const { text, links } = autosave.value;
+  const ready = draft.files.filter(
+    (file) => file.status === "READY" || isCheckingFile(file.status),
+  );
+  const size = ready.reduce((total, file) => total + (file.bytes ?? 0), 0);
+  const attachmentsFull =
+    ready.length >= limits.files || size >= limits.totalBytes;
+  const fieldsDisabled = !decision.allowed || confirmOpen;
+  const label = decision.replaces
+    ? "m05SubmissionsReplace"
+    : assignment.resubmitReason
+      ? "m05SubmissionsSendAgain"
+      : "m05SubmissionsSubmit";
+  const block = submitBlock({
+    decision,
+    uploading: uploads.busy,
+    files: draft.files,
+    hasContent: Boolean(text.trim() || links.length || draft.files.length),
+    saveStatus: autosave.status,
+  });
+  const policyText = (reason: string) => {
+    const key = `m05SubmitBlocked_${reason}` as const;
+    return t.has(key) ? t(key) : errorText("SUBMISSION_CLOSED");
+  };
+  const blockedText = !online
+    ? t("m05SubmissionsOffline")
+    : block?.kind === "policy"
+      ? policyText(block.reason)
+      : block?.kind === "upload"
+        ? t("m05SubmissionsWaitingFiles", { count: block.count })
+        : block
+          ? t(
+              {
+                files: "m05SubmissionsFixFiles",
+                empty: "m05SubmissionsEmptyWork",
+                save: "m05SubmissionsFixDraft",
+                conflict: "m05SubmissionsFixConflict",
+              }[block.kind] as "m05SubmissionsEmptyWork",
+            )
+          : null;
+
+  async function submit() {
+    if (block || !(await autosave.flush()))
+      return { ok: false, code: "HANDLED" } as const;
+    const body = {
+      membershipId,
+      attemptId,
+      expectedVersion: autosave.version(),
+    };
+    const result = await submitAssignment(
+      assignmentId,
+      body,
+      idempotency.keyFor(body),
+    );
+    if (result.ok) {
+      idempotency.reset();
+      onSubmitted(result.data, { ...draft, ...autosave.value });
+    } else {
+      const reason = result.details?.reason;
+      setChangeError(
+        typeof reason === "string"
+          ? policyText(reason)
+          : errorText(result.code),
+      );
+      setConfirmOpen(false);
+    }
+    if (result.ok || !["NETWORK_ERROR", "HTTP_500"].includes(result.code))
+      await refresh();
+    return result.ok ? result : ({ ok: false, code: "HANDLED" } as const);
+  }
+
+  const saveText =
+    !online || saveFailure === "NETWORK_ERROR"
+      ? t("m05SubmissionsOffline")
+      : autosave.status === "error"
+        ? t("m05SubmissionsSaveError")
+        : autosave.saving
+          ? t("formSaving")
+          : t("m05SubmissionsSaved", {
+              time: hourMinute(savedAt, locale, timeZone),
+            });
+  const lastReplacement =
+    decision.replaces &&
+    assignment.deadlineState.replacementCount + 1 >=
+      assignment.deadlineState.maxReplacements;
+
+  return (
+    <div className="grid min-w-0 gap-3">
+      <DataPanel
+        title={
+          <label htmlFor={allowedForms.includes("TEXT") ? id : undefined}>
+            {t("m05SubmissionsTitle")}
+          </label>
+        }
+      >
+        <div className="grid gap-3 p-4" onBlur={autosave.onBlur}>
+          {allowedForms.includes("TEXT") || text ? (
+            <div className="grid gap-1.5">
+              <Textarea
+                id={id}
+                className="min-h-40 resize-y [field-sizing:content] text-base!"
+                rows={6}
+                placeholder={t("m05SubmissionsHelping")}
+                value={text}
+                disabled={fieldsDisabled}
+                maxLength={Math.max(limits.chars, text.length)}
+                onChange={(event) =>
+                  autosave.update({
+                    ...autosave.value,
+                    text: event.target.value,
+                  })
+                }
+              />
+              <p className="text-right text-xs text-muted-foreground">
+                {t("m05SubmissionsCharCount", {
+                  count: text.length,
+                  max: limits.chars,
+                })}
+              </p>
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
+            {allowedForms.includes("FILE") ? (
+              <>
+                <FileUploader
+                  purpose="SUBMISSION_FILE"
+                  context={context}
+                  variant="compact"
+                  className="[&_button]:border [&_button]:border-border [&_button]:bg-background [&_button]:gap-1 [&_button]:px-2 [&_button]:text-xs [&_button]:text-foreground sm:[&_button]:text-sm"
+                  disabled={fieldsDisabled || attachmentsFull}
+                  label={t("m05SubmissionsAddFile")}
+                  onReady={() => void refresh()}
+                />
+                {canRecord ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 gap-1 px-2 text-xs sm:text-sm"
+                    onClick={() => setRecord(true)}
+                    disabled={fieldsDisabled || attachmentsFull}
+                  >
+                    <Mic aria-hidden />
+                    {t("m05SubmissionsRecord")}
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+            {allowedForms.includes("LINK") && links.length < limits.links ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 gap-1 px-2 text-xs sm:text-sm"
+                disabled={fieldsDisabled}
+                onClick={() => setLinkOpen(!linkOpen)}
+                aria-expanded={linkOpen}
+              >
+                <Link2 aria-hidden />
+                {t("m05SubmissionsAddLink")}
+              </Button>
+            ) : null}
+          </div>
+          {allowedForms.includes("FILE") ? (
+            <div className="grid gap-1 text-xs text-muted-foreground">
+              <p>
+                {t("m05SubmissionsFileCounts", {
+                  count: ready.length,
+                  max: limits.files,
+                  size: formatBytes(size, locale),
+                  total: formatBytes(limits.totalBytes, locale),
+                })}
+              </p>
+              {!canRecord ? (
+                <p>{t("m05SubmissionsRecordUnavailable")}</p>
+              ) : null}
+              {attachmentsFull ? <p>{t("m05SubmissionsFilesFull")}</p> : null}
+            </div>
+          ) : null}
+          {linkOpen ? (
+            <div className="grid min-w-0 gap-1.5">
+              <label htmlFor={`${id}-link`} className="text-sm font-medium">
+                {t("m05SubmissionsLinkAddress")}
+              </label>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <Input
+                  id={`${id}-link`}
+                  type="url"
+                  inputMode="url"
+                  autoFocus
+                  maxLength={M04_LIMITS.externalUrlMax}
+                  placeholder="https://"
+                  value={link}
+                  disabled={fieldsDisabled}
+                  aria-invalid={linkError}
+                  aria-describedby={linkError ? `${id}-link-error` : undefined}
+                  className="min-h-11 min-w-0 flex-1 text-base!"
+                  onChange={(event) => {
+                    setLink(event.target.value);
+                    setLinkError(false);
+                  }}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      addLink();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={fieldsDisabled || !link.trim()}
+                  onClick={addLink}
+                  className="min-h-11"
+                >
+                  {t("m05SubmissionsAddLink")}
+                </Button>
+              </div>
+              {linkError ? (
+                <p
+                  id={`${id}-link-error`}
+                  role="alert"
+                  className="text-sm text-destructive"
+                >
+                  {t("m05SubmissionsLinkInvalid")}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {links.length ? (
+            <ul className="grid divide-y">
+              {links.map((item, index) => (
+                <li
+                  key={index}
+                  className="flex min-w-0 items-center justify-between gap-1"
+                >
+                  <SubmissionLink link={item} />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-11 shrink-0"
+                    disabled={fieldsDisabled}
+                    aria-label={t("m05SubmissionsRemoveLink", {
+                      name: item.url,
+                    })}
+                    onClick={() =>
+                      autosave.update({
+                        ...autosave.value,
+                        links: links.filter((_, i) => i !== index),
+                      })
+                    }
+                  >
+                    <X aria-hidden />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <SubmissionFiles
+            files={draft.files}
+            membershipId={membershipId}
+            disabled={fieldsDisabled || removing}
+            onRemove={removeFile}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <p role="status" className="text-xs text-muted-foreground">
+              {saveText} · {t("m05SubmissionsPrivateDraft")}
+            </p>
+            {autosave.status === "error" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11"
+                disabled={!online || fieldsDisabled}
+                onClick={autosave.retry}
+              >
+                {t("retry")}
+              </Button>
+            ) : null}
+          </div>
+          {autosave.conflict ? (
+            <AutosaveConflictNotice onResolve={autosave.resolve} />
+          ) : null}
+        </div>
+      </DataPanel>
+      {changeError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {changeError}
+        </p>
+      ) : null}
+      <div
+        className={cn(
+          "fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:px-3",
+          "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(8rem+env(safe-area-inset-bottom))]",
+          !block && online && "z-[41]",
+        )}
+      >
+        {blockedText ? (
+          <p id={`${id}-blocked`} className="text-sm text-muted-foreground">
+            {blockedText}
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          className="min-h-11 w-full"
+          disabled={Boolean(block) || removing || !online}
+          aria-describedby={blockedText ? `${id}-blocked` : undefined}
+          onClick={() => {
+            setChangeError(undefined);
+            setConfirmOpen(true);
+          }}
+        >
+          <Send aria-hidden />
+          {t(label)}
+        </Button>
+      </div>
+      {confirmOpen ? (
+        <ActionDialog
+          open
+          onOpenChange={setConfirmOpen}
+          title={t(label)}
+          reason={false}
+          successText={false}
+          description={[
+            t("m05SubmissionsConfirmTime", {
+              time: hourMinute(now, locale, timeZone),
+            }),
+            decision.late
+              ? t("m05SubmissionsConfirmLate")
+              : lastReplacement
+                ? t("m05SubmissionsConfirmLast")
+                : assignment.dueAt
+                  ? t("m05SubmissionsConfirmDue", {
+                      time: formatDateTime(assignment.dueAt, locale, timeZone),
+                    })
+                  : t("m05SubmissionsConfirmNoDue"),
+            blockedText,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          submitLabel={t(label)}
+          onSubmit={submit}
+        />
+      ) : null}
+      {record ? (
+        <RecordingDialog
+          open
+          onOpenChange={setRecord}
+          onUse={async (file) => {
+            const result = await uploads.upload(file, {
+              purpose: "SUBMISSION_FILE",
+              context,
+            });
+            await refresh();
+            return result !== null;
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
