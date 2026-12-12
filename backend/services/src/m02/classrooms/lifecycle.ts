@@ -14,6 +14,7 @@ import {
   previewCompletionEffects,
   registerCompletionEffect,
   runCompletionEffects,
+  runMembershipHooks,
   runReopenEffects,
   teacherTransaction,
   withCapacityLock,
@@ -322,6 +323,17 @@ export async function reopenClass(
         actorId: actor.id,
         requestId: actor.requestId,
       });
+      for (const member of members)
+        await runMembershipHooks({
+          tx,
+          workspaceId,
+          classId,
+          membershipId: member.id,
+          reason: "RETURNED",
+          now: lock.now,
+          actorId: actor.id,
+          requestId: actor.requestId,
+        });
       await event(tx, actor, workspaceId, M02_EVENTS.classReopened, row);
       return {
         id: row.id,

@@ -5,7 +5,7 @@
  * ngữ cảnh SYSTEM của workspace; không gọi S3.
  */
 import type { Prisma } from "@qllh/database";
-import type { MediaPurpose } from "@qllh/domain";
+import type { MediaPurpose, UploadContext } from "@qllh/domain";
 
 export type ObjectHookContext = {
   workspaceId: string;
@@ -20,13 +20,14 @@ export type ReservedContext = ObjectHookContext & {
   name: string;
   extension: string;
   bytes: number;
-  context: { folderId?: string; documentId?: string };
+  context: UploadContext;
 };
 
 export type ObjectHooks = {
   /**
-   * Trong transaction giữ chỗ của giáo viên (8.1), ngay sau khi tạo
-   * `MediaAsset`: kho tài liệu tạo tài liệu/phiên bản "Đang xử lý".
+   * Trong transaction giữ chỗ của người tải (8.1; giáo viên, hoặc học viên với
+   * `SUBMISSION_FILE`), ngay sau khi tạo `MediaAsset`: kho tài liệu tạo tài
+   * liệu/phiên bản "Đang xử lý".
    */
   onReserved?: (
     tx: Prisma.TransactionClient,

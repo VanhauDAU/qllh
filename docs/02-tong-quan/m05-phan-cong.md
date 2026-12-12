@@ -63,20 +63,24 @@ Chỉ sửa file thuộc phần mình. Cần đổi file của phần khác thì
 
 ## 4. Hợp đồng do nền cung cấp
 
-Tên cuối cùng chốt trong PR nền; nền cập nhật lại mục này nếu khác. Codex dùng, không sửa, không viết bản thứ hai.
+Đã chốt theo PR nền. Codex dùng, không sửa, không viết bản thứ hai. Mọi tên dưới đây export từ `@qllh/services` (service) hoặc `@qllh/domain` (hàm thuần).
 
-- **Hạn** (`domain/m05-deadline.ts`, hàm thuần): `effectiveDue(target, assignment, openResubmit)`, `canSubmit(state, now) → { allowed, late, reason }`, `isOverdue(state, now)`, `submissionLabel(state, now)`. Service truyền `dbNow(tx)`.
-- **Điểm** (`domain/m05-grade.ts`): `validateGrade(config, input)`, `officialGrade(attempts)`, `formatGrade(grade)`.
+- **Hạn** (`domain/m05-deadline.ts`, hàm thuần): `effectiveDue(target, assignment, openResubmit)`, `canSubmit(state, now) → { allowed, late, replaces, reason }`, `isOverdue(state, now)`, `submissionLabel(state, now)`. Chữ: `m05SubmitBlocked_<reason>`, `m05SubmissionState_<nhãn>`.
+- **Điểm** (`domain/m05-grade.ts`): `validateGrade(config, input, { complete })`, `validGradeConfig`, `officialGrade(attempts)`, `formatGrade(grade)`.
 - **Quyền theo trạng thái lớp:** `classAllows("assignments" | "grading", classStatus)`.
-- **Học viên đọc:** `memberAssignments`, `memberAssignmentDetail`, `memberSubmission`, `memberResults` (`services/m05/shared/member-access.ts`), chạy trong `studentTransaction`. Không truy vấn bảng trực tiếp.
-- **Học viên ghi:** hàm SQL `SECURITY DEFINER` của nền cho lưu nháp, nộp, rút đề nghị xem lại. Nền lo quyền và bất biến; service Codex lo thứ tự nghiệp vụ, audit, outbox, mã lỗi.
-- **Tải tệp:** nền mở pipeline M04 cho `SUBMISSION_FILE` (học viên) và `GRADE_FILE` (giáo viên). Codex đăng ký guard nghiệp vụ qua `registerPurposeGuard`, không gọi S3, không ghi `MediaAsset`. Giao diện dùng `FileUploader`.
-- **Phục vụ tệp:** route kiểm quyền của nền; giao diện xem bằng `FilePreview`. Không đưa URL ký vào JSON, log, audit, thông báo.
+- **Học viên đọc** (`m05/shared/member-access.ts`), chạy trong `studentReadTransaction`: `memberAssignments`, `memberAssignment`, `memberAssignmentDetail`, `memberSubmission`, `memberResults`, `memberFinalEvaluations`; `memberDeadlineState(row, max)` đổi một hàng thành trạng thái cho `canSubmit`. Không truy vấn bảng trực tiếp (RLS trả rỗng).
+- **Học viên ghi** (`m05/shared/member-write.ts`), chạy trong `memberTransaction`, bọc `withM05Errors`. Thứ tự bắt buộc: `lockMemberAssignment` → `canSubmit(state, now)` → `openMemberDraft` / `saveMemberDraft` / `detachMemberFile` / `submitMemberDraft`. Đề nghị xem lại: `openMemberDispute`, `withdrawMemberDispute`. Nền lo quyền và bất biến; service Codex lo thứ tự nghiệp vụ, audit, outbox, mã lỗi.
+- **Giáo viên ghi:** `lockAssignment`, `lockTarget` trước khi đổi bài/đối tượng (thứ tự khóa cố định, tránh deadlock); `recordM05` ghi audit + sự kiện; `readM05Settings` đọc giới hạn.
+- **Tải tệp:** học viên dùng `/api/m05/me/uploads` (nền đã có đủ route), giáo viên tải tệp chữa dùng `/api/m04/uploads` với `purpose: "GRADE_FILE"`, `context: { gradeRevisionId }`. Giao diện chỉ cần `FileUploader` với đúng `purpose` và `context` (`{ membershipId, assignmentId }` cho bài nộp). **Phải mở nháp trước khi cho chọn tệp**; tệp đang tải tự nằm trong nháp. Guard và hook do nền đăng ký, Codex không đăng ký thêm, không gọi S3, không ghi `MediaAsset`.
+- **Phục vụ tệp:** học viên mở tệp đề, bài nộp của mình, tệp chữa đã trả qua `memberFileHref(membershipId, assetId, download?)`; giáo viên dùng route tệp của M04. Giao diện xem bằng `FilePreview`. Không đưa URL ký vào JSON, log, audit, thông báo.
+- **Ghi âm:** `pickRecordingFormat()`, `recordingFile()` ở `features/m05/shared/recording.ts`; trả null thì ẩn nút Ghi âm.
 - **Sự kiện:** chỉ tên trong `M05_EVENTS`, payload chỉ có ID. Claude viết phần gửi thông báo.
-- **Đồng bộ màn hình:** `signalAssignment(tx, assignmentId, kind)` của nền tự chọn đúng người nhận (thiết kế 12.8). **Không** dùng `signalClassChanged` cho bài tập vì sẽ báo cả lớp về bài riêng.
-- **Link:** `features/m05/shared/links.ts` (`assignmentHref`, `gradingHref`, `gradebookHref`, `memberAssignmentHref`, `memberResultsHref`). Không tự ghép URL.
+- **Đồng bộ màn hình:** `signalAssignment(tx, assignmentId, "assignments_changed" | "grading_changed", { teacherOnly? })` của nền tự chọn đúng người nhận (thiết kế 12.8). **Không** dùng `signalClassChanged` cho bài tập vì sẽ báo cả lớp về bài riêng.
+- **Link:** `features/m05/shared/links.ts` (`assignmentHref`, `gradingHref`, `gradebookHref`, `memberAssignmentHref`, `memberResultsHref`, `memberFileHref`). Không tự ghép URL. Phần kết quả trên trang bài của học viên phải có `id="ket-qua"` (thông báo trả điểm mở tới đó).
+- **Component rỗng của Codex** (thay ruột, giữ tên và props): `submissions/member-assignments-section.tsx`, `grading/member-results-section.tsx`, `grading/gradebook-panel.tsx`, `grading/lesson-homework-panel.tsx`, `grading/student-results-tab.tsx`.
+- **Bỏ "Sắp có":** khi trang/tab của mình chạy được, Codex được sửa đúng các dòng sau: `href` của mục menu tương ứng ở `portals/navigation/{student,teacher}.ts`, cờ `coming` của hai tab ở `m03/student/student-class-tabs.tsx`, badge `bai-tap` ở `m03/students/student-detail-screen.tsx`.
 - **Tự lưu:** `useVersionedAutosave` và `AutosaveConflictNotice`. Không viết bộ tự lưu khác.
-- **Fixture** (`tests/support/m05-fixtures.ts`): tạo bài đã công bố (cả lớp/riêng, có/không hạn, cho muộn), đối tượng giao, lần nộp ở từng trạng thái, bản chấm nháp/đã trả, tệp `READY`.
+- **Fixture** (`tests/support/m05-fixtures.ts`): `m05Assignment` (cả lớp/riêng, có/không hạn, cho muộn, kèm đối tượng giao), `m05Revision`, `m05Attempt`, `m05Grade`, `m05Resubmit`, `m05Asset`, `setAssignmentStatus`.
 
 ## 5. Quy ước code bổ sung
 

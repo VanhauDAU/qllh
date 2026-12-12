@@ -34,6 +34,7 @@ import {
 } from "../shared/coordinator";
 import { m02Error } from "../shared/errors";
 import { M02_EVENTS } from "../shared/events";
+import { runMembershipHooks } from "../shared/membership-hooks";
 import { workspacePersonCount } from "../shared/occupancy";
 import { readMinorPolicyVersion } from "../shared/settings";
 import { record } from "./common";
@@ -540,6 +541,16 @@ export async function enrollInLock(
   await tx.workspaceUsage.updateMany({
     where: { workspaceId },
     data: { studentCount: persons.count, version: { increment: 1 } },
+  });
+  await runMembershipHooks({
+    tx,
+    workspaceId,
+    classId,
+    membershipId: membership.id,
+    reason: "JOINED",
+    now: lock.now,
+    actorId: input.actorId,
+    requestId: input.requestId,
   });
   await record(tx, {
     event: M02_EVENTS.invitationAccepted,
