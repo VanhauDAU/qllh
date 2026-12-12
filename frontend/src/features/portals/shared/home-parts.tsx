@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { addLocalDays, startOfLocalDay } from "@qllh/domain";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@qllh/ui/lib/utils";
 
@@ -9,19 +10,34 @@ import { cn } from "@qllh/ui/lib/utils";
 
 /** Nửa đêm (theo múi giờ người xem) của ngày chứa `date`. */
 export function startOfZonedDay(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const part = (type: string) =>
-    Number(parts.find((item) => item.type === type)?.value ?? 0);
-  const elapsed =
-    (part("hour") * 3600 + part("minute") * 60 + part("second")) * 1000 +
-    date.getMilliseconds();
-  return new Date(date.getTime() - elapsed);
+  return startOfLocalDay(zonedDayKey(date, timeZone), timeZone);
+}
+
+export function homeCalendarWindow(
+  now: Date,
+  timeZone: string,
+  activityWeeks: number,
+) {
+  const today = zonedDayKey(now, timeZone);
+  return {
+    todayStart: startOfZonedDay(now, timeZone),
+    tomorrowStart: startOfLocalDay(addLocalDays(today, 1), timeZone),
+    weekEnd: startOfLocalDay(addLocalDays(today, 7), timeZone),
+    heatFrom: startOfLocalDay(
+      addLocalDays(today, -activityWeeks * 7),
+      timeZone,
+    ),
+  };
+}
+
+export function isActivityLesson(
+  lesson: { endsAt: Date; status: string },
+  now: Date,
+) {
+  return (
+    (lesson.status === "SCHEDULED" || lesson.status === "COMPLETED") &&
+    lesson.endsAt <= now
+  );
 }
 
 /** Khóa ngày `YYYY-MM-DD` theo múi giờ người xem. */

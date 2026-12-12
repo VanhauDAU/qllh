@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GridMatrix } from "../../frontend/src/features/m03/attendance/grid/grid-logic";
+import type { GridReportMatrix } from "../../frontend/src/features/m03/attendance/grid/grid-logic";
 import type { FeedbackBoard } from "../../frontend/src/features/m04/feedback/types";
 import {
   feedbackForFinish,
@@ -46,7 +46,7 @@ function setup() {
       ...time,
     },
   };
-  const matrix: GridMatrix = {
+  const matrix: GridReportMatrix = {
     classroom,
     now: new Date(now).toISOString(),
     rate: null,
@@ -82,6 +82,7 @@ function setup() {
         rate: null,
         streak: 0,
         warning: false,
+        recorded: 0,
         pending: 1,
         cells: [
           {

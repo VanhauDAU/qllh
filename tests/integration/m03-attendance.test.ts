@@ -7,6 +7,7 @@ import {
   saveLessonAttendance,
   submitAbsences,
   listMyAbsences,
+  attendanceLessonColumn,
   attendanceMatrix,
   listMyAttendance,
   openMyDispute,
@@ -282,4 +283,163 @@ describe("M03 điểm danh, báo vắng và race", () => {
       JSON.stringify(await listMyAttendance(studentActor(), member.id)),
     ).not.toContain("hay vào muộn");
   });
+});
+
+it("ma trận một buổi giữ nguyên từng ô và quyền của ma trận lớp", async () => {
+  const { workspaceId, userId: teacherId } = teacher;
+  const classroom = await m03Class(owner, {
+    workspaceId,
+    teacherId,
+    tag: suffix + "col",
+  });
+  const scope = { workspaceId, teacherId, classId: classroom.id };
+  const start = new Date(Date.now() - 86_400_000);
+  const lesson = await m03Lesson(owner, { ...scope, startsAt: start });
+  const cancelled = await m03Lesson(owner, {
+    ...scope,
+    startsAt: new Date(start.getTime() - 86_400_000),
+    status: "CANCELLED",
+  });
+  const draft = await m03Lesson(owner, {
+    ...scope,
+    startsAt: new Date(start.getTime() + 86_400_000),
+    status: "DRAFT",
+  });
+  const joinedEarly = new Date(start.getTime() - 172_800_000);
+  const regular = await m03Membership(owner, {
+    ...scope,
+    studentId: workspaceStudentId,
+    joinedAt: joinedEarly,
+  });
+  const late = await m03Student(owner, {
+    workspaceId,
+    suffix,
+    name: "joined-late",
+    code: "HV02",
+  });
+  const lateMember = await m03Membership(owner, {
+    ...scope,
+    studentId: late.student.id,
+    joinedAt: new Date(start.getTime() + 1000),
+  });
+  const paused = await m03Student(owner, {
+    workspaceId,
+    suffix,
+    name: "paused",
+    code: "HV03",
+  });
+  const pausedMember = await m03Membership(owner, {
+    ...scope,
+    studentId: paused.student.id,
+    joinedAt: joinedEarly,
+    history: [{ at: new Date(start.getTime() - 1000), toStatus: "PAUSED" }],
+  });
+  await saveLessonAttendance(teacherActor(), lesson.id, {
+    expectedAttendanceVersion: 0,
+    entries: [
+      {
+        membershipId: regular.id,
+        status: "LATE",
+        lateMinutes: 6,
+        studentNote: "Có mặt sau giờ",
+      },
+    ],
+  });
+  await owner.attendanceRoster.update({
+    where: {
+      workspaceId_lessonId_membershipId: {
+        workspaceId,
+        lessonId: lesson.id,
+        membershipId: lateMember.id,
+      },
+    },
+    data: {
+      eligible: true,
+      ineligibleReason: null,
+      exceptionReason: "Học bù",
+      exceptionById: teacherId,
+    },
+  });
+  await owner.absenceRequest.create({
+    data: {
+      workspaceId,
+      lessonId: lesson.id,
+      membershipId: lateMember.id,
+      code: "BV4242",
+      reason: "Việc gia đình",
+      status: "PENDING",
+      needsReconfirm: true,
+      source: "STUDENT",
+      lessonVersion: 0,
+      requestedById: late.user.id,
+      requestedAt: start,
+    },
+  });
+  await owner.attendanceDraft.create({
+    data: {
+      workspaceId,
+      lessonId: lesson.id,
+      basedOnVersion: 1,
+      version: 3,
+      updatedById: teacherId,
+      payload: { [regular.id]: { status: "PRESENT" } },
+    },
+  });
+  const full = await attendanceMatrix(teacherActor(), classroom.id);
+  for (const id of [lesson.id, cancelled.id]) {
+    const only = await attendanceLessonColumn(teacherActor(), classroom.id, id);
+    expect(only.classroom).toEqual(full.classroom);
+    expect(only.lessons).toEqual(full.lessons.filter((item) => item.id === id));
+    expect(only.rows).toEqual(
+      full.rows.map((row) => ({
+        membershipId: row.membershipId,
+        studentId: row.studentId,
+        studentCode: row.studentCode,
+        studentName: row.studentName,
+        cells: row.cells.filter((cell) => cell.lessonId === id),
+      })),
+    );
+    expect(only).not.toHaveProperty("counts");
+  }
+  const columns = await attendanceLessonColumn(
+    teacherActor(),
+    classroom.id,
+    lesson.id,
+  );
+  expect(columns.lessons[0]).toMatchObject({
+    pendingAbsences: 1,
+    draft: { version: 3 },
+  });
+  expect(
+    columns.rows.find((r) => r.membershipId === lateMember.id)?.cells[0],
+  ).toMatchObject({
+    eligible: true,
+    absence: { status: "PENDING", needsReconfirm: true },
+  });
+  expect(
+    columns.rows.find((r) => r.membershipId === pausedMember.id)?.cells[0],
+  ).toMatchObject({
+    eligible: false,
+    ineligibleReason: "PAUSED_AT_START",
+  });
+  expect(
+    await attendanceLessonColumn(teacherActor(), classroom.id, draft.id),
+  ).toMatchObject({ lessons: [], rows: [] });
+  const foreign = await provisionTeacher(
+    { id: await fixtureAdmin(suffix), role: "ADMIN", requestId: ids.requestId },
+    {
+      name: "Giáo viên khác",
+      email: ids.email("other-teacher"),
+      phoneE164: "+84955544771",
+      workspaceName: "Không cùng không gian",
+      workspaceSlug: "att-other-" + suffix,
+    },
+  );
+  await expect(
+    attendanceLessonColumn(
+      { ...teacherActor(), id: foreign.userId },
+      classroom.id,
+      lesson.id,
+    ),
+  ).rejects.toMatchObject({ status: 404 });
 });

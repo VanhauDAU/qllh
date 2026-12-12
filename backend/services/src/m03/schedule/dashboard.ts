@@ -85,6 +85,7 @@ export async function teacherHomeInsights(
             workspaceId,
             status: { in: ["SCHEDULED", "COMPLETED"] },
             startsAt: { gte: activityFrom, lt: activityTo },
+            endsAt: { lte: now },
           },
           select: { startsAt: true },
         }),

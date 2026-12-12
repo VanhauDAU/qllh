@@ -1,6 +1,10 @@
+import { Prisma } from "@qllh/database";
 import { z } from "zod";
 import {
   classAllows,
+  effectiveDue,
+  officialGrade,
+  submissionLabel,
   startOfLocalDay,
   addLocalDays,
   formatGrade,
@@ -8,6 +12,7 @@ import {
   m05IdSchema,
   validateGrade,
   type M05Link,
+  type GradedAttempt,
 } from "@qllh/domain";
 import type { M01Actor } from "../../m01/shared";
 import { gradingCsv } from "../../../../domain/src/m05-grading";
@@ -23,7 +28,213 @@ import {
   memberDto,
   revisionFiles,
 } from "../assignments/common";
-import { readTargets, type AssignmentTargetRow } from "../assignments/targets";
+import type { AssignmentTargetRow } from "../assignments/targets";
+
+type GradingTargetRow = Pick<
+  AssignmentTargetRow,
+  | "id"
+  | "source"
+  | "assignedAt"
+  | "revokedAt"
+  | "individualDueAt"
+  | "attemptId"
+  | "submittedAt"
+  | "late"
+  | "hasGradeDraft"
+  | "disputePending"
+> & {
+  assignmentId: string;
+  membership: Parameters<typeof memberDto>[0];
+  assignmentStatus: Parameters<
+    typeof submissionLabel
+  >[0]["assignment"]["status"];
+  assignmentDueAt: Date | null;
+  assignmentAllowLate: boolean;
+  resubmitId: string | null;
+  resubmitDueAt: Date | null;
+  returned: boolean;
+};
+
+type OfficialCandidate = NonNullable<AssignmentTargetRow["grade"]> & {
+  state: string;
+  number: number;
+};
+
+function groupById<T>(rows: readonly T[], idOf: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = idOf(row);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
+function gradingTarget(
+  row: GradingTargetRow,
+  now: Date,
+  candidates: GradedAttempt<OfficialCandidate>[],
+): AssignmentTargetRow {
+  const assignment = {
+    status: row.assignmentStatus,
+    dueAt: row.assignmentDueAt,
+    allowLate: row.assignmentAllowLate,
+  };
+  const openResubmit = row.resubmitId
+    ? { id: row.resubmitId, dueAt: row.resubmitDueAt }
+    : null;
+  const submittedInTurn = Boolean(row.attemptId && !openResubmit);
+  const official = officialGrade(candidates);
+  return {
+    id: row.id,
+    student: memberDto(row.membership),
+    source: row.source,
+    assignedAt: row.assignedAt,
+    revokedAt: row.revokedAt,
+    individualDueAt: row.individualDueAt,
+    dueAt: effectiveDue(row, assignment, openResubmit),
+    label: submissionLabel(
+      {
+        assignment,
+        target: row,
+        openResubmit,
+        submittedInTurn,
+        late: row.late,
+        returned: row.returned,
+      },
+      now,
+    ),
+    attemptId: row.attemptId,
+    submittedAt: row.submittedAt,
+    late: row.late,
+    needsGrading: submittedInTurn && !row.returned,
+    hasGradeDraft: row.hasGradeDraft,
+    disputePending: row.disputePending,
+    grade: official
+      ? {
+          mode: official.mode,
+          score: official.score,
+          maxScore: official.maxScore,
+          passed: official.passed,
+        }
+      : null,
+  };
+}
+
+const targetSubmissionFrom = Prisma.sql`
+    FROM "AssignmentTarget" t
+    JOIN "Membership" m ON m."workspaceId" = t."workspaceId" AND m.id = t."membershipId"
+    LEFT JOIN "Submission" s ON s."workspaceId" = t."workspaceId" AND s."targetId" = t.id`;
+
+const targetMemberJoin = Prisma.sql`
+  JOIN "WorkspaceStudent" st ON st."workspaceId" = m."workspaceId" AND st.id = m."studentId"
+  LEFT JOIN "User" u ON u.id = st."userId"`;
+
+const targetCurrentJoin = Prisma.sql`
+  LEFT JOIN "SubmissionAttempt" current ON current."workspaceId" = s."workspaceId"
+    AND current.id = s."currentAttemptId" AND current.state <> 'DRAFT'
+  LEFT JOIN "ResubmitRequest" r ON r."workspaceId" = t."workspaceId" AND r."targetId" = t.id AND r.status = 'OPEN'`;
+
+const targetMember = Prisma.sql`
+  jsonb_build_object('id', m.id, 'alias', m.alias, 'status', m.status, 'student',
+          jsonb_build_object('id', st.id, 'code', st.code, 'user',
+            CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object('name', u.name) END))`;
+
+const currentReturned = Prisma.sql`
+  EXISTS (SELECT 1 FROM "GradeRevision" g
+    WHERE g."workspaceId" = t."workspaceId" AND g."attemptId" = current.id AND g.state = 'RETURNED')`;
+
+const targetReviewFlags = Prisma.sql`
+  ${currentReturned} AS returned,
+        EXISTS (SELECT 1 FROM "GradeRevision" g
+          WHERE g."workspaceId" = t."workspaceId" AND g."attemptId" = current.id AND g.state = 'DRAFT') AS "hasGradeDraft",
+        EXISTS (SELECT 1 FROM "SubmissionAttempt" attempt
+          JOIN "GradeRevision" g ON g."workspaceId" = attempt."workspaceId" AND g."attemptId" = attempt.id
+          JOIN "GradeDispute" d ON d."workspaceId" = g."workspaceId" AND d."gradeRevisionId" = g.id
+          WHERE attempt."workspaceId" = t."workspaceId" AND attempt."submissionId" = s.id
+            AND attempt.state <> 'DRAFT' AND d.status = 'PENDING') AS "disputePending"`;
+
+async function readGradingTargets(
+  { tx, workspaceId }: TeacherScope,
+  assignmentIds: string[],
+  now: Date,
+  options: { studentId?: string; includeOfficialGrade?: boolean } = {},
+) {
+  // Truyền danh sách bài như một tham số mảng. Prisma nạp quan hệ lồng nhau
+  // bằng các danh sách khóa ghép và có thể vượt giới hạn tham số của PostgreSQL.
+  const filter = Prisma.sql`
+    t."workspaceId" = ${workspaceId} AND t."assignmentId" = ANY(${assignmentIds}::text[])
+    ${options.studentId ? Prisma.sql`AND m."studentId" = ${options.studentId}` : Prisma.empty}`;
+  const [targets, returnedGrades] = await Promise.all([
+    tx.$queryRaw<GradingTargetRow[]>`
+      SELECT t.id, t."assignmentId", t.source, t."assignedAt", t."revokedAt", t."individualDueAt",
+        ${targetMember} AS membership,
+        a.status AS "assignmentStatus", a."dueAt" AS "assignmentDueAt", a."allowLate" AS "assignmentAllowLate",
+        r.id AS "resubmitId", r."dueAt" AS "resubmitDueAt",
+        current.id AS "attemptId", current."submittedAt", COALESCE(current.late, false) AS late,
+        ${targetReviewFlags}
+      ${targetSubmissionFrom}
+      ${targetMemberJoin}
+      JOIN "Assignment" a ON a."workspaceId" = t."workspaceId" AND a.id = t."assignmentId"
+      ${targetCurrentJoin}
+      WHERE ${filter}`,
+    options.includeOfficialGrade
+      ? tx.$queryRaw<
+          (GradedAttempt<OfficialCandidate> & { targetId: string })[]
+        >`
+          SELECT t.id AS "targetId", attempt.number, attempt.state,
+            jsonb_agg(jsonb_build_object('number', g.number, 'state', g.state, 'mode', g.mode,
+              'score', g.score, 'maxScore', g."maxScore", 'passed', g.passed)) AS grades
+          ${targetSubmissionFrom}
+          JOIN "SubmissionAttempt" attempt ON attempt."workspaceId" = s."workspaceId" AND attempt."submissionId" = s.id
+          JOIN "GradeRevision" g ON g."workspaceId" = attempt."workspaceId" AND g."attemptId" = attempt.id AND g.state = 'RETURNED'
+          WHERE ${filter} AND attempt.state <> 'DRAFT'
+          GROUP BY t.id, attempt.id`
+      : [],
+  ]);
+  const grades = groupById(returnedGrades, (row) => row.targetId);
+  const groups = groupById(targets, (target) => target.assignmentId);
+  const result = new Map<string, AssignmentTargetRow[]>();
+  for (const [id, rows] of groups)
+    result.set(
+      id,
+      rows
+        .map((row) => gradingTarget(row, now, grades.get(row.id) ?? []))
+        .sort((a, b) => a.student.name.localeCompare(b.student.name, "vi")),
+    );
+  return result;
+}
+
+async function readAttemptNavigation(
+  { tx, workspaceId }: TeacherScope,
+  assignmentId: string,
+) {
+  const rows = await tx.$queryRaw<
+    (Pick<
+      GradingTargetRow,
+      | "membership"
+      | "resubmitId"
+      | "returned"
+      | "hasGradeDraft"
+      | "disputePending"
+    > & { id: string })[]
+  >`
+    SELECT current.id, ${targetMember} AS membership, r.id AS "resubmitId", ${targetReviewFlags}
+    ${targetSubmissionFrom}
+    ${targetMemberJoin}
+    ${targetCurrentJoin}
+    WHERE t."workspaceId" = ${workspaceId} AND t."assignmentId" = ${assignmentId} AND current.id IS NOT NULL`;
+  return rows
+    .map((row) => ({
+      id: row.id,
+      name: memberDto(row.membership).name,
+      ungraded: !row.resubmitId && !row.returned,
+      drafts: row.hasGradeDraft,
+      disputes: row.disputePending,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi"));
+}
 
 const filters = z.object({
   classId: m05IdSchema.optional(),
@@ -74,26 +285,26 @@ async function book(scope: TeacherScope, filter: Filters) {
         select: { status: true },
       })
     )?.status === "ACTIVE";
-  const now = await dbNow(tx);
-  return Promise.all(
-    assignments.map(async (a) => ({
-      id: a.id,
-      classId: a.classId,
-      className: a.classroom.name,
-      canGrade: writable && classAllows("grading", a.classroom.status),
-      title: a.currentRevision?.title || a.code,
-      mode: a.currentRevision?.gradeMode ?? "FEEDBACK_ONLY",
-      maxScore: a.currentRevision?.maxScore?.toString() ?? null,
-      targets: (await readTargets(scope, a.id, now))
-        .filter(
-          (r) => !filter.studentId || r.student.studentId === filter.studentId,
-        )
-        .map((r) => ({
-          ...r,
-          submittedAt: r.submittedAt?.toISOString() ?? null,
-        })),
-    })),
+  if (assignments.length === 0) return [];
+  const targets = await readGradingTargets(
+    scope,
+    assignments.map((item) => item.id),
+    await dbNow(tx),
+    { studentId: filter.studentId, includeOfficialGrade: true },
   );
+  return assignments.map((a) => ({
+    id: a.id,
+    classId: a.classId,
+    className: a.classroom.name,
+    canGrade: writable && classAllows("grading", a.classroom.status),
+    title: a.currentRevision?.title || a.code,
+    mode: a.currentRevision?.gradeMode ?? "FEEDBACK_ONLY",
+    maxScore: a.currentRevision?.maxScore?.toString() ?? null,
+    targets: (targets.get(a.id) ?? []).map((r) => ({
+      ...r,
+      submittedAt: r.submittedAt?.toISOString() ?? null,
+    })),
+  }));
 }
 export function gradebook(actor: M01Actor, raw: unknown) {
   const filter = filters.parse(raw);
@@ -281,12 +492,7 @@ export function readAttempt(actor: M01Actor, id: string) {
     });
     if (!attempt) throw m05Error("SUBMISSION_NOT_FOUND");
     const target = attempt.submission.target;
-    const targets = await readTargets(
-      scope,
-      target.assignmentId,
-      await dbNow(tx),
-    );
-    const order = targets.flatMap((t) => (t.attemptId ? [t.attemptId] : []));
+    const navigation = await readAttemptNavigation(scope, target.assignmentId);
     return {
       id,
       number: attempt.number,
@@ -308,21 +514,12 @@ export function readAttempt(actor: M01Actor, id: string) {
       late: attempt.late,
       files: attempt.files.map((f) => f.asset),
       attempts: attempt.submission.attempts,
-      order,
-      remaining: targets
-        .filter((t) => t.needsGrading || t.hasGradeDraft || t.disputePending)
-        .flatMap((t) =>
-          t.attemptId
-            ? [
-                {
-                  id: t.attemptId,
-                  ungraded: t.needsGrading,
-                  drafts: t.hasGradeDraft,
-                  disputes: t.disputePending,
-                },
-              ]
-            : [],
-        ),
+      order: navigation.map((row) => row.id),
+      remaining: navigation.flatMap(({ id, ungraded, drafts, disputes }) =>
+        ungraded || drafts || disputes
+          ? [{ id, ungraded, drafts, disputes }]
+          : [],
+      ),
       canWrite:
         classAllows("grading", target.assignment.classroom.status) &&
         (
@@ -374,6 +571,10 @@ export function reviewList(actor: M01Actor, raw: unknown) {
 export function gradingQueue(actor: M01Actor) {
   return teacherTransaction(actor, { write: false }, async (scope) => {
     const { tx, workspaceId } = scope;
+    const historyTargetJoin = Prisma.sql`
+      JOIN "SubmissionAttempt" attempt ON attempt."workspaceId" = g."workspaceId" AND attempt.id = g."attemptId"
+      JOIN "Submission" s ON s."workspaceId" = attempt."workspaceId" AND s.id = attempt."submissionId"
+      JOIN "AssignmentTarget" t ON t."workspaceId" = s."workspaceId" AND t.id = s."targetId"`;
     const pending = await tx.assignment.findMany({
       where: {
         workspaceId,
@@ -391,69 +592,72 @@ export function gradingQueue(actor: M01Actor) {
       },
       orderBy: { publishedAt: "desc" },
     });
+    if (pending.length === 0) return [];
+    const assignmentIds = pending.map((assignment) => assignment.id);
     const now = await dbNow(tx);
-    const groups = await Promise.all(
-      pending.map(async (a) => {
-        const targets = await readTargets(scope, a.id, now);
-        const drafts = await tx.gradeRevision.findMany({
-          where: {
-            workspaceId,
-            state: "DRAFT",
-            attempt: { submission: { target: { assignmentId: a.id } } },
-          },
-          select: {
-            id: true,
-            attemptId: true,
-            version: true,
-            number: true,
-            mode: true,
-            maxScore: true,
-            score: true,
-            passed: true,
-            feedback: true,
-            attachments: { select: { asset: { select: { status: true } } } },
-          },
-        });
-        const disputes = await tx.gradeDispute.findMany({
-          where: {
-            workspaceId,
-            status: "PENDING",
-            gradeRevision: {
-              attempt: { submission: { target: { assignmentId: a.id } } },
-            },
-          },
-          select: { gradeRevision: { select: { attemptId: true } } },
-        });
-        return {
-          id: a.id,
-          title: a.currentRevision?.title ?? "",
-          classId: a.classId,
-          className: a.classroom.name,
-          stats: statsOf(targets),
-          disputes: disputes.map((d) => d.gradeRevision.attemptId),
-          ungraded: targets
-            .filter((t) => t.needsGrading && t.attemptId)
-            .map((t) => t.attemptId!),
-          drafts: drafts.map((d) => ({
-            id: d.id,
-            attemptId: d.attemptId,
-            version: d.version,
-            name:
-              targets.find((t) => t.attemptId === d.attemptId)?.student.name ??
-              "",
-            reason:
-              d.number > 1
-                ? "CHANGE_REASON_REQUIRED"
-                : !targets.some((t) => t.attemptId === d.attemptId)
-                  ? "GRADE_DRAFT_STALE"
-                  : (validateGrade(d, d)?.code ??
-                    (d.attachments.some((f) => f.asset.status !== "READY")
-                      ? "OBJECT_NOT_READY"
-                      : null)),
-          })),
-        };
-      }),
-    );
+    const [allTargets, allDrafts, allDisputes] = await Promise.all([
+      readGradingTargets(scope, assignmentIds, now),
+      tx.$queryRaw<
+        (Parameters<typeof validateGrade>[0] &
+          Parameters<typeof validateGrade>[1] & {
+            id: string;
+            attemptId: string;
+            version: number;
+            number: number;
+            assignmentId: string;
+            attachmentNotReady: boolean;
+          })[]
+      >`
+        SELECT g.id, g."attemptId", g.version, g.number, g.mode, g."maxScore", g.score, g.passed, g.feedback,
+          t."assignmentId",
+          EXISTS (SELECT 1 FROM "GradeAttachment" f
+            JOIN "MediaAsset" asset ON asset."workspaceId" = f."workspaceId" AND asset.id = f."assetId"
+            WHERE f."workspaceId" = g."workspaceId" AND f."gradeRevisionId" = g.id AND asset.status <> 'READY'
+          ) AS "attachmentNotReady"
+        FROM "GradeRevision" g
+        ${historyTargetJoin}
+        WHERE g."workspaceId" = ${workspaceId} AND g.state = 'DRAFT' AND t."assignmentId" = ANY(${assignmentIds}::text[])`,
+      tx.$queryRaw<{ assignmentId: string; attemptId: string }[]>`
+        SELECT t."assignmentId", g."attemptId"
+        FROM "GradeDispute" d
+        JOIN "GradeRevision" g ON g."workspaceId" = d."workspaceId" AND g.id = d."gradeRevisionId"
+        ${historyTargetJoin}
+        WHERE d."workspaceId" = ${workspaceId} AND d.status = 'PENDING' AND t."assignmentId" = ANY(${assignmentIds}::text[])`,
+    ]);
+    const drafts = groupById(allDrafts, (d) => d.assignmentId);
+    const disputes = groupById(allDisputes, (d) => d.assignmentId);
+    const groups = pending.map((a) => {
+      const targets = allTargets.get(a.id) ?? [];
+      const names = new Map(
+        targets.flatMap((t) =>
+          t.attemptId ? [[t.attemptId, t.student.name] as const] : [],
+        ),
+      );
+      return {
+        id: a.id,
+        title: a.currentRevision?.title ?? "",
+        classId: a.classId,
+        className: a.classroom.name,
+        stats: statsOf(targets),
+        disputes: (disputes.get(a.id) ?? []).map((d) => d.attemptId),
+        ungraded: targets.flatMap((t) =>
+          t.needsGrading && t.attemptId ? [t.attemptId] : [],
+        ),
+        drafts: (drafts.get(a.id) ?? []).map((d) => ({
+          id: d.id,
+          attemptId: d.attemptId,
+          version: d.version,
+          name: names.get(d.attemptId) ?? "",
+          reason:
+            d.number > 1
+              ? "CHANGE_REASON_REQUIRED"
+              : !names.has(d.attemptId)
+                ? "GRADE_DRAFT_STALE"
+                : (validateGrade(d, d)?.code ??
+                  (d.attachmentNotReady ? "OBJECT_NOT_READY" : null)),
+        })),
+      };
+    });
     return groups
       .filter((g) => g.disputes.length || g.ungraded.length || g.drafts.length)
       .sort((a, b) => b.disputes.length - a.disputes.length);
