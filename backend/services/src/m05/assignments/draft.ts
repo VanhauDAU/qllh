@@ -369,6 +369,8 @@ export async function getAssignmentEditor(
         version: drafting ? row.version : (row.draftRevision?.version ?? 0),
         assignmentVersion: row.version,
         scheduledPublishAt: row.scheduledPublishAt,
+        /** Lần hẹn gần nhất không thành, chưa hẹn lại hay công bố. */
+        publishFailedAt: row.publishFailedAt,
         updatedAt: revision.updatedAt,
         gradeLocked,
         submittedCount: submitted,

@@ -81,6 +81,13 @@ function countsSql(where: Prisma.Sql) {
     GROUP BY t."assignmentId"`;
 }
 
+const inClass = (workspaceId: string, classId?: string) =>
+  Prisma.sql`t."workspaceId" = ${workspaceId} ${
+    classId
+      ? Prisma.sql`AND t."assignmentId" IN (SELECT id FROM "Assignment" WHERE "classId" = ${classId})`
+      : Prisma.empty
+  }`;
+
 async function countsFor(tx: Tx, workspaceId: string, ids: string[]) {
   if (!ids.length) return new Map<string, AssignmentCounts>();
   const rows = await tx.$queryRaw<
@@ -93,6 +100,20 @@ async function countsFor(tx: Tx, workspaceId: string, ids: string[]) {
   return new Map(
     rows.map(({ assignmentId, ...counts }) => [assignmentId, counts]),
   );
+}
+
+/** Tổng việc chấm còn dở của một lớp (cảnh báo trước khi kết thúc lớp). */
+export async function classCounts(
+  tx: Tx,
+  workspaceId: string,
+  classId: string,
+) {
+  const [row] = await tx.$queryRaw<
+    Array<Pick<AssignmentCounts, "ungraded" | "gradeDrafts">>
+  >`SELECT COALESCE(sum(c.ungraded), 0)::int AS ungraded,
+      COALESCE(sum(c."gradeDrafts"), 0)::int AS "gradeDrafts"
+    FROM (${countsSql(inClass(workspaceId, classId))}) c`;
+  return row!;
 }
 
 // ---------------------------------------------------------------------------
@@ -247,13 +268,10 @@ export async function assignmentTodos(
     actor,
     { write: false },
     async ({ tx, workspaceId }) => {
-      const scoped = filter.classId
-        ? Prisma.sql`AND t."assignmentId" IN (SELECT id FROM "Assignment" WHERE "classId" = ${filter.classId})`
-        : Prisma.empty;
       const rows = await tx.$queryRaw<
         Array<AssignmentCounts & { assignmentId: string }>
       >`
-        SELECT * FROM (${countsSql(Prisma.sql`t."workspaceId" = ${workspaceId} ${scoped}`)}) c
+        SELECT * FROM (${countsSql(inClass(workspaceId, filter.classId))}) c
         WHERE c.ungraded > 0 OR c."gradeDrafts" > 0 OR c.disputes > 0`;
       const totals = {
         ungraded: 0,
@@ -272,7 +290,24 @@ export async function assignmentTodos(
         where: { workspaceId, id: { in: top.map((row) => row.assignmentId) } },
         select: rowSelect,
       });
+      const failedWhere: Prisma.AssignmentWhereInput = {
+        workspaceId,
+        ...(filter.classId ? { classId: filter.classId } : {}),
+        status: "DRAFT",
+        publishFailedAt: { not: null },
+      };
+      const failed = await tx.assignment.findMany({
+        where: failedWhere,
+        select: rowSelect,
+        orderBy: [{ publishFailedAt: "desc" }, { id: "asc" }],
+        take: 3,
+      });
       return {
+        /** Hẹn đăng không thành, còn chờ giáo viên đăng lại. */
+        publishFailed: {
+          count: await tx.assignment.count({ where: failedWhere }),
+          items: failed.map((row) => rowDto(row, noCounts)),
+        },
         totals,
         assignments: rows.length,
         items: top.flatMap((row) => {

@@ -2502,6 +2502,8 @@ model Assignment {
   draftMembershipIds String[]               @default([])
   scheduledPublishAt DateTime?              @db.Timestamptz
   scheduledById      String?
+  /// Lần hẹn gần nhất không công bố được; xóa khi hẹn lại hoặc công bố.
+  publishFailedAt    DateTime?              @db.Timestamptz
   notifyOnPublish    Boolean                @default(true)
   publishedAt        DateTime?              @db.Timestamptz
   closedAt           DateTime?              @db.Timestamptz

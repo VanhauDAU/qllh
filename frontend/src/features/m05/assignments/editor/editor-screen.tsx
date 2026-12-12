@@ -199,12 +199,14 @@ function Editor({
     "publish" | "schedule" | "revise" | "delete" | "discard" | "preview" | null
   >(null);
   const [busy, setBusy] = useState(false);
-  /** Chỉ nhắc phần còn thiếu sau khi giáo viên đã bấm Công bố. */
+  /** Chỉ nhắc phần còn thiếu sau khi bấm Công bố, hoặc khi hẹn giờ không thành. */
   const [checked, setChecked] = useState(false);
+  const failedAt = revising ? null : editor.publishFailedAt;
   const [refused, setRefused] = useState<AssignmentIssue[]>([]);
   const notice = useRef<HTMLDivElement>(null);
   const current = draftIssues(editor, value, files, now);
-  const issues = checked ? [...new Set([...current, ...refused])] : [];
+  const issues =
+    checked || failedAt ? [...new Set([...current, ...refused])] : [];
   const showIssues = (list: AssignmentIssue[]) => {
     setChecked(true);
     setRefused(list);
@@ -403,7 +405,7 @@ function Editor({
         {writable && autosave.conflict ? (
           <AutosaveConflictNotice onResolve={autosave.resolve} />
         ) : null}
-        {issues.length ? (
+        {issues.length || failedAt ? (
           <div
             ref={notice}
             role="alert"
@@ -415,12 +417,24 @@ function Editor({
               className="mt-0.5 size-4 shrink-0 text-destructive"
             />
             <div>
-              <p className="font-medium">{t("m05AssignmentsIssuesTitle")}</p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                {issues.map((issue) => (
-                  <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
-                ))}
-              </ul>
+              <p className="font-medium">
+                {failedAt
+                  ? t("m05AssignmentsPublishFailed", {
+                      time: formatDateTime(
+                        failedAt,
+                        locale,
+                        editor.class.timezone,
+                      ),
+                    })
+                  : t("m05AssignmentsIssuesTitle")}
+              </p>
+              {issues.length ? (
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {issues.map((issue) => (
+                    <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           </div>
         ) : null}

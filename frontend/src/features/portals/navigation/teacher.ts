@@ -94,7 +94,7 @@ export const teacherNavigation: PortalNavigation = {
           icon: FilePen,
           href: "/giaovien/bai-tap",
         },
-        { label: "navGrading", icon: Award },
+        { label: "navGrading", icon: Award, href: "/giaovien/cham-bai" },
       ],
     },
   ],

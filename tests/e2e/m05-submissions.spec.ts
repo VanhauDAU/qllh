@@ -213,9 +213,25 @@ test("học viên làm nháp, tải tệp RustFS, nộp và thay bài", async ({
     mimeType: "application/pdf",
     buffer: pdf,
   });
-  await expect(
-    page.getByRole("link", { name: new RegExp(longName) }).first(),
-  ).toBeVisible({ timeout: 30_000 });
+  const uploaded = page
+    .getByRole("button", { name: new RegExp(longName) })
+    .filter({ hasText: ".pdf" })
+    .first();
+  await expect(uploaded).toBeVisible({ timeout: 30_000 });
+  // PDF mở ngay trong trang: route tệp M05 cho phép khung cùng nguồn.
+  const served = page.waitForResponse((response) =>
+    /\/api\/m05\/me\/files\//.test(response.url()),
+  );
+  await uploaded.click();
+  const headers = (await served).headers();
+  expect(headers["x-frame-options"]).toBe("SAMEORIGIN");
+  expect(headers["content-security-policy"]).toContain(
+    "frame-ancestors 'self'",
+  );
+  const preview = page.getByRole("dialog");
+  await expect(preview.locator("iframe")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
   const submit = page.getByRole("button", { name: "Nộp bài", exact: true });
   await expect(submit).toBeEnabled();
   await submit.click();
@@ -330,7 +346,7 @@ test("ảnh trình duyệt ở 375, 768 và 1280 px với đề dài và năm t�
         page.getByRole("heading", { name: longTitle }),
       ).toBeVisible();
       const file = page
-        .getByRole("link", { name: new RegExp(`${longName}_5`) })
+        .getByRole("button", { name: new RegExp(`${longName}_5`) })
         .first();
       await expect(file).toBeVisible();
       expect(

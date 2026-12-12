@@ -41,7 +41,17 @@ export const m05Shared = {
     m04UploadReason_CLASS_QUOTA_EXCEEDED:
       "Lớp tạm hết chỗ lưu tệp. Hãy báo giáo viên.",
 
-    m05Notify_assignment_published: "Lớp {className} có bài tập mới {code}.",
+    m03CompletionWarn_assignmentsToClose:
+      "{count, plural, other {# bài tập đang mở sẽ bị đóng, học viên không nộp được nữa.}}",
+    m03CompletionWarn_assignmentSchedulesToCancel:
+      "{count, plural, other {# bài tập hẹn giờ sẽ bị hủy hẹn và trở lại bản nháp.}}",
+    m03CompletionWarn_submissionsUngraded:
+      "{count, plural, other {# bài nộp chưa chấm. Bạn vẫn chấm được sau khi kết thúc lớp.}}",
+    m03CompletionWarn_gradesNotReturned:
+      "{count, plural, other {# kết quả chấm chưa trả cho học viên.}}",
+
+    m05Notify_assignment_published:
+      "{count, plural, =0 {Lớp {className} có bài tập mới {code}.} other {Lớp {className} có # bài tập đang mở cho bạn.}}",
     m05Notify_assignment_due_changed:
       "Hạn nộp bài tập {code} của lớp {className} đã thay đổi.",
     m05Notify_assignment_changed:
@@ -130,7 +140,17 @@ export const m05Shared = {
     m04UploadReason_CLASS_QUOTA_EXCEEDED:
       "The class has run out of file storage. Please tell your teacher.",
 
-    m05Notify_assignment_published: "{className} has a new assignment {code}.",
+    m03CompletionWarn_assignmentsToClose:
+      "{count, plural, one {# open assignment will close and students can no longer submit.} other {# open assignments will close and students can no longer submit.}}",
+    m03CompletionWarn_assignmentSchedulesToCancel:
+      "{count, plural, one {# scheduled assignment will be unscheduled and go back to draft.} other {# scheduled assignments will be unscheduled and go back to draft.}}",
+    m03CompletionWarn_submissionsUngraded:
+      "{count, plural, one {# submission is not graded yet. You can still grade it after the class ends.} other {# submissions are not graded yet. You can still grade them after the class ends.}}",
+    m03CompletionWarn_gradesNotReturned:
+      "{count, plural, one {# grade has not been returned to the student.} other {# grades have not been returned to students.}}",
+
+    m05Notify_assignment_published:
+      "{count, plural, =0 {{className} has a new assignment {code}.} other {{className} has # open assignments for you.}}",
     m05Notify_assignment_due_changed:
       "The due date of assignment {code} in {className} has changed.",
     m05Notify_assignment_changed:
@@ -217,7 +237,17 @@ export const m05Shared = {
     m04UploadReason_CLASS_QUOTA_EXCEEDED:
       "班级的文件存储空间已满，请告诉老师。",
 
-    m05Notify_assignment_published: "{className}有新作业 {code}。",
+    m03CompletionWarn_assignmentsToClose:
+      "{count, plural, other {# 个进行中的作业将关闭，学员无法再提交。}}",
+    m03CompletionWarn_assignmentSchedulesToCancel:
+      "{count, plural, other {# 个定时作业将取消定时并恢复为草稿。}}",
+    m03CompletionWarn_submissionsUngraded:
+      "{count, plural, other {# 份提交尚未批改，结课后仍可批改。}}",
+    m03CompletionWarn_gradesNotReturned:
+      "{count, plural, other {# 个成绩尚未发还给学员。}}",
+
+    m05Notify_assignment_published:
+      "{count, plural, =0 {{className}有新作业 {code}。} other {{className}有 # 个作业等你完成。}}",
     m05Notify_assignment_due_changed:
       "{className}作业 {code} 的截止时间已更改。",
     m05Notify_assignment_changed: "老师修改了{className}作业 {code} 的要求。",

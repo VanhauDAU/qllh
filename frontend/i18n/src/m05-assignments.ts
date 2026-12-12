@@ -268,6 +268,9 @@ export const m05Assignments = {
     m05AssignmentsTitlePlaceholder: "Ví dụ: Từ vựng bài 5",
     m05AssignmentsTodoDisputes: "{count} đề nghị xem lại kết quả",
     m05AssignmentsTodoDrafts: "{count} kết quả chưa trả",
+    m05AssignmentsPublishFailed:
+      "Không công bố được theo lịch hẹn lúc {time}. Sửa xong, hãy công bố hoặc hẹn lại.",
+    m05AssignmentsTodoPublishFailed: "{count} bài hẹn đăng không thành",
     m05AssignmentsTodoTitle: "Việc cần làm",
     m05AssignmentsTodoUngraded: "{count} bài chưa chấm",
     m05AssignmentsUngraded: "{count} chưa chấm",
@@ -584,6 +587,10 @@ export const m05Assignments = {
       "{count, plural, one {# review request} other {# review requests}}",
     m05AssignmentsTodoDrafts:
       "{count, plural, one {# result} other {# results}} not returned",
+    m05AssignmentsPublishFailed:
+      "Scheduled publishing failed at {time}. Fix the draft, then publish or schedule it again.",
+    m05AssignmentsTodoPublishFailed:
+      "{count, plural, one {# scheduled assignment wasn't published} other {# scheduled assignments weren't published}}",
     m05AssignmentsTodoTitle: "To do",
     m05AssignmentsTodoUngraded: "{count} to grade",
     m05AssignmentsUngraded: "{count} to grade",
@@ -868,6 +875,9 @@ export const m05Assignments = {
     m05AssignmentsTitlePlaceholder: "例如：第 5 课词汇",
     m05AssignmentsTodoDisputes: "{count} 个成绩复核申请",
     m05AssignmentsTodoDrafts: "{count} 个成绩未发还",
+    m05AssignmentsPublishFailed:
+      "未能按计划于 {time} 发布。修改后请重新发布或重新安排时间。",
+    m05AssignmentsTodoPublishFailed: "{count} 个定时作业未能发布",
     m05AssignmentsTodoTitle: "待办事项",
     m05AssignmentsTodoUngraded: "{count} 份待批改",
     m05AssignmentsUngraded: "{count} 份待批改",

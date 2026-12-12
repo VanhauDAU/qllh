@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import { useTranslations, useLocale } from "next-intl";
-import { ExternalLink, FileText, Trash2 } from "lucide-react";
+import { FileText, Trash2 } from "lucide-react";
 import type { FormatGroup } from "@qllh/domain";
-import { Button, buttonVariants } from "@qllh/ui/components/button";
-import { cn } from "@qllh/ui/lib/utils";
+import { Button } from "@qllh/ui/components/button";
 import { FilePreview } from "@/features/m04/shared/file-preview";
 import { useUploadReason } from "@/features/m04/shared/upload-reason";
 import { formatBytes } from "@/lib/format";
@@ -45,20 +44,6 @@ export function SubmissionFileLink({
   );
   const style =
     "h-auto min-h-11 w-full justify-start overflow-hidden px-2 py-2 text-left whitespace-normal";
-  // Route tệp M05 có X-Frame-Options DENY. PDF mở bằng viewer của trình duyệt.
-  if (group === "PDF")
-    return (
-      <a
-        className={cn(buttonVariants({ variant: "ghost" }), style)}
-        href={fileHref}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {label}
-        <ExternalLink aria-hidden className="size-4 shrink-0" />
-      </a>
-    );
-
   return (
     <>
       <Button
@@ -103,6 +88,8 @@ export function SubmissionFiles({
       {files.map((file) => {
         const name = file.name ?? file.extension.toUpperCase();
         const pending = isCheckingFile(file.status);
+        // Chỉ còn ở bài đã bị thay: worker dọn, không phải lỗi của học viên.
+        const replaced = ["ORPHANED", "DELETED"].includes(file.status);
         return (
           <li
             key={file.assetId}
@@ -122,7 +109,7 @@ export function SubmissionFiles({
                   <span className="font-medium wrap-anywhere">{name}</span>
                   <span
                     className={
-                      pending
+                      pending || replaced
                         ? "text-xs text-muted-foreground"
                         : "text-xs text-destructive"
                     }
@@ -131,7 +118,9 @@ export function SubmissionFiles({
                       ? t("m05SubmissionsFileWaiting")
                       : file.rejectionCode
                         ? reason(file.rejectionCode)
-                        : t("m05SubmissionsFileMissing")}
+                        : replaced
+                          ? t("m05SubmissionsFileReplaced")
+                          : t("m05SubmissionsFileMissing")}
                   </span>
                 </div>
               )}

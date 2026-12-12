@@ -35,9 +35,10 @@ const config: NextConfig = {
         ],
       },
       {
-        // Route tệp M04 tự đặt CSP `frame-ancestors 'self'` + `no-referrer`
-        // để khung xem trước PDF/ảnh trong ứng dụng chạy (thiết kế M04 8.4).
-        source: "/((?!api/m04/).*)",
+        // Route tệp M04 và tệp bài tập của học viên tự đặt CSP `frame-ancestors
+        // 'self'` + `no-referrer` để khung xem trước PDF/ảnh trong ứng dụng chạy
+        // (thiết kế M04 8.4).
+        source: "/((?!api/m04/|api/m05/me/files/).*)",
         headers: [
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Frame-Options", value: "DENY" },

@@ -47,6 +47,9 @@ import {
   m04NotificationsForOutbox,
   runM04ShareStarts,
   M05_QUEUES,
+  m05CleanupForOutbox,
+  m05NotificationsForOutbox,
+  runM05ReminderSweep,
   runM05ScheduledPublish,
   runProgramReleases,
   emailPolicy,
@@ -396,6 +399,11 @@ outboxWorkerId = await boss.work("outbox-dispatch", async () => {
       if (event.type.startsWith("m03.")) await m03NotificationsForOutbox(event);
       // M04: chia sẻ, nhật ký, tệp bị từ chối, quota (thiết kế M04 mục 12.6).
       if (event.type.startsWith("m04.")) await m04NotificationsForOutbox(event);
+      // M05: bài tập, bài nộp, kết quả (thiết kế M05 mục 12.7); dọn tệp của bài đã thay.
+      if (event.type.startsWith("m05.")) {
+        await m05NotificationsForOutbox(event);
+        await m05CleanupForOutbox(event);
+      }
       // Tích hợp Google: token hết hiệu lực → báo giáo viên (ADR 0008, mục 6.5).
       if (event.type.startsWith("integration."))
         await integrationNotificationsForOutbox(event);
@@ -578,6 +586,13 @@ if (m05Ready) {
     if (result.published || result.failed)
       logger.info(result, "M05 scheduled assignments published");
   });
+  // Nhắc hạn nộp trước 24 giờ và 1 giờ (thiết kế M05 mục 8.13).
+  await boss.work(M05_QUEUES.reminders, async (jobs) => {
+    const result = await runM05ReminderSweep(
+      `job:${jobs[0]?.id ?? "assignment-reminders"}`,
+    );
+    if (result.assignments) logger.info(result, "M05 due reminders sent");
+  });
 }
 
 await boss.work("email", async (jobs) => {
@@ -754,6 +769,13 @@ const assignmentPublishTimer = setInterval(() => {
     });
 }, 60_000);
 assignmentPublishTimer.unref();
+const assignmentReminderTimer = setInterval(() => {
+  if (m05Ready)
+    void boss.send(M05_QUEUES.reminders, null, {
+      singletonKey: M05_QUEUES.reminders,
+    });
+}, 5 * 60_000);
+assignmentReminderTimer.unref();
 const programReleasesTimer = setInterval(() => {
   if (m04Ready)
     void boss.send(M04_WORKER_QUEUES.programReleases, null, {
@@ -769,6 +791,10 @@ if (m04Ready)
 if (m03Ready)
   await boss.send(M03_QUEUES.reminders, null, {
     singletonKey: "m03-reminders-start",
+  });
+if (m05Ready)
+  await boss.send(M05_QUEUES.reminders, null, {
+    singletonKey: "m05-reminders-start",
   });
 await boss.send("outbox-dispatch", null, { singletonKey: "m01-outbox-start" });
 await boss.send("m01-lifecycle-sweep", null, {
@@ -796,6 +822,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const)
     clearInterval(storageTimer);
     clearInterval(shareStartsTimer);
     clearInterval(assignmentPublishTimer);
+    clearInterval(assignmentReminderTimer);
     clearInterval(programReleasesTimer);
     await boss.stop();
     await db.$disconnect();
