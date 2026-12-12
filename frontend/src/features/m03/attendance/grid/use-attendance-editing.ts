@@ -94,7 +94,7 @@ export function useAttendanceEditing(
     new Set(),
   );
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const inflight = useRef(new Map<string, Promise<void>>());
+  const inflight = useRef(new Map<string, Promise<boolean>>());
   // Bản mới nhất cho các hàm bất đồng bộ (state chỉ để vẽ).
   const latest = useRef(local);
   const dirtyRef = useRef(new Set<string>());
@@ -223,15 +223,11 @@ export function useAttendanceEditing(
   );
 
   const send = useCallback(
-    async (lessonId: string) => {
+    async (lessonId: string, quiet = false) => {
       for (let attempt = 0; attempt <= MERGE_RETRIES; attempt += 1) {
         const draft = latest.current[lessonId];
-        if (
-          !draft ||
-          !dirtyRef.current.has(lessonId) ||
-          remoteRef.current[lessonId]
-        )
-          return;
+        if (remoteRef.current[lessonId]) return false;
+        if (!draft || !dirtyRef.current.has(lessonId)) return true;
         const result = await apiRequest<{ version: number }>(
           `/api/m03/lessons/${lessonId}/attendance/draft`,
           {
@@ -245,7 +241,7 @@ export function useAttendanceEditing(
         );
         if (result.ok) {
           const now = latest.current[lessonId];
-          if (!now) return;
+          if (!now) return false;
           const synced = now.entries === draft.entries;
           putLocal(lessonId, {
             ...now,
@@ -257,32 +253,33 @@ export function useAttendanceEditing(
             clearDraftBackup(draftKey(lessonId));
             markDirty(lessonId, false);
           } else backup(lessonId);
-          return;
+          return synced;
         }
         if (result.code === "ATTENDANCE_DRAFT_STALE") {
           const theirs = remoteDraft(result.details, draft.version);
           if (adoptRemote(lessonId, theirs)) {
-            if (attempt === 0) toast.info(t("m03GridDraftMerged"));
+            if (!quiet && attempt === 0) toast.info(t("m03GridDraftMerged"));
             continue;
           }
-          toast.warning(t("m03ConflictToast"));
-          return;
+          if (!quiet) toast.warning(t("m03ConflictToast"));
+          return false;
         }
         if (result.code === "ATTENDANCE_STALE") {
           const now = latest.current[lessonId] ?? draft;
           keepUnsaved(lessonId, changedIds(now.base, now.entries));
-          toast.info(t("m03GridStale"));
+          if (!quiet) toast.info(t("m03GridStale"));
           await refetch();
-          return;
+          return false;
         }
         // Giữ cờ "đang dở": nháp chưa lên server, không để làm mới ngầm ghi
         // đè; lần sửa tiếp theo sẽ gửi lại. Lỗi không gửi lại được thì bỏ
         // bản sao trên máy.
         if (!isTransientSaveError(result.code))
           clearDraftBackup(draftKey(lessonId));
-        toast.error(errorText(result.code));
-        return;
+        if (!quiet) toast.error(errorText(result.code));
+        return false;
       }
+      return false;
     },
     [
       adoptRemote,
@@ -298,20 +295,25 @@ export function useAttendanceEditing(
 
   /** Gửi nháp, lần lượt từng request: request cũ không thể tới sau request mới. */
   const persist = useCallback(
-    async (lessonId: string) => {
+    async (lessonId: string, quiet = false) => {
       const pending = timers.current.get(lessonId);
       if (pending) clearTimeout(pending);
       timers.current.delete(lessonId);
       const task = (inflight.current.get(lessonId) ?? Promise.resolve()).then(
-        () => send(lessonId),
+        () => send(lessonId, quiet),
       );
       inflight.current.set(lessonId, task);
-      await task;
+      const saved = await task;
       if (inflight.current.get(lessonId) === task)
         inflight.current.delete(lessonId);
+      return saved;
     },
     [send],
   );
+
+  /** Đẩy dấu đang chờ trước khi kết thúc buổi, kết quả hiện trong hộp thoại. */
+  const flushLesson = async (id: string) =>
+    (await persist(id, true)) && !keptRef.current[id];
 
   const schedule = useCallback(
     (lessonId: string, delay: number) => {
@@ -391,9 +393,12 @@ export function useAttendanceEditing(
       lessonIndex: number,
       {
         silent = false,
+        quiet = false,
         classStatus,
       }: {
         silent?: boolean;
+        /** Nơi gọi tự hiện kết quả trong hộp thoại. */
+        quiet?: boolean;
         /**
          * Lớp đã kết thúc: server bắt buộc lý do cho mọi lần ghi điểm danh.
          * Theo quyết định không hỏi lý do ở lưới (12/12/2026), gửi lý do chuẩn
@@ -419,7 +424,7 @@ export function useAttendanceEditing(
       await inflight.current.get(id);
       if (remoteRef.current[id]) {
         done();
-        toast.warning(t("m03ConflictToast"));
+        if (!quiet) toast.warning(t("m03ConflictToast"));
         return false;
       }
       const draft = currentDraft(
@@ -444,7 +449,7 @@ export function useAttendanceEditing(
         // Ô vừa chấm thêm trong lúc đang lưu: chưa nằm trong bản đã lưu.
         const now = latest.current[id];
         keepUnsaved(id, now ? changedIds(draft.entries, now.entries) : []);
-        if (!silent)
+        if (!silent && !quiet)
           toast.success(t("m03GridSavedToast", { code: lesson.code }));
         await refetch();
         return true;
@@ -457,8 +462,14 @@ export function useAttendanceEditing(
           id,
           remoteDraft(result.details, draft.version),
         );
-        toast.warning(t(clean ? "m03GridSaveMergedFirst" : "m03ConflictToast"));
-        if (clean && dirtyRef.current.has(id)) schedule(id, 0);
+        if (!quiet)
+          toast.warning(
+            t(clean ? "m03GridSaveMergedFirst" : "m03ConflictToast"),
+          );
+        if (clean && dirtyRef.current.has(id)) {
+          if (quiet) void persist(id, true);
+          else schedule(id, 0);
+        }
         return false;
       }
       if (result.code === "ATTENDANCE_STALE") {
@@ -470,15 +481,15 @@ export function useAttendanceEditing(
             ...changedIds(draft.base, draft.entries),
           ]),
         ]);
-        toast.info(t("m03GridStale"));
+        if (!quiet) toast.info(t("m03GridStale"));
         await refetch();
         return false;
       }
       // Lỗi mạng/máy chủ: GIỮ cờ "đang dở" (không để làm mới realtime ghi
       // đè các dấu chưa lưu) và gửi lại nháp — timer tự lưu vừa bị hủy ở
       // trên nên nếu không gửi lại, nháp chỉ còn trong bộ nhớ.
-      toast.error(errorText(result.code));
-      if (dirtyRef.current.has(id)) void persist(id);
+      if (!quiet) toast.error(errorText(result.code));
+      if (dirtyRef.current.has(id)) void persist(id, quiet);
       return false;
     },
     [
@@ -659,6 +670,7 @@ export function useAttendanceEditing(
     draftFor,
     setMark,
     saveLesson,
+    flushLesson,
     correct,
     conflictFor,
     resolveConflict,

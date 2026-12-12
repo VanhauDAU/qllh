@@ -28,7 +28,12 @@ type Absence = {
   version: number;
   reason: string | null;
   needsReconfirm: boolean;
-  lesson: { code: string; startsAt: string; classroom: { name: string } };
+  lesson: {
+    id: string;
+    code: string;
+    startsAt: string;
+    classroom: { name: string };
+  };
   membership: { student: { code: string; user: { name: string } | null } };
 };
 type Dispute = {
@@ -73,9 +78,11 @@ function Quote({ children }: { children: React.ReactNode }) {
 /** Danh sách báo vắng cần xử lý: duyệt một chạm, từ chối mở hộp nhập lý do. */
 export function AbsenceReviewList({
   classId,
+  lessonId,
   onChanged,
 }: {
   classId?: string;
+  lessonId?: string;
   onChanged?: () => void;
 }) {
   const t = useTranslations();
@@ -92,7 +99,9 @@ export function AbsenceReviewList({
   );
   // Realtime (ADR 0012): tự tải lại khi có thông báo liên quan.
   useLiveRefresh(["absences"], () => query.refetch());
-  const rows = query.data ?? null;
+  const rows =
+    query.data?.filter((row) => !lessonId || row.lesson.id === lessonId) ??
+    null;
   const error = !rows && query.error ? errorText(query.error.code) : null;
   const load = () => query.refetch();
   async function review(
@@ -509,16 +518,24 @@ export function DisputeReviewList({ onChanged }: { onChanged?: () => void }) {
 /** Khối duyệt báo vắng (và đối soát khi xem toàn workspace) — dùng ở tab lớp. */
 export function AbsenceReviewPanel({
   classId,
+  lessonId,
   onChanged,
 }: {
   classId?: string;
+  lessonId?: string;
   onChanged?: () => void;
 }) {
   const t = useTranslations();
   return (
-    <div className="space-y-4">
-      <DataPanel title={t("m03AttendanceAbsencesPending")}>
-        <AbsenceReviewList classId={classId} onChanged={onChanged} />
+    <div className={lessonId ? "[&_button]:min-h-11" : "space-y-4"}>
+      <DataPanel
+        title={lessonId ? undefined : t("m03AttendanceAbsencesPending")}
+      >
+        <AbsenceReviewList
+          classId={classId}
+          lessonId={lessonId}
+          onChanged={onChanged}
+        />
       </DataPanel>
       {!classId && (
         <DataPanel title={t("m03AttendanceDisputesOpen")}>

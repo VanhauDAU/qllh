@@ -79,12 +79,16 @@ export function LessonDialog({
   open,
   onOpenChange,
   onSaved,
+  finalFocus,
+  teaching = false,
 }: {
   classId: string;
   mode: Mode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: () => void;
+  finalFocus?: () => HTMLElement | null;
+  teaching?: boolean;
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
@@ -240,8 +244,12 @@ export function LessonDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        finalFocus={finalFocus}
         closeLabel={t("modalClose")}
-        className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg"
+        className={cn(
+          "max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg",
+          teaching && "motion-reduce:animate-none [&_button]:min-h-11",
+        )}
       >
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader className="pr-8">
@@ -403,9 +411,11 @@ export function LessonDialog({
               type="submit"
               disabled={busy || !localDate || Boolean(linkError)}
             >
-              {editing && !impact
-                ? t("m03ScheduleReviewChanges")
-                : t("m03ScheduleSave")}
+              {teaching && busy
+                ? t("formSaving")
+                : editing && !impact
+                  ? t("m03ScheduleReviewChanges")
+                  : t("m03ScheduleSave")}
             </Button>
           </DialogFooter>
         </form>
