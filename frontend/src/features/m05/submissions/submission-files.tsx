@@ -5,6 +5,7 @@ import { useTranslations, useLocale } from "next-intl";
 import { ExternalLink, FileText, Trash2 } from "lucide-react";
 import type { FormatGroup } from "@qllh/domain";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
+import { cn } from "@qllh/ui/lib/utils";
 import { FilePreview } from "@/features/m04/shared/file-preview";
 import { useUploadReason } from "@/features/m04/shared/upload-reason";
 import { formatBytes } from "@/lib/format";
@@ -32,7 +33,9 @@ export function SubmissionFileLink({
   const label = (
     <>
       <FileText aria-hidden className="text-primary" />
-      <span className="min-w-0 wrap-anywhere">{name}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere whitespace-normal">
+        {name}
+      </span>
       {bytes != null ? (
         <span className="shrink-0 text-xs text-muted-foreground">
           {formatBytes(bytes, locale)}
@@ -41,12 +44,12 @@ export function SubmissionFileLink({
     </>
   );
   const style =
-    "h-auto min-h-11 max-w-full justify-start px-2 py-2 text-left whitespace-normal";
+    "h-auto min-h-11 w-full justify-start overflow-hidden px-2 py-2 text-left whitespace-normal";
   // Route tệp M05 có X-Frame-Options DENY. PDF mở bằng viewer của trình duyệt.
   if (group === "PDF")
     return (
       <a
-        className={buttonVariants({ variant: "ghost", className: style })}
+        className={cn(buttonVariants({ variant: "ghost" }), style)}
         href={fileHref}
         target="_blank"
         rel="noopener noreferrer"

@@ -329,9 +329,19 @@ test("ảnh trình duyệt ở 375, 768 và 1280 px với đề dài và năm t�
       await expect(
         page.getByRole("heading", { name: longTitle }),
       ).toBeVisible();
-      await expect(
-        page.getByRole("link", { name: new RegExp(`${longName}_5`) }).first(),
-      ).toBeVisible();
+      const file = page
+        .getByRole("link", { name: new RegExp(`${longName}_5`) })
+        .first();
+      await expect(file).toBeVisible();
+      expect(
+        await file
+          .locator("span")
+          .first()
+          .evaluate(
+            (name) =>
+              name.clientWidth > 0 && name.scrollWidth <= name.clientWidth + 1,
+          ),
+      ).toBe(true);
       await checkLayout(page);
       await page.screenshot({
         path: `${screenshotRoot}/detail-${width}-${locale}-${theme}.png`,
