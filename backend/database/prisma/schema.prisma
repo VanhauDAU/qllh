@@ -2484,6 +2484,7 @@ enum GradeDisputeStatus {
 
 /// Bài tập của một lớp. Nội dung đề nằm ở AssignmentRevision (bất biến sau khi công bố).
 model Assignment {
+  interactive           Boolean                @default(false)
   id                    String                 @id @default(cuid())
   workspaceId           String
   classId               String
@@ -2549,6 +2550,7 @@ enum AssignmentReleaseStatus {
 
 /// Bản đã chốt. Index lịch chờ, RLS và trigger nằm trong migration ADR 0016.
 model AssignmentRelease {
+  quiz              Json                    @default("null")
   id                String                  @id @default(cuid())
   workspaceId       String
   assignmentId      String
@@ -2603,6 +2605,7 @@ model AssignmentReleaseAttachment {
 
 /// Bản đề: văn bản thuần (Q15). Khi `publishedAt` có giá trị thì bất biến.
 model AssignmentRevision {
+  quiz          Json                 @default("null")
   id            String               @id @default(cuid())
   workspaceId   String
   assignmentId  String
@@ -2731,6 +2734,8 @@ model Submission {
 
 /// Một lần nộp. Rời DRAFT thì nội dung bất biến (trigger).
 model SubmissionAttempt {
+  quizAnswers       Json          @default("{}")
+  quizAutoScores    Json          @default("{}")
   id                String        @id @default(cuid())
   workspaceId       String
   submissionId      String
@@ -2809,6 +2814,8 @@ model ResubmitRequest {
 
 /// Bản chấm; RETURNED thì bất biến. Học viên chỉ đọc RETURNED qua projection.
 model GradeRevision {
+  quizMarks    Json        @default("{}")
+  returnSource String      @default("TEACHER")
   id           String      @id @default(cuid())
   workspaceId  String
   attemptId    String
@@ -2820,7 +2827,7 @@ model GradeRevision {
   passed       Boolean?
   feedback     String      @default("") @db.VarChar(10000)
   changeReason String?     @db.VarChar(1000)
-  graderId     String
+  graderId     String?
   returnedAt   DateTime?   @db.Timestamptz
   version      Int         @default(0)
   createdAt    DateTime    @default(now()) @db.Timestamptz

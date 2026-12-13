@@ -1,3 +1,4 @@
+import type { QuizMarks } from "@qllh/domain";
 import type { SaveStatus } from "@/lib/autosave/use-versioned-autosave";
 import type { Attempt } from "./resources";
 
@@ -7,11 +8,34 @@ const RETURNED = ":returned";
 
 export function gradeValue(attempt: Attempt) {
   const grade = attempt.grades[0];
+  const marks: QuizMarks = dataMarks(attempt);
+  const complete = attempt.quiz?.questions.every(({ id }) =>
+    Object.hasOwn(marks, id),
+  );
   return {
-    score: grade?.score ?? "",
+    ...(attempt.quiz ? { quizMarks: marks } : {}),
+    score:
+      grade?.score ??
+      (complete
+        ? String(
+            Object.values(marks).reduce((sum, mark) => sum + mark.points, 0) /
+              100,
+          )
+        : ""),
     passed: grade?.passed ?? null,
     feedback: grade?.feedback ?? "",
   };
+}
+
+function dataMarks(attempt: Attempt): QuizMarks {
+  return (
+    attempt.grades[0]?.quizMarks ??
+    Object.fromEntries(
+      Object.entries(attempt.quizAutoScores ?? {}).flatMap(([id, points]) =>
+        points === null ? [] : [[id, { points, feedback: "", reason: "" }]],
+      ),
+    )
+  );
 }
 
 /**

@@ -5,7 +5,7 @@ import { dbNow } from "../shared/context";
 import { m05Error } from "../shared/errors";
 import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
-import { readLinks, type Doer, type Scope } from "./common";
+import { readLinks, readQuiz, type Doer, type Scope } from "./common";
 
 export const pendingSchedule = { status: "PENDING" } as const;
 export const scheduledAssignments = { releases: { some: pendingSchedule } };
@@ -56,7 +56,7 @@ export function releaseSettings(
 export type ReleaseAttachment = Release["attachments"][number];
 type ReleaseContent = Pick<
   Release,
-  "title" | "body" | "links" | "gradeMode" | "maxScore"
+  "title" | "body" | "links" | "gradeMode" | "maxScore" | "quiz"
 >;
 
 export function sameContent(
@@ -71,6 +71,7 @@ export function sameContent(
     title: content.title.trim(),
     body: content.body,
     links: readLinks(content.links),
+    quiz: content.quiz,
     gradeMode: content.gradeMode,
     maxScore: content.maxScore?.toString() ?? null,
     attachments: attachments.map(({ versionId, caption }) => [
@@ -199,6 +200,7 @@ export function releasePreview(release: Release) {
       title: release.title,
       body: release.body,
       links: readLinks(release.links),
+      quiz: readQuiz(release.quiz),
       gradeMode: release.gradeMode,
       maxScore: release.maxScore === null ? null : Number(release.maxScore),
     },

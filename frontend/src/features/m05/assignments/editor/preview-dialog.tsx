@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { quizPublic, type QuizAnswers } from "@qllh/domain";
+import { teacherVersionSrc } from "@/features/m04/library/library-parts";
+import { QuizPlayer } from "../../quiz/quiz-player";
 import { useTranslations } from "next-intl";
 import { CalendarClock, Monitor, Send, Smartphone } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -36,6 +39,7 @@ export function PreviewDialog({
   const t = useTranslations();
   const text = useAssignmentText();
   const [phone, setPhone] = useState(false);
+  const [answers, setAnswers] = useState<QuizAnswers>({});
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
@@ -104,6 +108,21 @@ export function PreviewDialog({
               files={files}
               links={value.links}
             />
+            {value.quiz && (
+              <QuizPlayer
+                quiz={quizPublic(value.quiz)}
+                answers={answers}
+                onChange={setAnswers}
+                resolveMedia={(id) =>
+                  files.some(
+                    (file) =>
+                      file.versionId === id && file.fileState === "READY",
+                  )
+                    ? teacherVersionSrc(id)
+                    : undefined
+                }
+              />
+            )}
           </article>
         </div>
       </DialogContent>

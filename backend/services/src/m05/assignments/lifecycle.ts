@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 /**
  * Bài đã công bố (thiết kế 8.4, 8.7, 8.8): đăng bản sửa đề, đổi hạn, đổi cài đặt,
  * đóng, mở lại, thu hồi. `expectedVersion` là `Assignment.version`, riêng đăng
@@ -122,10 +123,22 @@ export async function reviseAssignment(
       where: { id: row.draftRevisionId, workspaceId },
     });
     assertExpected(draft.version, input.expectedVersion);
+    const limits = await assignmentLimits(tx);
     const issues = contentIssues(
-      contentFacts(draft, await revisionFiles(scope, draft.id)),
-      await assignmentLimits(tx),
+      contentFacts(draft, await revisionFiles(scope, draft.id), limits),
+      limits,
     );
+    const current = await tx.assignmentRevision.findUniqueOrThrow({
+      where: { id: row.currentRevisionId ?? "" },
+      select: { quiz: true },
+    });
+    if (
+      input.changeKind === "MINOR" &&
+      !isDeepStrictEqual(current.quiz, draft.quiz)
+    )
+      throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", {
+        issues: ["QUIZ_INVALID"],
+      });
     if (issues.length) throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", { issues });
     await assertGradeConfig(scope, row, draft);
     const now = await dbNow(tx);

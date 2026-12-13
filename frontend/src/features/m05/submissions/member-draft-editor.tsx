@@ -5,6 +5,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link2, Mic, Send, X } from "lucide-react";
 import {
   M04_LIMITS,
+  compatibleQuizAnswers,
+  quizUnanswered,
+  type QuizAnswers,
   m05LinkSchema,
   type M05Link,
   type SubmitDecision,
@@ -28,6 +31,9 @@ import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { useOnline } from "@/lib/use-online";
 import { pickRecordingFormat } from "../shared/recording";
+import { QuizPlayer } from "../quiz/quiz-player";
+import { useQuizLabels } from "../quiz/labels";
+import { memberFileHref } from "../shared/links";
 import { RecordingDialog } from "./recording-dialog";
 import { SubmissionLink } from "./submission-content";
 import { SubmissionFiles } from "./submission-files";
@@ -42,10 +48,27 @@ import {
   type SubmitReceipt,
 } from "./submissions-api";
 
-type DraftValue = { text: string; links: M05Link[] };
+type DraftValue = {
+  text: string;
+  links: M05Link[];
+  quizAnswers?: QuizAnswers;
+  revisionId?: string;
+};
 
-function textValue(attempt: StudentAttempt): DraftValue {
-  return { text: attempt.text, links: attempt.links };
+function textValue(
+  attempt: StudentAttempt,
+  assignment: StudentAssignment,
+): DraftValue {
+  return {
+    text: attempt.text,
+    links: attempt.links,
+    ...(assignment.quizzes && Object.keys(assignment.quizzes).length
+      ? {
+          quizAnswers: assignment.quizAnswers?.[attempt.attemptId] ?? {},
+          revisionId: attempt.revisionId,
+        }
+      : {}),
+  };
 }
 
 function hourMinute(value: string | Date, locale: string, timeZone: string) {
@@ -75,6 +98,7 @@ export function MemberDraftEditor({
   onSubmitted: (receipt: SubmitReceipt, draft: StudentAttempt) => void;
 }) {
   const t = useTranslations();
+  const quizLabels = useQuizLabels();
   const locale = useLocale();
   const id = useId();
   const errorText = useErrorText();
@@ -96,6 +120,14 @@ export function MemberDraftEditor({
   const { membershipId, assignmentId, limits, allowedForms } = assignment;
   const context = { membershipId, assignmentId };
   const attemptId = draft.attemptId;
+  const revision = assignment.revisions.find((item) => item.isCurrent);
+  const quiz = revision ? assignment.quizzes?.[revision.revisionId] : undefined;
+  const resolveMedia = (versionId: string) => {
+    const asset = revision?.attachments.find(
+      (file) => file.versionId === versionId && file.ready,
+    )?.assetId;
+    return asset ? memberFileHref(membershipId, asset) : undefined;
+  };
   const save = useCallback(
     async (value: DraftValue, expectedVersion: number) => {
       const result = await writeDraft<{
@@ -115,12 +147,12 @@ export function MemberDraftEditor({
     [assignmentId, attemptId, membershipId],
   );
   const autosave = useVersionedAutosave({
-    initial: textValue(draft),
+    initial: textValue(draft, assignment),
     version: draft.version,
     save,
     staleCode: "SUBMISSION_DRAFT_STALE",
     backupKey: `m05-submission:${membershipId}:${attemptId}`,
-    remote: { value: textValue(draft), version: draft.version },
+    remote: { value: textValue(draft, assignment), version: draft.version },
     fetchLatest: async () => {
       const result = await loadAssignment(assignmentId);
       const latest = result.ok
@@ -128,8 +160,8 @@ export function MemberDraftEditor({
             (item) => item.attemptId === attemptId && item.state === "DRAFT",
           )
         : null;
-      return latest
-        ? { value: textValue(latest), version: latest.version }
+      return latest && result.ok
+        ? { value: textValue(latest, result.data), version: latest.version }
         : null;
     },
   });
@@ -181,6 +213,35 @@ export function MemberDraftEditor({
   }
 
   const { text, links } = autosave.value;
+  const reviewed = !quiz || autosave.value.revisionId === revision?.revisionId;
+  const answers = quiz
+    ? compatibleQuizAnswers(quiz, autosave.value.quizAnswers ?? {})
+    : {};
+  const orderedQuestions = quiz
+    ? [null, ...quiz.groups.map((g) => g.id)].flatMap((groupId) =>
+        quiz.questions.filter((q) => q.groupId === groupId),
+      )
+    : [];
+  const incomplete = orderedQuestions.flatMap((q, index) => {
+    const missing = quizUnanswered(q, answers[q.id]);
+    return missing.length
+      ? [
+          `${index + 1}${
+            q.slots.length
+              ? " (" +
+                q.slots
+                  .filter((slot) => missing.includes(slot.id))
+                  .map(({ label }) => label)
+                  .join(", ") +
+                ")"
+              : ""
+          }`,
+        ]
+      : [];
+  });
+  const quizStarted = orderedQuestions.some(
+    (q) => quizUnanswered(q, answers[q.id]).length < (q.slots.length || 1),
+  );
   const ready = draft.files.filter(
     (file) => file.status === "READY" || isCheckingFile(file.status),
   );
@@ -197,7 +258,9 @@ export function MemberDraftEditor({
     decision,
     uploading: uploads.busy,
     files: draft.files,
-    hasContent: Boolean(text.trim() || links.length || draft.files.length),
+    hasContent: Boolean(
+      quizStarted || text.trim() || links.length || draft.files.length,
+    ),
     saveStatus: autosave.status,
   });
   const policyText = (reason: string) => {
@@ -222,12 +285,13 @@ export function MemberDraftEditor({
           : null;
 
   async function submit() {
-    if (block || !(await autosave.flush()))
+    if (!reviewed || block || !(await autosave.flush()))
       return { ok: false, code: "HANDLED" } as const;
     const body = {
       membershipId,
       attemptId,
       expectedVersion: autosave.version(),
+      ...(quiz ? { revisionId: revision?.revisionId } : {}),
     };
     const result = await submitAssignment(
       assignmentId,
@@ -274,6 +338,43 @@ export function MemberDraftEditor({
         }
       >
         <div className="grid gap-3 p-4" onBlur={autosave.onBlur}>
+          {quiz && (
+            <>
+              {!reviewed && (
+                <div className="grid gap-2 rounded-md border bg-muted p-2 text-sm">
+                  <p>{quizLabels.revised}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={fieldsDisabled}
+                    onClick={() => {
+                      autosave.update({
+                        ...autosave.value,
+                        quizAnswers: answers,
+                        revisionId: revision?.revisionId,
+                      });
+                      void autosave.flush();
+                    }}
+                  >
+                    {quizLabels.reviewRevision}
+                  </Button>
+                </div>
+              )}
+              <QuizPlayer
+                quiz={quiz}
+                answers={answers}
+                resolveMedia={resolveMedia}
+                disabled={fieldsDisabled || !reviewed}
+                onChange={(quizAnswers) =>
+                  autosave.update({
+                    ...autosave.value,
+                    quizAnswers,
+                    revisionId: revision?.revisionId,
+                  })
+                }
+              />
+            </>
+          )}
           {allowedForms.includes("TEXT") || text ? (
             <div className="grid gap-1.5">
               <Textarea
@@ -485,7 +586,7 @@ export function MemberDraftEditor({
         <Button
           type="button"
           className="min-h-11 w-full"
-          disabled={Boolean(block) || removing || !online}
+          disabled={!reviewed || Boolean(block) || removing || !online}
           aria-describedby={blockedText ? `${id}-blocked` : undefined}
           onClick={() => {
             setChangeError(undefined);
@@ -516,6 +617,10 @@ export function MemberDraftEditor({
                       time: formatDateTime(assignment.dueAt, locale, timeZone),
                     })
                   : t("m05SubmissionsConfirmNoDue"),
+            quiz?.returnMode === "AUTO" ? quizLabels.autoHint : null,
+            incomplete.length
+              ? `${quizLabels.missing}: ${incomplete.join("; ")}`
+              : null,
             blockedText,
           ]
             .filter(Boolean)

@@ -1,3 +1,4 @@
+import { memberQuizViews } from "./quiz";
 import { dbNow, studentReadTransaction } from "../shared/context";
 import {
   M05_LIMITS,
@@ -99,6 +100,7 @@ export async function readStudentAssignment(actor: M01Actor, id: string) {
     const attempts = await memberSubmission(tx, row.membershipId, id);
     return {
       ...summary(row, now, max),
+      ...(await memberQuizViews(tx, row.membershipId, id)),
       now: now.toISOString(),
       decision: canSubmit(state, now),
       deadlineState: state,

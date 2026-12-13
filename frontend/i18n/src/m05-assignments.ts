@@ -156,6 +156,8 @@ export const m05Assignments = {
       "Thêm nội dung đề, tệp hoặc liên kết.",
     m05AssignmentsIssue_FORM_REQUIRED: "Chọn ít nhất một cách nộp bài.",
     m05AssignmentsIssue_GRADE_SCALE_INVALID: "Kiểm tra lại thang điểm.",
+    m05AssignmentsIssue_QUIZ_INVALID:
+      "Kiểm tra câu hỏi, đáp án, điểm và media của đề tương tác.",
     m05AssignmentsIssue_NO_STUDENTS: "Chọn ít nhất một học viên đang học.",
     m05AssignmentsIssue_DUE_IN_PAST: "Hạn nộp đã qua. Chọn hạn mới.",
     m05AssignmentsIssue_DUE_BEFORE_SCHEDULE: "Hạn nộp phải sau giờ công bố.",
@@ -506,6 +508,8 @@ export const m05Assignments = {
     m05AssignmentsIssue_CONTENT_REQUIRED: "Add instructions, a file or a link.",
     m05AssignmentsIssue_FORM_REQUIRED: "Choose at least one way to submit.",
     m05AssignmentsIssue_GRADE_SCALE_INVALID: "Check the maximum score.",
+    m05AssignmentsIssue_QUIZ_INVALID:
+      "Check the interactive questions, answers, points and media.",
     m05AssignmentsIssue_NO_STUDENTS: "Choose at least one active student.",
     m05AssignmentsIssue_DUE_IN_PAST:
       "The due date has passed. Choose a new one.",
@@ -851,6 +855,7 @@ export const m05Assignments = {
     m05AssignmentsIssue_CONTENT_REQUIRED: "请添加作业内容、文件或链接。",
     m05AssignmentsIssue_FORM_REQUIRED: "请至少选择一种提交方式。",
     m05AssignmentsIssue_GRADE_SCALE_INVALID: "请检查满分设置。",
+    m05AssignmentsIssue_QUIZ_INVALID: "请检查互动题目、答案、分值和媒体。",
     m05AssignmentsIssue_NO_STUDENTS: "请至少选择一名在读学员。",
     m05AssignmentsIssue_DUE_IN_PAST: "截止时间已过，请重新选择。",
     m05AssignmentsIssue_DUE_BEFORE_SCHEDULE: "截止时间必须晚于发布时间。",

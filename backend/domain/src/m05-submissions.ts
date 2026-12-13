@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { quizAnswersSchema } from "./m05-quiz";
 import {
   M05_LIMITS,
   M05_SETTING_BOUNDS,
@@ -11,6 +12,7 @@ import {
 const expectedVersion = z.number().int().nonnegative();
 const membership = z.object({ membershipId: m05IdSchema });
 const draftIdentity = membership.extend({
+  revisionId: m05IdSchema.optional(),
   attemptId: m05IdSchema,
   expectedVersion,
 });
@@ -19,6 +21,7 @@ export const draftCommand = z.discriminatedUnion("action", [
   membership.extend({ action: z.literal("open") }),
   draftIdentity.extend({
     action: z.literal("save"),
+    quizAnswers: quizAnswersSchema.optional(),
     text: plainText(M05_SETTING_BOUNDS["submission.max_text_chars"][1]),
     links: z
       .array(m05LinkSchema)

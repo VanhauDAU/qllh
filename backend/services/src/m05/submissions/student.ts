@@ -1,3 +1,11 @@
+import { compatibleQuizAnswers, quizPublic } from "@qllh/domain";
+import {
+  assertQuizAnswers,
+  assertQuizRevision,
+  quizScoringInput,
+  memberQuizAnswers,
+  writeQuizAttempt,
+} from "./quiz";
 import { dbNow, memberTransaction } from "../shared/context";
 import type { Prisma } from "@qllh/database";
 import {
@@ -124,9 +132,25 @@ export async function writeStudentDraft(
       const { row, state, now } = await lockMemberAssignment(tx, id);
       assertAllowed(canSubmit(state, now));
       if (input.action === "open") {
-        const { attemptId } = await openMemberDraft(tx, row, {
+        const { attemptId, created } = await openMemberDraft(tx, row, {
           copyCurrent: true,
         });
+        if (created && row.currentAttemptId && !row.resubmitRequestId) {
+          const quiz = await quizScoringInput(tx, attemptId);
+          if (quiz) {
+            const prior =
+              (await memberQuizAnswers(tx, row.membershipId, id)).find(
+                ({ attemptId }) => attemptId === row.currentAttemptId,
+              )?.answers ?? {};
+            await writeQuizAttempt(
+              tx,
+              attemptId,
+              quiz,
+              compatibleQuizAnswers(quizPublic(quiz.quiz), prior),
+              false,
+            );
+          }
+        }
         const attempts = await memberSubmission(tx, row.membershipId, id);
         return {
           draft: attempts.find((attempt) => attempt.attemptId === attemptId)!,
@@ -138,18 +162,30 @@ export async function writeStudentDraft(
         await detachMemberFile(tx, input);
         return {};
       }
-      validateContent(
-        row.allowedForms,
-        input,
-        await readM05Settings(tx, [
-          "submission.max_text_chars",
-          "submission.max_links",
-        ]),
-      );
-      return {
-        version: await saveMemberDraft(tx, input),
-        savedAt: now.toISOString(),
-      };
+      const limits = await readM05Settings(tx, [
+        "submission.max_text_chars",
+        "submission.max_links",
+      ]);
+      validateContent(row.allowedForms, input, limits);
+      const quiz = await quizScoringInput(tx, input.attemptId);
+      if (quiz) {
+        assertQuizRevision(quiz, input.revisionId);
+        assertQuizAnswers(
+          quiz.quiz,
+          input.quizAnswers ?? {},
+          limits["submission.max_text_chars"] - input.text.length,
+        );
+      }
+      const version = await saveMemberDraft(tx, input);
+      if (quiz)
+        await writeQuizAttempt(
+          tx,
+          input.attemptId,
+          quiz,
+          input.quizAnswers ?? {},
+          false,
+        );
+      return { version, savedAt: now.toISOString() };
     }),
   );
 }
@@ -176,7 +212,24 @@ async function submitLocked(
   const limits = await readM05Settings(tx, submissionLimitKeys);
   validateContent(row.allowedForms, draft, limits);
   validateFiles(row.allowedForms, draft.files, limits);
-  if (!draft.text.trim() && !draft.links.length && !draft.files.length)
+  const quiz = await quizScoringInput(tx, input.attemptId);
+  if (quiz) {
+    assertQuizRevision(quiz, input.revisionId);
+    if (quiz.draftRevisionId !== quiz.revisionId)
+      throw m05Error("SUBMISSION_DRAFT_STALE");
+    assertQuizAnswers(
+      quiz.quiz,
+      quiz.answers,
+      limits["submission.max_text_chars"] - draft.text.length,
+    );
+    await writeQuizAttempt(tx, input.attemptId, quiz, quiz.answers, true);
+  }
+  if (
+    !Object.keys(quiz?.answers ?? {}).length &&
+    !draft.text.trim() &&
+    !draft.links.length &&
+    !draft.files.length
+  )
     throw m05Error("SUBMISSION_EMPTY");
 
   // Kiểm lại sau khi xác nhận nội dung và đối chiếu giờ mà hàm nền đóng dấu.

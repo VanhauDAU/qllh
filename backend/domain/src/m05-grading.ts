@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { quizMarksSchema } from "./m05-quiz";
 import { m05IdSchema } from "./m05";
 export const gradeVersion = z.number().int().nonnegative();
 export const gradeReturn = z.object({
@@ -11,6 +12,7 @@ export const gradeDraft = z.object({
   score: z.number().finite().nullable(),
   passed: z.boolean().nullable(),
   feedback: z.string().max(10000),
+  quizMarks: quizMarksSchema.optional(),
 });
 export const privateNote = z.object({
   expectedVersion: gradeVersion,

@@ -1,5 +1,8 @@
 "use client";
 
+import { emptyQuiz, quizTotal, quizTextLength, type Quiz } from "@qllh/domain";
+import { QuizAuthor, type WorkbookPreview } from "../../quiz/quiz-author";
+import { useQuizLabels } from "../../quiz/labels";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useNow, useTranslations } from "next-intl";
@@ -154,6 +157,7 @@ function Editor({
   const ids = useId();
   const now = useNow({ updateInterval: 60_000 });
   const { revising } = editor;
+  const quizLabels = useQuizLabels();
   const draftUrl = assignmentApi(editor.id, "/draft");
   const writable =
     editor.workspaceWritable &&
@@ -308,6 +312,60 @@ function Editor({
     if (refused.length) setRefused([]);
     set(patch);
   };
+
+  const workbookPath = assignmentApi(editor.id, "/quiz-workbook");
+  function changeQuiz(quiz: Quiz | null) {
+    change({
+      quiz,
+      ...(quiz
+        ? {
+            gradeMode: "NUMERIC",
+            maxScore:
+              quizTotal(quiz) / 100 || Math.min(10, editor.limits.maxScore),
+          }
+        : {}),
+    });
+  }
+  async function inspectWorkbook(file: File) {
+    if (!(await autosave.flush())) return null;
+    const response = await fetch(workbookPath, {
+      method: "POST",
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Quiz-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    if (!response.ok) return null;
+    const result: { data: WorkbookPreview } = await response.json();
+    return result.data;
+  }
+  async function importWorkbook(preview: WorkbookPreview) {
+    if (
+      !preview.quiz ||
+      !(await autosave.flush()) ||
+      preview.version !== autosave.version() ||
+      preview.draftToken !== autosave.generation()
+    )
+      return false;
+    const currentQuiz = latest.current.quiz ?? emptyQuiz;
+    const quiz: Quiz = {
+      ...currentQuiz,
+      groups: [...currentQuiz.groups, ...preview.quiz.groups],
+      questions: [...currentQuiz.questions, ...preview.quiz.questions],
+    };
+    if (
+      quiz.groups.length > 40 ||
+      quiz.questions.length > 100 ||
+      quizTotal(quiz) / 100 > editor.limits.maxScore ||
+      quizTextLength(quiz) + latest.current.body.length >
+        editor.limits.maxBodyChars
+    )
+      return false;
+    changeQuiz(quiz);
+    return autosave.flush();
+  }
 
   function stale() {
     setDialog(null);
@@ -711,36 +769,104 @@ function Editor({
                 onChange={(event) => change({ title: event.target.value })}
               />
             </div>
-            <div className="grid gap-1.5">
-              <div className="flex items-end justify-between gap-2">
-                <label htmlFor={`${ids}-body`} className="text-sm font-medium">
-                  {t("m05AssignmentsBody")}
-                </label>
-                <span
-                  className={cn(
-                    "text-xs tabular-nums",
-                    bodyNear
-                      ? "text-amber-700 dark:text-amber-300"
-                      : "text-muted-foreground",
-                  )}
+            {!revising && (editor.quizCreationAllowed || value.quiz) && (
+              <label className="grid gap-1 text-sm font-medium">
+                {quizLabels.format}
+                <select
+                  className="min-h-11 w-fit rounded-md border bg-background px-2"
+                  value={value.quiz ? "quiz" : "regular"}
+                  onChange={(event) => {
+                    if (event.target.value === "quiz") changeQuiz(emptyQuiz);
+                    else if (
+                      (!value.quiz?.questions.length &&
+                        !value.quiz?.groups.length) ||
+                      window.confirm(
+                        quizLabels.remove + " " + quizLabels.questions + "?",
+                      )
+                    )
+                      changeQuiz(null);
+                  }}
                 >
-                  {new Intl.NumberFormat(locale).format(value.body.length)}/
-                  {new Intl.NumberFormat(locale).format(
-                    editor.limits.maxBodyChars,
-                  )}
-                </span>
+                  <option value="regular">{quizLabels.regular}</option>
+                  <option value="quiz">{quizLabels.interactive}</option>
+                </select>
+              </label>
+            )}
+            {value.quiz ? (
+              <details
+                className="rounded-lg border bg-muted/25"
+                open={value.body ? true : undefined}
+              >
+                <summary className="min-h-11 cursor-pointer rounded-md px-3 py-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {quizLabels.instructions}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {quizLabels.optional}
+                  </span>
+                </summary>
+                <div className="grid gap-1.5 border-t px-3 py-3">
+                  <Textarea
+                    aria-label={quizLabels.instructions}
+                    rows={3}
+                    value={value.body}
+                    placeholder={quizLabels.instructionPlaceholder}
+                    maxLength={editor.limits.maxBodyChars}
+                    onChange={(event) => change({ body: event.target.value })}
+                  />
+                  <span className="text-right text-xs tabular-nums text-muted-foreground">
+                    {new Intl.NumberFormat(locale).format(value.body.length)} /{" "}
+                    {new Intl.NumberFormat(locale).format(
+                      editor.limits.maxBodyChars,
+                    )}
+                  </span>
+                </div>
+              </details>
+            ) : (
+              <div className="grid gap-1.5">
+                <div className="flex items-end justify-between gap-2">
+                  <label
+                    htmlFor={`${ids}-body`}
+                    className="text-sm font-medium"
+                  >
+                    {t("m05AssignmentsBody")}
+                  </label>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      bodyNear
+                        ? "text-amber-700 dark:text-amber-300"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {new Intl.NumberFormat(locale).format(value.body.length)}/
+                    {new Intl.NumberFormat(locale).format(
+                      editor.limits.maxBodyChars,
+                    )}
+                  </span>
+                </div>
+                <Textarea
+                  id={`${ids}-body`}
+                  value={value.body}
+                  maxLength={editor.limits.maxBodyChars}
+                  rows={10}
+                  aria-invalid={
+                    issues.includes("CONTENT_REQUIRED") || undefined
+                  }
+                  placeholder={t("m05AssignmentsBodyPlaceholder")}
+                  className="min-h-56 leading-relaxed"
+                  onChange={(event) => change({ body: event.target.value })}
+                />
               </div>
-              <Textarea
-                id={`${ids}-body`}
-                value={value.body}
-                maxLength={editor.limits.maxBodyChars}
-                rows={10}
-                aria-invalid={issues.includes("CONTENT_REQUIRED") || undefined}
-                placeholder={t("m05AssignmentsBodyPlaceholder")}
-                className="min-h-56 leading-relaxed"
-                onChange={(event) => change({ body: event.target.value })}
+            )}
+            {value.quiz && (
+              <QuizAuthor
+                quiz={value.quiz}
+                files={files}
+                endpoint={workbookPath}
+                onChange={changeQuiz}
+                onInspect={inspectWorkbook}
+                onImport={importWorkbook}
               />
-            </div>
+            )}
             <div id={`${ids}-files`}>
               <FilesSection
                 files={files}
@@ -752,6 +878,27 @@ function Editor({
                     attachments: latest.current.attachments.filter(
                       (item) => item.versionId !== versionId,
                     ),
+                    ...(latest.current.quiz
+                      ? {
+                          quiz: {
+                            ...latest.current.quiz,
+                            groups: latest.current.quiz.groups.map((g) => ({
+                              ...g,
+                              media: g.media.filter(
+                                (m) => m.versionId !== versionId,
+                              ),
+                            })),
+                            questions: latest.current.quiz.questions.map(
+                              (q) => ({
+                                ...q,
+                                media: q.media.filter(
+                                  (m) => m.versionId !== versionId,
+                                ),
+                              }),
+                            ),
+                          },
+                        }
+                      : {}),
                   })
                 }
               />
@@ -939,6 +1086,7 @@ function differsFromSchedule(draft: DraftValue, release: DraftValue) {
       value.links.map(({ url, label }) => [url, label]),
       value.gradeMode,
       value.maxScore,
+      value.quiz,
       value.kind,
       value.scope,
       value.lessonId,

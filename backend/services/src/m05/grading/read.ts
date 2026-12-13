@@ -1,3 +1,5 @@
+import { readQuiz } from "../assignments/common";
+import { quizAnswersSchema, quizMarksSchema } from "@qllh/domain";
 import { Prisma } from "@qllh/database";
 import { z } from "zod";
 import {
@@ -446,12 +448,15 @@ export function readAttempt(actor: M01Actor, id: string) {
         number: true,
         text: true,
         links: true,
+        quizAnswers: true,
+        quizAutoScores: true,
         late: true,
         revision: {
           select: {
             id: true,
             title: true,
             body: true,
+            quiz: true,
             gradeMode: true,
             maxScore: true,
             links: true,
@@ -470,6 +475,7 @@ export function readAttempt(actor: M01Actor, id: string) {
             number: true,
             version: true,
             score: true,
+            quizMarks: true,
             passed: true,
             feedback: true,
             changeReason: true,
@@ -519,6 +525,9 @@ export function readAttempt(actor: M01Actor, id: string) {
       text: attempt.text,
       links: attempt.links as M05Link[],
       prompt: attempt.revision.body,
+      quiz: readQuiz(attempt.revision.quiz),
+      quizAnswers: quizAnswersSchema.parse(attempt.quizAnswers),
+      quizAutoScores: attempt.quizAutoScores as Record<string, number | null>,
       promptFiles: await revisionFiles(scope, attempt.revision.id),
       limits: await readM05Settings(tx, [
         "grading.feedback_max_chars",
@@ -548,6 +557,7 @@ export function readAttempt(actor: M01Actor, id: string) {
       note: attempt.privateNote,
       grades: attempt.grades.map(({ attachments, ...g }) => ({
         ...g,
+        quizMarks: quizMarksSchema.parse(g.quizMarks),
         score: g.score?.toString() ?? null,
         files: attachments.map((f) => f.asset),
       })),

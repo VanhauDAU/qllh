@@ -1,5 +1,6 @@
 /** Lệnh soạn, giao và quản lý bài tập (M05-02, thiết kế mục 8.1–8.8, 11). */
 import { z } from "zod";
+import { quizSchema } from "./m05-quiz";
 import { gradeModes, hasTwoDecimals, MAX_SCORE_CEILING } from "./m05-grade";
 import { assignmentStages } from "./m05-assignment-rules";
 import {
@@ -46,6 +47,7 @@ const gradeMatches = (value: {
 
 /** Phần đề: nằm trong bản đề, bất biến sau khi công bố. */
 const contentFields = {
+  quiz: quizSchema.nullable().optional(),
   title: plainText(M05_LIMITS.titleMax).transform((value) =>
     value.replace(/\s*\n\s*/g, " "),
   ),

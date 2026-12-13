@@ -265,7 +265,12 @@ export function ReviseDialog(props: Common) {
   const t = useTranslations();
   const ids = useId();
   const { editor, expectedVersion, draftToken, onOpenChange } = props;
-  const [kind, setKind] = useState<"MINOR" | "MAJOR">("MINOR");
+  const quizChanged =
+    JSON.stringify(editor.currentQuiz ?? null) !==
+    JSON.stringify(props.value.quiz ?? null);
+  const [kind, setKind] = useState<"MINOR" | "MAJOR">(
+    quizChanged ? "MAJOR" : "MINOR",
+  );
   const [mode, setMode] = useState<DueMode>("KEEP");
   const [dueAt, setDueAt] = useState<string | null>(null);
   const major = kind === "MAJOR";
@@ -321,24 +326,26 @@ export function ReviseDialog(props: Common) {
     >
       <fieldset className="grid gap-2">
         <legend className="sr-only">{t("m05AssignmentsReviseTitle")}</legend>
-        {kinds.map((item) => (
-          <label
-            key={item.id}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-          >
-            <input
-              type="radio"
-              name="kind"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              checked={kind === item.id}
-              onChange={() => setKind(item.id)}
-            />
-            <span>
-              <span className="block font-medium">{item.title}</span>
-              <span className="block text-muted-foreground">{item.hint}</span>
-            </span>
-          </label>
-        ))}
+        {kinds
+          .filter((item) => !quizChanged || item.id === "MAJOR")
+          .map((item) => (
+            <label
+              key={item.id}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+            >
+              <input
+                type="radio"
+                name="kind"
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+                checked={kind === item.id}
+                onChange={() => setKind(item.id)}
+              />
+              <span>
+                <span className="block font-medium">{item.title}</span>
+                <span className="block text-muted-foreground">{item.hint}</span>
+              </span>
+            </label>
+          ))}
       </fieldset>
       <Field>
         <FieldLabel htmlFor={`${ids}-note`}>

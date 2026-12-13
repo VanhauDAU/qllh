@@ -1,5 +1,7 @@
 "use client";
 
+import { quizTotal } from "@qllh/domain";
+import { useQuizLabels } from "../../quiz/labels";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -133,6 +135,7 @@ function GradingPanel({
 }) {
   const t = useTranslations();
   const id = useId();
+  const quizLabels = useQuizLabels();
   // Chỉ ghi vào bản nháp khi là số hợp lệ; gõ dở dang không làm hỏng tự lưu.
   const [text, setText] = useState<string | null>(null);
   const valid = (raw: string) => {
@@ -145,6 +148,51 @@ function GradingPanel({
       : null;
   };
   const invalid = text !== null && valid(text) === null;
+  if (value.quiz) {
+    const quiz = value.quiz;
+    return (
+      <Panel title={t("m05AssignmentsGrading")}>
+        <div className="grid gap-1 rounded-lg bg-primary/8 p-3">
+          <span className="text-xs font-medium text-primary">
+            {quizLabels.total}
+          </span>
+          <strong className="text-2xl font-semibold tabular-nums">
+            {quizTotal(quiz) / 100}
+          </strong>
+          <p className="text-xs text-muted-foreground">
+            {quizLabels.scoreFromQuestions}
+          </p>
+        </div>
+        <label className="grid gap-1.5 text-sm font-medium">
+          {quizLabels.returnMode}
+          <select
+            className="min-h-11 min-w-0 rounded-md border bg-background px-2 text-sm"
+            value={quiz.returnMode}
+            onChange={(event) =>
+              onChange({
+                quiz: {
+                  ...quiz,
+                  returnMode:
+                    event.target.value === "AUTO" ? "AUTO" : "TEACHER",
+                },
+              })
+            }
+          >
+            <option value="TEACHER">{quizLabels.teacher}</option>
+            <option value="AUTO">{quizLabels.auto}</option>
+          </select>
+        </label>
+        {quiz.returnMode === "AUTO" && (
+          <p className="text-xs text-muted-foreground">{quizLabels.autoHint}</p>
+        )}
+        {editor.gradeLocked && (
+          <p className="text-xs text-muted-foreground">
+            {t("m05AssignmentsGradeLocked")}
+          </p>
+        )}
+      </Panel>
+    );
+  }
   return (
     <Panel title={t("m05AssignmentsGrading")}>
       <ChoiceGroup
@@ -218,6 +266,7 @@ export function SettingsPanel({
 }) {
   const t = useTranslations();
   const locale = useLocale();
+  const quizLabels = useQuizLabels();
   const ids = useId();
   if (editor.revising)
     return (
@@ -284,7 +333,14 @@ export function SettingsPanel({
           />
         ) : null}
       </Panel>
-      <Panel title={t("m05AssignmentsForms")}>
+      <Panel
+        title={value.quiz ? quizLabels.supplemental : t("m05AssignmentsForms")}
+      >
+        {value.quiz && (
+          <p className="text-xs text-muted-foreground">
+            {quizLabels.supplementalHint}
+          </p>
+        )}
         <div className="-my-1">
           {submissionForms.map((form) => (
             <CheckRow

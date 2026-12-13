@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { activateStudent } from "@qllh/backend/m02";
 import {
+  createAssignment,
   getAssignmentEditor,
   hashToken,
   issueClassInvitations,
@@ -895,5 +897,113 @@ test("bản hẹn và hộp cập nhật vừa màn hình, có nhãn và trả l
         await expect(trigger).toBeFocused();
       }
     }
+  }
+});
+
+test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm tra khả năng tiếp cận", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(90_000);
+  const created = await createAssignment(
+    {
+      id: teacher.userId,
+      role: "TEACHER",
+      requestId: ids.requestId,
+    },
+    { classId },
+  );
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  await page.goto(`/giaovien/bai-tap/${created.id}/soan`);
+  await page
+    .getByRole("textbox", { name: "Tiêu đề" })
+    .fill("Quiz nhập từ Excel");
+  await page
+    .getByRole("combobox", { name: "Hình thức bài tập" })
+    .selectOption("quiz");
+  await saved(page);
+
+  const response = await page.request.get(
+    `/api/m05/assignments/${created.id}/quiz-workbook?template=true-false&locale=vi`,
+  );
+  expect(response.ok()).toBe(true);
+  const requireFromServices = createRequire(
+    new URL("../../backend/services/package.json", import.meta.url),
+  );
+  const { Workbook } = requireFromServices(
+    "exceljs",
+  ) as typeof import("../../backend/services/node_modules/exceljs");
+  const workbook = new Workbook();
+  await workbook.xlsx.load(Uint8Array.from(await response.body()).buffer);
+  expect(workbook.getWorksheet("Instructions")!.actualRowCount).toBeGreaterThan(
+    12,
+  );
+  workbook
+    .getWorksheet("Questions")!
+    .addRow([
+      "Q1",
+      "TRUE_FALSE",
+      "Hà Nội là thủ đô của Việt Nam.",
+      1,
+      "",
+      "AUTO",
+      "TRUE",
+    ]);
+  workbook.getWorksheet("Answers")!.addRow(["Q1", "TRUE", ""]);
+  await page.getByRole("button", { name: "Nhập câu hỏi Excel" }).click();
+  await page.getByLabel("Chọn tệp Excel đã điền").setInputFiles({
+    name: "quiz.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
+  });
+  await expect(
+    page.getByRole("heading", { name: /Xem trước dữ liệu nhập/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Thêm vào bản nháp" }).click();
+  await saved(page);
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Công bố" })
+    .click();
+  await expect(page).not.toHaveURL(/\/soan$/, { timeout: 20_000 });
+  const studentContext = await browser.newContext({
+    viewport:
+      info.project.name === "mobile"
+        ? { width: 390, height: 844 }
+        : { width: 1280, height: 900 },
+  });
+  try {
+    const studentPage = await studentContext.newPage();
+    await signIn(studentPage, "/hocvien", studentEmail, studentPassword);
+    await studentPage.goto(`/hocvien/bai-tap/${created.id}`);
+    const choose = studentPage.getByRole("radio", {
+      name: "Đúng",
+      exact: true,
+    });
+    await choose.check();
+    await expect(studentPage.getByText("1/1 đã trả lời")).toBeVisible();
+    await audit(studentPage);
+    await studentPage
+      .getByRole("button", { name: "Nộp bài", exact: true })
+      .click();
+    await studentPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Nộp bài" })
+      .click();
+    await expect(
+      studentPage.getByRole("heading", {
+        name: /nộp bài thành công|đã nộp bài/i,
+      }),
+    ).toBeVisible();
+    const attempt = await owner.submissionAttempt.findFirstOrThrow({
+      where: { revision: { assignmentId: created.id }, state: "SUBMITTED" },
+    });
+    expect(
+      Object.values(attempt.quizAutoScores as Record<string, number>),
+    ).toEqual([100]);
+  } finally {
+    await studentContext.close();
   }
 });

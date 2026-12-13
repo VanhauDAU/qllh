@@ -18,3 +18,4 @@
 | [0014](0014-che-do-giang-day.md)                | Chế độ giảng dạy: một trang cho một buổi, ghép lại bộ xử lý có sẵn               |
 | [0015](0015-cong-bo-chuong-trinh-snapshot.md)   | Công bố chương trình bằng bản chốt bất biến, hẹn giờ; thay Q06 của thiết kế 0013 |
 | [0016](0016-m05-hen-giao-ban-da-chot.md)        | Hẹn giao bài tập bằng bản chốt, giữ nháp và xác nhận lại các lịch cũ             |
+| [0017](0017-m05-bai-tap-tuong-tac.md)           | Bài tập tương tác M05, nhập câu hỏi XLSX, chấm và trả theo câu                   |

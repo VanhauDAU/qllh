@@ -1,4 +1,8 @@
 "use client";
+import { type QuizMarks } from "@qllh/domain";
+import { teacherVersionSrc } from "@/features/m04/library/library-parts";
+import { QuizGrading } from "../quiz/quiz-grading";
+import { useQuizLabels } from "../quiz/labels";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -130,6 +134,7 @@ function Editor({
   const [reason, setReason] = useState(""),
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false);
+  const quizLabels = useQuizLabels();
   const last = data.grades[0],
     draft = last?.state === "DRAFT" ? last : null;
   const [created, setCreated] = useState<string | null>(null);
@@ -258,32 +263,66 @@ function Editor({
   });
   const { value, update } = autosave;
   const score = value.score.trim() === "" ? null : Number(value.score);
+  function updateQuizMarks(quizMarks: QuizMarks) {
+    const complete = data.quiz?.questions.every(({ id }) =>
+      Object.hasOwn(quizMarks, id),
+    );
+    update({
+      ...value,
+      quizMarks,
+      score: complete
+        ? String(
+            Object.values(quizMarks).reduce(
+              (sum, mark) => sum + mark.points,
+              0,
+            ) / 100,
+          )
+        : "",
+    });
+  }
+  const quizReasonsMissing = data.quiz?.questions.some(({ id }) => {
+    const mark = value.quizMarks?.[id];
+    const calculated = data.quizAutoScores[id];
+    const previouslyReturned = data.grades.find(
+      (grade) => grade.state === "RETURNED",
+    )?.quizMarks?.[id];
+    return (
+      mark &&
+      !mark.reason.trim() &&
+      ((calculated != null && calculated !== mark.points) ||
+        (previouslyReturned && previouslyReturned.points !== mark.points))
+    );
+  });
   const problem = validateGrade(
     config,
     { ...value, score },
     { complete: true },
   );
   const needsReason = (last?.number ?? 1) > 1;
-  const block = problem
-    ? problem.code === "SCORE_OUT_OF_RANGE"
-      ? t("m05GradingLimit", { max: data.maxScore ?? "" })
-      : t("m05GradingComplete")
-    : needsReason && !reason.trim()
-      ? t("m05GradingReason")
-      : gone
-        ? t("m05GradingReviewGone")
-        : answer.choice === "keep"
-          ? t("m05GradingReviewKeepChosen")
-          : answering && !answer.reply.trim()
-            ? t("m05GradingReply")
-            : uploads.busy
-              ? t("m04UploadStatusChecking")
-              : "";
+  const block = quizReasonsMissing
+    ? quizLabels.reason
+    : problem
+      ? problem.code === "SCORE_OUT_OF_RANGE"
+        ? t("m05GradingLimit", { max: data.maxScore ?? "" })
+        : t("m05GradingComplete")
+      : needsReason && !reason.trim()
+        ? t("m05GradingReason")
+        : gone
+          ? t("m05GradingReviewGone")
+          : answer.choice === "keep"
+            ? t("m05GradingReviewKeepChosen")
+            : answering && !answer.reply.trim()
+              ? t("m05GradingReply")
+              : uploads.busy
+                ? t("m04UploadStatusChecking")
+                : "";
   async function publish() {
     if (busy || block) return;
     setBusy(true);
     setFailure("");
     try {
+      if (data.quiz && autosave.generation() === NEW_GRADE)
+        autosave.update(value);
       if (!(await autosave.flush()) || !(await note.flush())) return;
       const gradeId = draftGradeId(autosave.generation());
       if (!gradeId) return;
@@ -445,6 +484,24 @@ function Editor({
             title={t("m05GradingPanel")}
           >
             <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
+              {data.quiz && (
+                <QuizGrading
+                  quiz={data.quiz}
+                  answers={data.quizAnswers}
+                  marks={value.quizMarks ?? {}}
+                  automatic={data.quizAutoScores}
+                  correcting={needsReason}
+                  onChange={editable && !busy ? updateQuizMarks : undefined}
+                  resolveMedia={(id) =>
+                    data.promptFiles.some(
+                      (file) =>
+                        file.versionId === id && file.fileState === "READY",
+                    )
+                      ? teacherVersionSrc(id)
+                      : undefined
+                  }
+                />
+              )}
               {!editable && last ? (
                 <div>
                   <p className="text-3xl font-semibold text-primary">
@@ -488,6 +545,7 @@ function Editor({
                             max={data.maxScore ?? undefined}
                             className="h-14 w-0 min-w-0 max-w-32 flex-1 text-center text-3xl! font-semibold tabular-nums"
                             value={value.score}
+                            readOnly={Boolean(data.quiz)}
                             aria-invalid={
                               problem?.code === "SCORE_OUT_OF_RANGE"
                             }
@@ -732,7 +790,9 @@ function Editor({
                   }
                   onClick={() => void publish()}
                 >
-                  {t(answering ? "m05GradingNextReply" : "m05GradingNext")}
+                  {data.quiz?.returnMode === "AUTO" && !answering
+                    ? quizLabels.finish
+                    : t(answering ? "m05GradingNextReply" : "m05GradingNext")}
                   <ArrowRight />
                 </Button>
                 <Button

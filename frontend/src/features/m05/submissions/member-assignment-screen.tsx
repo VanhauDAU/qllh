@@ -179,7 +179,13 @@ function AssignmentDetail({
           </p>
         </div>
       ) : null}
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div
+        className={`grid min-w-0 items-start gap-4 ${
+          assignment.quizzes && Object.keys(assignment.quizzes).length
+            ? "lg:grid-cols-[minmax(15rem,0.72fr)_minmax(0,1.4fr)]"
+            : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+        }`}
+      >
         <AssignmentPrompt assignment={assignment} />
         <div className="grid min-w-0 gap-4">
           {completed ? (
@@ -215,6 +221,7 @@ function AssignmentDetail({
                   ) ?? completed
                 }
                 membershipId={assignment.membershipId}
+                assignment={assignment}
               />
             </section>
           ) : null}
@@ -236,6 +243,7 @@ function AssignmentDetail({
                   <SubmittedWork
                     attempt={current}
                     membershipId={assignment.membershipId}
+                    assignment={assignment}
                   />
                 ) : null}
                 {!decision.allowed ? (

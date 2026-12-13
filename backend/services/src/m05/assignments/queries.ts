@@ -16,6 +16,7 @@ import {
   hasGrades,
   loadClass,
   readLinks,
+  readQuiz,
   revisionFiles,
   type Scope,
   type Tx,
@@ -433,6 +434,7 @@ export async function getAssignment(actor: M02Actor, assignmentId: string) {
         content: {
           title: shown.title,
           body: shown.body,
+          quiz: readQuiz(shown.quiz),
           links: readLinks(shown.links),
           gradeMode: shown.gradeMode,
           maxScore: shown.maxScore === null ? null : Number(shown.maxScore),
@@ -493,6 +495,7 @@ export async function getAssignmentRevision(
         number: revision.number,
         title: revision.title,
         body: revision.body,
+        quiz: readQuiz(revision.quiz),
         links: readLinks(revision.links),
         gradeMode: revision.gradeMode,
         maxScore: revision.maxScore === null ? null : Number(revision.maxScore),

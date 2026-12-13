@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { quizPublic, type Quiz } from "@qllh/domain";
+import { teacherVersionSrc } from "@/features/m04/library/library-parts";
+import { formatQuizKey, QuizPlayer } from "../../quiz/quiz-player";
+import { useQuizLabels } from "../../quiz/labels";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { History, PencilLine } from "lucide-react";
@@ -18,7 +22,7 @@ import { DataPanel } from "@/features/portals/shared/data-panel";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { formatDateTime } from "@/lib/format";
-import type { AssignmentRevisionView } from "../types";
+import type { AssignmentFileView, AssignmentRevisionView } from "../types";
 import { assignmentEditorHref } from "../../shared/links";
 import { AssignmentContentView } from "../content-view";
 import { assignmentApi, type AssignmentDetailView } from "../types";
@@ -58,6 +62,12 @@ export function ContentTab({ detail }: { detail: AssignmentDetailView }) {
           links={detail.content.links}
           className="p-4 sm:p-5"
         />
+        {detail.content.quiz && (
+          <TeacherQuiz
+            quiz={detail.content.quiz}
+            files={detail.content.files}
+          />
+        )}
       </DataPanel>
       <DataPanel title={t("m05AssignmentsHistory")}>
         <ol className="divide-y">
@@ -140,6 +150,46 @@ function OldRevision({
   );
   if (query.error) return <p>{errorText(query.error.code)}</p>;
   if (!query.data) return <Skeleton className="h-40" />;
-  const { body, files, links } = query.data;
-  return <AssignmentContentView body={body} files={files} links={links} />;
+  const { body, files, links, quiz } = query.data;
+  return (
+    <>
+      <AssignmentContentView body={body} files={files} links={links} />
+      {quiz && <TeacherQuiz quiz={quiz} files={files} />}
+    </>
+  );
+}
+
+function TeacherQuiz({
+  quiz,
+  files,
+}: {
+  quiz: Quiz;
+  files: AssignmentFileView[];
+}) {
+  const t = useQuizLabels();
+  return (
+    <div className="grid min-w-0 gap-3 p-4">
+      <QuizPlayer
+        quiz={quizPublic(quiz)}
+        answers={{}}
+        resolveMedia={(id) =>
+          files.some(
+            (file) => file.versionId === id && file.fileState === "READY",
+          )
+            ? teacherVersionSrc(id)
+            : undefined
+        }
+      />
+      <details className="rounded-md border p-3">
+        <summary className="cursor-pointer font-medium">{t.solution}</summary>
+        <ul className="grid gap-2 pt-3 text-sm">
+          {quiz.questions.map((q) => (
+            <li key={q.id} className="wrap-anywhere">
+              {q.prompt} · {formatQuizKey(q, q.key, t) || t.manual}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
 }

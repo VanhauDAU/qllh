@@ -7,6 +7,9 @@ import type { M05Link } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatDateTime } from "@/lib/format";
+import { formatQuizKey, QuizPlayer } from "../quiz/quiz-player";
+import { useQuizLabels } from "../quiz/labels";
+import { memberFileHref } from "../shared/links";
 import { AssignmentStatus } from "./assignment-labels";
 import { SubmissionFileLink, SubmissionFiles } from "./submission-files";
 import type { StudentAssignment, StudentAttempt } from "./submissions-api";
@@ -164,12 +167,56 @@ export function AssignmentPrompt({
 export function SubmittedWork({
   attempt,
   membershipId,
+  assignment,
 }: {
   attempt: StudentAttempt;
   membershipId: string;
+  assignment?: StudentAssignment;
 }) {
+  const labels = useQuizLabels();
+  const quiz = assignment?.quizzes?.[attempt.revisionId];
+  const review = assignment?.quizReviews?.[attempt.attemptId];
+  const revision = assignment?.revisions.find(
+    (r) => r.revisionId === attempt.revisionId,
+  );
   return (
     <div className="grid gap-3">
+      {quiz && (
+        <QuizPlayer
+          quiz={quiz}
+          answers={assignment?.quizAnswers?.[attempt.attemptId] ?? {}}
+          resolveMedia={(versionId) => {
+            const asset = revision?.attachments.find(
+              (file) => file.versionId === versionId && file.ready,
+            )?.assetId;
+            return asset ? memberFileHref(membershipId, asset) : undefined;
+          }}
+        />
+      )}
+      {quiz && review && (
+        <div className="grid gap-2 rounded-md border bg-muted/30 p-3">
+          <h4 className="font-semibold">{labels.solution}</h4>
+          {quiz.questions.map((q) => {
+            const mark = review.marks?.[q.id];
+            const solution = formatQuizKey(
+              q,
+              review.keys[q.id] ?? null,
+              labels,
+            );
+            return (
+              <div key={q.id} className="grid gap-1 text-sm wrap-anywhere">
+                <strong>
+                  {q.prompt} · {mark ? mark.points / 100 : "—"}/{q.points / 100}
+                </strong>
+                {solution && <span>{solution}</span>}
+                {mark?.feedback && (
+                  <span className="whitespace-pre-wrap">{mark.feedback}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       {attempt.text ? (
         <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {attempt.text}
@@ -233,6 +280,7 @@ export function SubmissionHistory({
                 <SubmittedWork
                   attempt={attempt}
                   membershipId={assignment.membershipId}
+                  assignment={assignment}
                 />
               </div>
             </details>
