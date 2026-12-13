@@ -1,13 +1,25 @@
 "use client";
 
+import {
+  emptyQuiz,
+  quizQuestionOrder,
+  quizTotal,
+  quizTextLength,
+  type Quiz,
+} from "@qllh/domain";
+import { QuizAuthor, type WorkbookPreview } from "../../quiz/quiz-author";
+import { useQuizLabels } from "../../quiz/labels";
+import { quizEditorIssues, quizIssueText } from "../../quiz/quiz-issues";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useNow, useTranslations } from "next-intl";
 import {
   CalendarClock,
   ChevronDown,
+  ClipboardList,
   CloudOff,
   Eye,
+  ListChecks,
   Lock,
   Send,
   Trash2,
@@ -154,6 +166,7 @@ function Editor({
   const ids = useId();
   const now = useNow({ updateInterval: 60_000 });
   const { revising } = editor;
+  const quizLabels = useQuizLabels();
   const draftUrl = assignmentApi(editor.id, "/draft");
   const writable =
     editor.workspaceWritable &&
@@ -296,6 +309,21 @@ function Editor({
   const current = draftIssues(editor, value, files, now);
   const issues =
     checked || failedAt ? [...new Set([...current, ...refused])] : [];
+  const quizDetails = value.quiz
+    ? quizEditorIssues(value.quiz, files, editor.limits, value.body)
+    : [];
+  function focusQuizTarget(id: string) {
+    const trigger = document.getElementById(`quiz-edit-${id}`);
+    if (
+      trigger instanceof HTMLButtonElement &&
+      trigger.getAttribute("aria-expanded") === "false"
+    )
+      trigger.click();
+    requestAnimationFrame(() => {
+      trigger?.scrollIntoView({ block: "center" });
+      trigger?.focus({ preventScroll: true });
+    });
+  }
   const showIssues = (list: AssignmentIssue[]) => {
     setChecked(true);
     setRefused(list);
@@ -308,6 +336,67 @@ function Editor({
     if (refused.length) setRefused([]);
     set(patch);
   };
+
+  const workbookPath = assignmentApi(editor.id, "/quiz-workbook");
+  function changeQuiz(
+    quiz: Quiz | null,
+    allowedForms?: DraftValue["allowedForms"],
+  ) {
+    change({
+      quiz,
+      ...(allowedForms ? { allowedForms } : {}),
+      ...(quiz
+        ? {
+            gradeMode: "NUMERIC",
+            maxScore:
+              quizTotal(quiz) / 100 || Math.min(10, editor.limits.maxScore),
+          }
+        : {}),
+    });
+  }
+  async function inspectWorkbook(file: File) {
+    if (!(await autosave.flush())) return null;
+    const response = await fetch(workbookPath, {
+      method: "POST",
+      headers: {
+        "Content-Type":
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-Quiz-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    if (!response.ok) return null;
+    const result: { data: WorkbookPreview } = await response.json();
+    return result.data;
+  }
+  async function importWorkbook(preview: WorkbookPreview) {
+    if (
+      !preview.quiz ||
+      !(await autosave.flush()) ||
+      preview.version !== autosave.version() ||
+      preview.draftToken !== autosave.generation()
+    )
+      return false;
+    const currentQuiz = latest.current.quiz ?? emptyQuiz;
+    const quiz: Quiz = {
+      ...currentQuiz,
+      groups: [...currentQuiz.groups, ...preview.quiz.groups],
+      questions: quizQuestionOrder({
+        groups: [...currentQuiz.groups, ...preview.quiz.groups],
+        questions: [...currentQuiz.questions, ...preview.quiz.questions],
+      }),
+    };
+    if (
+      quiz.groups.length > 40 ||
+      quiz.questions.length > 100 ||
+      quizTotal(quiz) / 100 > editor.limits.maxScore ||
+      quizTextLength(quiz) + latest.current.body.length >
+        editor.limits.maxBodyChars
+    )
+      return false;
+    changeQuiz(quiz);
+    return autosave.flush();
+  }
 
   function stale() {
     setDialog(null);
@@ -676,9 +765,43 @@ function Editor({
               ) : null}
               {issues.length ? (
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  {issues.map((issue) => (
-                    <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
-                  ))}
+                  {issues.map((issue) =>
+                    issue === "QUIZ_INVALID" && quizDetails.length ? (
+                      quizDetails.map((detail, index) => {
+                        const target = detail.target;
+                        const name = target
+                          ? `${target.kind === "question" ? quizLabels.questionNumber : quizLabels.group} ${target.number}`
+                          : null;
+                        const text = quizIssueText(
+                          detail,
+                          locale,
+                          quizLabels.slots,
+                        );
+                        return (
+                          <li
+                            key={`${detail.code}-${target?.id ?? ""}-${index}`}
+                          >
+                            {target && writable ? (
+                              <button
+                                type="button"
+                                className="min-h-8 text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring"
+                                onClick={() => focusQuizTarget(target.id)}
+                              >
+                                <strong>{name}</strong> · {text}
+                              </button>
+                            ) : (
+                              <span>
+                                {name ? `${name} · ` : ""}
+                                {text}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
+                    ),
+                  )}
                 </ul>
               ) : null}
             </div>
@@ -711,37 +834,155 @@ function Editor({
                 onChange={(event) => change({ title: event.target.value })}
               />
             </div>
-            <div className="grid gap-1.5">
-              <div className="flex items-end justify-between gap-2">
-                <label htmlFor={`${ids}-body`} className="text-sm font-medium">
-                  {t("m05AssignmentsBody")}
-                </label>
-                <span
-                  className={cn(
-                    "text-xs tabular-nums",
-                    bodyNear
-                      ? "text-amber-700 dark:text-amber-300"
-                      : "text-muted-foreground",
-                  )}
-                >
-                  {new Intl.NumberFormat(locale).format(value.body.length)}/
-                  {new Intl.NumberFormat(locale).format(
-                    editor.limits.maxBodyChars,
-                  )}
-                </span>
+            {!revising && (editor.quizCreationAllowed || value.quiz) && (
+              <fieldset className="grid gap-1.5">
+                <legend className="mb-1.5 text-sm font-medium">
+                  {quizLabels.format}
+                </legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      [
+                        "regular",
+                        ClipboardList,
+                        quizLabels.regular,
+                        quizLabels.regularHint,
+                      ],
+                      [
+                        "quiz",
+                        ListChecks,
+                        quizLabels.interactive,
+                        quizLabels.interactiveHint,
+                      ],
+                    ] as const
+                  ).map(([format, Icon, name, hint]) => {
+                    const selected =
+                      (format === "quiz") === Boolean(value.quiz);
+                    return (
+                      <label
+                        key={format}
+                        className={cn(
+                          "flex min-h-14 cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm outline-none transition-colors hover:border-primary/40 has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                          selected && "border-primary/60 bg-primary/5",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name={`${editor.id}-format`}
+                          className="sr-only"
+                          checked={selected}
+                          onChange={() => {
+                            if (format === "quiz") changeQuiz(emptyQuiz, []);
+                            else if (
+                              (!value.quiz?.questions.length &&
+                                !value.quiz?.groups.length) ||
+                              window.confirm(quizLabels.dropQuiz)
+                            )
+                              changeQuiz(
+                                null,
+                                value.allowedForms.length
+                                  ? value.allowedForms
+                                  : ["TEXT", "FILE"],
+                              );
+                          }}
+                        />
+                        <Icon
+                          className={cn(
+                            "mt-0.5 size-4 shrink-0",
+                            selected ? "text-primary" : "text-muted-foreground",
+                          )}
+                          aria-hidden
+                        />
+                        <span className="grid gap-0.5">
+                          <span className="font-medium">{name}</span>
+                          <span className="text-xs leading-snug text-muted-foreground">
+                            {hint}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            {value.quiz ? (
+              <details
+                className="rounded-lg border bg-muted/25"
+                open={value.body ? true : undefined}
+              >
+                <summary className="min-h-11 cursor-pointer rounded-md px-3 py-2.5 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  {quizLabels.instructions}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {quizLabels.optional}
+                  </span>
+                </summary>
+                <div className="grid gap-1.5 border-t px-3 py-3">
+                  <Textarea
+                    aria-label={quizLabels.instructions}
+                    rows={3}
+                    value={value.body}
+                    placeholder={quizLabels.instructionPlaceholder}
+                    maxLength={editor.limits.maxBodyChars}
+                    onChange={(event) => change({ body: event.target.value })}
+                  />
+                  <span className="text-right text-xs tabular-nums text-muted-foreground">
+                    {new Intl.NumberFormat(locale).format(value.body.length)} /{" "}
+                    {new Intl.NumberFormat(locale).format(
+                      editor.limits.maxBodyChars,
+                    )}
+                  </span>
+                </div>
+              </details>
+            ) : (
+              <div className="grid gap-1.5">
+                <div className="flex items-end justify-between gap-2">
+                  <label
+                    htmlFor={`${ids}-body`}
+                    className="text-sm font-medium"
+                  >
+                    {t("m05AssignmentsBody")}
+                  </label>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      bodyNear
+                        ? "text-amber-700 dark:text-amber-300"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {new Intl.NumberFormat(locale).format(value.body.length)}/
+                    {new Intl.NumberFormat(locale).format(
+                      editor.limits.maxBodyChars,
+                    )}
+                  </span>
+                </div>
+                <Textarea
+                  id={`${ids}-body`}
+                  value={value.body}
+                  maxLength={editor.limits.maxBodyChars}
+                  rows={10}
+                  aria-invalid={
+                    issues.includes("CONTENT_REQUIRED") || undefined
+                  }
+                  placeholder={t("m05AssignmentsBodyPlaceholder")}
+                  className="min-h-56 leading-relaxed"
+                  onChange={(event) => change({ body: event.target.value })}
+                />
               </div>
-              <Textarea
-                id={`${ids}-body`}
-                value={value.body}
-                maxLength={editor.limits.maxBodyChars}
-                rows={10}
-                aria-invalid={issues.includes("CONTENT_REQUIRED") || undefined}
-                placeholder={t("m05AssignmentsBodyPlaceholder")}
-                className="min-h-56 leading-relaxed"
-                onChange={(event) => change({ body: event.target.value })}
+            )}
+            {value.quiz && (
+              <QuizAuthor
+                quiz={value.quiz}
+                files={files}
+                endpoint={workbookPath}
+                attachmentAnchor={`${ids}-files`}
+                issues={quizDetails}
+                onChange={changeQuiz}
+                onInspect={inspectWorkbook}
+                onImport={importWorkbook}
               />
-            </div>
-            <div id={`${ids}-files`}>
+            )}
+            <div id={`${ids}-files`} className="scroll-mt-20">
               <FilesSection
                 files={files}
                 limits={editor.limits}
@@ -752,6 +993,27 @@ function Editor({
                     attachments: latest.current.attachments.filter(
                       (item) => item.versionId !== versionId,
                     ),
+                    ...(latest.current.quiz
+                      ? {
+                          quiz: {
+                            ...latest.current.quiz,
+                            groups: latest.current.quiz.groups.map((g) => ({
+                              ...g,
+                              media: g.media.filter(
+                                (m) => m.versionId !== versionId,
+                              ),
+                            })),
+                            questions: latest.current.quiz.questions.map(
+                              (q) => ({
+                                ...q,
+                                media: q.media.filter(
+                                  (m) => m.versionId !== versionId,
+                                ),
+                              }),
+                            ),
+                          },
+                        }
+                      : {}),
                   })
                 }
               />
@@ -939,6 +1201,7 @@ function differsFromSchedule(draft: DraftValue, release: DraftValue) {
       value.links.map(({ url, label }) => [url, label]),
       value.gradeMode,
       value.maxScore,
+      value.quiz,
       value.kind,
       value.scope,
       value.lessonId,

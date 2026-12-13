@@ -3,10 +3,15 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ExternalLink } from "lucide-react";
-import type { M05Link } from "@qllh/domain";
+import { quizUnanswered, type M05Link } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatDateTime } from "@/lib/format";
+import { formatQuizKey, QuizPlayer } from "../quiz/quiz-player";
+import { QuestionExplanation } from "../quiz/question-explanation";
+import { ReviewBadge, ReviewNote } from "../quiz/quiz-review";
+import { useQuizLabels } from "../quiz/labels";
+import { memberFileHref } from "../shared/links";
 import { AssignmentStatus } from "./assignment-labels";
 import { SubmissionFileLink, SubmissionFiles } from "./submission-files";
 import type { StudentAssignment, StudentAttempt } from "./submissions-api";
@@ -108,8 +113,10 @@ function PromptBody({
 
 export function AssignmentPrompt({
   assignment,
+  hideTitle = false,
 }: {
   assignment: StudentAssignment;
+  hideTitle?: boolean;
 }) {
   const t = useTranslations();
   const current = assignment.revisions.find((revision) => revision.isCurrent);
@@ -120,7 +127,12 @@ export function AssignmentPrompt({
     (revision) => revision.revisionId === previousId && !revision.isCurrent,
   );
   return (
-    <DataPanel title={t("m05SubmissionsPrompt")}>
+    <DataPanel
+      title={hideTitle ? undefined : t("m05SubmissionsPrompt")}
+      className={
+        hideTitle ? "rounded-none border-0 border-t shadow-none" : undefined
+      }
+    >
       <div className="grid gap-3 p-4">
         {assignment.changedAfterSubmit && current ? (
           <div className="rounded-lg bg-amber-100/70 p-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
@@ -164,12 +176,71 @@ export function AssignmentPrompt({
 export function SubmittedWork({
   attempt,
   membershipId,
+  assignment,
 }: {
   attempt: StudentAttempt;
   membershipId: string;
+  assignment?: StudentAssignment;
 }) {
+  const labels = useQuizLabels();
+  const quiz = assignment?.quizzes?.[attempt.revisionId];
+  const review = assignment?.quizReviews?.[attempt.attemptId];
+  const answers = assignment?.quizAnswers?.[attempt.attemptId] ?? {};
+  const revision = assignment?.revisions.find(
+    (r) => r.revisionId === attempt.revisionId,
+  );
   return (
     <div className="grid gap-3">
+      {quiz && (
+        <QuizPlayer
+          quiz={quiz}
+          answers={answers}
+          answerKey={review ? (q) => review.keys[q.id] : undefined}
+          resolveMedia={(versionId) => {
+            const asset = revision?.attachments.find(
+              (file) => file.versionId === versionId && file.ready,
+            )?.assetId;
+            return asset ? memberFileHref(membershipId, asset) : undefined;
+          }}
+          questionStatus={
+            review
+              ? (q) => (
+                  <ReviewBadge
+                    points={review.marks?.[q.id]?.points}
+                    max={q.points}
+                    unanswered={
+                      quizUnanswered(q, answers[q.id]).length ===
+                      (q.slots.length || 1)
+                    }
+                  />
+                )
+              : undefined
+          }
+          questionFooter={
+            review
+              ? (q) => (
+                  <ReviewNote
+                    solution={formatQuizKey(
+                      q,
+                      review.keys[q.id] ?? null,
+                      labels,
+                    )}
+                    explanation={
+                      review.explanations[q.id] && (
+                        <QuestionExplanation
+                          question={q}
+                          answerKey={review.keys[q.id] ?? null}
+                          explanation={review.explanations[q.id]}
+                        />
+                      )
+                    }
+                    feedback={review.marks?.[q.id]?.feedback}
+                  />
+                )
+              : undefined
+          }
+        />
+      )}
       {attempt.text ? (
         <p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
           {attempt.text}
@@ -207,7 +278,9 @@ export function SubmissionHistory({
       <ul className="divide-y">
         {attempts.map((attempt) => (
           <li key={attempt.attemptId} className="px-4">
-            <details open={attempts.length === 1}>
+            <details
+              open={Boolean(attempt.isCurrent && assignment.quizScoring)}
+            >
               <summary className="min-h-11 cursor-pointer py-3 text-sm">
                 <span className="font-medium">
                   {t("m05SubmissionsAttempt", { number: attempt.number })}
@@ -233,6 +306,7 @@ export function SubmissionHistory({
                 <SubmittedWork
                   attempt={attempt}
                   membershipId={assignment.membershipId}
+                  assignment={assignment}
                 />
               </div>
             </details>

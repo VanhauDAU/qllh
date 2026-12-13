@@ -62,6 +62,7 @@ export function PortalShell({
     <PortalShellContext value={true}>
       <TooltipProvider delay={300}>
         <SidebarProvider
+          data-portal-shell={portal}
           defaultOpen={defaultSidebarOpen}
           style={{ "--sidebar-width": "17rem" } as React.CSSProperties}
         >
@@ -74,7 +75,10 @@ export function PortalShell({
             workspaceName={workspaceName}
           />
           <SidebarInset className="min-w-0 bg-transparent">
-            <header className="sticky top-0 z-20 px-2 pt-2 md:pl-0">
+            <header
+              data-portal-header
+              className="sticky top-0 z-20 px-2 pt-2 md:pl-0"
+            >
               <div className="flex h-14 items-center gap-2 rounded-xl border bg-card/90 px-2 shadow-xs backdrop-blur md:px-3">
                 <SidebarTrigger label={t("shellToggleSidebar")} />
                 <Separator orientation="vertical" className="my-4 mr-1" />

@@ -1,3 +1,5 @@
+import { readQuiz } from "../assignments/common";
+import { quizAnswersSchema, quizMarksSchema } from "@qllh/domain";
 import { Prisma } from "@qllh/database";
 import { z } from "zod";
 import {
@@ -50,6 +52,7 @@ type GradingTargetRow = Pick<
   >[0]["assignment"]["status"];
   assignmentDueAt: Date | null;
   assignmentAllowLate: boolean;
+  quizResult: "FIRST" | "LAST" | "HIGHEST" | null;
   resubmitId: string | null;
   resubmitDueAt: Date | null;
   returned: boolean;
@@ -85,7 +88,7 @@ function gradingTarget(
     ? { id: row.resubmitId, dueAt: row.resubmitDueAt }
     : null;
   const submittedInTurn = Boolean(row.attemptId && !openResubmit);
-  const official = officialGrade(candidates);
+  const official = officialGrade(candidates, row.quizResult ?? undefined);
   return {
     id: row.id,
     student: memberDto(row.membership),
@@ -170,13 +173,14 @@ async function readGradingTargets(
     tx.$queryRaw<GradingTargetRow[]>`
       SELECT t.id, t."assignmentId", t.source, t."assignedAt", t."revokedAt", t."individualDueAt",
         ${targetMember} AS membership,
-        a.status AS "assignmentStatus", a."dueAt" AS "assignmentDueAt", a."allowLate" AS "assignmentAllowLate",
+        a.status AS "assignmentStatus", a."dueAt" AS "assignmentDueAt", a."allowLate" AS "assignmentAllowLate", revision.quiz->'assessment'->>'result' AS "quizResult",
         r.id AS "resubmitId", r."dueAt" AS "resubmitDueAt",
         current.id AS "attemptId", current."submittedAt", COALESCE(current.late, false) AS late,
         ${targetReviewFlags}
       ${targetSubmissionFrom}
       ${targetMemberJoin}
       JOIN "Assignment" a ON a."workspaceId" = t."workspaceId" AND a.id = t."assignmentId"
+      LEFT JOIN "AssignmentRevision" revision ON revision.id = a."currentRevisionId"
       ${targetCurrentJoin}
       WHERE ${filter}`,
     options.includeOfficialGrade
@@ -444,14 +448,21 @@ export function readAttempt(actor: M01Actor, id: string) {
       select: {
         id: true,
         number: true,
+        submittedAt: true,
         text: true,
         links: true,
+        quizAnswers: true,
+        quizAutoScores: true,
+        quizTabSwitches: true,
+        state: true,
         late: true,
         revision: {
           select: {
             id: true,
             title: true,
+            number: true,
             body: true,
+            quiz: true,
             gradeMode: true,
             maxScore: true,
             links: true,
@@ -470,9 +481,11 @@ export function readAttempt(actor: M01Actor, id: string) {
             number: true,
             version: true,
             score: true,
+            quizMarks: true,
             passed: true,
             feedback: true,
             changeReason: true,
+            returnedAt: true,
             attachments: {
               orderBy: { position: "asc" },
               select: { asset: { select: assetSelect } },
@@ -497,7 +510,10 @@ export function readAttempt(actor: M01Actor, id: string) {
                 membership: { select: memberSelect },
                 assignment: {
                   select: {
-                    classroom: { select: { status: true, name: true } },
+                    code: true,
+                    classroom: {
+                      select: { status: true, name: true, timezone: true },
+                    },
                   },
                 },
               },
@@ -512,13 +528,21 @@ export function readAttempt(actor: M01Actor, id: string) {
     return {
       id,
       number: attempt.number,
+      submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      revisionNumber: attempt.revision.number,
       title: attempt.revision.title,
       className: target.assignment.classroom.name,
+      timeZone: target.assignment.classroom.timezone,
+      assignmentCode: target.assignment.code,
       assignmentId: target.assignmentId,
       student: memberDto(target.membership),
       text: attempt.text,
       links: attempt.links as M05Link[],
       prompt: attempt.revision.body,
+      quiz: readQuiz(attempt.revision.quiz),
+      quizAnswers: quizAnswersSchema.parse(attempt.quizAnswers),
+      quizTabSwitches: attempt.quizTabSwitches,
+      quizAutoScores: attempt.quizAutoScores as Record<string, number | null>,
       promptFiles: await revisionFiles(scope, attempt.revision.id),
       limits: await readM05Settings(tx, [
         "grading.feedback_max_chars",
@@ -544,10 +568,15 @@ export function readAttempt(actor: M01Actor, id: string) {
             select: { status: true },
           })
         )?.status === "ACTIVE",
-      current: attempt.submission.currentAttemptId === id,
+      current:
+        attempt.submission.currentAttemptId === id ||
+        (attempt.state === "RETAINED" &&
+          Boolean(readQuiz(attempt.revision.quiz)?.assessment)),
       note: attempt.privateNote,
       grades: attempt.grades.map(({ attachments, ...g }) => ({
         ...g,
+        quizMarks: quizMarksSchema.parse(g.quizMarks),
+        returnedAt: g.returnedAt?.toISOString() ?? null,
         score: g.score?.toString() ?? null,
         files: attachments.map((f) => f.asset),
       })),

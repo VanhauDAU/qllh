@@ -94,11 +94,32 @@ export type MemberAssignmentRow = {
   officialReturnedAt: Date | null;
 };
 
+/**
+ * Prisma trả mảng enum của hàm SQL dưới dạng chuỗi `{TEXT,FILE}`. Đổi về mảng
+ * để `length`/`includes` không đếm ký tự (bài tương tác không có hình thức nộp
+ * thêm trả về `{}`).
+ */
+export function submissionForms(value: unknown): SubmissionForm[] {
+  if (Array.isArray(value)) return value as SubmissionForm[];
+  if (typeof value !== "string") return [];
+  return value
+    .replace(/^\{|\}$/gu, "")
+    .split(",")
+    .map((item) => item.trim().replace(/^"|"$/gu, ""))
+    .filter(Boolean) as SubmissionForm[];
+}
+
+const withForms = <T extends { allowedForms: unknown }>(row: T) => ({
+  ...row,
+  allowedForms: submissionForms(row.allowedForms),
+});
+
 /** Bài của học viên, mới giao trước. Sắp xếp theo hạn là việc của màn hình. */
-export function memberAssignments(tx: Tx, membershipId: string | null) {
-  return tx.$queryRaw<MemberAssignmentRow[]>`
+export async function memberAssignments(tx: Tx, membershipId: string | null) {
+  const rows = await tx.$queryRaw<MemberAssignmentRow[]>`
     SELECT * FROM member_assignments(${membershipId}::text)
     ORDER BY "assignedAt" DESC, "assignmentId"`;
+  return rows.map(withForms);
 }
 
 /** Một bài của học viên (không cần biết membership: mỗi học viên một target/bài). */
@@ -106,7 +127,7 @@ export async function memberAssignment(tx: Tx, assignmentId: string) {
   const [row] = await tx.$queryRaw<MemberAssignmentRow[]>`
     SELECT * FROM member_assignments(NULL) WHERE "assignmentId" = ${assignmentId}
     ORDER BY ("membershipStatus" = 'ACTIVE') DESC, "assignedAt" DESC LIMIT 1`;
-  return row ?? null;
+  return row ? withForms(row) : null;
 }
 
 /** Trạng thái để gọi `canSubmit`/`isOverdue`/`submissionLabel` từ một hàng đọc. */

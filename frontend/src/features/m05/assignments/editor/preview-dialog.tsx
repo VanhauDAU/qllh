@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { quizPublic, type QuizAnswers } from "@qllh/domain";
+import { teacherVersionSrc } from "@/features/m04/library/library-parts";
+import { QuizPlayer } from "../../quiz/quiz-player";
+import { useQuizLabels } from "../../quiz/labels";
+import { Textarea } from "@qllh/ui/components/textarea";
 import { useTranslations } from "next-intl";
 import { CalendarClock, Monitor, Send, Smartphone } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -35,7 +40,9 @@ export function PreviewDialog({
 }) {
   const t = useTranslations();
   const text = useAssignmentText();
+  const quizLabels = useQuizLabels();
   const [phone, setPhone] = useState(false);
+  const [answers, setAnswers] = useState<QuizAnswers>({});
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
@@ -95,8 +102,10 @@ export function PreviewDialog({
               </p>
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                 <Send aria-hidden className="size-4 shrink-0" />
-                {text.forms(value.allowedForms)} ·{" "}
-                {text.grade(value.gradeMode, value.maxScore)}
+                {value.quiz
+                  ? quizLabels.interactive
+                  : text.forms(value.allowedForms)}{" "}
+                · {text.grade(value.gradeMode, value.maxScore)}
               </p>
             </header>
             <AssignmentContentView
@@ -104,6 +113,44 @@ export function PreviewDialog({
               files={files}
               links={value.links}
             />
+            {value.quiz && (
+              <QuizPlayer
+                quiz={quizPublic(value.quiz)}
+                answers={answers}
+                onChange={setAnswers}
+                resolveMedia={(id) =>
+                  files.some(
+                    (file) =>
+                      file.versionId === id && file.fileState === "READY",
+                  )
+                    ? teacherVersionSrc(id)
+                    : undefined
+                }
+              />
+            )}
+            {value.quiz && value.allowedForms.length > 0 && (
+              <section className="grid gap-2 rounded-lg border bg-muted/25 p-3">
+                <h4 className="text-sm font-semibold">
+                  {quizLabels.supplemental}
+                </h4>
+                {value.allowedForms.includes("TEXT") && (
+                  <label className="grid gap-1 text-sm">
+                    {quizLabels.supplementalText}
+                    <Textarea
+                      rows={3}
+                      placeholder={quizLabels.supplementalTextPlaceholder}
+                    />
+                  </label>
+                )}
+                {value.allowedForms
+                  .filter((form) => form !== "TEXT")
+                  .map((form) => (
+                    <span className="text-sm text-muted-foreground" key={form}>
+                      {t(`m05Form_${form}`)}
+                    </span>
+                  ))}
+              </section>
+            )}
           </article>
         </div>
       </DialogContent>

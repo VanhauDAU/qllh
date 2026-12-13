@@ -1,6 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { quizPublic, type Quiz } from "@qllh/domain";
+import { teacherVersionSrc } from "@/features/m04/library/library-parts";
+import { formatQuizKey, QuizPlayer } from "../../quiz/quiz-player";
+import { useQuizLabels } from "../../quiz/labels";
+import { QuestionExplanation } from "../../quiz/question-explanation";
+import { ReviewNote } from "../../quiz/quiz-review";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { History, PencilLine } from "lucide-react";
@@ -18,7 +24,7 @@ import { DataPanel } from "@/features/portals/shared/data-panel";
 import { useErrorText } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { formatDateTime } from "@/lib/format";
-import type { AssignmentRevisionView } from "../types";
+import type { AssignmentFileView, AssignmentRevisionView } from "../types";
 import { assignmentEditorHref } from "../../shared/links";
 import { AssignmentContentView } from "../content-view";
 import { assignmentApi, type AssignmentDetailView } from "../types";
@@ -58,6 +64,12 @@ export function ContentTab({ detail }: { detail: AssignmentDetailView }) {
           links={detail.content.links}
           className="p-4 sm:p-5"
         />
+        {detail.content.quiz && (
+          <TeacherQuiz
+            quiz={detail.content.quiz}
+            files={detail.content.files}
+          />
+        )}
       </DataPanel>
       <DataPanel title={t("m05AssignmentsHistory")}>
         <ol className="divide-y">
@@ -140,6 +152,70 @@ function OldRevision({
   );
   if (query.error) return <p>{errorText(query.error.code)}</p>;
   if (!query.data) return <Skeleton className="h-40" />;
-  const { body, files, links } = query.data;
-  return <AssignmentContentView body={body} files={files} links={links} />;
+  const { body, files, links, quiz } = query.data;
+  return (
+    <>
+      <AssignmentContentView body={body} files={files} links={links} />
+      {quiz && <TeacherQuiz quiz={quiz} files={files} />}
+    </>
+  );
+}
+
+function TeacherQuiz({
+  quiz,
+  files,
+}: {
+  quiz: Quiz;
+  files: AssignmentFileView[];
+}) {
+  const t = useQuizLabels();
+  const [showKey, setShowKey] = useState(true);
+  return (
+    <div className="grid min-w-0 gap-3 p-4">
+      <label className="flex min-h-9 items-center gap-2 justify-self-end text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={showKey}
+          onChange={(event) => setShowKey(event.target.checked)}
+        />
+        {t.showSolutions}
+      </label>
+      <QuizPlayer
+        quiz={quizPublic(quiz)}
+        answers={{}}
+        resolveMedia={(id) =>
+          files.some(
+            (file) => file.versionId === id && file.fileState === "READY",
+          )
+            ? teacherVersionSrc(id)
+            : undefined
+        }
+        questionFooter={
+          showKey
+            ? (publicQuestion) => {
+                const q = quiz.questions.find(
+                  ({ id }) => id === publicQuestion.id,
+                );
+                if (!q) return null;
+                return (
+                  <ReviewNote
+                    solution={formatQuizKey(q, q.key, t) || t.manualSolution}
+                    explanation={
+                      q.explanation && (
+                        <QuestionExplanation
+                          question={q}
+                          answerKey={q.key}
+                          explanation={q.explanation}
+                        />
+                      )
+                    }
+                  />
+                );
+              }
+            : undefined
+        }
+      />
+    </div>
+  );
 }

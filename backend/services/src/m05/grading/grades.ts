@@ -1,3 +1,4 @@
+import { readQuiz } from "../assignments/common";
 import type { z } from "zod";
 import { withIdempotency } from "../../m01/idempotency";
 import {
@@ -12,6 +13,8 @@ import {
   type BulkReturnResult,
   classAllows,
   validateGrade,
+  quizMarksSchema,
+  type QuizMarks,
 } from "@qllh/domain";
 import type { M01Actor } from "../../m01/shared";
 import { m04Error } from "../../m04/shared";
@@ -47,7 +50,9 @@ async function lockAttempt(scope: TeacherScope, id: string) {
   assertGrading(target.assignment.classroom.status);
   const attempt = await tx.submissionAttempt.findFirstOrThrow({
     where: { workspaceId, id },
-    include: { revision: { select: { gradeMode: true, maxScore: true } } },
+    include: {
+      revision: { select: { gradeMode: true, maxScore: true, quiz: true } },
+    },
   });
   return { attempt, target };
 }
@@ -75,8 +80,38 @@ export function saveGrade(actor: M01Actor, id: string, raw: unknown) {
         where: { workspaceId, attemptId: id },
         orderBy: { number: "desc" },
       });
+      const quiz = readQuiz(attempt.revision.quiz);
+      const auto = attempt.quizAutoScores as Record<string, number | null>;
+      const quizMarks: QuizMarks = {};
+      if (quiz) {
+        const provided =
+          input.quizMarks ?? quizMarksSchema.parse(last?.quizMarks ?? {});
+        for (const q of quiz.questions) {
+          const mark = Object.hasOwn(provided, q.id)
+            ? provided[q.id]
+            : undefined;
+          const calculated = auto[q.id];
+          if (mark) {
+            if (mark.points > q.points)
+              throw m05Error("SCORE_OUT_OF_RANGE", {
+                maxScore: q.points / 100,
+              });
+            quizMarks[q.id] = mark;
+          } else if (calculated != null) {
+            quizMarks[q.id] = { points: calculated, feedback: "", reason: "" };
+          }
+        }
+      }
       const fields = {
-        score: input.score,
+        score: quiz
+          ? quiz.questions.every((q) => Object.hasOwn(quizMarks, q.id))
+            ? Object.values(quizMarks).reduce(
+                (total, mark) => total + mark.points,
+                0,
+              ) / 100
+            : null
+          : input.score,
+        ...(quiz ? { quizMarks } : {}),
         passed: input.passed,
         feedback: input.feedback,
         graderId: actor.id,
@@ -144,7 +179,7 @@ async function lockedGrade(scope: TeacherScope, id: string) {
     select: { attemptId: true },
   });
   if (!found) throw m05Error("GRADE_NOT_FOUND");
-  const { target } = await lockAttempt(scope, found.attemptId);
+  const { target, attempt } = await lockAttempt(scope, found.attemptId);
   // Upload reservation and return must observe the same attachment set.
   await tx.$queryRaw`SELECT 1 FROM "GradeRevision" WHERE id=${id} AND "workspaceId"=${workspaceId} FOR UPDATE`;
   const grade = await tx.gradeRevision.findFirstOrThrow({
@@ -159,7 +194,7 @@ async function lockedGrade(scope: TeacherScope, id: string) {
       },
     },
   });
-  return { grade, target };
+  return { grade, target, attempt };
 }
 export function correctGrade(actor: M01Actor, id: string) {
   return withM05Errors(() =>
@@ -182,6 +217,11 @@ export function correctGrade(actor: M01Actor, id: string) {
           passed,
           feedback,
           number: grade.number + 1,
+          quizMarks: Object.fromEntries(
+            Object.entries(quizMarksSchema.parse(grade.quizMarks)).map(
+              ([id, mark]) => [id, { ...mark, reason: "" }],
+            ),
+          ),
           graderId: actor.id,
         },
       });
@@ -208,12 +248,16 @@ async function publishGrade(
 ) {
   const input = gradeReturn.parse(raw);
   const { tx, workspaceId } = scope;
-  const { grade, target } = await lockedGrade(scope, id);
+  const { grade, target, attempt } = await lockedGrade(scope, id);
   if (grade.state !== "DRAFT") throw m05Error("GRADE_ALREADY_RETURNED");
   if (grade.version !== input.expectedVersion) stale();
   if (
     target.submission?.currentAttemptId !== grade.attemptId &&
-    grade.number === 1
+    grade.number === 1 &&
+    !(
+      attempt.state === "RETAINED" &&
+      readQuiz(attempt.revision.quiz)?.assessment
+    )
   )
     stale();
   const problem = validateGrade(grade, grade, { complete: true });
@@ -225,8 +269,31 @@ async function publishGrade(
   const previous = await tx.gradeRevision.findFirst({
     where: { workspaceId, attemptId: grade.attemptId, state: "RETURNED" },
     orderBy: { number: "desc" },
-    select: { id: true, mode: true, score: true, maxScore: true, passed: true },
+    select: {
+      id: true,
+      mode: true,
+      score: true,
+      maxScore: true,
+      passed: true,
+    },
   });
+  const quiz = readQuiz(attempt.revision.quiz);
+  if (quiz && grade.number === 1) {
+    const automatic = attempt.quizAutoScores as Record<string, number | null>;
+    const marks = quizMarksSchema.parse(grade.quizMarks);
+    if (
+      quiz.questions.some(({ id }) => {
+        const mark = marks[id];
+        return (
+          mark &&
+          automatic[id] != null &&
+          automatic[id] !== mark.points &&
+          !mark.reason.trim()
+        );
+      })
+    )
+      throw m05Error("CHANGE_REASON_REQUIRED");
+  }
   const now = await dbNow(tx);
   await tx.gradeRevision.update({
     where: { id },

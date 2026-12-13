@@ -3,12 +3,18 @@
  * Mọi hàm nhận `scope` của một transaction đã kiểm quyền (giáo viên hoặc worker
  * của đúng workspace).
  */
-import type { Prisma } from "@qllh/database";
+import { Prisma } from "@qllh/database";
 import {
   classAllows,
   DomainError,
   m05LinkSchema,
   toSearchText,
+  quizMedia,
+  quizProblems,
+  quizSchema,
+  quizTextLength,
+  quizTotal,
+  type Quiz,
   type AssignmentContentFacts,
   type AssignmentContentInput,
   type AssignmentFileState,
@@ -204,13 +210,27 @@ type RevisionRow = {
   links: Prisma.JsonValue;
   gradeMode: AssignmentContentFacts["grade"]["mode"];
   maxScore: Prisma.Decimal | null;
+  quiz?: Prisma.JsonValue;
 };
 
 export function contentFacts(
   revision: RevisionRow,
   files: AssignmentFile[],
+  limits?: AssignmentLimits,
 ): AssignmentContentFacts {
+  const quiz = readQuiz(revision.quiz);
   return {
+    quiz: quiz !== null,
+    quizInvalid:
+      quiz !== null &&
+      (quizProblems(quiz, limits?.maxScore ?? 1000).length > 0 ||
+        revision.gradeMode !== "NUMERIC" ||
+        Number(revision.maxScore) !== quizTotal(quiz) / 100 ||
+        revision.body.length + quizTextLength(quiz) >
+          (limits?.maxBodyChars ?? 30_000) ||
+        quizMedia(quiz).some(
+          (media) => !files.some((file) => quizMediaMatches(file, media)),
+        )),
     title: revision.title,
     body: revision.body,
     links: readLinks(revision.links),
@@ -222,13 +242,39 @@ export function contentFacts(
   };
 }
 
+export function readQuiz(value: unknown): Quiz | null {
+  return value == null ? null : quizSchema.parse(value);
+}
+
+export function quizJson(value: Quiz | null) {
+  return value === null ? Prisma.JsonNull : value;
+}
+
+export function quizMediaMatches(
+  file: AssignmentFile,
+  media: ReturnType<typeof quizMedia>[number],
+) {
+  return (
+    file.versionId === media.versionId &&
+    file.version.group === media.kind &&
+    file.bytes !== null &&
+    file.bytes <= (media.kind === "IMAGE" ? 20_000_000 : 50_000_000)
+  );
+}
+
 /** Ghi nội dung và tệp của một bản đề còn nháp. */
 export async function writeRevision(
   { tx, workspaceId }: Scope,
   revisionId: string,
   input: Pick<
     AssignmentContentInput,
-    "title" | "body" | "links" | "gradeMode" | "maxScore" | "attachments"
+    | "title"
+    | "body"
+    | "links"
+    | "gradeMode"
+    | "maxScore"
+    | "attachments"
+    | "quiz"
   >,
 ) {
   await tx.assignmentRevision.update({
@@ -239,6 +285,7 @@ export async function writeRevision(
       links: input.links as Prisma.InputJsonValue,
       gradeMode: input.gradeMode,
       maxScore: input.maxScore,
+      ...(input.quiz !== undefined ? { quiz: quizJson(input.quiz) } : {}),
       version: { increment: 1 },
     },
   });

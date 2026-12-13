@@ -1,3 +1,6 @@
+import { createId } from "../../m01/shared";
+import { recordM05 } from "../shared/events";
+import { signalAssignment } from "../shared/signals";
 /**
  * Thông báo web cho sự kiện outbox M05 (thiết kế 12.7). Không có email nào:
  * M05 chỉ báo trong ứng dụng (N22, GRADING-020).
@@ -316,7 +319,43 @@ const HANDLERS: Partial<Record<M05Event, (ctx: Context) => Promise<number>>> = {
       : 0,
   [M05_EVENTS.assignmentWithdrawn]: withdrawn,
   [M05_EVENTS.assignmentPublishFailed]: publishFailed,
-  [M05_EVENTS.submissionSubmitted]: submissionReceived,
+  [M05_EVENTS.submissionSubmitted]: async (ctx) => {
+    const attemptId = str(ctx.payload.attemptId);
+    if (attemptId) {
+      const [returned] = await ctx.tx.$queryRaw<
+        Array<{
+          gradeId: string;
+          targetId: string;
+          assignmentId: string;
+          classId: string;
+        }>
+      >`SELECT * FROM m05_quiz_auto_return(${attemptId}, ${createId()})`;
+      if (returned) {
+        await recordM05(ctx.tx, {
+          event: M05_EVENTS.gradeReturned,
+          actorId: null,
+          workspaceId: ctx.workspaceId,
+          requestId: `outbox:${ctx.event.id}`,
+          targetType: "GradeRevision",
+          targetId: returned.gradeId,
+          outbox: {
+            dedupeKey: returned.gradeId,
+            payload: {
+              ...returned,
+              gradeRevisionId: returned.gradeId,
+              attemptId,
+            },
+          },
+        });
+        await signalAssignment(
+          ctx.tx,
+          returned.assignmentId,
+          "grading_changed",
+        );
+      }
+    }
+    return submissionReceived(ctx);
+  },
   [M05_EVENTS.resubmitRequested]: resubmitRequested,
   [M05_EVENTS.gradeReturned]: (ctx) => result(ctx, "grade_returned"),
   [M05_EVENTS.gradeCorrected]: (ctx) => result(ctx, "grade_corrected"),

@@ -6,6 +6,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { QueryLink } from "@/features/portals/shared/query-link";
 import { formatDateTime } from "@/lib/format";
+import { useQuizLabels } from "../../quiz/labels";
 import { useAssignmentText } from "../labels";
 import type { AssignmentDetailView } from "../types";
 import type { TargetFilter } from "./targets-tab";
@@ -16,6 +17,7 @@ export const submissionsHref = (filter?: TargetFilter) =>
 /** Tổng quan: tình hình nộp bài, việc cần chú ý, thông tin giao bài. */
 export function OverviewTab({ detail }: { detail: AssignmentDetailView }) {
   const t = useTranslations();
+  const quizLabels = useQuizLabels();
   const locale = useLocale();
   const text = useAssignmentText();
   const { counts } = detail;
@@ -86,7 +88,12 @@ export function OverviewTab({ detail }: { detail: AssignmentDetailView }) {
           ],
         ] as Array<[string, string]>)
       : []),
-    [t("m05AssignmentsForms"), text.forms(detail.allowedForms)],
+    [
+      t("m05AssignmentsForms"),
+      detail.content.quiz && !detail.allowedForms.length
+        ? quizLabels.onScreen
+        : text.forms(detail.allowedForms),
+    ],
     [
       t("m05AssignmentsGrading"),
       text.grade(detail.content.gradeMode, detail.content.maxScore),

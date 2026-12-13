@@ -3,3 +3,8 @@
 export * from "./shared/index";
 export * from "./assignments/index";
 export * from "./worker/index";
+export {
+  makeQuizWorkbook,
+  parseQuizWorkbook,
+  workbookBytes,
+} from "./quiz/workbook";
