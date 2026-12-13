@@ -144,6 +144,12 @@ export const m04Shared = {
       "Hãy tải xuống rồi mở bằng phần mềm phù hợp đã cập nhật bản mới (ví dụ Microsoft Office, WPS Office hoặc LibreOffice).",
     m04PreviewNoDownload: "Tệp này chưa được phép tải xuống.",
     m04PreviewLoading: "Đang mở tệp…",
+    m04PreviewWordNote: "Phông chữ và cách ngắt trang có thể khác trong Word.",
+    m04PreviewWordZoom: "Tỷ lệ xem Word",
+    m04PreviewWordFit: "Vừa chiều rộng",
+    m04PreviewWordPages: "Nội dung tài liệu Word",
+    m04PreviewWordTruncated:
+      "Tài liệu dài, bản xem trước chỉ hiển thị phần đầu.",
     m04PreviewOfficeNote:
       "Bản xem nhanh trên trình duyệt: phông chữ và bố cục có thể khác bản gốc. Tải xuống để xem chính xác.",
     m04PreviewTooLarge:
@@ -359,6 +365,12 @@ export const m04Shared = {
       "Download it and open it with suitable, up-to-date software (for example Microsoft Office, WPS Office or LibreOffice).",
     m04PreviewNoDownload: "Downloading this file isn't allowed.",
     m04PreviewLoading: "Opening file…",
+    m04PreviewWordNote: "Fonts and page breaks may differ in Word.",
+    m04PreviewWordZoom: "Word zoom",
+    m04PreviewWordFit: "Fit width",
+    m04PreviewWordPages: "Word document content",
+    m04PreviewWordTruncated:
+      "This preview shows the beginning of a long document.",
     m04PreviewOfficeNote:
       "Quick browser preview: fonts and layout may differ from the original. Download for the exact version.",
     m04PreviewTooLarge:
@@ -561,6 +573,11 @@ export const m04Shared = {
       "请下载后使用合适且已更新的软件打开（例如 Microsoft Office、WPS Office 或 LibreOffice）。",
     m04PreviewNoDownload: "此文件不允许下载。",
     m04PreviewLoading: "正在打开文件…",
+    m04PreviewWordNote: "字体和分页可能与 Word 中的显示有所不同。",
+    m04PreviewWordZoom: "Word 缩放比例",
+    m04PreviewWordFit: "适合宽度",
+    m04PreviewWordPages: "Word 文档内容",
+    m04PreviewWordTruncated: "文档较长，预览仅显示开头部分。",
     m04PreviewOfficeNote:
       "浏览器快速预览：字体和版式可能与原文件不同。下载可查看原样。",
     m04PreviewTooLarge: "文件太大，无法在浏览器中预览。请下载后打开。",

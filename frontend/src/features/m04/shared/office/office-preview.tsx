@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Info } from "lucide-react";
 import type { FormatGroup } from "@qllh/domain";
@@ -13,7 +13,8 @@ import {
   type PreviewFailure,
 } from "../preview-failure";
 import { columnName, parseCsv, type Table } from "./csv";
-import { parseDocx, type DocBlock, type DocRun } from "./docx";
+import { parseDocx, type WordDocument } from "./docx";
+import { DocxView } from "./docx-view";
 import { parsePptx, type Presentation, type SlideItem } from "./pptx";
 import { parseXlsx, type SheetData, type Workbook } from "./xlsx";
 
@@ -28,7 +29,7 @@ export type OfficeGroup = Extract<
 type Parsed =
   | { kind: "csv"; table: Table }
   | { kind: "xlsx"; workbook: Workbook }
-  | { kind: "docx"; blocks: DocBlock[]; truncated: boolean }
+  | { kind: "docx"; document: WordDocument }
   | { kind: "pptx"; presentation: Presentation }
   | { kind: "tooLarge" };
 
@@ -57,7 +58,7 @@ async function load(
   if (group === "EXCEL")
     return { kind: "xlsx", workbook: await parseXlsx(buffer, locale) };
   if (group === "WORD")
-    return { kind: "docx", ...(await parseDocx(buffer, urls)) };
+    return { kind: "docx", document: await parseDocx(buffer, urls) };
   return { kind: "pptx", presentation: await parsePptx(buffer, urls) };
 }
 
@@ -88,17 +89,25 @@ export function OfficePreview({
   useEffect(() => {
     const controller = new AbortController();
     const urls: string[] = [];
+    const releaseUrls = () => {
+      for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+    };
     load(src, group, locale, urls, controller.signal)
-      .then((parsed) => setState({ src, parsed }))
+      .then((parsed) => {
+        if (!controller.signal.aborted) setState({ src, parsed });
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof TooLarge)
           setState({ src, parsed: { kind: "tooLarge" } });
         else errorRef.current(classifyPreviewError(error));
+      })
+      .finally(() => {
+        if (controller.signal.aborted) releaseUrls();
       });
     return () => {
       controller.abort();
-      for (const url of urls) URL.revokeObjectURL(url);
+      releaseUrls();
     };
   }, [src, group, locale]);
 
@@ -129,8 +138,7 @@ export function OfficePreview({
         onError={() => errorRef.current("unreadable")}
       />
     );
-  if (parsed.kind === "docx")
-    return <DocumentView blocks={parsed.blocks} truncated={parsed.truncated} />;
+  if (parsed.kind === "docx") return <DocxView document={parsed.document} />;
   return <SlidesView presentation={parsed.presentation} />;
 }
 
@@ -320,144 +328,6 @@ function WorkbookView({
           ))}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-/* ───────────── Word ───────────── */
-
-const HEADING_CLASS: Record<number, string> = {
-  1: "text-2xl font-bold mt-6",
-  2: "text-xl font-bold mt-5",
-  3: "text-lg font-semibold mt-4",
-  4: "text-base font-semibold mt-3",
-  5: "text-base font-semibold mt-3",
-  6: "text-sm font-semibold mt-3",
-  7: "text-3xl font-bold mt-2",
-};
-
-function Runs({ runs }: { runs: DocRun[] }) {
-  return runs.map((run, index) => {
-    if (run.kind === "break") return <br key={index} />;
-    if (run.kind === "image")
-      return (
-        // Ảnh `blob:` tạo từ gói DOCX đang xem.
-        <img
-          key={index}
-          src={run.src}
-          alt=""
-          width={run.width || undefined}
-          height={run.height || undefined}
-          className="inline-block h-auto max-w-full align-middle"
-        />
-      );
-    const className = cn(
-      run.bold && "font-bold",
-      run.italic && "italic",
-      run.underline && "underline",
-      run.strike && "line-through",
-    );
-    const text = <span className={className || undefined}>{run.text}</span>;
-    return run.href ? (
-      <a
-        key={index}
-        href={run.href}
-        target="_blank"
-        rel="noopener noreferrer nofollow"
-        className="text-blue-700 underline"
-      >
-        {text}
-      </a>
-    ) : (
-      <Fragment key={index}>{text}</Fragment>
-    );
-  });
-}
-
-function Blocks({ blocks }: { blocks: DocBlock[] }) {
-  return blocks.map((block, index) => {
-    if (block.kind === "table")
-      return (
-        <div key={index} className="my-3 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <tbody>
-              {block.rows.map((row, rowIndex) => (
-                <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) =>
-                    cell.hidden ? null : (
-                      <td
-                        key={cellIndex}
-                        colSpan={cell.colSpan}
-                        rowSpan={cell.rowSpan}
-                        className="border border-neutral-300 px-2 py-1 align-top"
-                      >
-                        <Blocks blocks={cell.blocks} />
-                      </td>
-                    ),
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    const empty = !block.runs.length;
-    const Tag = block.heading
-      ? block.heading === 7
-        ? "h1"
-        : (`h${Math.min(block.heading + 1, 6)}` as "h2")
-      : "p";
-    return (
-      <Tag
-        key={index}
-        style={{
-          paddingLeft:
-            block.marker !== undefined
-              ? `${(block.level + 1) * 1.5}rem`
-              : undefined,
-        }}
-        className={cn(
-          "relative leading-relaxed whitespace-pre-wrap break-words",
-          block.heading ? HEADING_CLASS[block.heading] : "my-1.5",
-          block.align === "center" && "text-center",
-          block.align === "right" && "text-right",
-          block.align === "justify" && "text-justify",
-          empty && "min-h-4",
-        )}
-      >
-        {block.marker ? (
-          <span
-            aria-hidden
-            className="absolute w-5 text-right"
-            style={{ left: `${block.level * 1.5}rem` }}
-          >
-            {block.marker}
-          </span>
-        ) : null}
-        <Runs runs={block.runs} />
-      </Tag>
-    );
-  });
-}
-
-function DocumentView({
-  blocks,
-  truncated,
-}: {
-  blocks: DocBlock[];
-  truncated: boolean;
-}) {
-  const t = useTranslations();
-  return (
-    <div className="flex h-full flex-col">
-      <Note>{t("m04PreviewOfficeNote")}</Note>
-      {truncated ? <Note>{t("m04PreviewDocTruncated")}</Note> : null}
-      <div className="min-h-0 flex-1 overflow-auto bg-muted/60 p-2 sm:p-6">
-        {/* Giấy luôn trắng như bản in, ở cả giao diện tối. */}
-        <article className="mx-auto max-w-[52rem] rounded-sm bg-white px-5 py-6 text-[15px] text-neutral-900 shadow-md sm:px-14 sm:py-12">
-          {blocks.length ? <Blocks blocks={blocks} /> : <Empty />}
-        </article>
-      </div>
     </div>
   );
 }
