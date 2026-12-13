@@ -20,6 +20,7 @@ import { useErrorText, type ApiResult } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { MEMBER_ASSIGNMENTS_PATH } from "../shared/links";
 import { AssignmentDue, AssignmentStatus } from "./assignment-labels";
+import { AssignmentScoring } from "./assignment-scoring";
 import { MemberDraftEditor } from "./member-draft-editor";
 import { AssignmentPrompt, SubmissionHistory } from "./submission-content";
 import { useQuizLabels } from "../quiz/labels";
@@ -272,6 +273,7 @@ function AssignmentDetail({
           ) : null}
         </div>
       </div>
+      <AssignmentScoring assignment={assignment} />
       {wantsFullscreen && draft && !expired && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-2 text-sm">
           <span>

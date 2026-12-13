@@ -136,22 +136,31 @@ export async function readStudentAssignment(actor: M01Actor, id: string) {
     const attempts = await memberSubmission(tx, row.membershipId, id);
     const quizRun = await readQuizRun(tx, row.membershipId, id);
     const quizViews = await memberQuizViews(tx, row.membershipId, id);
+    const current = revisions.find((revision) => revision.isCurrent);
+    const currentQuiz = current && quizViews.quizzes?.[current.revisionId];
+    const quizScoring =
+      currentQuiz && current
+        ? ({
+            maxScore: current.maxScore?.toString() ?? null,
+            result: quizRun?.settings.result ?? "LAST",
+            returnMode: currentQuiz.returnMode,
+          } as const)
+        : undefined;
     if (
       quizRun?.settings.minutes &&
-      !attempts.some((attempt) => attempt.state === "DRAFT")
-    ) {
-      const currentId = revisions.find(
-        (revision) => revision.isCurrent,
-      )?.revisionId;
-      if (
-        currentId &&
-        !attempts.some((attempt) => attempt.revisionId === currentId)
+      current &&
+      !attempts.some(
+        (attempt) =>
+          attempt.state === "DRAFT" ||
+          attempt.revisionId === current.revisionId,
       )
-        delete quizViews.quizzes?.[currentId];
+    ) {
+      delete quizViews.quizzes?.[current.revisionId];
     }
     return {
       ...summary(row, now, max),
       ...quizViews,
+      ...(quizScoring ? { quizScoring } : ({} as { quizScoring?: never })),
       ...(quizRun ? { quizRun } : ({} as { quizRun?: never })),
       now: now.toISOString(),
       decision: quizRunDecision(state, now, quizRun),

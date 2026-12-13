@@ -1130,6 +1130,15 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     const studentPage = await studentContext.newPage();
     await signIn(studentPage, "/hocvien", studentEmail, studentPassword);
     await studentPage.goto(`/hocvien/bai-tap/${created.id}`);
+    const scoring = studentPage.getByText("Cách tính điểm", { exact: true });
+    await scoring.click();
+    await expect(
+      studentPage.getByText(/Lấy lượt có tỷ lệ điểm cao nhất/),
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText(/Điền chỗ trống và điền bảng: cộng điểm/),
+    ).toBeVisible();
+    await scoring.click();
     await studentPage.getByRole("button", { name: "Bắt đầu làm bài" }).click();
     if (info.project.name === "desktop") {
       await expect
@@ -1273,6 +1282,11 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await returnGrade(actor, grade.id, { expectedVersion: grade.version });
     await studentPage.reload();
     await expect(studentPage.getByText("4.5/4.5")).toBeVisible();
+    await scoring.click();
+    await expect(
+      studentPage.getByText(/Lấy lượt có tỷ lệ điểm cao nhất/),
+    ).toBeVisible();
+    await scoring.click();
     await expect(
       studentPage.getByRole("button", { name: "Làm lượt tiếp theo" }),
     ).toBeVisible();

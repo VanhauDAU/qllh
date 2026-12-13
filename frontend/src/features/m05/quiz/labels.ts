@@ -5,6 +5,27 @@ import type { Locale, QuizQuestion } from "@qllh/domain";
 
 const copy = {
   vi: {
+    scoringTitle: "Cách tính điểm",
+    scoreCreate: "Điểm mỗi lượt là tổng điểm của các câu.",
+    scoreOfficial: "Điểm chính thức",
+    scoreHighestRule:
+      "Lấy lượt có tỷ lệ điểm cao nhất trong các lượt đã được trả điểm. Nếu bằng nhau, lấy lượt gần nhất.",
+    scoreLastRule: "Lấy lượt nộp gần nhất đã được trả điểm.",
+    scoreFirstRule: "Lấy lượt nộp sớm nhất đã được trả điểm.",
+    scoreManualRule: "Giáo viên chấm bài theo thang điểm đã công bố.",
+    scorePassFailRule: "Giáo viên đánh giá bài làm là Đạt hoặc Chưa đạt.",
+    scoreFeedbackRule: "Giáo viên trả nhận xét cho bài làm.",
+    scoreSingleRule: "Đúng/sai và chọn một đáp án: chọn đúng được đủ điểm câu.",
+    scoreMultipleRule:
+      "Chọn nhiều đáp án: phải chọn đủ các đáp án đúng và không chọn thừa. Chọn thiếu hoặc thừa được 0 điểm.",
+    scoreBlankRule: "Điền chỗ trống và điền bảng: cộng điểm từng ô điền đúng.",
+    scoreWrittenRule:
+      "Trả lời ngắn và viết lại câu: chấm theo đáp án được chấp nhận hoặc do giáo viên chấm, tùy câu.",
+    scoreEssayRule: "Tự luận: giáo viên chấm.",
+    scoreSkippedRule: "Câu hoặc ô bỏ trống được 0 điểm.",
+    scoreTeacherReturn: "Điểm hiện khi giáo viên trả bài.",
+    scoreAutoReturn:
+      "Bài chấm tự động có thể nhận điểm sau khi nộp. Bài còn câu cần chấm tay chờ giáo viên trả điểm.",
     timeExpiredTitle: "Đã hết thời gian làm bài",
     timeExpiredSubmitting: "Đang nộp phần bài làm đã lưu…",
     submitSavedWork: "Nộp phần đã lưu",
@@ -210,6 +231,31 @@ const copy = {
     },
   },
   en: {
+    scoringTitle: "How scoring works",
+    scoreCreate: "Your attempt score is the sum of your question scores.",
+    scoreOfficial: "Official score",
+    scoreHighestRule:
+      "The returned attempt with the highest percentage counts. Ties go to the most recent attempt.",
+    scoreLastRule:
+      "The most recently submitted attempt with a returned score counts.",
+    scoreFirstRule:
+      "The earliest submitted attempt with a returned score counts.",
+    scoreManualRule: "Your teacher grades your work on the published scale.",
+    scorePassFailRule: "Your teacher marks your work Pass or Fail.",
+    scoreFeedbackRule: "Your teacher returns feedback on your work.",
+    scoreSingleRule:
+      "True/false and single choice: the correct option earns full points.",
+    scoreMultipleRule:
+      "Multiple choice: select every correct option and no extras. Missing or extra options earn zero.",
+    scoreBlankRule:
+      "Fill in the blanks and tables: each correct entry earns its own points.",
+    scoreWrittenRule:
+      "Short answers and sentence rewrites are matched against accepted answers or graded by your teacher, depending on the question.",
+    scoreEssayRule: "Essays are graded by your teacher.",
+    scoreSkippedRule: "Unanswered questions or blanks earn zero.",
+    scoreTeacherReturn: "Scores appear when your teacher returns the work.",
+    scoreAutoReturn:
+      "Automatically graded work can show a score after submission. Work that needs manual grading waits for your teacher to return it.",
     timeExpiredTitle: "Time is up",
     timeExpiredSubmitting: "Submitting your saved work…",
     submitSavedWork: "Submit saved work",
@@ -418,6 +464,25 @@ const copy = {
     },
   },
   "zh-CN": {
+    scoringTitle: "计分方式",
+    scoreCreate: "本次作答得分为各题得分之和。",
+    scoreOfficial: "正式成绩",
+    scoreHighestRule: "取已发放成绩中得分比率最高的一次。同分时取最近一次。",
+    scoreLastRule: "取已发放成绩中提交时间最近的一次。",
+    scoreFirstRule: "取已发放成绩中提交时间最早的一次。",
+    scoreManualRule: "教师按已公布的分值评阅作业。",
+    scorePassFailRule: "教师评定作业为通过或未通过。",
+    scoreFeedbackRule: "教师会发放作业评语。",
+    scoreSingleRule: "判断题和单选题：答对得本题满分。",
+    scoreMultipleRule: "多选题：必须选出全部正确选项。少选或多选均为零分。",
+    scoreBlankRule: "填空题和填表题：各空独立计分，答对的分数相加。",
+    scoreWrittenRule:
+      "简答题和改写句子按可接受答案计分，或由教师评分，视题目而定。",
+    scoreEssayRule: "作文题由教师评分。",
+    scoreSkippedRule: "未作答的题目或空格为零分。",
+    scoreTeacherReturn: "教师发放后即可查看成绩。",
+    scoreAutoReturn:
+      "自动评分的作业提交后可查看成绩。需要人工评分的作业由教师评阅后发放。",
     timeExpiredTitle: "作答时间已结束",
     timeExpiredSubmitting: "正在提交已保存的答案…",
     submitSavedWork: "提交已保存的答案",

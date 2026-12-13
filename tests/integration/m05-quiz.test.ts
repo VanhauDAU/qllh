@@ -365,6 +365,11 @@ describe("M05 configured quiz attempts", () => {
     });
     const initial = await readStudentAssignment(member.actor, id);
     expect(initial.quizRun).toMatchObject({ expiresAt: null });
+    expect(initial.quizScoring).toEqual({
+      maxScore: "1.25",
+      result: "LAST",
+      returnMode: "TEACHER",
+    });
     expect(JSON.stringify(initial.quizzes)).not.toContain(
       closedQuestion.prompt,
     );
