@@ -17,10 +17,6 @@ import {
   scheduleAssignment,
 } from "@qllh/services";
 import {
-  returnGrade,
-  saveGrade,
-} from "../../backend/services/src/m05/grading/grades";
-import {
   activeTeacher,
   cleanupFixtures,
   fixtureIds,
@@ -1267,19 +1263,34 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await expect(
       studentPage.getByRole("radio", { name: "2", exact: true }),
     ).toBeHidden();
-    const actor = {
-      id: teacher.userId,
-      role: "TEACHER" as const,
-      requestId: ids.requestId,
-    };
-    const grade = await saveGrade(actor, attempt.id, {
-      gradeId: null,
-      expectedVersion: 0,
-      score: null,
-      passed: null,
-      feedback: "",
+    await page.goto(`/giaovien/cham-bai/${attempt.id}`);
+    const total = page.getByRole("region", { name: "Tổng điểm lượt nộp" });
+    await expect(total).toContainText("4.5 / 4.5");
+    await expect(
+      page.getByRole("region", { name: "Thông tin bài nộp" }),
+    ).toContainText("Giờ nộp");
+    await expect(
+      page.getByRole("heading", { name: "Chấm theo câu" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("definition").filter({ hasText: "miu" }).first(),
+    ).toBeVisible();
+    const questionPoints = page.getByRole("spinbutton", {
+      name: "Điểm / 1.5",
+      exact: true,
     });
-    await returnGrade(actor, grade.id, { expectedVersion: grade.version });
+    await questionPoints.fill("1.25");
+    await expect(total).toContainText("4.25 / 4.5");
+    await questionPoints.fill("1.5");
+    await expect(total).toContainText("4.5 / 4.5");
+    if (info.project.name === "mobile") {
+      await page.getByRole("button", { name: "Mở điểm và nhận xét" }).click();
+      await expect(total).toBeVisible();
+    }
+    await page
+      .getByRole("button", { name: "Trả kết quả và chấm bài tiếp theo" })
+      .click();
+    await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
     await studentPage.reload();
     await expect(studentPage.getByText("4.5/4.5")).toBeVisible();
     await scoring.click();

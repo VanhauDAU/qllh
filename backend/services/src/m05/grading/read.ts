@@ -448,6 +448,7 @@ export function readAttempt(actor: M01Actor, id: string) {
       select: {
         id: true,
         number: true,
+        submittedAt: true,
         text: true,
         links: true,
         quizAnswers: true,
@@ -459,6 +460,7 @@ export function readAttempt(actor: M01Actor, id: string) {
           select: {
             id: true,
             title: true,
+            number: true,
             body: true,
             quiz: true,
             gradeMode: true,
@@ -483,6 +485,7 @@ export function readAttempt(actor: M01Actor, id: string) {
             passed: true,
             feedback: true,
             changeReason: true,
+            returnedAt: true,
             attachments: {
               orderBy: { position: "asc" },
               select: { asset: { select: assetSelect } },
@@ -507,7 +510,10 @@ export function readAttempt(actor: M01Actor, id: string) {
                 membership: { select: memberSelect },
                 assignment: {
                   select: {
-                    classroom: { select: { status: true, name: true } },
+                    code: true,
+                    classroom: {
+                      select: { status: true, name: true, timezone: true },
+                    },
                   },
                 },
               },
@@ -522,8 +528,12 @@ export function readAttempt(actor: M01Actor, id: string) {
     return {
       id,
       number: attempt.number,
+      submittedAt: attempt.submittedAt?.toISOString() ?? null,
+      revisionNumber: attempt.revision.number,
       title: attempt.revision.title,
       className: target.assignment.classroom.name,
+      timeZone: target.assignment.classroom.timezone,
+      assignmentCode: target.assignment.code,
       assignmentId: target.assignmentId,
       student: memberDto(target.membership),
       text: attempt.text,
@@ -566,6 +576,7 @@ export function readAttempt(actor: M01Actor, id: string) {
       grades: attempt.grades.map(({ attachments, ...g }) => ({
         ...g,
         quizMarks: quizMarksSchema.parse(g.quizMarks),
+        returnedAt: g.returnedAt?.toISOString() ?? null,
         score: g.score?.toString() ?? null,
         files: attachments.map((f) => f.asset),
       })),

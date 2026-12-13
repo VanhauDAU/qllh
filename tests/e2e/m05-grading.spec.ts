@@ -188,6 +188,9 @@ test("chấm, trả, đề nghị xem lại và sửa kết quả", async ({
       page.getByRole("alert").filter({ hasText: "Nhập điểm từ 0 đến 10" }),
     ).toBeVisible();
     await score.fill("6");
+    await expect(
+      page.getByRole("region", { name: "Tổng điểm lượt nộp" }),
+    ).toContainText("6 / 10");
     await page
       .getByRole("textbox", { name: "Nhận xét", exact: true })
       .fill("Em đọc rõ ràng.");

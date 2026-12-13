@@ -5,7 +5,7 @@ import { QuizGrading } from "../quiz/quiz-grading";
 import { useQuizLabels } from "../quiz/labels";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ChevronLeft,
   ChevronRight,
@@ -21,6 +21,8 @@ import { Button } from "@qllh/ui/components/button";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { cn } from "@qllh/ui/lib/utils";
+import Link from "next/link";
+import { formatDateTime } from "@/lib/format";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { BackButton } from "@/features/portals/shared/back-navigation";
@@ -35,13 +37,12 @@ import {
 import { SaveIndicator } from "@/features/m04/program/save-indicator";
 import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
-import { GRADING_PATH, gradingHref } from "../shared/links";
+import { assignmentHref, GRADING_PATH, gradingHref } from "../shared/links";
 import { SubmissionLink } from "../submissions/submission-content";
 import { AssignmentStatus } from "../submissions/assignment-labels";
 import {
   draftGradeId,
   gradeValue,
-  NEW_GRADE,
   toVersionedGrade,
   worstSaveStatus,
 } from "./grade-draft";
@@ -135,6 +136,7 @@ function Editor({
     [failure, setFailure] = useState(""),
     [busy, setBusy] = useState(false);
   const quizLabels = useQuizLabels();
+  const locale = useLocale();
   const last = data.grades[0],
     draft = last?.state === "DRAFT" ? last : null;
   const [created, setCreated] = useState<string | null>(null);
@@ -316,18 +318,38 @@ function Editor({
               : uploads.busy
                 ? t("m04UploadStatusChecking")
                 : "";
+  async function ensureGradeDraft() {
+    const id = draftGradeId(autosave.generation());
+    if (id === undefined) return null;
+    if (id) return { id, version: autosave.version(), createdNow: false };
+
+    const result = await apiRequest<{ id: string; version: number }>(
+      url + "/draft",
+      {
+        method: "PUT",
+        body: { ...value, score, gradeId: null, expectedVersion: 0 },
+      },
+    );
+    if (!result.ok) {
+      setFailure(err(result.code));
+      if (result.code === "GRADE_DRAFT_STALE") await refresh();
+      return null;
+    }
+    setCreated(result.data.id);
+    return { ...result.data, createdNow: true };
+  }
+
   async function publish() {
     if (busy || block) return;
     setBusy(true);
     setFailure("");
     try {
-      if (data.quiz && autosave.generation() === NEW_GRADE)
-        autosave.update(value);
       if (!(await autosave.flush()) || !(await note.flush())) return;
-      const gradeId = draftGradeId(autosave.generation());
-      if (!gradeId) return;
+      const pendingGrade = await ensureGradeDraft();
+      if (!pendingGrade) return;
+      const gradeId = pendingGrade.id;
       const command = {
-        expectedVersion: autosave.version(),
+        expectedVersion: pendingGrade.version,
         changeReason: reason,
       };
       const to = answering
@@ -350,7 +372,8 @@ function Editor({
         router.push(nextItem ? navigateTo(nextItem.id) : queueHref);
       } else {
         setFailure(err(res.code));
-        if (res.code === "DISPUTE_NOT_PENDING") await refresh();
+        if (res.code === "DISPUTE_NOT_PENDING" || pendingGrade.createdNow)
+          await refresh();
       }
     } finally {
       setBusy(false);
@@ -372,6 +395,25 @@ function Editor({
   /** Kết quả đã trả ở nơi khác trong lúc phần soạn ở đây chưa lưu được. */
   const leftover =
     !editable && (autosave.conflict || autosave.status === "error");
+  const quizPoints = data.quiz?.questions.reduce(
+    (total, q) => total + (value.quizMarks?.[q.id]?.points ?? 0),
+    0,
+  );
+  const assessed =
+    data.quiz?.questions.filter(({ id }) => value.quizMarks?.[id] !== undefined)
+      .length ?? 0;
+  const headerScore =
+    last?.state === "RETURNED" && !editable
+      ? last.score
+      : data.quiz
+        ? assessed > 0
+          ? (quizPoints ?? 0) / 100
+          : null
+        : problem?.code === "SCORE_OUT_OF_RANGE"
+          ? null
+          : score;
+  const time = (date: string | null) =>
+    formatDateTime(date, locale, data.timeZone);
   return (
     <div
       className={cn(
@@ -381,36 +423,136 @@ function Editor({
     >
       <BackButton fallbackHref={queueHref} fallbackLabel={t("navGrading")} />
       <PageHeader
-        className="max-md:mb-3 max-md:flex-row max-md:items-center max-md:[&_h1]:text-xl"
+        className="mb-3 sm:items-center max-md:[&_h1]:text-xl"
         title={<span className="wrap-anywhere">{data.student.name}</span>}
-        description={data.className + " · " + data.title}
         actions={
-          <div className="flex items-center gap-2">
-            <Button
-              className="size-11"
-              variant="outline"
-              aria-label={t("m05GradingPrev")}
-              disabled={!prev || busy}
-              onClick={() => void go(prev)}
-            >
-              <ChevronLeft />
-            </Button>
-            <span className="min-w-12 text-center text-sm tabular-nums">
-              {Math.max(pos + 1, 1)} / {data.order.length}
-            </span>
-            <Button
-              className="size-11"
-              variant="outline"
-              aria-label={t("m05GradingForward")}
-              disabled={!next || busy}
-              onClick={() => void go(next)}
-            >
-              <ChevronRight />
-            </Button>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            {data.mode === "NUMERIC" && (
+              <section
+                aria-label={t("m05GradingTotalScore")}
+                className="grid gap-0.5 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 sm:px-4"
+              >
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("m05GradingTotalScore")}
+                </p>
+                <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary">
+                  {headerScore ?? "—"}{" "}
+                  <span className="text-sm font-normal text-muted-foreground">
+                    / {data.maxScore}
+                  </span>
+                </p>
+                {data.quiz && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("m05GradingQuestionProgress", {
+                      done: assessed,
+                      total: data.quiz.questions.length,
+                    })}
+                  </p>
+                )}
+              </section>
+            )}
+            <div className="flex items-center gap-1.5">
+              <Button
+                className="size-11"
+                variant="outline"
+                aria-label={t("m05GradingPrev")}
+                disabled={!prev || busy}
+                onClick={() => void go(prev)}
+              >
+                <ChevronLeft />
+              </Button>
+              <span className="min-w-12 text-center text-sm tabular-nums">
+                {Math.max(pos + 1, 1)} / {data.order.length}
+              </span>
+              <Button
+                className="size-11"
+                variant="outline"
+                aria-label={t("m05GradingForward")}
+                disabled={!next || busy}
+                onClick={() => void go(next)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
           </div>
         }
       />
-      <div className="mb-3 grid grid-cols-2 rounded-xl bg-muted p-1 md:hidden">
+      <section
+        aria-label={t("m05GradingAttemptDetails")}
+        className="mb-4 grid gap-3 rounded-md border bg-card px-4 py-3"
+      >
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <Link
+              className="text-sm font-semibold wrap-anywhere underline-offset-4 hover:underline"
+              href={assignmentHref(data.assignmentId, "bai-nop")}
+            >
+              {data.title}
+            </Link>
+            <p className="text-xs text-muted-foreground wrap-anywhere">
+              {data.assignmentCode} · {data.className} ·{" "}
+              {data.student.studentCode}
+            </p>
+          </div>
+          <span className="rounded-sm bg-muted px-2 py-1 text-xs font-medium">
+            {last?.state === "RETURNED"
+              ? t("m05GradingStats_returned")
+              : draft || created
+                ? t("m05GradingDrafts")
+                : t("m05GradingStats_ungraded")}
+          </span>
+        </div>
+        <dl className="flex min-w-0 flex-wrap items-end gap-x-5 gap-y-3 border-t pt-2 text-sm">
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              {t("m05GradingSubmittedAt")}
+            </dt>
+            <dd className="flex flex-wrap items-center gap-2">
+              {time(data.submittedAt)}
+              {data.late && <AssignmentStatus label="SUBMITTED_LATE" />}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              {t("m05SubmissionsHistory")}
+            </dt>
+            <dd>
+              {data.attempts.length > 1 ? (
+                <select
+                  aria-label={t("m05SubmissionsHistory")}
+                  className="min-h-9 max-w-full rounded-sm border bg-background px-1.5"
+                  value={data.id}
+                  disabled={busy}
+                  onChange={(event) => void go(event.target.value)}
+                >
+                  {data.attempts.map((attempt) => (
+                    <option key={attempt.id} value={attempt.id}>
+                      {t("m05SubmissionsAttempt", { number: attempt.number })}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                t("m05SubmissionsAttempt", { number: data.number })
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">
+              {t("m05AssignmentsMaxScore")}
+            </dt>
+            <dd>{data.maxScore ?? t(`m05GradeMode_${data.mode}`)}</dd>
+          </div>
+          {data.quiz?.assessment?.trackTabSwitches && (
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                {quizLabels.tabEvents}
+              </dt>
+              <dd>{data.quizTabSwitches}</dd>
+            </div>
+          )}
+        </dl>
+      </section>
+      <div className="mb-3 grid grid-cols-2 rounded-md bg-muted p-1 md:hidden">
         {["work", "grade"].map((p) => (
           <Button
             key={p}
@@ -425,49 +567,82 @@ function Editor({
       </div>
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className={cn("min-w-0", pane === "grade" && "hidden md:block")}>
-          <DataPanel
-            title={t("m05GradingWork")}
-            actions={data.late && <AssignmentStatus label="SUBMITTED_LATE" />}
-          >
-            <div className="grid gap-4 p-4 sm:p-5">
-              <details className="rounded-lg bg-muted/50 px-3">
-                <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium wrap-anywhere">
-                  <BookOpen className="mr-2 inline size-4" />
-                  {data.title}
+          <DataPanel className="rounded-md" title={t("m05GradingWork")}>
+            <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
+              <details className="rounded-sm border bg-muted/30 px-3">
+                <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                  <BookOpen className="mr-2 inline size-4" aria-hidden />
+                  {t("m05SubmissionsPrompt")} ·{" "}
+                  {t("m05GradingRevision", { number: data.revisionNumber })}
                 </summary>
                 <AssignmentContentView
                   body={data.prompt}
                   files={data.promptFiles}
                   links={data.promptLinks}
+                  className="pb-3"
                 />
               </details>
-              <p className="text-base leading-relaxed whitespace-pre-wrap wrap-anywhere">
-                {data.text}
-              </p>
-              {data.links.map((l, i) => (
-                <SubmissionLink key={i} link={l} />
-              ))}
-              <PreviewFiles files={data.files} />
-              {data.attempts.length > 1 && (
-                <select
-                  aria-label={t("m05SubmissionsHistory")}
-                  className="min-h-11 rounded-lg border px-2"
-                  value={data.id}
-                  onChange={(e) => void go(e.target.value)}
-                >
-                  {data.attempts.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {t("m05SubmissionsAttempt", { number: a.number })}
-                    </option>
-                  ))}
-                </select>
+              {data.text && (
+                <p className="text-base leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                  {data.text}
+                </p>
               )}
+              {data.links.map((link, index) => (
+                <SubmissionLink key={index} link={link} />
+              ))}
+              {data.files.length > 0 && (
+                <section className="grid gap-2">
+                  <h3 className="text-sm font-semibold">
+                    {t("m05GradingWorkFiles")}
+                  </h3>
+                  <PreviewFiles files={data.files} />
+                </section>
+              )}
+              {!data.quiz &&
+                !data.text &&
+                !data.links.length &&
+                !data.files.length && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("m05GradingEmptyWork")}
+                  </p>
+                )}
+              {data.quiz && (
+                <section className="grid min-w-0 gap-3">
+                  <h3 className="font-semibold">
+                    {t("m05GradingQuestionReview")}
+                  </h3>
+                  <QuizGrading
+                    quiz={data.quiz}
+                    answers={data.quizAnswers}
+                    marks={value.quizMarks ?? {}}
+                    automatic={data.quizAutoScores}
+                    correcting={needsReason}
+                    onChange={editable && !busy ? updateQuizMarks : undefined}
+                    resolveMedia={(id) =>
+                      data.promptFiles.some(
+                        (file) =>
+                          file.versionId === id && file.fileState === "READY",
+                      )
+                        ? teacherVersionSrc(id)
+                        : undefined
+                    }
+                  />
+                </section>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 md:hidden"
+                onClick={() => setPane("grade")}
+              >
+                {t("m05GradingOpenPanel")} <ChevronRight aria-hidden />
+              </Button>
             </div>
           </DataPanel>
         </div>
         <div
           className={cn(
-            "min-w-0 space-y-3 md:sticky md:top-16",
+            "min-w-0 space-y-3",
             pane === "work" && "hidden md:block",
           )}
         >
@@ -479,45 +654,28 @@ function Editor({
             refresh={refresh}
             busy={busy}
           />
-          <DataPanel
-            className="max-md:[&>div:first-child:has(h2)]:hidden"
-            title={t("m05GradingPanel")}
-          >
+          <DataPanel className="rounded-md" title={t("m05GradingPanel")}>
             <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
-              {data.quiz?.assessment?.trackTabSwitches && (
-                <p className="text-xs text-muted-foreground">
-                  {quizLabels.tabEvents} · {data.quizTabSwitches}
-                </p>
-              )}
-              {data.quiz && (
-                <QuizGrading
-                  quiz={data.quiz}
-                  answers={data.quizAnswers}
-                  marks={value.quizMarks ?? {}}
-                  automatic={data.quizAutoScores}
-                  correcting={needsReason}
-                  onChange={editable && !busy ? updateQuizMarks : undefined}
-                  resolveMedia={(id) =>
-                    data.promptFiles.some(
-                      (file) =>
-                        file.versionId === id && file.fileState === "READY",
-                    )
-                      ? teacherVersionSrc(id)
-                      : undefined
-                  }
-                />
-              )}
               {!editable && last ? (
                 <div>
-                  <p className="text-3xl font-semibold text-primary">
-                    <GradeText
-                      grade={{
-                        ...config,
-                        score: last.score,
-                        passed: last.passed,
-                      }}
-                    />
-                  </p>
+                  {data.mode !== "NUMERIC" && (
+                    <p className="text-2xl font-semibold text-primary">
+                      <GradeText
+                        grade={{
+                          ...config,
+                          score: last.score,
+                          passed: last.passed,
+                        }}
+                      />
+                    </p>
+                  )}
+                  {last.returnedAt && (
+                    <p className="mb-2 text-xs text-muted-foreground">
+                      {t("m05GradingReturnedAt", {
+                        time: time(last.returnedAt),
+                      })}
+                    </p>
+                  )}
                   <p className="whitespace-pre-wrap wrap-anywhere">
                     {last.feedback}
                   </p>
@@ -538,7 +696,7 @@ function Editor({
                     disabled={busy}
                     className="grid min-w-0 grid-cols-1 gap-4"
                   >
-                    {data.mode === "NUMERIC" && (
+                    {data.mode === "NUMERIC" && !data.quiz && (
                       <label className={cn(fieldStyle, "grid-cols-1")}>
                         {t("m05GradingScore")}
                         <span className="flex min-w-0 items-baseline gap-2">
@@ -550,7 +708,6 @@ function Editor({
                             max={data.maxScore ?? undefined}
                             className="h-14 w-0 min-w-0 max-w-32 flex-1 text-center text-3xl! font-semibold tabular-nums"
                             value={value.score}
-                            readOnly={Boolean(data.quiz)}
                             aria-invalid={
                               problem?.code === "SCORE_OUT_OF_RANGE"
                             }
@@ -612,6 +769,11 @@ function Editor({
                           onChange={(e) => setReason(e.target.value)}
                         />
                       </label>
+                    )}
+                    {Boolean(draft?.files.length) && (
+                      <h3 className="text-sm font-semibold">
+                        {t("m05GradingFeedbackFiles")}
+                      </h3>
                     )}
                     {draft?.files.map((file) => (
                       <div
@@ -675,28 +837,8 @@ function Editor({
                         variant="outline"
                         className="min-h-11"
                         onClick={async () => {
-                          if (
-                            !(await autosave.flush()) ||
-                            autosave.generation() !== NEW_GRADE
-                          )
-                            return;
-                          const r = await apiRequest<{ id: string }>(
-                            url + "/draft",
-                            {
-                              method: "PUT",
-                              body: {
-                                gradeId: null,
-                                expectedVersion: 0,
-                                score,
-                                passed: value.passed,
-                                feedback: value.feedback,
-                              },
-                            },
-                          );
-                          if (r.ok) {
-                            setCreated(r.data.id);
-                            await refresh();
-                          } else setFailure(err(r.code));
+                          if (!(await autosave.flush())) return;
+                          if (await ensureGradeDraft()) await refresh();
                         }}
                       >
                         <Paperclip />
@@ -708,7 +850,54 @@ function Editor({
               ) : (
                 <p>{t("m05GradingReadOnly")}</p>
               )}
-              <details className="rounded-lg border border-dashed bg-muted/60 px-3">
+              {data.grades.filter((grade) => grade.state === "RETURNED")
+                .length > 1 && (
+                <details className="rounded-sm border bg-muted/25 px-3">
+                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
+                    {t("m05GradingHistory")}
+                  </summary>
+                  <ul className="divide-y">
+                    {data.grades
+                      .filter((grade) => grade.state === "RETURNED")
+                      .map((grade) => (
+                        <li key={grade.id} className="grid gap-1 py-2 text-sm">
+                          <div className="flex flex-wrap justify-between gap-1">
+                            <span>
+                              {t("m05GradingGradeRevision", {
+                                number: grade.number,
+                              })}
+                            </span>
+                            <span className="font-medium">
+                              <GradeText
+                                grade={{
+                                  ...config,
+                                  score: grade.score,
+                                  passed: grade.passed,
+                                }}
+                              />
+                            </span>
+                          </div>
+                          {grade.returnedAt && (
+                            <p className="text-xs text-muted-foreground">
+                              {time(grade.returnedAt)}
+                            </p>
+                          )}
+                          {grade.feedback && (
+                            <p className="whitespace-pre-wrap wrap-anywhere">
+                              {grade.feedback}
+                            </p>
+                          )}
+                          {grade.changeReason && (
+                            <p className="text-xs text-muted-foreground wrap-anywhere">
+                              {t("m05GradingReason")} · {grade.changeReason}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                  </ul>
+                </details>
+              )}
+              <details className="rounded-md border border-dashed bg-muted/60 px-3">
                 <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">
                   <LockKeyhole className="mr-2 inline size-4" />
                   {t("m05GradingNote")}
