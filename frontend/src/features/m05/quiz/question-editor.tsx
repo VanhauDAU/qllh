@@ -18,6 +18,7 @@ import { useQuizLabels } from "./labels";
 import { MediaEditor } from "./media-editor";
 import { PointsField } from "./points-field";
 import { BlankEditor } from "./blank-editor";
+import { TableEditor } from "./table-editor";
 import { ExplanationEditor } from "./question-explanation";
 import { quizChoices } from "./quiz-player";
 
@@ -32,37 +33,22 @@ const newKey = (): NonNullable<QuizQuestion["key"]> => ({
 });
 const newOption = () => ({ id: crypto.randomUUID(), text: "" });
 
-function nextSlot(slots: QuizQuestion["slots"], label: string) {
-  const positions = new Set(
-    slots.map((slot) => (slot.row - 1) * 10 + slot.column - 1),
-  );
-  let position = 0;
-  while (positions.has(position)) position++;
-  return {
-    id: crypto.randomUUID(),
-    label,
-    points: 100,
-    row: Math.floor(position / 10) + 1,
-    column: (position % 10) + 1,
-  };
-}
-
-export function createQuestion(
-  kind: QuizQuestion["kind"],
-  blankLabel: string,
-): QuizQuestion {
+export function createQuestion(kind: QuizQuestion["kind"]): QuizQuestion {
   return {
     id: crypto.randomUUID(),
     kind,
     prompt: "",
-    points: 100,
+    points: kind === "TABLE" ? 0 : 100,
     groupId: null,
     media: [],
     choices:
       kind === "SINGLE" || kind === "MULTIPLE"
         ? [newOption(), newOption()]
         : [],
-    slots: kind === "TABLE" ? [nextSlot([], blankLabel)] : [],
+    slots: [],
+    ...(kind === "TABLE"
+      ? { table: { rowLabels: ["", ""], columnLabels: ["", ""], cells: [] } }
+      : {}),
     key: kind === "ESSAY" ? null : newKey(),
   };
 }
@@ -271,149 +257,6 @@ function AcceptedAnswers({
   );
 }
 
-function SlotEditor({
-  q,
-  onChange,
-}: {
-  q: QuizQuestion;
-  onChange: (q: QuizQuestion) => void;
-}) {
-  const t = useQuizLabels();
-  const key = q.key ?? newKey();
-  function changeSlots(slots: QuizQuestion["slots"], nextKey = key) {
-    onChange({
-      ...q,
-      slots,
-      points: slots.reduce((sum, slot) => sum + slot.points, 0),
-      key: nextKey,
-    });
-  }
-
-  return (
-    <section className="grid gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-1">
-        <h3 className="text-sm font-semibold">{t.slots}</h3>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {t.blankPoints} · {q.points / 100}
-        </span>
-      </div>
-      {q.slots.map((slot, index) => {
-        const name = `${t.slots} ${index + 1}`;
-        const change = (patch: Partial<typeof slot>) =>
-          changeSlots(
-            q.slots.map((item) =>
-              item.id === slot.id ? { ...item, ...patch } : item,
-            ),
-          );
-        return (
-          <section
-            key={slot.id}
-            className="grid gap-2 rounded-lg border bg-muted/20 p-2.5 sm:p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-sm font-semibold">{name}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8 text-muted-foreground"
-                aria-label={`${t.remove} ${name}`}
-                onClick={() => {
-                  const accepted = { ...key.accepted };
-                  delete accepted[slot.id];
-                  changeSlots(
-                    q.slots.filter((item) => item.id !== slot.id),
-                    { ...key, accepted },
-                  );
-                }}
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </Button>
-            </div>
-            <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2 sm:grid-cols-[minmax(0,1fr)_6rem]">
-              <label className={fieldLabel}>
-                {t.label}
-                <Input
-                  maxLength={300}
-                  value={slot.label}
-                  onChange={(event) => change({ label: event.target.value })}
-                />
-              </label>
-              <PointsField
-                value={slot.points}
-                onChange={(points) => change({ points })}
-                context={name}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className={fieldLabel}>
-                {t.row}
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={slot.row}
-                  onChange={(event) =>
-                    change({
-                      row: Math.max(
-                        1,
-                        Math.min(20, Math.trunc(Number(event.target.value))),
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <label className={fieldLabel}>
-                {t.column}
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={slot.column}
-                  onChange={(event) =>
-                    change({
-                      column: Math.max(
-                        1,
-                        Math.min(10, Math.trunc(Number(event.target.value))),
-                      ),
-                    })
-                  }
-                />
-              </label>
-            </div>
-            <AcceptedAnswers
-              values={key.accepted[slot.id] ?? []}
-              onChange={(values) =>
-                changeSlots(q.slots, {
-                  ...key,
-                  accepted: { ...key.accepted, [slot.id]: values },
-                })
-              }
-              context={name}
-            />
-          </section>
-        );
-      })}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="min-h-10 w-fit px-2 text-primary"
-        disabled={q.slots.length >= 40}
-        onClick={() =>
-          changeSlots([
-            ...q.slots,
-            nextSlot(q.slots, `${t.slots} ${q.slots.length + 1}`),
-          ])
-        }
-      >
-        <Plus aria-hidden />
-        {t.addSlot}
-      </Button>
-    </section>
-  );
-}
-
 export function QuestionEditor({
   q,
   groups,
@@ -439,6 +282,17 @@ export function QuestionEditor({
 
   function changeKind(kind: QuizQuestion["kind"]) {
     if (kind === q.kind) return;
+    if (
+      q.kind === "TABLE" &&
+      q.table &&
+      [
+        ...q.table.rowLabels,
+        ...q.table.columnLabels,
+        ...q.table.cells.map(({ text }) => text),
+      ].some((text) => text.trim()) &&
+      !window.confirm(t.tableChangeConfirm)
+    )
+      return;
     const isChoice = kind === "SINGLE" || kind === "MULTIPLE";
     const wasChoice = q.kind === "SINGLE" || q.kind === "MULTIPLE";
     if (isChoice && wasChoice) {
@@ -457,6 +311,7 @@ export function QuestionEditor({
     if (slotQuestion(kind) && slots) {
       patch({
         kind,
+        table: undefined,
         ...(kind === "TABLE"
           ? {
               prompt: q.prompt.replace(/\{\{\d+\}\}/gu, "____"),
@@ -487,12 +342,13 @@ export function QuestionEditor({
         values.some((answer) => answer.trim()),
       );
     if (hasAnswers && !window.confirm(t.changeTypeConfirm)) return;
-    const next = createQuestion(kind, `${t.slots} 1`);
+    const next = createQuestion(kind);
     patch({
       kind,
       points: kind === "TABLE" ? next.points : q.points || 100,
       wordBank: undefined,
       choices: next.choices,
+      table: next.table,
       slots: next.slots,
       key: next.key,
     });
@@ -530,7 +386,7 @@ export function QuestionEditor({
         </div>
       )}
       {choiceQuestion(q.kind) && <ChoiceEditor q={q} onChange={onChange} />}
-      {q.kind === "TABLE" && <SlotEditor q={q} onChange={onChange} />}
+      {q.kind === "TABLE" && <TableEditor question={q} onChange={onChange} />}
       {writing && (
         <fieldset className="grid gap-2">
           <legend className="sr-only">{t.questionGrading}</legend>

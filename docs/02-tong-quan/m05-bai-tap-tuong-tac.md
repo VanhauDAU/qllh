@@ -33,3 +33,7 @@ Mỗi câu có lời giải chung và có thể có lời giải riêng cho phư
 Học viên làm toàn đề trên một trang hoặc từng câu trên từng trang và có thể quay lại trước khi nộp. Trật tự trộn ổn định trong một lượt. Đồng hồ tính từ lúc mở nháp theo giờ PostgreSQL. Khi hết giờ, máy chủ chặn sửa bài và cho gửi dữ liệu đã lưu theo quyền nhận bài. Trình duyệt thử nộp tự động nếu đang trực tuyến. Số lần tab bị ẩn hỗ trợ giáo viên đối chiếu và không được dùng để tự trừ điểm. [1EdTech QTI 3](https://developers.imsglobal.org/spec/qti/v3p0/guide) · [MDN Page Visibility API](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API)
 
 Khi giáo viên bật toàn màn hình, hệ thống yêu cầu trình duyệt mở chế độ này từ thao tác bắt đầu. Học viên có thể bật lại hoặc tiếp tục làm trên trình duyệt chưa hỗ trợ. [MDN Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)
+
+## Điền bảng
+
+Giáo viên chọn trực tiếp hàng, cột hoặc ô trên lưới. Dữ kiện và tiêu đề hiện sẵn khi làm bài, ô được chọn cho học viên có đáp án và điểm riêng. Đề cũ chỉ có Slots được mở thành lưới theo tọa độ cũ. Excel có trang TableCells tùy chọn cho tiêu đề và dữ kiện, cùng Slots và Answers cho các ô có điểm. Hàng và cột dùng tiêu đề HTML theo hướng dẫn [W3C WAI](https://www.w3.org/WAI/tutorials/tables/two-headers/).

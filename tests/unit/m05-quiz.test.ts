@@ -27,7 +27,16 @@ async function filled(
   const book = new Workbook();
   const bytes = await makeQuizWorkbook(template, locale);
   await book.xlsx.load(Uint8Array.from(bytes).buffer);
-  for (const table of ["Groups", "Questions", "Options", "Slots", "Answers"]) {
+  for (const table of [
+    "Groups",
+    "Questions",
+    "Options",
+    "Slots",
+    "Answers",
+    "Explanations",
+    "WordBank",
+    "TableCells",
+  ]) {
     const example = book.getWorksheet(`Example_${table}`)!;
     const target = book.getWorksheet(table)!;
     example.eachRow((row, index) => {
@@ -258,4 +267,33 @@ it("keeps question and option order stable for the same attempt without changing
         ?.choices.map(({ id }) => id)
         .sort(),
     );
+});
+
+it("imports table headings and given values separately from scored blanks", async () => {
+  const book = await filled("blanks-table");
+  const { quiz, errors } = await parseQuizWorkbook(
+    Buffer.from(await book.xlsx.writeBuffer()),
+  );
+  expect(errors).toEqual([]);
+  const table = quiz?.questions.find(({ kind }) => kind === "TABLE");
+  expect(table?.table?.columnLabels.slice(0, 2)).toEqual([
+    "Số cây ban đầu",
+    "Số cây trồng thêm",
+  ]);
+  expect(table?.table?.cells).toEqual([
+    { row: 1, column: 3, text: "Đọc đoạn văn" },
+  ]);
+  expect(table?.slots.map(({ row, column }) => [row, column])).toEqual([
+    [1, 1],
+    [1, 2],
+  ]);
+  book
+    .getWorksheet("TableCells")!
+    .addRow(["Q05", "TEXT", 1, 1, "Overlaps an answer"]);
+  const rejected = await parseQuizWorkbook(
+    Buffer.from(await book.xlsx.writeBuffer()),
+  );
+  expect(rejected.errors).toContainEqual(
+    expect.objectContaining({ sheet: "TableCells", code: "ID" }),
+  );
 });

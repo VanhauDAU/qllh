@@ -274,10 +274,28 @@ export async function copyAssignment(
             throw m05Error("ASSIGNMENT_DRAFT_STALE");
           if (config?.lessonId)
             await assertLesson(scope, classId, config.lessonId);
-          if (readQuiz(from.quiz) && !quizCreationAllowed(classId))
-            throw invalid("quiz");
+          const quiz = readQuiz(from.quiz);
+          if (quiz && !quizCreationAllowed(classId)) throw invalid("quiz");
           const files = await revisionFiles(scope, from.id);
           const usable = files.filter((file) => file.fileState === "READY");
+          const usableVersions = new Set(
+            usable.map(({ versionId }) => versionId),
+          );
+          const copiedQuiz = quiz && {
+            ...quiz,
+            groups: quiz.groups.map((group) => ({
+              ...group,
+              media: group.media.filter(({ versionId }) =>
+                usableVersions.has(versionId),
+              ),
+            })),
+            questions: quiz.questions.map((question) => ({
+              ...question,
+              media: question.media.filter(({ versionId }) =>
+                usableVersions.has(versionId),
+              ),
+            })),
+          };
           if (config && files.length !== usable.length)
             throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", {
               issues: ["FILE_ERROR"],
@@ -308,7 +326,7 @@ export async function copyAssignment(
                 links: from.links as Prisma.InputJsonValue,
                 gradeMode: from.gradeMode,
                 maxScore: from.maxScore,
-                quiz: quizJson(readQuiz(from.quiz)),
+                quiz: quizJson(copiedQuiz),
               },
             },
           );

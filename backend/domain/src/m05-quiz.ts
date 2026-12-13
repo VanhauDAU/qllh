@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_SCORE_CEILING } from "./m05-grade";
+import { quizTableProblems, quizTableSchema } from "./m05-quiz-table";
 
 export const quizKinds = [
   "TRUE_FALSE",
@@ -67,6 +68,7 @@ const question = z.object({
   media: z.array(media).max(10),
   choices: z.array(choice).max(12),
   slots: z.array(slot).max(40),
+  table: quizTableSchema.optional(),
   wordBank: z.array(text(2_000)).max(80).optional(),
   explanation: quizExplanation.optional(),
   key: z
@@ -152,6 +154,7 @@ export function quizPublic(quiz: Quiz) {
       media: q.media,
       choices: q.choices,
       slots: q.slots,
+      ...(q.kind === "TABLE" && q.table ? { table: q.table } : {}),
       ...(q.kind === "BLANKS" && q.wordBank ? { wordBank: q.wordBank } : {}),
     })),
   };
@@ -221,8 +224,7 @@ export function quizQuestionProblems(q: QuizQuestion): string[] {
       !unique(q.slots.map(({ id }) => id)) ||
       q.slots.some((s) => !s.label.trim() || s.points < 1) ||
       q.slots.reduce((sum, s) => sum + s.points, 0) !== q.points ||
-      (q.kind === "TABLE" &&
-        !unique(q.slots.map((s) => `${s.row}:${s.column}`)))
+      (q.kind === "TABLE" && quizTableProblems(q).length > 0)
     )
       errors.push("SLOTS");
     if (
@@ -292,7 +294,14 @@ export function quizTextLength(quiz: Quiz) {
           .flat()
           .reduce((m, a) => m + a.length, 0) +
         q.choices.reduce((m, c) => m + c.text.length, 0) +
-        q.slots.reduce((m, s) => m + s.label.length, 0),
+        q.slots.reduce((m, s) => m + s.label.length, 0) +
+        (q.table
+          ? q.table.cells.reduce((sum, cell) => sum + cell.text.length, 0) +
+            [...q.table.rowLabels, ...q.table.columnLabels].reduce(
+              (sum, label) => sum + label.length,
+              0,
+            )
+          : 0),
       0,
     ) +
     quizMedia(quiz).reduce((n, m) => n + m.alt.length, 0)

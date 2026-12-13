@@ -5,6 +5,7 @@ import { Button } from "@qllh/ui/components/button";
 import {
   choiceQuestion,
   quizUnanswered,
+  quizTableFor,
   quizWordBank,
   slotQuestion,
   type PublicQuiz,
@@ -15,6 +16,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import { useQuizLabels } from "./labels";
+import { QuizTableGrid } from "./table-grid";
 
 type Question = PublicQuiz["questions"][number];
 type ResolveMedia = (versionId: string) => string | undefined;
@@ -311,14 +313,7 @@ function QuestionInput({
           return <span key={index}>{slotInput(slot, true)}</span>;
         })
       : q.prompt;
-  const tableRows =
-    q.kind === "TABLE"
-      ? [...new Set(q.slots.map((slot) => slot.row))].sort((a, b) => a - b)
-      : [];
-  const tableColumns =
-    q.kind === "TABLE"
-      ? [...new Set(q.slots.map((slot) => slot.column))].sort((a, b) => a - b)
-      : [];
+  const table = q.kind === "TABLE" ? quizTableFor(q) : null;
   return (
     <fieldset
       id={anchor}
@@ -362,41 +357,53 @@ function QuestionInput({
             </label>
           );
         })
-      ) : q.kind === "TABLE" ? (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">{labels.slots}</caption>
-            <thead>
-              <tr>
-                <td />
-                {tableColumns.map((column) => (
-                  <th key={column} scope="col" className="p-1">
-                    {labels.column} {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {tableRows.map((row) => (
-                <tr key={row}>
-                  <th scope="row" className="p-1 text-left">
-                    {labels.row} {row}
-                  </th>
-                  {tableColumns.map((column) => {
-                    const slot = q.slots.find(
-                      (slot) => slot.row === row && slot.column === column,
-                    );
-                    return (
-                      <td key={column} className="border p-2">
-                        {slot && slotInput(slot)}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      ) : table ? (
+        <QuizTableGrid
+          table={table}
+          caption={labels.tableTitle}
+          column={(column, label) => (
+            <span className="block px-1">
+              {label || `${labels.column} ${column}`}
+            </span>
+          )}
+          row={(row, label) => (
+            <span className="block px-1">
+              {label || `${labels.row} ${row}`}
+            </span>
+          )}
+          cell={(row, column) => {
+            const slot = q.slots.find(
+              (item) => item.row === row && item.column === column,
+            );
+            if (!slot) {
+              const text = table.cells.find(
+                (item) => item.row === row && item.column === column,
+              )?.text;
+              return (
+                <span className="block px-1.5 whitespace-pre-wrap wrap-anywhere">
+                  {text || "—"}
+                </span>
+              );
+            }
+            const rowLabel = table.rowLabels[row - 1] || `${labels.row} ${row}`;
+            const columnLabel =
+              table.columnLabels[column - 1] || `${labels.column} ${column}`;
+            return (
+              <Input
+                className="min-h-10 min-w-24"
+                maxLength={2000}
+                disabled={disabled}
+                aria-label={`${rowLabel} · ${columnLabel}${!q.table && slot.label ? ` · ${slot.label}` : ""}`}
+                value={value?.slots?.[slot.id] ?? ""}
+                onChange={(event) =>
+                  onChange({
+                    slots: { ...value?.slots, [slot.id]: event.target.value },
+                  })
+                }
+              />
+            );
+          }}
+        />
       ) : slotQuestion(q.kind) ? (
         q.slots
           .filter((slot) => !used.has(slot.id))

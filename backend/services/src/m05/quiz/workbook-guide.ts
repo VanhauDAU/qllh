@@ -51,7 +51,7 @@ export const workbookGuide = {
       ],
       [
         "TABLE",
-        "Dùng Slots như BLANKS và điền row (1–20), column (1–10). Mỗi tọa độ chỉ thuộc một ô. Các đáp án nối với slot_id ở trang Answers.",
+        "Dùng Slots và Answers cho ô học viên phải điền. Thêm tiêu đề và dữ kiện trong TableCells: ROW_HEADER điền cột row, COLUMN_HEADER điền cột column, TEXT điền cả hai tọa độ. Tiêu đề và dữ kiện gõ vào text. Một ô dữ kiện không được trùng với Slots. Tối đa 20 hàng và 10 cột.",
       ],
       [
         "SHORT / REWRITE",
@@ -125,7 +125,7 @@ export const workbookGuide = {
       ],
       [
         "TABLE",
-        "Use Slots as with BLANKS and set row (1–20) and column (1–10). Each coordinate is unique within the question. Link answers by slot_id.",
+        "Use Slots and Answers for graded blanks. Add headings and given values in TableCells: ROW_HEADER takes a row, COLUMN_HEADER a column, TEXT both. Enter the label or value in text. A given value cannot overlap a slot. Maximum 20 rows and 10 columns.",
       ],
       [
         "SHORT / REWRITE",
@@ -311,6 +311,7 @@ export function exampleRows(
     Answers: [] as Array<Array<string | number>>,
     Explanations: [] as Array<Array<string | number>>,
     WordBank: [] as Array<Array<string | number>>,
+    TableCells: [] as Array<Array<string | number>>,
   };
   const order = [
     "TRUE_FALSE",
@@ -349,6 +350,11 @@ export function exampleRows(
         sheets.Answers.push(correct(id, "S1", "4"));
         break;
       case "TABLE":
+        sheets.TableCells.push(
+          [id, "COLUMN_HEADER", "", 1, example.labels[0]!],
+          [id, "COLUMN_HEADER", "", 2, example.labels[1]!],
+          [id, "TEXT", 1, 3, example.group],
+        );
         sheets.Slots.push(
           [id, "S1", example.labels[0]!, 0.5, 1, 1],
           [id, "S2", example.labels[1]!, 0.5, 1, 2],

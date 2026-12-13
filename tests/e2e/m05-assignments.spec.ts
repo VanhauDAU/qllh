@@ -951,6 +951,35 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     page.getByRole("link", { name: "Mở tệp đính kèm của bài" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await page.getByRole("button", { name: "Thêm câu hỏi", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Dạng câu hỏi khác", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Điền bảng", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Nội dung câu hỏi" })
+    .fill("Điền số người tham gia.");
+  await page.getByRole("button", { name: "Sửa tiêu đề hàng 1" }).click();
+  await page
+    .getByRole("textbox", { name: "Sửa tiêu đề hàng 1" })
+    .fill("Thứ hai");
+  await page.getByRole("button", { name: "Sửa tiêu đề cột 1" }).click();
+  await page
+    .getByRole("textbox", { name: "Sửa tiêu đề cột 1" })
+    .fill("Số người");
+  await page
+    .getByRole("button", { name: "Ô Thứ hai · Số người", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Ô học viên điền", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Đáp án chấp nhận", exact: true })
+    .fill("12\nmười hai");
+  await page
+    .getByRole("button", { name: "Ô Hàng 2 · Số người", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Nội dung hiện sẵn" }).fill("18");
   await page
     .getByText("Lượt làm và điều kiện làm bài", { exact: true })
     .click();
@@ -1030,6 +1059,44 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     .getByRole("button", { name: "Công bố" })
     .click();
   await expect(page).not.toHaveURL(/\/soan$/, { timeout: 20_000 });
+  const destination = await m03Class(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    tag: `${suffix}copy`,
+  });
+  await page.getByRole("button", { name: "Thao tác khác" }).click();
+  await page.getByRole("menuitem", { name: "Nhân bản" }).click();
+  const copy = page.getByRole("dialog");
+  await copy
+    .getByRole("combobox", { name: "Lớp" })
+    .selectOption(destination.id);
+  const copiedResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/copy"),
+  );
+  await copy.getByRole("button", { name: "Tạo bản sao" }).click();
+  const copied = await copiedResponse;
+  expect(copied.status()).toBe(201);
+  const { data } = (await copied.json()) as { data: { id: string } };
+  await expect(page).toHaveURL(new RegExp(`/${data.id}/soan$`), {
+    timeout: 20_000,
+  });
+  const copiedAssignment = await owner.assignment.findUniqueOrThrow({
+    where: { id: data.id },
+    include: { draftRevision: true, targets: true },
+  });
+  expect(copiedAssignment).toMatchObject({
+    classId: destination.id,
+    status: "DRAFT",
+    targets: [],
+  });
+  expect(copiedAssignment.draftRevision?.quiz).toMatchObject({
+    questions: expect.arrayContaining([
+      expect.objectContaining({
+        kind: "TABLE",
+        table: expect.objectContaining({ rowLabels: ["Thứ hai", ""] }),
+      }),
+    ]),
+  });
   const studentContext = await browser.newContext({
     viewport:
       info.project.name === "mobile"
@@ -1064,12 +1131,25 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await studentPage.getByRole("radio", { name: "2", exact: true }).check();
     await expect(choose).toBeHidden();
     await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
+    const table = studentPage.getByRole("table", { name: "Bảng điền" });
+    await expect(
+      table.getByRole("columnheader", { name: "Số người" }),
+    ).toBeVisible();
+    await expect(
+      table.getByRole("rowheader", { name: "Thứ hai" }),
+    ).toBeVisible();
+    await expect(table.getByText("18", { exact: true })).toBeVisible();
+    await expect(table.getByText("mười hai")).toHaveCount(0);
+    await expect(table.getByRole("textbox")).toHaveCount(1);
+    await table.getByRole("textbox", { name: "Thứ hai · Số người" }).fill("12");
+    await audit(studentPage);
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
     await choose.check();
     await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
     await studentPage
       .getByRole("textbox", { name: "1", exact: true })
       .fill("miu");
-    await expect(studentPage.getByText("3/3 đã trả lời")).toBeVisible();
+    await expect(studentPage.getByText("4/4 đã trả lời")).toBeVisible();
     await audit(studentPage);
     await studentPage
       .getByRole("button", { name: "Nộp bài", exact: true })
@@ -1090,7 +1170,7 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       Object.values(attempt.quizAutoScores as Record<string, number>).sort(
         (a, b) => a - b,
       ),
-    ).toEqual([100, 100, 150]);
+    ).toEqual([100, 100, 100, 150]);
   } finally {
     await studentContext.close();
   }

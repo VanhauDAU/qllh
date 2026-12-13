@@ -3,6 +3,7 @@ import {
   choiceQuestion,
   quizQuestionProblems,
   quizTextLength,
+  quizTableProblems,
   quizTotal,
   slotQuestion,
   type Quiz,
@@ -34,6 +35,7 @@ const messages = {
     answer: "Chưa có đáp án cho",
     slotPoints: "Điểm phải lớn hơn 0 ở",
     slotName: "Chưa có tên cho",
+    tablePosition: "Kiểm tra ô trùng hoặc nằm ngoài bảng tại",
     slotPlacement:
       "Các ô phải ở vị trí khác nhau và tổng điểm ô phải bằng điểm câu.",
     textKey: "Nhập đáp án chấp nhận hoặc chọn chấm tay.",
@@ -61,6 +63,7 @@ const messages = {
     answer: "Enter an accepted answer for",
     slotPoints: "Set positive points for",
     slotName: "Enter a label for",
+    tablePosition: "Check the overlapping or out-of-bounds cell at",
     slotPlacement:
       "Each cell needs a unique position, and cell points must add up to the question points.",
     textKey: "Enter an accepted answer or choose manual grading.",
@@ -88,6 +91,7 @@ const messages = {
     answer: "请填写可接受答案",
     slotPoints: "分值必须大于 0",
     slotName: "请填写名称",
+    tablePosition: "请检查重复或越界的单元格",
     slotPlacement: "单元格位置不得重复，且各空分值之和必须等于本题分值。",
     textKey: "请输入可接受答案或选择人工评分。",
     bank: "词库中每空至少要有一个正确答案。",
@@ -219,6 +223,10 @@ export function quizEditorIssues(
               q.slots.length))
       )
         add("slotPlacement");
+      if (q.kind === "TABLE") {
+        for (const { row, column } of quizTableProblems(q))
+          add("tablePosition", `${row} × ${column}`);
+      }
       if (blankWordBankIncomplete(q)) add("bank");
     } else if (problem.includes("KEY") && q.kind !== "ESSAY") add("textKey");
     if (problem.length && issues.length === previous) add("structure");

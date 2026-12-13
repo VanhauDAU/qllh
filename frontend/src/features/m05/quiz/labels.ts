@@ -5,6 +5,25 @@ import type { Locale, QuizQuestion } from "@qllh/domain";
 
 const copy = {
   vi: {
+    slotPlacementFix: "Giữ ô đầu tại vị trí này",
+    tableTitle: "Bảng điền",
+    tableHint:
+      "Chọn tên hàng, tên cột hoặc một ô để chỉnh. Dữ kiện hiện sẵn khi học viên làm bài.",
+    tableAnswer: "Ô học viên điền",
+    tableGiven: "Dữ kiện",
+    tableEntry: "Nội dung hiện sẵn",
+    chooseCell: "Chọn ô hoặc tiêu đề để chỉnh",
+    addRow: "Thêm hàng",
+    addColumn: "Thêm cột",
+    removeRow: "Xóa hàng cuối",
+    removeColumn: "Xóa cột cuối",
+    editRow: "Sửa tiêu đề hàng",
+    editColumn: "Sửa tiêu đề cột",
+    tableRemoveConfirm:
+      "Hàng hoặc cột này có dữ liệu. Xóa cả nội dung và đáp án bên trong?",
+    tableChangeConfirm: "Đổi loại ô sẽ xóa nội dung hiện tại của ô. Tiếp tục?",
+    tableCell: "Ô",
+    tableEmpty: "Ô trống",
     defaultAttempts: "Mặc định",
     attemptDefaultHint:
       "Để trống số lượt để dùng quy tắc mặc định. Điểm chính thức chỉ xét điểm đã trả của các lượt được giữ.",
@@ -183,6 +202,26 @@ const copy = {
     },
   },
   en: {
+    slotPlacementFix: "Keep first blank at this position",
+    tableTitle: "Fill-in table",
+    tableHint:
+      "Select a row heading, column heading, or cell. Given values are visible while students work.",
+    tableAnswer: "Student fills this cell",
+    tableGiven: "Given value",
+    tableEntry: "Text shown to learners",
+    chooseCell: "Select a cell or heading to edit",
+    addRow: "Add row",
+    addColumn: "Add column",
+    removeRow: "Remove last row",
+    removeColumn: "Remove last column",
+    editRow: "Edit row heading",
+    editColumn: "Edit column heading",
+    tableRemoveConfirm:
+      "This row or column has data. Remove its contents and answers?",
+    tableChangeConfirm:
+      "Changing the cell type clears its current content. Continue?",
+    tableCell: "Cell",
+    tableEmpty: "Empty cell",
     defaultAttempts: "Default",
     attemptDefaultHint:
       "Leave attempts empty to use the default rules. Only returned scores from retained attempts count.",
@@ -363,6 +402,23 @@ const copy = {
     },
   },
   "zh-CN": {
+    slotPlacementFix: "保留此位置的第一个填空",
+    tableTitle: "填表题",
+    tableHint: "选择行标题、列标题或单元格进行编辑。已知信息会显示给学生。",
+    tableAnswer: "学生填写",
+    tableGiven: "已知信息",
+    tableEntry: "显示给学生的内容",
+    chooseCell: "选择单元格或标题进行编辑",
+    addRow: "添加行",
+    addColumn: "添加列",
+    removeRow: "删除最后一行",
+    removeColumn: "删除最后一列",
+    editRow: "编辑行标题",
+    editColumn: "编辑列标题",
+    tableRemoveConfirm: "此行或列有数据。是否删除其中的内容和答案？",
+    tableChangeConfirm: "更改单元格类型会清除当前内容。继续吗？",
+    tableCell: "单元格",
+    tableEmpty: "空单元格",
     defaultAttempts: "默认",
     attemptDefaultHint:
       "作答次数留空时使用默认规则。仅已保留且已发放的成绩计入正式成绩。",

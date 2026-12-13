@@ -7,6 +7,8 @@ import {
   quizQuestionProblems,
   quizSchema,
   quizTemplates,
+  quizTableFor,
+  quizTableLimits,
   slotQuestion,
   quizTotal,
   type Locale,
@@ -34,6 +36,7 @@ const columns = {
   Answers: ["question_id", "target_id", "accepted"],
   Explanations: ["question_id", "target_id", "answer", "explanation"],
   WordBank: ["question_id", "word"],
+  TableCells: ["question_id", "kind", "row", "column", "text"],
 } as const;
 
 export const workbookTemplates: Record<
@@ -172,7 +175,11 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
   function rows(name: keyof typeof columns): Source[] {
     const sheet = book.getWorksheet(name);
     const headers = columns[name];
-    if (!sheet && (name === "Explanations" || name === "WordBank")) return [];
+    if (
+      !sheet &&
+      (name === "Explanations" || name === "WordBank" || name === "TableCells")
+    )
+      return [];
     if (
       !sheet ||
       headers.some(
@@ -444,6 +451,60 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
           text,
         });
     }
+  }
+  const usedCells = new Set<string>();
+  for (const {
+    row,
+    values: [code = "", type = "", rowValue = "", columnValue = "", text = ""],
+  } of rows("TableCells")) {
+    const q = questions.get(code)?.q;
+    if (q?.kind !== "TABLE") {
+      issue("TableCells", row, "question_id", "REFERENCE");
+      continue;
+    }
+    const kind = type.trim().toUpperCase();
+    if (!["ROW_HEADER", "COLUMN_HEADER", "TEXT"].includes(kind)) {
+      issue("TableCells", row, "kind", "TYPE");
+      continue;
+    }
+    const r = rowValue.trim() ? Number(rowValue) : 0;
+    const c = columnValue.trim() ? Number(columnValue) : 0;
+    if (
+      kind !== "COLUMN_HEADER"
+        ? !Number.isInteger(r) || r < 1 || r > quizTableLimits.rows
+        : r !== 0
+    ) {
+      issue("TableCells", row, "row", "VALUE");
+      continue;
+    }
+    if (
+      kind !== "ROW_HEADER"
+        ? !Number.isInteger(c) || c < 1 || c > quizTableLimits.columns
+        : c !== 0
+    ) {
+      issue("TableCells", row, "column", "VALUE");
+      continue;
+    }
+    if (!text.trim() || text.length > quizTableLimits.text) {
+      issue("TableCells", row, "text", "VALUE");
+      continue;
+    }
+    const coordinate = `${code}:${r}:${c}`;
+    if (
+      usedCells.has(coordinate) ||
+      (kind === "TEXT" &&
+        q.slots.some((slot) => slot.row === r && slot.column === c))
+    ) {
+      issue("TableCells", row, "row", "ID");
+      continue;
+    }
+    usedCells.add(coordinate);
+    const table = (q.table ??= quizTableFor(q));
+    while (table.rowLabels.length < r) table.rowLabels.push("");
+    while (table.columnLabels.length < c) table.columnLabels.push("");
+    if (kind === "ROW_HEADER") table.rowLabels[r - 1] = text;
+    else if (kind === "COLUMN_HEADER") table.columnLabels[c - 1] = text;
+    else table.cells.push({ row: r, column: c, text });
   }
   for (const { row, q } of questions.values()) {
     for (const problem of quizQuestionProblems(q))

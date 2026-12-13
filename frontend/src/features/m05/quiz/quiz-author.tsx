@@ -169,7 +169,7 @@ export function QuizAuthor({
   const pending = itemIssues.size;
 
   function addQuestion(kind: QuizQuestion["kind"]) {
-    const q = createQuestion(kind, `${t.slots} 1`);
+    const q = createQuestion(kind);
     onChange({ ...quiz, questions: [...quiz.questions, q] });
     setActiveQuestion(q.id);
     setCreating(false);
