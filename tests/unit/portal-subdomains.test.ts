@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "../../frontend/src/proxy";
+import { GET as completeMeet } from "../../frontend/src/app/api/integrations/google/callback/route";
 
 const apex = "https://qllh.example";
 
@@ -64,6 +65,20 @@ describe("định tuyến ba cổng qua tên miền con", () => {
       visit("https://giaovien.qllh.example/trung-tam/lop/ABC"),
     ).toBeUndefined();
     expect(visit("https://unknown.qllh.example/admin")).toBeUndefined();
+  });
+
+  it("chuyển callback Google Meet từ domain đã đăng ký về cổng giáo viên", async () => {
+    const path = "/api/integrations/google/callback?state=test&code=fake";
+    const result = await completeMeet(
+      new Request(`http://localhost:3000${path}`, {
+        headers: { host: "qllh.example" },
+      }),
+    );
+    expect(result.status).toBe(303);
+    expect(result.headers.get("location")).toBe(
+      `https://giaovien.qllh.example${path}`,
+    );
+    expect(result.headers.get("cache-control")).toBe("no-store");
   });
 
   it("giữ URL hiện tại khi chưa bật biến môi trường", () => {
