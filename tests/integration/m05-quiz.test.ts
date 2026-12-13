@@ -11,7 +11,10 @@ import {
   saveAssignmentDraft,
   scheduleAssignment,
 } from "@qllh/services";
-import { readStudentAssignment } from "../../backend/services/src/m05/submissions/read";
+import {
+  listStudentAssignments,
+  readStudentAssignment,
+} from "../../backend/services/src/m05/submissions/read";
 import {
   submitStudentAssignment,
   writeStudentDraft,
@@ -272,6 +275,18 @@ describe("M05 configured quiz attempts", () => {
       draftToken: saved.draftToken,
     });
     const first = await submit(id);
+    for (const state of ["todo", "submitted"] as const) {
+      const page = await listStudentAssignments(member.actor, {
+        membershipId: member.membershipId,
+        state,
+      });
+      expect(page.items.find((item) => item.assignmentId === id)).toMatchObject(
+        {
+          label: "SUBMITTED",
+          quizRetry: { remaining: 1, until: null },
+        },
+      );
+    }
     const opened = await writeStudentDraft(member.actor, id, {
       action: "open",
       membershipId: member.membershipId,
@@ -300,6 +315,11 @@ describe("M05 configured quiz attempts", () => {
     ).toMatchObject({ quizTabSwitches: 1 });
     const detail = await readStudentAssignment(member.actor, id);
     expect(detail.quizRun?.submitted).toBe(2);
+    expect(
+      (
+        await listStudentAssignments(member.actor, { state: "todo" })
+      ).items.some((item) => item.assignmentId === id),
+    ).toBe(false);
     expect(JSON.stringify(detail)).not.toContain("INTERNAL_HINT");
     expect(detail.decision).toMatchObject({
       allowed: false,

@@ -37,3 +37,11 @@ Khi giáo viên bật toàn màn hình, hệ thống yêu cầu trình duyệt m
 ## Điền bảng
 
 Giáo viên chọn trực tiếp hàng, cột hoặc ô trên lưới. Dữ kiện và tiêu đề hiện sẵn khi làm bài, ô được chọn cho học viên có đáp án và điểm riêng. Đề cũ chỉ có Slots được mở thành lưới theo tọa độ cũ. Excel có trang TableCells tùy chọn cho tiêu đề và dữ kiện, cùng Slots và Answers cho các ô có điểm. Hàng và cột dùng tiêu đề HTML theo hướng dẫn [W3C WAI](https://www.w3.org/WAI/tutorials/tables/two-headers/).
+
+## Màn hình làm bài và lượt tiếp theo
+
+Bài đã nộp còn lượt tự làm và vẫn được nhận bài xuất hiện trong mục Cần làm, đồng thời có trong lịch sử Đã nộp hoặc Đã trả. Màn hình bài chuyển sang trạng thái đã nộp, hiện điểm chính thức khi đã trả và nút Làm lượt tiếp theo nếu còn quyền. Học viên chủ động mở lượt tiếp theo.
+
+Trong lượt đang làm, cổng học viên ẩn sidebar và thanh điều hướng dưới, gom nội dung thành một cột và ghim tiến độ, đồng hồ và lối nhảy câu. Khi thoát toàn màn hình trên trình duyệt hỗ trợ, giao diện tạm ẩn phần nhập và yêu cầu bật lại để tiếp tục. Hạn theo máy chủ tiếp tục được tính; hết giờ vẫn nộp phần đã lưu theo quy tắc của bài.
+
+Bài tương tác mới mặc định dùng câu trả lời trong đề. Khi giáo viên bật văn bản hoặc tệp bổ sung, khu vực Bài nộp bổ sung xuất hiện trong bản xem trước và trong lượt làm.

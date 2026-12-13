@@ -112,8 +112,10 @@ function PromptBody({
 
 export function AssignmentPrompt({
   assignment,
+  hideTitle = false,
 }: {
   assignment: StudentAssignment;
+  hideTitle?: boolean;
 }) {
   const t = useTranslations();
   const current = assignment.revisions.find((revision) => revision.isCurrent);
@@ -124,7 +126,7 @@ export function AssignmentPrompt({
     (revision) => revision.revisionId === previousId && !revision.isCurrent,
   );
   return (
-    <DataPanel title={t("m05SubmissionsPrompt")}>
+    <DataPanel title={hideTitle ? undefined : t("m05SubmissionsPrompt")}>
       <div className="grid gap-3 p-4">
         {assignment.changedAfterSubmit && current ? (
           <div className="rounded-lg bg-amber-100/70 p-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">
@@ -260,7 +262,7 @@ export function SubmissionHistory({
       <ul className="divide-y">
         {attempts.map((attempt) => (
           <li key={attempt.attemptId} className="px-4">
-            <details open={attempts.length === 1}>
+            <details>
               <summary className="min-h-11 cursor-pointer py-3 text-sm">
                 <span className="font-medium">
                   {t("m05SubmissionsAttempt", { number: attempt.number })}

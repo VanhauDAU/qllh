@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { quizRunDecision, submissionLabel } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
@@ -15,11 +21,7 @@ import { formatDateTime } from "@/lib/format";
 import { MEMBER_ASSIGNMENTS_PATH } from "../shared/links";
 import { AssignmentDue, AssignmentStatus } from "./assignment-labels";
 import { MemberDraftEditor } from "./member-draft-editor";
-import {
-  AssignmentPrompt,
-  SubmissionHistory,
-  SubmittedWork,
-} from "./submission-content";
+import { AssignmentPrompt, SubmissionHistory } from "./submission-content";
 import { useQuizLabels } from "../quiz/labels";
 import { SubmissionLoadError, SubmissionSkeleton } from "./submission-loading";
 import {
@@ -71,6 +73,11 @@ export function MemberAssignmentScreen({
   );
 }
 
+function subscribeFullscreen(change: () => void) {
+  document.addEventListener("fullscreenchange", change);
+  return () => document.removeEventListener("fullscreenchange", change);
+}
+
 function AssignmentDetail({
   assignment,
   timeZone,
@@ -87,7 +94,11 @@ function AssignmentDetail({
   const quizLabels = useQuizLabels();
   const run = assignment.quizRun ?? null;
   const decision = quizRunDecision(assignment.deadlineState, now, run, true);
-  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreen = useSyncExternalStore(
+    subscribeFullscreen,
+    () => Boolean(document.fullscreenElement),
+    () => false,
+  );
   const [fullscreenUnavailable, setFullscreenUnavailable] = useState(false);
   const ownedFullscreen = useRef(false);
   const wantsFullscreen = run?.settings.fullscreen ?? false;
@@ -95,7 +106,6 @@ function AssignmentDetail({
   useEffect(() => {
     if (!wantsFullscreen) return;
     function sync() {
-      setFullscreen(Boolean(document.fullscreenElement));
       if (!document.fullscreenElement) ownedFullscreen.current = false;
     }
     document.addEventListener("fullscreenchange", sync);
@@ -123,7 +133,6 @@ function AssignmentDetail({
       .requestFullscreen({ navigationUI: "hide" })
       .then(() => {
         ownedFullscreen.current = true;
-        setFullscreen(true);
       })
       .catch(() => setFullscreenUnavailable(true));
   }
@@ -131,12 +140,23 @@ function AssignmentDetail({
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string>();
   const [completed, setCompleted] = useState<StudentAttempt>();
-  const celebration = useRef<HTMLElement>(null);
+  const celebration = useRef<HTMLDivElement>(null);
   const draft = assignment.attempts.find(
     (attempt) =>
       attempt.state === "DRAFT" && attempt.attemptId !== completed?.attemptId,
   );
   const current = assignment.attempts.find((attempt) => attempt.isCurrent);
+  const syncingSubmission =
+    !!completed &&
+    !assignment.attempts.some(
+      (attempt) =>
+        attempt.attemptId === completed.attemptId && attempt.state !== "DRAFT",
+    ) &&
+    !draft;
+  const submittedAttempt = syncingSubmission ? completed : current;
+  const fullscreenPaused = Boolean(
+    wantsFullscreen && draft && !fullscreen && !fullscreenUnavailable,
+  );
   const label = submissionLabel(
     {
       ...assignment.deadlineState,
@@ -190,7 +210,7 @@ function AssignmentDetail({
   }
 
   const badgeLabel =
-    completed && !current
+    syncingSubmission && completed
       ? completed.late
         ? "SUBMITTED_LATE"
         : "SUBMITTED"
@@ -202,7 +222,7 @@ function AssignmentDetail({
       : "m05SubmissionsSubmit";
 
   return (
-    <>
+    <section data-m05-taking={draft ? "" : undefined}>
       <PageHeader
         title={<span className="wrap-anywhere">{assignment.title}</span>}
         className="mb-2!"
@@ -239,7 +259,11 @@ function AssignmentDetail({
       {wantsFullscreen && draft && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-2 text-sm">
           <span>
-            {fullscreen ? quizLabels.fullscreenActive : quizLabels.fullscreen}
+            {fullscreen
+              ? quizLabels.fullscreenActive
+              : fullscreenPaused
+                ? quizLabels.fullscreenPaused
+                : quizLabels.fullscreen}
           </span>
           {!fullscreen && (
             <Button
@@ -275,72 +299,65 @@ function AssignmentDetail({
         </div>
       ) : null}
       <div
-        className={`grid min-w-0 items-start gap-4 ${
-          assignment.quizzes && Object.keys(assignment.quizzes).length
-            ? "lg:grid-cols-[minmax(15rem,0.72fr)_minmax(0,1.4fr)]"
-            : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
-        }`}
+        className={`grid min-w-0 items-start gap-4 ${draft ? "" : "lg:grid-cols-2"}`}
       >
-        <AssignmentPrompt assignment={assignment} />
+        {draft &&
+        assignment.quizzes &&
+        Object.keys(assignment.quizzes).length > 0 ? (
+          <details className="rounded-xl border bg-card">
+            <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium">
+              {t("m05SubmissionsPrompt")}
+            </summary>
+            <AssignmentPrompt assignment={assignment} hideTitle />
+          </details>
+        ) : (
+          <AssignmentPrompt assignment={assignment} />
+        )}
         <div className="grid min-w-0 gap-4">
-          {completed ? (
-            <section
-              ref={celebration}
-              tabIndex={-1}
-              className="grid gap-4 rounded-xl border bg-card p-4 outline-none"
+          {draft ? (
+            <div hidden={fullscreenPaused}>
+              <MemberDraftEditor
+                key={draft.attemptId}
+                assignment={assignment}
+                draft={draft}
+                decision={decision}
+                now={now}
+                timeZone={timeZone}
+                refresh={refresh}
+                paused={fullscreenPaused}
+                onSubmitted={submitted}
+              />
+            </div>
+          ) : (
+            <DataPanel
+              title={
+                submittedAttempt
+                  ? t("m05SubmissionsSuccess")
+                  : t("m05SubmissionsTitle")
+              }
             >
               <div
-                className="flex items-center gap-3 rounded-lg bg-primary/8 px-2 py-1.5 text-primary"
-                data-mascot-area=""
+                className="grid gap-3 p-4"
+                ref={submittedAttempt ? celebration : undefined}
+                tabIndex={submittedAttempt ? -1 : undefined}
               >
-                <Mascot state="celebrate" size="md" />
-                <div>
-                  <h2 className="font-semibold">
-                    {t("m05SubmissionsSuccess")}
-                  </h2>
-                  <p className="text-sm text-foreground">
-                    {t("m05SubmissionsSentAt", {
-                      time: formatDateTime(
-                        completed.submittedAt,
-                        locale,
-                        timeZone,
-                      ),
-                    })}
-                  </p>
-                </div>
-              </div>
-              <SubmittedWork
-                attempt={
-                  assignment.attempts.find(
-                    (attempt) => attempt.attemptId === completed.attemptId,
-                  ) ?? completed
-                }
-                membershipId={assignment.membershipId}
-                assignment={assignment}
-              />
-            </section>
-          ) : null}
-          {draft ? (
-            <MemberDraftEditor
-              key={draft.attemptId}
-              assignment={assignment}
-              draft={draft}
-              decision={decision}
-              now={now}
-              timeZone={timeZone}
-              refresh={refresh}
-              onSubmitted={submitted}
-            />
-          ) : (
-            <DataPanel title={t("m05SubmissionsTitle")}>
-              <div className="grid gap-3 p-4">
-                {!completed && current ? (
-                  <SubmittedWork
-                    attempt={current}
-                    membershipId={assignment.membershipId}
-                    assignment={assignment}
-                  />
-                ) : null}
+                {submittedAttempt && (
+                  <div
+                    className="flex items-center gap-3 text-sm text-muted-foreground"
+                    data-mascot-area=""
+                  >
+                    <Mascot state="celebrate" size="md" />
+                    <p>
+                      {t("m05SubmissionsSentAt", {
+                        time: formatDateTime(
+                          submittedAttempt.submittedAt,
+                          locale,
+                          timeZone,
+                        ),
+                      })}
+                    </p>
+                  </div>
+                )}
                 {!decision.allowed ? (
                   <p className="text-sm text-muted-foreground">
                     {decision.reason === "QUIZ_ATTEMPT_LIMIT"
@@ -356,7 +373,9 @@ function AssignmentDetail({
                       ? ` ${t("m05SubmissionsNextAsk")}`
                       : null}
                   </p>
-                ) : opening || (shouldAutoOpen && !openError) ? (
+                ) : opening ||
+                  syncingSubmission ||
+                  (shouldAutoOpen && !openError) ? (
                   <p role="status" className="text-sm text-muted-foreground">
                     {t("loading")}
                   </p>
@@ -365,16 +384,20 @@ function AssignmentDetail({
                     className="min-h-11 w-full"
                     type="button"
                     onClick={() => {
-                      setCompleted(undefined);
                       enterFullscreen();
                       void open();
                     }}
                   >
                     {openError
                       ? t("retry")
-                      : run
-                        ? quizLabels.startAttempt
-                        : t(action)}
+                      : assignment.deadlineState.openResubmit ||
+                          decision.replaces
+                        ? t(action)
+                        : run
+                          ? submittedAttempt
+                            ? quizLabels.retryAttempt
+                            : quizLabels.startAttempt
+                          : t(action)}
                   </Button>
                 )}
                 {openError ? (
@@ -387,13 +410,15 @@ function AssignmentDetail({
           )}
         </div>
       </div>
-      <div className={draft ? "mt-4 pb-16 md:pb-0" : "mt-4"}>
-        <AssignmentResults
-          assignmentId={assignment.assignmentId}
-          membershipId={assignment.membershipId}
-        />
-        <SubmissionHistory assignment={assignment} timeZone={timeZone} />
-      </div>
-    </>
+      {!draft && submittedAttempt && (
+        <div className="mt-4 grid gap-4">
+          <AssignmentResults
+            assignmentId={assignment.assignmentId}
+            membershipId={assignment.membershipId}
+          />
+          <SubmissionHistory assignment={assignment} timeZone={timeZone} />
+        </div>
+      )}
+    </section>
   );
 }

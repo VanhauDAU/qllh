@@ -15,6 +15,10 @@ import {
   scheduleAssignment,
 } from "@qllh/services";
 import {
+  returnGrade,
+  saveGrade,
+} from "../../backend/services/src/m05/grading/grades";
+import {
   activeTeacher,
   cleanupFixtures,
   fixtureIds,
@@ -1008,6 +1012,23 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
   ).toBe(true);
 
+  const supplementary = page.getByText("Bài nộp bổ sung", { exact: true });
+  await supplementary.click();
+  const supplementalText = page.getByRole("checkbox", {
+    name: "Văn bản",
+    exact: true,
+  });
+  await expect(supplementalText).not.toBeChecked();
+  await supplementalText.check();
+  await page.getByRole("button", { name: "Xem trước", exact: true }).click();
+  const preview = page.getByRole("dialog");
+  await expect(
+    preview.getByRole("textbox", { name: "Văn bản bổ sung" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await supplementalText.uncheck();
+  await saved(page);
+
   const response = await page.request.get(
     `/api/m05/assignments/${created.id}/quiz-workbook?template=true-false&locale=vi`,
   );
@@ -1115,6 +1136,12 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
         )
         .toBe(true);
       await studentPage.evaluate(() => document.exitFullscreen());
+      await expect(
+        studentPage.getByText("Bật lại toàn màn hình để tiếp tục làm bài."),
+      ).toBeVisible();
+      await expect(
+        studentPage.getByRole("radio", { name: "2", exact: true }),
+      ).toBeHidden();
       await studentPage
         .getByRole("button", { name: "Toàn màn hình khi làm bài" })
         .click();
@@ -1124,6 +1151,29 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
         )
         .toBe(true);
     }
+    await expect(
+      studentPage.locator('[data-portal-shell="student"] [data-portal-header]'),
+    ).toBeHidden();
+    await expect(
+      studentPage.locator(
+        '[data-portal-shell="student"] [data-slot="sidebar"]',
+      ),
+    ).toBeHidden();
+    const progress = studentPage.getByRole("progressbar", {
+      name: "Tiến độ làm bài",
+    });
+    await expect(progress).toBeVisible();
+    await expect(
+      studentPage.getByPlaceholder("Viết bài làm của bạn…"),
+    ).toHaveCount(0);
+    await expect(
+      studentPage.getByRole("textbox", { name: "Văn bản bổ sung" }),
+    ).toHaveCount(0);
+    expect(
+      await progress.evaluate(
+        (element) => getComputedStyle(element.closest("section")!).position,
+      ),
+    ).toBe("sticky");
     const choose = studentPage.getByRole("radio", {
       name: "Đúng",
       exact: true,
@@ -1171,6 +1221,45 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
         (a, b) => a - b,
       ),
     ).toEqual([100, 100, 100, 150]);
+    await expect(
+      studentPage.getByRole("button", { name: "Nộp bài", exact: true }),
+    ).toBeHidden();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).toBeHidden();
+    const actor = {
+      id: teacher.userId,
+      role: "TEACHER" as const,
+      requestId: ids.requestId,
+    };
+    const grade = await saveGrade(actor, attempt.id, {
+      gradeId: null,
+      expectedVersion: 0,
+      score: null,
+      passed: null,
+      feedback: "",
+    });
+    await returnGrade(actor, grade.id, { expectedVersion: grade.version });
+    await studentPage.reload();
+    await expect(studentPage.getByText("4.5/4.5")).toBeVisible();
+    await expect(
+      studentPage.getByRole("button", { name: "Làm lượt tiếp theo" }),
+    ).toBeVisible();
+    await studentPage.goto("/hocvien/bai-tap");
+    const retryCard = studentPage.getByRole("link", {
+      name: /Quiz nhập từ Excel.*Làm lượt tiếp theo/,
+    });
+    await expect(retryCard).toBeVisible();
+    await retryCard.click();
+    await studentPage
+      .getByRole("button", { name: "Làm lượt tiếp theo" })
+      .click();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).toBeVisible();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).not.toBeChecked();
   } finally {
     await studentContext.close();
   }

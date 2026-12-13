@@ -96,6 +96,7 @@ export function MemberDraftEditor({
   timeZone,
   refresh,
   onSubmitted,
+  paused = false,
 }: {
   assignment: StudentAssignment;
   draft: StudentAttempt;
@@ -104,6 +105,7 @@ export function MemberDraftEditor({
   timeZone: string;
   refresh: () => Promise<ApiResult<StudentAssignment>>;
   onSubmitted: (receipt: SubmitReceipt, draft: StudentAttempt) => void;
+  paused?: boolean;
 }) {
   const t = useTranslations();
   const quizLabels = useQuizLabels();
@@ -291,7 +293,7 @@ export function MemberDraftEditor({
   const size = ready.reduce((total, file) => total + (file.bytes ?? 0), 0);
   const attachmentsFull =
     ready.length >= limits.files || size >= limits.totalBytes;
-  const fieldsDisabled = expired || !decision.allowed || confirmOpen;
+  const fieldsDisabled = paused || expired || !decision.allowed || confirmOpen;
   const label = decision.replaces
     ? "m05SubmissionsReplace"
     : assignment.resubmitReason
@@ -328,7 +330,10 @@ export function MemberDraftEditor({
           : null;
 
   async function submit() {
-    if (!reviewed || (!expired && (block || !(await autosave.flush()))))
+    if (
+      !reviewed ||
+      (!expired && (paused || block || !(await autosave.flush())))
+    )
       return { ok: false, code: "HANDLED" } as const;
     const body = {
       membershipId,
@@ -388,23 +393,31 @@ export function MemberDraftEditor({
     assignment.deadlineState.replacementCount + 1 >=
       assignment.deadlineState.maxReplacements;
 
+  const timer =
+    seconds === null ? null : (
+      <span className="flex items-center gap-2 rounded-md bg-muted px-2 py-0.5 text-sm">
+        <span>
+          {expired ? quizLabels.timeFinished : quizLabels.remainingTime}
+        </span>
+        <strong className="shrink-0 font-mono tabular-nums">
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        </strong>
+      </span>
+    );
+
   return (
     <div className="grid min-w-0 gap-3">
-      {seconds !== null && (
-        <div className="sticky top-14 z-10 flex items-center justify-between rounded-xl border bg-card px-4 py-2 text-sm shadow-xs">
-          <span>
-            {expired ? quizLabels.timeFinished : quizLabels.remainingTime}
-          </span>
-          <strong className="shrink-0 font-mono tabular-nums">
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-          </strong>
-        </div>
-      )}
+      {!quiz && timer}
       <DataPanel
+        className={quiz ? "overflow-visible" : undefined}
         title={
-          <label htmlFor={allowedForms.includes("TEXT") ? id : undefined}>
-            {t("m05SubmissionsTitle")}
-          </label>
+          quiz ? (
+            quizLabels.questions
+          ) : (
+            <label htmlFor={allowedForms.includes("TEXT") ? id : undefined}>
+              {t("m05SubmissionsTitle")}
+            </label>
+          )
         }
       >
         <div className="grid gap-3 p-4" onBlur={autosave.onBlur}>
@@ -432,6 +445,8 @@ export function MemberDraftEditor({
               )}
               <QuizPlayer
                 quiz={quiz}
+                pinProgress
+                progressAside={timer}
                 answers={answers}
                 resolveMedia={resolveMedia}
                 disabled={fieldsDisabled || !reviewed}
@@ -445,176 +460,211 @@ export function MemberDraftEditor({
               />
             </>
           )}
-          {allowedForms.includes("TEXT") || text ? (
-            <div className="grid gap-1.5">
-              <Textarea
-                id={id}
-                className="min-h-40 resize-y [field-sizing:content] text-base!"
-                rows={6}
-                placeholder={t("m05SubmissionsHelping")}
-                value={text}
-                disabled={fieldsDisabled}
-                maxLength={Math.max(limits.chars, text.length)}
-                onChange={(event) =>
-                  autosave.update({
-                    ...autosave.value,
-                    text: event.target.value,
-                  })
-                }
-              />
-              <p className="text-right text-xs text-muted-foreground">
-                {t("m05SubmissionsCharCount", {
-                  count: text.length,
-                  max: limits.chars,
-                })}
-              </p>
-            </div>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
-            {allowedForms.includes("FILE") ? (
-              <>
-                <FileUploader
-                  purpose="SUBMISSION_FILE"
-                  context={context}
-                  variant="compact"
-                  className="[&_button]:border [&_button]:border-border [&_button]:bg-background [&_button]:gap-1 [&_button]:px-2 [&_button]:text-xs [&_button]:text-foreground sm:[&_button]:text-sm"
-                  disabled={fieldsDisabled || attachmentsFull}
-                  label={t("m05SubmissionsAddFile")}
-                  onReady={() => void refresh()}
-                />
-                {canRecord ? (
+          {(!quiz ||
+            allowedForms.length > 0 ||
+            text ||
+            links.length ||
+            draft.files.length > 0) && (
+            <div
+              className={cn(
+                "grid gap-3",
+                quiz && "mt-1 rounded-lg border bg-muted/25 p-3",
+              )}
+            >
+              {quiz && (
+                <h3 className="text-sm font-semibold">
+                  {quizLabels.supplemental}
+                </h3>
+              )}
+              {allowedForms.includes("TEXT") || text ? (
+                <div className="grid gap-1.5">
+                  {quiz && (
+                    <label htmlFor={id} className="text-sm font-medium">
+                      {quizLabels.supplementalText}
+                    </label>
+                  )}
+                  <Textarea
+                    id={id}
+                    className={cn(
+                      "resize-y [field-sizing:content] text-base!",
+                      quiz ? "min-h-24" : "min-h-40",
+                    )}
+                    rows={quiz ? 3 : 6}
+                    placeholder={
+                      quiz
+                        ? quizLabels.supplementalTextPlaceholder
+                        : t("m05SubmissionsHelping")
+                    }
+                    value={text}
+                    disabled={fieldsDisabled}
+                    maxLength={Math.max(limits.chars, text.length)}
+                    onChange={(event) =>
+                      autosave.update({
+                        ...autosave.value,
+                        text: event.target.value,
+                      })
+                    }
+                  />
+                  <p className="text-right text-xs text-muted-foreground">
+                    {t("m05SubmissionsCharCount", {
+                      count: text.length,
+                      max: limits.chars,
+                    })}
+                  </p>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-x-1 gap-y-1 sm:gap-x-2">
+                {allowedForms.includes("FILE") ? (
+                  <>
+                    <FileUploader
+                      purpose="SUBMISSION_FILE"
+                      context={context}
+                      variant="compact"
+                      className="[&_button]:border [&_button]:border-border [&_button]:bg-background [&_button]:gap-1 [&_button]:px-2 [&_button]:text-xs [&_button]:text-foreground sm:[&_button]:text-sm"
+                      disabled={fieldsDisabled || attachmentsFull}
+                      label={t("m05SubmissionsAddFile")}
+                      onReady={() => void refresh()}
+                    />
+                    {canRecord ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11 gap-1 px-2 text-xs sm:text-sm"
+                        onClick={() => setRecord(true)}
+                        disabled={fieldsDisabled || attachmentsFull}
+                      >
+                        <Mic aria-hidden />
+                        {t("m05SubmissionsRecord")}
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null}
+                {allowedForms.includes("LINK") &&
+                links.length < limits.links ? (
                   <Button
                     type="button"
                     variant="outline"
                     className="min-h-11 gap-1 px-2 text-xs sm:text-sm"
-                    onClick={() => setRecord(true)}
-                    disabled={fieldsDisabled || attachmentsFull}
+                    disabled={fieldsDisabled}
+                    onClick={() => setLinkOpen(!linkOpen)}
+                    aria-expanded={linkOpen}
                   >
-                    <Mic aria-hidden />
-                    {t("m05SubmissionsRecord")}
+                    <Link2 aria-hidden />
+                    {t("m05SubmissionsAddLink")}
                   </Button>
                 ) : null}
-              </>
-            ) : null}
-            {allowedForms.includes("LINK") && links.length < limits.links ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 gap-1 px-2 text-xs sm:text-sm"
-                disabled={fieldsDisabled}
-                onClick={() => setLinkOpen(!linkOpen)}
-                aria-expanded={linkOpen}
-              >
-                <Link2 aria-hidden />
-                {t("m05SubmissionsAddLink")}
-              </Button>
-            ) : null}
-          </div>
-          {allowedForms.includes("FILE") ? (
-            <div className="grid gap-1 text-xs text-muted-foreground">
-              <p>
-                {t("m05SubmissionsFileCounts", {
-                  count: ready.length,
-                  max: limits.files,
-                  size: formatBytes(size, locale),
-                  total: formatBytes(limits.totalBytes, locale),
-                })}
-              </p>
-              {!canRecord ? (
-                <p>{t("m05SubmissionsRecordUnavailable")}</p>
-              ) : null}
-              {attachmentsFull ? <p>{t("m05SubmissionsFilesFull")}</p> : null}
-            </div>
-          ) : null}
-          {linkOpen ? (
-            <div className="grid min-w-0 gap-1.5">
-              <label htmlFor={`${id}-link`} className="text-sm font-medium">
-                {t("m05SubmissionsLinkAddress")}
-              </label>
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <Input
-                  id={`${id}-link`}
-                  type="url"
-                  inputMode="url"
-                  autoFocus
-                  maxLength={M04_LIMITS.externalUrlMax}
-                  placeholder="https://"
-                  value={link}
-                  disabled={fieldsDisabled}
-                  aria-invalid={linkError}
-                  aria-describedby={linkError ? `${id}-link-error` : undefined}
-                  className="min-h-11 min-w-0 flex-1 text-base!"
-                  onChange={(event) => {
-                    setLink(event.target.value);
-                    setLinkError(false);
-                  }}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Enter" &&
-                      !event.nativeEvent.isComposing
-                    ) {
-                      event.preventDefault();
-                      addLink();
-                    }
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={fieldsDisabled || !link.trim()}
-                  onClick={addLink}
-                  className="min-h-11"
-                >
-                  {t("m05SubmissionsAddLink")}
-                </Button>
               </div>
-              {linkError ? (
-                <p
-                  id={`${id}-link-error`}
-                  role="alert"
-                  className="text-sm text-destructive"
-                >
-                  {t("m05SubmissionsLinkInvalid")}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {links.length ? (
-            <ul className="grid divide-y">
-              {links.map((item, index) => (
-                <li
-                  key={index}
-                  className="flex min-w-0 items-center justify-between gap-1"
-                >
-                  <SubmissionLink link={item} />
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="size-11 shrink-0"
-                    disabled={fieldsDisabled}
-                    aria-label={t("m05SubmissionsRemoveLink", {
-                      name: item.url,
+              {allowedForms.includes("FILE") ? (
+                <div className="grid gap-1 text-xs text-muted-foreground">
+                  <p>
+                    {t("m05SubmissionsFileCounts", {
+                      count: ready.length,
+                      max: limits.files,
+                      size: formatBytes(size, locale),
+                      total: formatBytes(limits.totalBytes, locale),
                     })}
-                    onClick={() =>
-                      autosave.update({
-                        ...autosave.value,
-                        links: links.filter((_, i) => i !== index),
-                      })
-                    }
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <SubmissionFiles
-            files={draft.files}
-            membershipId={membershipId}
-            disabled={fieldsDisabled || removing}
-            onRemove={removeFile}
-          />
+                  </p>
+                  {!canRecord ? (
+                    <p>{t("m05SubmissionsRecordUnavailable")}</p>
+                  ) : null}
+                  {attachmentsFull ? (
+                    <p>{t("m05SubmissionsFilesFull")}</p>
+                  ) : null}
+                </div>
+              ) : null}
+              {linkOpen ? (
+                <div className="grid min-w-0 gap-1.5">
+                  <label htmlFor={`${id}-link`} className="text-sm font-medium">
+                    {t("m05SubmissionsLinkAddress")}
+                  </label>
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Input
+                      id={`${id}-link`}
+                      type="url"
+                      inputMode="url"
+                      autoFocus
+                      maxLength={M04_LIMITS.externalUrlMax}
+                      placeholder="https://"
+                      value={link}
+                      disabled={fieldsDisabled}
+                      aria-invalid={linkError}
+                      aria-describedby={
+                        linkError ? `${id}-link-error` : undefined
+                      }
+                      className="min-h-11 min-w-0 flex-1 text-base!"
+                      onChange={(event) => {
+                        setLink(event.target.value);
+                        setLinkError(false);
+                      }}
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          !event.nativeEvent.isComposing
+                        ) {
+                          event.preventDefault();
+                          addLink();
+                        }
+                      }}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={fieldsDisabled || !link.trim()}
+                      onClick={addLink}
+                      className="min-h-11"
+                    >
+                      {t("m05SubmissionsAddLink")}
+                    </Button>
+                  </div>
+                  {linkError ? (
+                    <p
+                      id={`${id}-link-error`}
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
+                      {t("m05SubmissionsLinkInvalid")}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {links.length ? (
+                <ul className="grid divide-y">
+                  {links.map((item, index) => (
+                    <li
+                      key={index}
+                      className="flex min-w-0 items-center justify-between gap-1"
+                    >
+                      <SubmissionLink link={item} />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="size-11 shrink-0"
+                        disabled={fieldsDisabled}
+                        aria-label={t("m05SubmissionsRemoveLink", {
+                          name: item.url,
+                        })}
+                        onClick={() =>
+                          autosave.update({
+                            ...autosave.value,
+                            links: links.filter((_, i) => i !== index),
+                          })
+                        }
+                      >
+                        <X aria-hidden />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <SubmissionFiles
+                files={draft.files}
+                membershipId={membershipId}
+                disabled={fieldsDisabled || removing}
+                onRemove={removeFile}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-x-3">
             <p role="status" className="text-xs text-muted-foreground">
               {saveText} · {t("m05SubmissionsPrivateDraft")}
@@ -643,8 +693,8 @@ export function MemberDraftEditor({
       ) : null}
       <div
         className={cn(
-          "fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:px-3",
-          "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(8rem+env(safe-area-inset-bottom))]",
+          "fixed inset-x-0 bottom-[env(safe-area-inset-bottom)] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:px-3",
+          "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
           !block && online && "z-[41]",
         )}
       >
@@ -669,7 +719,7 @@ export function MemberDraftEditor({
           {t(label)}
         </Button>
       </div>
-      {confirmOpen ? (
+      {confirmOpen && !paused ? (
         <ActionDialog
           open
           onOpenChange={setConfirmOpen}
@@ -701,7 +751,7 @@ export function MemberDraftEditor({
           onSubmit={submit}
         />
       ) : null}
-      {record ? (
+      {record && !paused ? (
         <RecordingDialog
           open
           onOpenChange={setRecord}

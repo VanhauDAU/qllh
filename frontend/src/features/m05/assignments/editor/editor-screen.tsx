@@ -330,9 +330,13 @@ function Editor({
   };
 
   const workbookPath = assignmentApi(editor.id, "/quiz-workbook");
-  function changeQuiz(quiz: Quiz | null) {
+  function changeQuiz(
+    quiz: Quiz | null,
+    allowedForms?: DraftValue["allowedForms"],
+  ) {
     change({
       quiz,
+      ...(allowedForms ? { allowedForms } : {}),
       ...(quiz
         ? {
             gradeMode: "NUMERIC",
@@ -826,7 +830,8 @@ function Editor({
                   className="min-h-11 w-fit rounded-md border bg-background px-2"
                   value={value.quiz ? "quiz" : "regular"}
                   onChange={(event) => {
-                    if (event.target.value === "quiz") changeQuiz(emptyQuiz);
+                    if (event.target.value === "quiz")
+                      changeQuiz(emptyQuiz, []);
                     else if (
                       (!value.quiz?.questions.length &&
                         !value.quiz?.groups.length) ||
@@ -834,7 +839,12 @@ function Editor({
                         quizLabels.remove + " " + quizLabels.questions + "?",
                       )
                     )
-                      changeQuiz(null);
+                      changeQuiz(
+                        null,
+                        value.allowedForms.length
+                          ? value.allowedForms
+                          : ["TEXT", "FILE"],
+                      );
                   }}
                 >
                   <option value="regular">{quizLabels.regular}</option>

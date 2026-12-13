@@ -140,3 +140,15 @@ export async function readQuizRun(
       }
     : null;
 }
+
+export function readQuizRetries(tx: Tx, membershipId: string | null) {
+  return tx.$queryRaw<
+    Array<{
+      targetId: string;
+      maxAttempts: number;
+      submitted: number;
+      expiresAt: Date | null;
+    }>
+  >`
+    SELECT * FROM m05_member_quiz_retries(${membershipId}::text)`;
+}

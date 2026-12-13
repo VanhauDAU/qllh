@@ -157,7 +157,11 @@ export type QuizRun = {
 export function quizRunDecision(
   state: DeadlineState,
   now: Date,
-  run: QuizRun | null,
+  run:
+    | (Omit<QuizRun, "settings"> & {
+        settings: Pick<QuizRun["settings"], "attempts">;
+      })
+    | null,
   finalize = false,
 ): SubmitDecision {
   if (!run) return canSubmit(state, now);

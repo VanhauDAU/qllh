@@ -63,3 +63,16 @@ button[data-hydrating]:disabled {
   opacity: 1 !important;
   cursor: progress !important;
 }
+
+/* Chế độ làm bài theo lượt hiện tại, không ghi đè thiết lập sidebar của học viên. */
+[data-portal-shell="student"]:has([data-m05-taking]) > [data-slot="sidebar"],
+[data-portal-shell="student"]:has([data-m05-taking]) [data-portal-header],
+[data-portal-shell="student"]:has([data-m05-taking]) [data-portal-tabs] {
+  display: none;
+}
+
+[data-portal-shell="student"]:has([data-m05-taking]) #portal-content {
+  max-width: 58rem;
+  padding-top: 1rem;
+  padding-bottom: 7rem;
+}

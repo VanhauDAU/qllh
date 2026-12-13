@@ -5,6 +5,11 @@ import type { Locale, QuizQuestion } from "@qllh/domain";
 
 const copy = {
   vi: {
+    supplementalText: "Văn bản bổ sung",
+    supplementalTextPlaceholder:
+      "Nhập phần bổ sung theo yêu cầu của giáo viên…",
+    retryAttempt: "Làm lượt tiếp theo",
+    fullscreenPaused: "Bật lại toàn màn hình để tiếp tục làm bài.",
     slotPlacementFix: "Giữ ô đầu tại vị trí này",
     tableTitle: "Bảng điền",
     tableHint:
@@ -202,6 +207,11 @@ const copy = {
     },
   },
   en: {
+    supplementalText: "Supplemental text",
+    supplementalTextPlaceholder:
+      "Enter any additional work requested by your teacher…",
+    retryAttempt: "Start another attempt",
+    fullscreenPaused: "Return to fullscreen to continue your attempt.",
     slotPlacementFix: "Keep first blank at this position",
     tableTitle: "Fill-in table",
     tableHint:
@@ -402,6 +412,10 @@ const copy = {
     },
   },
   "zh-CN": {
+    supplementalText: "补充文字",
+    supplementalTextPlaceholder: "输入教师要求的补充内容…",
+    retryAttempt: "开始下一次作答",
+    fullscreenPaused: "请重新进入全屏模式以继续作答。",
     slotPlacementFix: "保留此位置的第一个填空",
     tableTitle: "填表题",
     tableHint: "选择行标题、列标题或单元格进行编辑。已知信息会显示给学生。",

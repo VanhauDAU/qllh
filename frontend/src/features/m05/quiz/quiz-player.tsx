@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Button } from "@qllh/ui/components/button";
 import {
   choiceQuestion,
@@ -71,12 +71,16 @@ export function QuizPlayer({
   onChange,
   resolveMedia,
   disabled,
+  pinProgress = false,
+  progressAside,
 }: {
   quiz: PublicQuiz;
   answers: QuizAnswers;
   onChange?: (answers: QuizAnswers) => void;
   resolveMedia?: ResolveMedia;
   disabled?: boolean;
+  pinProgress?: boolean;
+  progressAside?: ReactNode;
 }) {
   const labels = useQuizLabels();
   const navId = useId();
@@ -99,15 +103,23 @@ export function QuizPlayer({
       {onChange && order.length > 0 && (
         <section
           aria-labelledby={`${navId}-progress`}
-          className="grid gap-2 rounded-xl border bg-muted/35 p-3"
+          className={cn(
+            "grid gap-2 rounded-xl border p-3",
+            pinProgress
+              ? "sticky top-2 z-[12] bg-card shadow-sm"
+              : "bg-muted/35",
+          )}
         >
           <div className="flex flex-wrap items-baseline justify-between gap-1 text-sm">
             <h3 id={`${navId}-progress`} className="font-semibold">
               {labels.progress}
             </h3>
-            <span className="tabular-nums text-muted-foreground">
-              {finished}/{order.length} {labels.complete.toLowerCase()}
-            </span>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="tabular-nums text-muted-foreground">
+                {finished}/{order.length} {labels.complete.toLowerCase()}
+              </span>
+              {progressAside}
+            </div>
           </div>
           <progress
             className="h-2 w-full accent-primary"
@@ -116,7 +128,13 @@ export function QuizPlayer({
             max={order.length}
           />
           {order.length > 1 && (
-            <nav aria-label={labels.jump} className="flex flex-wrap gap-1.5">
+            <nav
+              aria-label={labels.jump}
+              className={cn(
+                "flex gap-1.5",
+                pinProgress ? "min-w-0 overflow-x-auto px-1 pb-1" : "flex-wrap",
+              )}
+            >
               {order.map((q, index) => {
                 const done = complete(q);
                 if (onePage)
@@ -132,7 +150,7 @@ export function QuizPlayer({
                             ? "secondary"
                             : "outline"
                       }
-                      className="size-10"
+                      className="size-10 shrink-0"
                       aria-current={index === current ? "step" : undefined}
                       aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
                       onClick={() => setPage(index)}
@@ -146,7 +164,7 @@ export function QuizPlayer({
                     href={`#${navId}-${q.id}`}
                     aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
                     className={cn(
-                      "grid min-h-9 min-w-9 place-items-center rounded-md border px-1 text-xs font-semibold tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                      "grid min-h-9 min-w-9 shrink-0 place-items-center rounded-md border px-1 text-xs font-semibold tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
                       done
                         ? "border-primary/25 bg-primary/10 text-primary"
                         : "bg-card text-muted-foreground",
@@ -318,7 +336,7 @@ function QuestionInput({
     <fieldset
       id={anchor}
       disabled={disabled}
-      className="grid min-w-0 scroll-mt-24 gap-3 rounded-xl border bg-card p-3 sm:p-4"
+      className="grid min-w-0 scroll-mt-36 gap-3 rounded-xl border bg-card p-3 sm:p-4"
     >
       <legend className="px-1 text-sm font-semibold">
         {number}. {labels.kinds[q.kind]} · {q.points / 100} {labels.points}
