@@ -1,5 +1,10 @@
 export const m05Grading = {
   vi: {
+    m05GradingDraftScore: "Điểm đang sửa",
+    m05GradingReturnedScore: "Điểm đã trả",
+    m05GradingPreviousScore: "Điểm đã trả trước đó: {score}/{max}",
+    m05GradingReasonCoversQuiz:
+      "Lý do này áp dụng cho các câu được sửa trong lần trả kết quả này.",
     m05GradingAttemptDetails: "Thông tin bài nộp",
     m05GradingSubmittedAt: "Giờ nộp",
     m05GradingRevision: "Bản đề {number}",
@@ -111,6 +116,11 @@ export const m05Grading = {
     m05GradingStats_resubmit: "Cần nộp lại",
   },
   en: {
+    m05GradingDraftScore: "Draft score",
+    m05GradingReturnedScore: "Returned score",
+    m05GradingPreviousScore: "Previously returned: {score}/{max}",
+    m05GradingReasonCoversQuiz:
+      "This reason covers the questions changed in this correction.",
     m05GradingAttemptDetails: "Submission details",
     m05GradingSubmittedAt: "Submitted at",
     m05GradingRevision: "Assignment version {number}",
@@ -223,6 +233,10 @@ export const m05Grading = {
     m05GradingStats_resubmit: "Resubmission requested",
   },
   "zh-CN": {
+    m05GradingDraftScore: "修改中的成绩",
+    m05GradingReturnedScore: "已发放成绩",
+    m05GradingPreviousScore: "此前发放的成绩：{score}/{max}",
+    m05GradingReasonCoversQuiz: "此原因适用于本次更正中修改的题目。",
     m05GradingAttemptDetails: "提交信息",
     m05GradingSubmittedAt: "提交时间",
     m05GradingRevision: "题目版本 {number}",

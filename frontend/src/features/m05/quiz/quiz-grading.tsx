@@ -200,19 +200,19 @@ export function QuizGrading({
                     onChange={(e) => change({ feedback: e.target.value })}
                   />
                 </label>
-                {(correcting ||
-                  (automaticPoints != null &&
-                    mark &&
-                    automaticPoints !== mark.points)) && (
-                  <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">
-                    {t.reason}
-                    <Input
-                      value={mark?.reason ?? ""}
-                      maxLength={2000}
-                      onChange={(e) => change({ reason: e.target.value })}
-                    />
-                  </label>
-                )}
+                {!correcting &&
+                  automaticPoints != null &&
+                  mark &&
+                  automaticPoints !== mark.points && (
+                    <label className="grid min-w-0 gap-1 text-sm sm:col-span-2">
+                      {t.reason}
+                      <Input
+                        value={mark?.reason ?? ""}
+                        maxLength={2000}
+                        onChange={(e) => change({ reason: e.target.value })}
+                      />
+                    </label>
+                  )}
               </div>
             ) : mark?.feedback ? (
               <p className="text-sm whitespace-pre-wrap wrap-anywhere">

@@ -20,6 +20,7 @@ import {
   writeStudentDraft,
 } from "../../backend/services/src/m05/submissions/student";
 import {
+  correctGrade,
   returnGrade,
   saveGrade,
 } from "../../backend/services/src/m05/grading/grades";
@@ -465,4 +466,74 @@ it("allows standalone shuffle, tab tracking, and fullscreen with ordinary M05 re
       membershipId: member.membershipId,
     }),
   ).rejects.toMatchObject({ details: { reason: "RETURNED_NEEDS_RESUBMIT" } });
+});
+
+it("saves changed quiz points before a reason is entered and applies one reason to the correction", async () => {
+  const { id, saved } = await draft({
+    returnMode: "TEACHER",
+    groups: [],
+    questions: [closedQuestion],
+  });
+  await publishAssignment(teacher, id, {
+    expectedVersion: saved.version,
+    draftToken: saved.draftToken,
+  });
+  const { attemptId } = await submit(id);
+  const save = (
+    gradeId: string | null,
+    expectedVersion: number,
+    points: number,
+    reason = "",
+  ) =>
+    saveGrade(teacher, attemptId, {
+      gradeId,
+      expectedVersion,
+      score: null,
+      passed: null,
+      feedback: "",
+      quizMarks: { "q-true": { points, feedback: "", reason } },
+    });
+
+  const first = await save(null, 0, 100);
+  await expect(
+    returnGrade(teacher, first.id, { expectedVersion: first.version }),
+  ).rejects.toMatchObject({ code: "CHANGE_REASON_REQUIRED" });
+  const justified = await save(
+    first.id,
+    first.version,
+    100,
+    "Đối chiếu bài làm lần đầu.",
+  );
+  await returnGrade(teacher, first.id, { expectedVersion: justified.version });
+
+  const correction = await correctGrade(teacher, first.id);
+  const edited = await save(correction.id, correction.version, 75);
+  const target = await owner.assignmentTarget.findFirstOrThrow({
+    where: { assignmentId: id, membershipId: member.membershipId },
+  });
+  const official = async () =>
+    (
+      await owner.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT m05_official_grade_id(${target.id}) AS id`
+    )[0]?.id;
+  expect(await official()).toBe(first.id);
+  await expect(
+    returnGrade(teacher, edited.id, { expectedVersion: edited.version }),
+  ).rejects.toMatchObject({ code: "CHANGE_REASON_REQUIRED" });
+  await returnGrade(teacher, edited.id, {
+    expectedVersion: edited.version,
+    changeReason: "Sửa điểm sau khi đối chiếu lại.",
+  });
+  expect(await official()).toBe(edited.id);
+  expect(
+    (
+      await owner.gradeRevision.findUniqueOrThrow({ where: { id: first.id } })
+    ).score?.toString(),
+  ).toBe("1");
+  expect(
+    (
+      await owner.gradeRevision.findUniqueOrThrow({ where: { id: edited.id } })
+    ).score?.toString(),
+  ).toBe("0.75");
 });

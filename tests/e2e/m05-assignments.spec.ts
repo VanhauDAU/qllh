@@ -1293,6 +1293,29 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
     await studentPage.reload();
     await expect(studentPage.getByText("4.5/4.5")).toBeVisible();
+    await page.goto(`/giaovien/cham-bai/${attempt.id}`);
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Chấm", exact: true }).click();
+    await page.getByRole("button", { name: "Sửa kết quả" }).click();
+    await expect(total).toContainText("Điểm đang sửa");
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Bài làm", exact: true }).click();
+    await questionPoints.fill("1.25");
+    await expect(total).toContainText("4.25 / 4.5");
+    await expect(total).toContainText("Điểm đã trả trước đó: 4.5/4.5");
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Mở điểm và nhận xét" }).click();
+    await page
+      .getByRole("textbox", { name: "Lý do sửa kết quả" })
+      .fill("Đối chiếu lại điểm của câu đầu.");
+    const returnCorrection = page.getByRole("button", {
+      name: "Trả kết quả và chấm bài tiếp theo",
+    });
+    await expect(returnCorrection).toBeEnabled();
+    await returnCorrection.click();
+    await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
+    await studentPage.reload();
+    await expect(studentPage.getByText("4.25/4.5")).toBeVisible();
     await scoring.click();
     await expect(
       studentPage.getByText(/Lấy lượt có tỷ lệ điểm cao nhất/),

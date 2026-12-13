@@ -282,25 +282,27 @@ function Editor({
         : "",
     });
   }
-  const quizReasonsMissing = data.quiz?.questions.some(({ id }) => {
-    const mark = value.quizMarks?.[id];
-    const calculated = data.quizAutoScores[id];
-    const previouslyReturned = data.grades.find(
-      (grade) => grade.state === "RETURNED",
-    )?.quizMarks?.[id];
-    return (
-      mark &&
-      !mark.reason.trim() &&
-      ((calculated != null && calculated !== mark.points) ||
-        (previouslyReturned && previouslyReturned.points !== mark.points))
-    );
-  });
   const problem = validateGrade(
     config,
     { ...value, score },
     { complete: true },
   );
   const needsReason = (last?.number ?? 1) > 1;
+  const previousResult = data.grades.find(
+    (grade) => grade.state === "RETURNED",
+  );
+  const quizReasonsMissing =
+    !needsReason &&
+    data.quiz?.questions.some(({ id }) => {
+      const mark = value.quizMarks?.[id];
+      const calculated = data.quizAutoScores[id];
+      return (
+        mark &&
+        !mark.reason.trim() &&
+        calculated != null &&
+        calculated !== mark.points
+      );
+    });
   const block = quizReasonsMissing
     ? quizLabels.reason
     : problem
@@ -395,12 +397,13 @@ function Editor({
   /** Kết quả đã trả ở nơi khác trong lúc phần soạn ở đây chưa lưu được. */
   const leftover =
     !editable && (autosave.conflict || autosave.status === "error");
+  const displayedMarks = !editable && last ? last.quizMarks : value.quizMarks;
   const quizPoints = data.quiz?.questions.reduce(
-    (total, q) => total + (value.quizMarks?.[q.id]?.points ?? 0),
+    (total, q) => total + (displayedMarks?.[q.id]?.points ?? 0),
     0,
   );
   const assessed =
-    data.quiz?.questions.filter(({ id }) => value.quizMarks?.[id] !== undefined)
+    data.quiz?.questions.filter(({ id }) => displayedMarks?.[id] !== undefined)
       .length ?? 0;
   const headerScore =
     last?.state === "RETURNED" && !editable
@@ -433,7 +436,11 @@ function Editor({
                 className="grid gap-0.5 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 sm:px-4"
               >
                 <p className="text-xs font-medium text-muted-foreground">
-                  {t("m05GradingTotalScore")}
+                  {draft && needsReason
+                    ? t("m05GradingDraftScore")
+                    : last?.state === "RETURNED"
+                      ? t("m05GradingReturnedScore")
+                      : t("m05GradingTotalScore")}
                 </p>
                 <p className="text-2xl font-semibold tracking-tight tabular-nums text-primary">
                   {headerScore ?? "—"}{" "}
@@ -441,6 +448,14 @@ function Editor({
                     / {data.maxScore}
                   </span>
                 </p>
+                {draft && needsReason && previousResult?.score != null && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("m05GradingPreviousScore", {
+                      score: previousResult.score,
+                      max: data.maxScore ?? "",
+                    })}
+                  </p>
+                )}
                 {data.quiz && (
                   <p className="text-xs text-muted-foreground">
                     {t("m05GradingQuestionProgress", {
@@ -614,7 +629,7 @@ function Editor({
                   <QuizGrading
                     quiz={data.quiz}
                     answers={data.quizAnswers}
-                    marks={value.quizMarks ?? {}}
+                    marks={displayedMarks ?? {}}
                     automatic={data.quizAutoScores}
                     correcting={needsReason}
                     onChange={editable && !busy ? updateQuizMarks : undefined}
@@ -768,6 +783,11 @@ function Editor({
                           maxLength={1000}
                           onChange={(e) => setReason(e.target.value)}
                         />
+                        {data.quiz && (
+                          <span className="text-xs font-normal text-muted-foreground">
+                            {t("m05GradingReasonCoversQuiz")}
+                          </span>
+                        )}
                       </label>
                     )}
                     {Boolean(draft?.files.length) && (

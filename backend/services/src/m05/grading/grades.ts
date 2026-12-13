@@ -96,12 +96,6 @@ export function saveGrade(actor: M01Actor, id: string, raw: unknown) {
               throw m05Error("SCORE_OUT_OF_RANGE", {
                 maxScore: q.points / 100,
               });
-            if (
-              calculated != null &&
-              mark.points !== calculated &&
-              !mark.reason.trim()
-            )
-              throw m05Error("CHANGE_REASON_REQUIRED");
             quizMarks[q.id] = mark;
           } else if (calculated != null) {
             quizMarks[q.id] = { points: calculated, feedback: "", reason: "" };
@@ -223,7 +217,11 @@ export function correctGrade(actor: M01Actor, id: string) {
           passed,
           feedback,
           number: grade.number + 1,
-          quizMarks: quizMarksSchema.parse(grade.quizMarks),
+          quizMarks: Object.fromEntries(
+            Object.entries(quizMarksSchema.parse(grade.quizMarks)).map(
+              ([id, mark]) => [id, { ...mark, reason: "" }],
+            ),
+          ),
           graderId: actor.id,
         },
       });
@@ -277,18 +275,22 @@ async function publishGrade(
       score: true,
       maxScore: true,
       passed: true,
-      quizMarks: true,
     },
   });
   const quiz = readQuiz(attempt.revision.quiz);
-  if (quiz && previous) {
-    const before = quizMarksSchema.parse(previous.quizMarks);
-    const after = quizMarksSchema.parse(grade.quizMarks);
+  if (quiz && grade.number === 1) {
+    const automatic = attempt.quizAutoScores as Record<string, number | null>;
+    const marks = quizMarksSchema.parse(grade.quizMarks);
     if (
-      quiz.questions.some(
-        ({ id }) =>
-          before[id]?.points !== after[id]?.points && !after[id]?.reason.trim(),
-      )
+      quiz.questions.some(({ id }) => {
+        const mark = marks[id];
+        return (
+          mark &&
+          automatic[id] != null &&
+          automatic[id] !== mark.points &&
+          !mark.reason.trim()
+        );
+      })
     )
       throw m05Error("CHANGE_REASON_REQUIRED");
   }
