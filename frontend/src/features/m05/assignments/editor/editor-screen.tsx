@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  defaultQuizAssessment,
   emptyQuiz,
   quizQuestionOrder,
   quizTotal,
@@ -378,23 +379,41 @@ function Editor({
     )
       return false;
     const currentQuiz = latest.current.quiz ?? emptyQuiz;
+    const settings = preview.settings ?? {};
+    // Đã có bài nộp khi sửa bản giao thì không đổi cách làm bài.
+    const assessmentLocked = revising && editor.submittedCount > 0;
     const quiz: Quiz = {
       ...currentQuiz,
+      ...(settings.returnMode ? { returnMode: settings.returnMode } : {}),
+      ...(settings.assessment && !assessmentLocked
+        ? {
+            assessment: {
+              ...(currentQuiz.assessment ?? defaultQuizAssessment),
+              ...settings.assessment,
+            },
+          }
+        : {}),
       groups: [...currentQuiz.groups, ...preview.quiz.groups],
       questions: quizQuestionOrder({
         groups: [...currentQuiz.groups, ...preview.quiz.groups],
         questions: [...currentQuiz.questions, ...preview.quiz.questions],
       }),
     };
+    const body = settings.instructions ?? latest.current.body;
     if (
       quiz.groups.length > 40 ||
       quiz.questions.length > 100 ||
       quizTotal(quiz) / 100 > editor.limits.maxScore ||
-      quizTextLength(quiz) + latest.current.body.length >
-        editor.limits.maxBodyChars
+      quizTextLength(quiz) + body.length > editor.limits.maxBodyChars
     )
       return false;
-    changeQuiz(quiz);
+    change({
+      quiz,
+      gradeMode: "NUMERIC",
+      maxScore: quizTotal(quiz) / 100 || Math.min(10, editor.limits.maxScore),
+      ...(settings.title ? { title: settings.title } : {}),
+      ...(settings.instructions !== undefined ? { body } : {}),
+    });
     return autosave.flush();
   }
 

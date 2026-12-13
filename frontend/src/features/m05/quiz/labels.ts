@@ -258,8 +258,16 @@ const copy = {
     onScreen: "Làm trực tiếp trên đề",
     workbookStep1: "Tải mẫu Excel (có trang Hướng dẫn và Ví dụ).",
     workbookStep2:
-      "Mỗi câu hỏi một dòng ở trang Câu hỏi: chọn dạng câu, ghi đáp án bằng chữ cái A, B…",
+      "Điền trang Cài đặt (tiêu đề, hướng dẫn, số lượt làm…) và mỗi câu hỏi một dòng ở trang Câu hỏi.",
     workbookStep3: "Tải tệp lên để xem trước, rồi xác nhận thêm vào đề.",
+    settingsApplied: "Cài đặt sẽ áp dụng",
+    assignmentTitle: "Tiêu đề bài tập",
+    unlimited: "Không giới hạn",
+    on: "Bật",
+    off: "Tắt",
+    duplicateSkipped: "Trùng câu đã có · bỏ qua",
+    duplicatesNote:
+      "{count} câu trùng với câu đã có trong đề và sẽ không được thêm lại.",
     askKinds: {
       TRUE_FALSE: "Chọn Đúng hoặc Sai",
       SINGLE: "Chọn một đáp án",
@@ -543,8 +551,16 @@ const copy = {
     workbookStep1:
       "Download the Excel template (includes Guide and Example sheets).",
     workbookStep2:
-      "One question per row on the Questions sheet: pick a type, give the answer as a letter A, B…",
+      "Fill the Settings sheet (title, instructions, attempts…) and one question per row on the Questions sheet.",
     workbookStep3: "Upload to preview, then confirm to add the questions.",
+    settingsApplied: "Settings to apply",
+    assignmentTitle: "Assignment title",
+    unlimited: "Unlimited",
+    on: "On",
+    off: "Off",
+    duplicateSkipped: "Already in the quiz · skipped",
+    duplicatesNote:
+      "{count} questions are already in the quiz and won't be added again.",
     askKinds: {
       TRUE_FALSE: "Choose True or False",
       SINGLE: "Choose one answer",
@@ -800,8 +816,16 @@ const copy = {
     dropQuiz: "切换为普通作业将删除所有题目。继续吗？",
     onScreen: "在线作答",
     workbookStep1: "下载 Excel 模板（含说明和示例页）。",
-    workbookStep2: "在“题目”页每行一道题：选择题型，用字母 A、B… 写正确答案。",
+    workbookStep2:
+      "填写“设置”页（标题、说明、作答次数等），并在“题目”页每行填写一道题。",
     workbookStep3: "上传文件预览，确认后添加到试题。",
+    settingsApplied: "将应用的设置",
+    assignmentTitle: "作业标题",
+    unlimited: "不限",
+    on: "开启",
+    off: "关闭",
+    duplicateSkipped: "与现有题目重复 · 跳过",
+    duplicatesNote: "{count} 道题与现有题目重复，不会再次添加。",
     askKinds: {
       TRUE_FALSE: "判断对错",
       SINGLE: "选择一个答案",
