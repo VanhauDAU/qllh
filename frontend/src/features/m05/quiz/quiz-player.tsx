@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import { Check, Minus, X } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
 import {
   choiceQuestion,
@@ -83,6 +84,7 @@ export function QuizPlayer({
   questionStatus,
   questionFooter,
   answerKey,
+  verdict,
 }: {
   quiz: PublicQuiz;
   answers: QuizAnswers;
@@ -99,6 +101,8 @@ export function QuizPlayer({
   questionFooter?: (q: Question) => ReactNode;
   /** Đáp án để tô phương án đúng/sai khi xem lại (chỉ khi được phép xem). */
   answerKey?: (q: Question) => QuizQuestion["key"] | undefined;
+  /** Kết quả câu khi chưa được xem đáp án: tô phương án đã chọn theo đúng/sai. */
+  verdict?: (q: Question) => Verdict | undefined;
 }) {
   const labels = useQuizLabels();
   const navId = useId();
@@ -137,6 +141,7 @@ export function QuizPlayer({
       status={questionStatus?.(q)}
       footer={questionFooter?.(q)}
       answerKey={answerKey?.(q) ?? undefined}
+      verdict={verdict?.(q)}
     />
   );
   return (
@@ -302,6 +307,15 @@ export function QuizPlayer({
   );
 }
 
+export type Verdict = "correct" | "wrong" | "partial";
+const verdictTone: Record<Verdict, string> = {
+  correct:
+    "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-400/10",
+  wrong: "border-red-300 bg-red-50 dark:border-red-500/50 dark:bg-red-400/10",
+  partial:
+    "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-400/10",
+};
+
 function QuestionInput({
   q,
   anchor,
@@ -314,6 +328,7 @@ function QuestionInput({
   status,
   footer,
   answerKey,
+  verdict,
 }: {
   q: Question;
   anchor: string;
@@ -326,6 +341,7 @@ function QuestionInput({
   status?: ReactNode;
   footer?: ReactNode;
   answerKey?: QuizQuestion["key"];
+  verdict?: Verdict;
 }) {
   const labels = useQuizLabels();
   const id = useId();
@@ -436,13 +452,25 @@ function QuestionInput({
             const picked = value?.choices ?? [];
             const checked = picked.includes(choice.id);
             const correct = answerKey?.choices.includes(choice.id);
+            // Dấu bên phải phương án: đáp án đúng, hoặc kết quả phương án đã chọn.
+            const mark: Verdict | undefined = answerKey
+              ? correct
+                ? "correct"
+                : checked
+                  ? "wrong"
+                  : undefined
+              : checked
+                ? verdict
+                : undefined;
             return (
               <label
                 key={choice.id}
                 className={cn(
                   "flex min-h-11 min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm leading-snug outline-none transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring",
                   !answerKey &&
+                    !verdict &&
                     "has-checked:border-primary/60 has-checked:bg-primary/8",
+                  !answerKey && checked && verdict && verdictTone[verdict],
                   answerKey &&
                     correct &&
                     "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-400/10",
@@ -481,7 +509,38 @@ function QuestionInput({
                     {String.fromCharCode(65 + index)}.
                   </span>
                 )}
-                <span className="min-w-0 wrap-anywhere">{choice.text}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere">
+                  {choice.text}
+                </span>
+                {mark && (
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
+                      mark === "correct"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : mark === "wrong"
+                          ? "text-red-700 dark:text-red-300"
+                          : "text-amber-800 dark:text-amber-200",
+                    )}
+                  >
+                    {mark === "correct" ? (
+                      <Check className="size-4" aria-hidden />
+                    ) : mark === "wrong" ? (
+                      <X className="size-4" aria-hidden />
+                    ) : (
+                      <Minus className="size-4" aria-hidden />
+                    )}
+                    <span className={cn(!checked && "sr-only sm:not-sr-only")}>
+                      {mark === "correct"
+                        ? checked
+                          ? labels.yourCorrectChoice
+                          : labels.correctChoice
+                        : mark === "wrong"
+                          ? labels.yourWrongChoice
+                          : labels.yourChoice}
+                    </span>
+                  </span>
+                )}
               </label>
             );
           })}

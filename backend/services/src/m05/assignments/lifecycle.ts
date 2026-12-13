@@ -133,9 +133,14 @@ export async function reviseAssignment(
       where: { id: row.currentRevisionId ?? "" },
       select: { quiz: true },
     });
+    // Đổi cài đặt xem lại (reveal) không đổi đề nên vẫn là thay đổi nhỏ.
+    const withoutReveal = (quiz: unknown) => {
+      const parsed = readQuiz(quiz);
+      return parsed ? { ...parsed, reveal: undefined } : quiz;
+    };
     if (
       input.changeKind === "MINOR" &&
-      !isDeepStrictEqual(current.quiz, draft.quiz)
+      !isDeepStrictEqual(withoutReveal(current.quiz), withoutReveal(draft.quiz))
     )
       throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", {
         issues: ["QUIZ_INVALID"],

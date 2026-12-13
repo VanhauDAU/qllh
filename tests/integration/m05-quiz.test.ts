@@ -345,6 +345,92 @@ describe("M05 configured quiz attempts", () => {
     ).toBe("INTERNAL_HINT");
   });
 
+  it("reveals per-question results after grading and answers once attempts run out", async () => {
+    const quiz: Quiz = {
+      returnMode: "AUTO",
+      reveal: { marks: "RETURNED", answers: "FINISHED" },
+      groups: [],
+      questions: [
+        {
+          ...closedQuestion,
+          explanation: { text: "REVEAL_HINT", answers: [] },
+        },
+      ],
+      assessment: {
+        attempts: 2,
+        result: "HIGHEST",
+        layout: "ALL",
+        minutes: null,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        trackTabSwitches: false,
+      },
+    };
+    const { id, saved } = await draft(quiz);
+    await publishAssignment(teacher, id, {
+      expectedVersion: saved.version,
+      draftToken: saved.draftToken,
+    });
+    const grade = async (attemptId: string) =>
+      m05NotificationsForOutbox(
+        await owner.outboxEvent.findFirstOrThrow({
+          where: {
+            dedupeKey: `${M05_EVENTS.submissionSubmitted}:${attemptId}`,
+          },
+        }),
+      );
+    const first = await submit(id, false, "FALSE");
+    await grade(first.attemptId);
+    const once = await readStudentAssignment(member.actor, id);
+    const current = once.revisions.find(({ isCurrent }) => isCurrent)!;
+    expect(once.quizzes?.[current.revisionId]?.reveal).toEqual(quiz.reveal);
+    expect(once.quizReviews?.[first.attemptId]).toEqual({
+      keys: {},
+      explanations: {},
+      marks: { "q-true": { points: 0, feedback: "" } },
+    });
+    expect(JSON.stringify(once)).not.toContain("REVEAL_HINT");
+
+    const second = await submit(id);
+    await grade(second.attemptId);
+    const done = await readStudentAssignment(member.actor, id);
+    for (const { attemptId } of [first, second]) {
+      expect(done.quizReviews?.[attemptId]?.keys["q-true"]?.choices).toEqual([
+        "TRUE",
+      ]);
+      expect(done.quizReviews?.[attemptId]?.explanations["q-true"]?.text).toBe(
+        "REVEAL_HINT",
+      );
+    }
+    expect(done.quizReviews?.[second.attemptId]?.marks["q-true"]?.points).toBe(
+      125,
+    );
+  });
+
+  it("keeps answers hidden when the teacher never reveals them", async () => {
+    const { id, saved } = await draft({
+      returnMode: "AUTO",
+      reveal: { marks: "RETURNED", answers: "NEVER" },
+      groups: [],
+      questions: [closedQuestion],
+    });
+    const release = await publishAssignment(teacher, id, {
+      expectedVersion: saved.version,
+      draftToken: saved.draftToken,
+    });
+    const { attemptId } = await submit(id);
+    await m05NotificationsForOutbox(
+      await owner.outboxEvent.findFirstOrThrow({
+        where: { dedupeKey: `${M05_EVENTS.submissionSubmitted}:${attemptId}` },
+      }),
+    );
+    await closeAssignment(teacher, id, { expectedVersion: release.version });
+    const review = (await readStudentAssignment(member.actor, id))
+      .quizReviews?.[attemptId];
+    expect(review?.keys).toEqual({});
+    expect(review?.marks["q-true"]?.points).toBe(125);
+  });
+
   it("requires opening a timed attempt, rejects writes after expiry and scores the last saved response", async () => {
     const { id, saved } = await draft({
       returnMode: "TEACHER",
