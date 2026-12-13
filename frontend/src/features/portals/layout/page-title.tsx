@@ -11,14 +11,14 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@qllh/ui/components/breadcrumb";
-import { portalPaths, type PortalKey } from "../paths";
+import { portalPaths, toPortalPath, type PortalKey } from "../paths";
 import { findActiveTrail, portalNavigation } from "../navigation";
 import { portalLongLabel } from "./portal-labels";
 
 /** Tiêu đề trang và đường dẫn, suy ra từ cấu hình menu của cổng. */
 export function PageTitle({ portal }: { portal: PortalKey }) {
   const t = useTranslations();
-  const pathname = usePathname();
+  const pathname = toPortalPath(portal, usePathname());
   const { section, parent, item } = findActiveTrail(
     portalNavigation[portal],
     pathname,

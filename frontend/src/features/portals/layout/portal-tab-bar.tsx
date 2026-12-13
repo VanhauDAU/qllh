@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Menu } from "lucide-react";
 import { useSidebar } from "@qllh/ui/components/sidebar";
 import { cn } from "@qllh/ui/lib/utils";
-import type { PortalKey } from "../paths";
+import { toPortalPath, type PortalKey } from "../paths";
 import { isActiveHref, mobileTabs, portalNavigation } from "../navigation";
 
 const tabClass =
@@ -30,7 +30,7 @@ export function PortalTabBar({
   portal: Exclude<PortalKey, "admin">;
 }) {
   const t = useTranslations();
-  const pathname = usePathname();
+  const pathname = toPortalPath(portal, usePathname());
   const { setOpenMobile } = useSidebar();
   const tabs = mobileTabs(portalNavigation[portal]);
   if (portal === "teacher" && isLessonPage(pathname)) return null;

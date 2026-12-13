@@ -47,8 +47,10 @@ type SessionChoice = DeviceSummary & {
 export function LoginForm({
   labels,
   initialError,
+  activationHref,
 }: {
   labels: LoginLabels;
+  activationHref: string;
   /** Lỗi trả về từ lần đăng nhập Google trước (đã dịch). */
   initialError?: string;
 }) {
@@ -249,7 +251,7 @@ export function LoginForm({
 
       <p className="login-switch">
         {labels.footerPrompt}{" "}
-        <Link href="/giaovien/activate">{labels.footerLinkText}</Link>
+        <Link href={activationHref}>{labels.footerLinkText}</Link>
       </p>
     </div>
   );

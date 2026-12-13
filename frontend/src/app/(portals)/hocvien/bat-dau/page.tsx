@@ -5,7 +5,8 @@ import { getM01Actor } from "@qllh/backend/m01";
 import { getFirstLoginState } from "@qllh/services";
 import { AuthShell } from "@/components/auth-shell";
 import { FirstLoginForm } from "@/features/m02/accounts/first-login-form";
-import { portalPathForRole } from "@/features/portals/paths";
+import { portalForRole } from "@/features/portals/paths";
+import { loginHref, portalHref } from "@/features/portals/server-paths";
 import { titleFrom } from "@/lib/page-metadata";
 
 export const generateMetadata = titleFrom("m02AccountsFirstLoginPageTitle");
@@ -18,8 +19,8 @@ export default async function FirstLoginPage() {
   const actor = await getM01Actor(await headers(), {
     allowPasswordChangeRequired: true,
   }).catch(() => null);
-  if (!actor) redirect("/login");
-  if (actor.role !== "STUDENT") redirect(portalPathForRole(actor.role));
+  if (!actor) redirect(loginHref());
+  if (actor.role !== "STUDENT") redirect(portalHref(portalForRole(actor.role)));
   if (!actor.mustChangePassword) redirect("/hocvien/lop-hoc");
 
   const [t, state] = await Promise.all([

@@ -93,7 +93,11 @@ export function brandTokens(raw: string): {
   const light = {
     "--primary": primary,
     "--primary-foreground": primaryForeground,
-    "--primary-hover": mix(primary, "#000000", 0.15),
+    "--primary-hover": mix(
+      primary,
+      primaryForeground === INK ? LIGHT_SURFACE : "#000000",
+      0.15,
+    ),
     "--secondary": mix(primary, LIGHT_SURFACE, 0.9),
     "--secondary-foreground": accentForeground,
     "--accent": accent,

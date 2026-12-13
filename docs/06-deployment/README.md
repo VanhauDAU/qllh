@@ -40,6 +40,17 @@ Google OAuth (nếu dùng): thêm `https://<domain>/api/auth/callback/google` v�
 
 Tích hợp Google Meet (ADR 0008, nếu bật): OAuth client **riêng**, redirect URI `https://<domain>/api/integrations/google/callback`; điền `GOOGLE_INTEGRATION_CLIENT_ID`, `GOOGLE_INTEGRATION_CLIENT_SECRET`, `GOOGLE_INTEGRATION_REDIRECT_URI` trong `backend/.env`, bật Meet REST API trong Google Cloud, rồi bật cờ ở Admin → Cấu hình. Thiếu biến thì nút tạo link tự ẩn.
 
+### Ba tên miền con cho các cổng
+
+Bật bằng `PORTAL_SUBDOMAINS=true` trong `backend/.env` trên VPS. Đặt `APP_DOMAIN=eduvh.site` và `BETTER_AUTH_URL=https://eduvh.site` nếu dùng tên miền ví dụ này. Nếu tiếp tục dùng tên miền hiện tại thì điền tên miền hiện tại cho cả hai biến. Ứng dụng lấy tên miền gốc từ `BETTER_AUTH_URL`, còn Caddy lấy từ `APP_DOMAIN` để định tuyến HTTPS vào cùng dịch vụ `web`. Khi đổi tên miền gốc, cập nhật `NEXT_PUBLIC_APP_URL` trong `frontend/.env` và biến repository `PRODUCTION_APP_URL` trong GitHub Actions để health check dùng đúng URL.
+
+1. Tại nơi quản lý DNS của tên miền, thêm ba bản ghi `A` cho `giaovien`, `admin`, `hocvien` trỏ tới cùng địa chỉ IP của VPS. Giữ bản ghi của tên miền gốc để phục vụ đăng nhập, các trang công khai và link cũ. Nếu dùng proxy Cloudflare, để các bản ghi mới ở **DNS only** khi Caddy cấp chứng chỉ. Sau khi cả ba tên miền con mở được qua HTTPS, có thể bật proxy và chọn **Full (strict)**.
+2. Đăng nhập Google tiếp tục dùng `https://eduvh.site/api/auth/callback/google`. Nếu đổi tên miền gốc, thêm URI mới vào OAuth client đăng nhập. Google Meet tiếp tục dùng `https://eduvh.site/api/integrations/google/callback` trên OAuth client riêng của Meet. Khi bật subdomain, ứng dụng chuyển callback này nội bộ về cổng giáo viên. Chỉ cập nhật `GOOGLE_INTEGRATION_REDIRECT_URI` và URI đã khai báo trên Google Cloud nếu đổi tên miền gốc.
+3. Khi deploy, `infra:init` và worker cập nhật CORS của bucket R2 với tên miền gốc và ba tên miền con. Nếu CORS do quản trị viên cấu hình tay, thêm bốn origin HTTPS này vào `AllowedOrigins`. Giữ bucket private.
+4. Sau deploy, kiểm tra URL gốc của ba cổng và một đường dẫn cũ có query. Ví dụ `https://eduvh.site/giaovien/lich-day?tab=tuan` chuyển tới `https://giaovien.eduvh.site/lich-day?tab=tuan`. Xác minh đăng nhập đúng vai trò, Admin TOTP, một lượt tải tệp lên, và Google Meet nếu đã bật.
+
+Việc bật chế độ này tạo cookie phiên mới, nên người dùng đăng nhập lại một lần. Cookie phiên dùng chung trong phạm vi tên miền gốc. Chỉ bật với tên miền dành cho QLLH, có toàn bộ tên miền con do cùng đơn vị kiểm soát. Để `PORTAL_SUBDOMAINS=false` khi vẫn muốn dùng các đường dẫn `/giaovien`, `/admin`, `/hocvien` trên tên miền gốc.
+
 ### 3. Chạy
 
 Trỏ bản ghi A của domain về IP VPS, để **DNS only** cho tới khi Caddy cấp xong chứng chỉ.
@@ -62,9 +73,9 @@ Cập nhật phiên bản: dùng deploy tự động bên dưới. Không build 
 
 Merge PR vào `main` kích hoạt [Deploy production](../../.github/workflows/deploy.yml). Có thể chạy lại từ Actions → _Deploy production_ → _Run workflow_ và chọn `main`. Cả hai cách dùng cùng cổng kiểm tra.
 
-1. Workflow gọi [Foundation checks](../../.github/workflows/ci.yml) trên đúng SHA đã kích hoạt deploy. Cả `quality` và `integration` phải thành công trước khi build image phát hành, đồng bộ mã hoặc SSH. Job `docker` của CI bỏ qua trên `main` vì lượt phát hành sẽ tự build image.
+1. Workflow gọi [Foundation checks](../../.github/workflows/ci.yml) trên đúng SHA đã kích hoạt deploy. `quality` và `integration` phải thành công trước khi build image phát hành, đồng bộ mã hoặc SSH. Job `integration` tổng hợp kết quả backend và bốn shard Playwright chạy trên các runner độc lập. Mỗi shard có PostgreSQL, RustFS và Mailpit riêng. Job `docker` của CI bỏ qua trên `main` vì lượt phát hành sẽ tự build image.
 2. Job phát hành chạy tuần tự. Nó so SHA đã kiểm tra với HEAD hiện tại của `main` khi đến lượt và trước khi SSH. Nếu đã có commit mới, job kết thúc trước khi đồng bộ mã trên máy chủ.
-3. Job build và đẩy ba image `web`, `worker`, `migrate` vào `ghcr.io/<owner>/qllh-*:<SHA>`. Nó đồng bộ đúng mã nguồn của SHA đó vào `/srv/qllh`, giữ env, `.deployed-commit` và `backups/`. Máy chủ dùng token ngắn hạn của lượt chạy để kéo image và xóa cấu hình đăng nhập khi kết thúc.
+3. Job dùng Docker Bake để build ba image `web`, `worker`, `migrate` trong cùng một lượt và đẩy vào `ghcr.io/<owner>/qllh-*:<SHA>`. Nó đồng bộ đúng mã nguồn của SHA đó vào `/srv/qllh`, giữ env, `.deployed-commit` và `backups/`. Máy chủ dùng token ngắn hạn của lượt chạy để kéo image và xóa cấu hình đăng nhập khi kết thúc.
 4. [Script deploy](../../scripts/deploy-server.sh) kiểm tra migration, chụp database khi cần rồi chạy Compose. Cả web lẫn worker phải ở trạng thái `running` và `healthy`. Sau đó workflow kiểm tra thêm `https://<domain>/health/ready` từ ngoài.
 
 **Cài đặt GitHub do chủ dự án thực hiện.** Bảo vệ nhánh `main` bằng ruleset hoặc branch protection. Yêu cầu PR, đặt `quality` và `integration` là required checks của GitHub Actions, yêu cầu cập nhật với nhánh đích và chặn force push. Trong Settings → Environments → `production` → Deployment branches and tags, chọn _Selected branches and tags_ và chỉ cho phép nhánh `main`. Duyệt thời điểm bảo trì trước khi đưa migration unsafe lên `main`.

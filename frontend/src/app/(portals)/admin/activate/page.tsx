@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loginHref } from "@/features/portals/server-paths";
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { ActivationForm } from "@/components/activation-form";
@@ -45,7 +46,7 @@ export default async function ActivateAdminPage({
       <div className="auth-links">
         <div className="auth-link-row">
           <span>{t("haveAccount")}</span>
-          <Link className="text-link" href="/login">
+          <Link className="text-link" href={loginHref()}>
             {t("backToLogin")}
           </Link>
         </div>

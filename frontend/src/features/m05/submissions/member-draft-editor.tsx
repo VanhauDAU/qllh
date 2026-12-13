@@ -787,9 +787,10 @@ export function MemberDraftEditor({
       ) : null}
       <div
         className={cn(
-          "fixed inset-x-0 bottom-[env(safe-area-inset-bottom)] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-md md:border md:px-3",
-          quiz && "md:grid-cols-[minmax(0,1fr)_auto] md:items-center",
-          "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
+          "fixed inset-x-0 z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-md md:border md:px-3",
+          quiz
+            ? "bottom-[env(safe-area-inset-bottom)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]"
+            : "bottom-[calc(3.5rem+env(safe-area-inset-bottom))] max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(8rem+env(safe-area-inset-bottom))]",
           !block && online && "z-[41]",
           quiz && "lg:hidden",
         )}

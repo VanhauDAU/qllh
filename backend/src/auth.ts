@@ -9,7 +9,7 @@ import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { twoFactor } from "better-auth/plugins";
 import { db } from "@qllh/database";
 import { M01_LIMITS, normalizeEmail } from "@qllh/domain";
-import { passwordWeakReason } from "@qllh/domain/server";
+import { passwordWeakReason, portalSubdomains } from "@qllh/domain/server";
 import {
   consumeStudentCredentials,
   enqueueMail,
@@ -32,10 +32,19 @@ import {
 function configureAuth() {
   if (!process.env.BETTER_AUTH_SECRET)
     throw new Error("BETTER_AUTH_SECRET is required at runtime");
+  const domains = portalSubdomains();
   return betterAuth({
     database: prismaAdapter(db, { provider: "postgresql", transaction: true }),
     baseURL: process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
     secret: process.env.BETTER_AUTH_SECRET,
+    ...(domains && {
+      trustedOrigins: Object.values(domains.portals),
+      advanced: {
+        // Tên riêng để cookie host-only cũ không che phiên chia sẻ mới.
+        cookiePrefix: "qllh-portals",
+        crossSubDomainCookies: { enabled: true, domain: domains.cookieDomain },
+      },
+    }),
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

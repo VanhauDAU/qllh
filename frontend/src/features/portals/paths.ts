@@ -1,10 +1,13 @@
-export const portalPaths = {
-  student: "/hocvien",
-  teacher: "/giaovien",
-  admin: "/admin",
-} as const;
+import { portalPaths, type PortalKey } from "@qllh/domain/portal-paths";
 
-export type PortalKey = keyof typeof portalPaths;
+export { portalPaths, type PortalKey };
+
+/** Đưa đường dẫn cổng về dạng nội bộ để so với cấu hình menu và API. */
+export function toPortalPath(portal: PortalKey, pathname: string) {
+  const prefix = portalPaths[portal];
+  if (pathname === prefix || pathname.startsWith(`${prefix}/`)) return pathname;
+  return pathname === "/" ? prefix : `${prefix}${pathname}`;
+}
 
 export const portalRoles = {
   student: "STUDENT",
@@ -12,8 +15,10 @@ export const portalRoles = {
   admin: "ADMIN",
 } as const;
 
-export function portalPathForRole(role: "STUDENT" | "TEACHER" | "ADMIN") {
-  if (role === "ADMIN") return portalPaths.admin;
-  if (role === "TEACHER") return portalPaths.teacher;
-  return portalPaths.student;
+export function portalForRole(
+  role: "STUDENT" | "TEACHER" | "ADMIN",
+): PortalKey {
+  if (role === "ADMIN") return "admin";
+  if (role === "TEACHER") return "teacher";
+  return "student";
 }

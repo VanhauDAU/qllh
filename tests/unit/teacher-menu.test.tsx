@@ -13,11 +13,11 @@ import {
   findActiveTrail,
   portalNavigation,
 } from "../../frontend/src/features/portals/navigation";
+import { toPortalPath } from "../../frontend/src/features/portals/paths";
 import { SidebarProvider } from "../../frontend/ui/src/components/sidebar";
 import { TooltipProvider } from "../../frontend/ui/src/components/tooltip";
 
-const route = vi.hoisted(() => ({ pathname: "/giaovien" }));
-vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
+const route = { pathname: "/giaovien" };
 vi.mock("next/link", async () => {
   const { createElement } = await import("react");
   return {
@@ -39,7 +39,10 @@ const menu = (
   >
     <TooltipProvider>
       <SidebarProvider defaultOpen={sidebarOpen}>
-        <PortalNav navigation={portalNavigation[portal]} />
+        <PortalNav
+          navigation={portalNavigation[portal]}
+          pathname={toPortalPath(portal, route.pathname)}
+        />
       </SidebarProvider>
     </TooltipProvider>
   </NextIntlClientProvider>
@@ -89,7 +92,7 @@ describe("menu giáo viên", () => {
   });
 
   it("nhóm của trang đang mở tự mở, kể cả ở trang con và khi đổi trang", () => {
-    route.pathname = "/giaovien/lop-hoc/abc";
+    route.pathname = "/lop-hoc/abc";
     const view = render(menu());
     expect(expanded(CLASSES)).toBe("true");
     expect(
@@ -126,7 +129,7 @@ describe("menu giáo viên", () => {
 });
 
 it("menu học viên giữ nguyên: mọi mục luôn hiện, có mục Sắp có", () => {
-  route.pathname = "/hocvien";
+  route.pathname = "/";
   render(menu(true, "student"));
   expect(screen.getByRole("link", { name: "Bài tập" })).toBeTruthy();
   expect(screen.getByText("Học phí")).toBeTruthy();
