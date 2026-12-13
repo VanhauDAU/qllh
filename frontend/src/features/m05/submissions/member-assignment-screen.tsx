@@ -154,9 +154,27 @@ function AssignmentDetail({
     ) &&
     !draft;
   const submittedAttempt = syncingSubmission ? completed : current;
-  const fullscreenPaused = Boolean(
-    wantsFullscreen && draft && !fullscreen && !fullscreenUnavailable,
+  const expired = Boolean(
+    draft && run?.expiresAt && now.getTime() >= Date.parse(run.expiresAt),
   );
+  const fullscreenPaused = Boolean(
+    wantsFullscreen &&
+    draft &&
+    !expired &&
+    !fullscreen &&
+    !fullscreenUnavailable,
+  );
+
+  // Remove any dialog and show the next state before leaving the browser top layer.
+  const shouldExitFullscreen = expired || (!draft && !!completed);
+  useEffect(() => {
+    if (!shouldExitFullscreen || !ownedFullscreen.current) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.fullscreenElement === document.documentElement)
+        void document.exitFullscreen().catch(() => {});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shouldExitFullscreen]);
   const label = submissionLabel(
     {
       ...assignment.deadlineState,
@@ -195,11 +213,6 @@ function AssignmentDetail({
   }, [completed]);
 
   function submitted(receipt: SubmitReceipt, snapshot: StudentAttempt) {
-    if (
-      ownedFullscreen.current &&
-      document.fullscreenElement === document.documentElement
-    )
-      void document.exitFullscreen().catch(() => {});
     setCompleted({
       ...snapshot,
       submittedAt: receipt.submittedAt,
@@ -222,7 +235,10 @@ function AssignmentDetail({
       : "m05SubmissionsSubmit";
 
   return (
-    <section data-m05-taking={draft ? "" : undefined}>
+    <section
+      data-m05-taking={draft ? "" : undefined}
+      data-m05-fullscreen={wantsFullscreen ? "" : undefined}
+    >
       <PageHeader
         title={<span className="wrap-anywhere">{assignment.title}</span>}
         className="mb-2!"
@@ -256,7 +272,7 @@ function AssignmentDetail({
           ) : null}
         </div>
       </div>
-      {wantsFullscreen && draft && (
+      {wantsFullscreen && draft && !expired && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-2 text-sm">
           <span>
             {fullscreen

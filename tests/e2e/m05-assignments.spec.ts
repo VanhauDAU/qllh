@@ -11,6 +11,8 @@ import {
   hashToken,
   issueClassInvitations,
   m02TokenLink,
+  publishAssignment,
+  saveAssignmentDraft,
   runM05ScheduledPublish,
   scheduleAssignment,
 } from "@qllh/services";
@@ -1263,4 +1265,127 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
   } finally {
     await studentContext.close();
   }
+});
+
+test("thoát toàn màn hình và tự nộp phần đã lưu khi hết giờ", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Chrome fullscreen");
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const { id } = await createAssignment(actor, { classId });
+  const editor = await getAssignmentEditor(actor, id);
+  const draft = await saveAssignmentDraft(actor, id, {
+    ...editor.content,
+    ...editor.settings,
+    title: "Bài kiểm tra có giới hạn thời gian",
+    body: "",
+    attachments: [],
+    allowedForms: [],
+    gradeMode: "NUMERIC",
+    maxScore: 1,
+    expectedVersion: editor.version,
+    draftToken: editor.draftToken,
+    quiz: {
+      returnMode: "TEACHER",
+      groups: [],
+      questions: [
+        {
+          id: "timed-question",
+          kind: "TRUE_FALSE",
+          prompt: "Câu hỏi thử hết giờ",
+          points: 100,
+          groupId: null,
+          media: [],
+          choices: [],
+          slots: [],
+          key: { choices: ["TRUE"], accepted: {}, caseSensitive: true },
+        },
+      ],
+      assessment: {
+        attempts: 1,
+        result: "LAST",
+        layout: "ALL",
+        minutes: 1,
+        fullscreen: true,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        trackTabSwitches: false,
+      },
+    },
+  });
+  await publishAssignment(actor, id, {
+    expectedVersion: draft.version,
+    draftToken: draft.draftToken,
+  });
+
+  await signIn(page, "/hocvien", studentEmail, studentPassword);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.clock.install();
+  await page.goto(`/hocvien/bai-tap/${id}`);
+  await page.getByRole("button", { name: "Bắt đầu làm bài" }).click();
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true);
+  await page.getByRole("radio", { name: "Đúng", exact: true }).check();
+  await expect
+    .poll(async () => {
+      const attempt = await owner.submissionAttempt.findFirst({
+        where: {
+          submission: {
+            target: { assignmentId: id, membershipId: studentMembershipId },
+          },
+        },
+      });
+      return attempt?.quizAnswers;
+    })
+    .toEqual({ "timed-question": { choices: ["TRUE"] } });
+  await page.getByRole("button", { name: "Nộp bài", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  const attempt = await owner.submissionAttempt.findFirstOrThrow({
+    where: {
+      submission: {
+        target: { assignmentId: id, membershipId: studentMembershipId },
+      },
+    },
+  });
+  // Simulate the same elapsed time on the server and in the browser.
+  await owner.submissionAttempt.update({
+    where: { id: attempt.id },
+    data: { createdAt: new Date(Date.now() - 61_000) },
+  });
+  const submitUrl = `**/api/m05/me/assignments/${id}/submit`;
+  await page.route(
+    submitUrl,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "NETWORK_ERROR" } },
+      }),
+    { times: 1 },
+  );
+  await page.clock.fastForward(61_000);
+  await expect(
+    page.getByRole("heading", { name: "Đã hết thời gian làm bài" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement))
+    .toBeNull();
+  await expect(page.getByText(/Không kết nối được máy chủ/)).toBeVisible();
+  await page.getByRole("button", { name: "Nộp phần đã lưu" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Bạn đã nộp bài!" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-portal-header]")).toBeVisible();
+  expect(
+    await owner.submissionAttempt.findUnique({ where: { id: attempt.id } }),
+  ).toMatchObject({
+    state: "SUBMITTED",
+    quizAutoScores: { "timed-question": 100 },
+  });
 });

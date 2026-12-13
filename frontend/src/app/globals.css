@@ -76,3 +76,8 @@ button[data-hydrating]:disabled {
   padding-top: 1rem;
   padding-bottom: 7rem;
 }
+
+html:fullscreen:has([data-m05-fullscreen]),
+html:fullscreen:has([data-m05-fullscreen])::backdrop {
+  background-color: var(--background);
+}

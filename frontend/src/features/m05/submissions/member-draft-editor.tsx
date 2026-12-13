@@ -122,6 +122,9 @@ export function MemberDraftEditor({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [changeError, setChangeError] = useState<string>();
   const [removing, setRemoving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submissionInFlight = useRef(false);
+  const timeoutHeading = useRef<HTMLHeadingElement>(null);
   const [canRecord] = useState(() =>
     Boolean(pickRecordingFormat() && navigator.mediaDevices?.getUserMedia),
   );
@@ -331,36 +334,50 @@ export function MemberDraftEditor({
 
   async function submit() {
     if (
+      submissionInFlight.current ||
       !reviewed ||
-      (!expired && (paused || block || !(await autosave.flush())))
+      !decision.allowed ||
+      (!expired && (paused || block))
     )
       return { ok: false, code: "HANDLED" } as const;
-    const body = {
-      membershipId,
-      attemptId,
-      expectedVersion: autosave.version(),
-      ...(quiz ? { revisionId: revision?.revisionId } : {}),
-    };
-    const result = await submitAssignment(
-      assignmentId,
-      body,
-      idempotency.keyFor(body),
-    );
-    if (result.ok) {
-      idempotency.reset();
-      onSubmitted(result.data, { ...draft, ...autosave.value });
-    } else {
-      const reason = result.details?.reason;
-      setChangeError(
-        typeof reason === "string"
-          ? policyText(reason)
-          : errorText(result.code),
+    submissionInFlight.current = true;
+    setSubmitting(true);
+    setChangeError(undefined);
+    try {
+      if (!expired && !(await autosave.flush()))
+        return { ok: false, code: "HANDLED" } as const;
+      const body = {
+        membershipId,
+        attemptId,
+        expectedVersion: expired
+          ? Math.max(draft.version, autosave.version())
+          : autosave.version(),
+        ...(quiz ? { revisionId: revision?.revisionId } : {}),
+      };
+      const result = await submitAssignment(
+        assignmentId,
+        body,
+        idempotency.keyFor(body),
       );
-      setConfirmOpen(false);
+      if (result.ok) {
+        idempotency.reset();
+        onSubmitted(result.data, { ...draft, ...autosave.value });
+      } else {
+        const reason = result.details?.reason;
+        setChangeError(
+          typeof reason === "string"
+            ? policyText(reason)
+            : errorText(result.code),
+        );
+        setConfirmOpen(false);
+      }
+      if (result.ok || !["NETWORK_ERROR", "HTTP_500"].includes(result.code))
+        await refresh();
+      return result.ok ? result : ({ ok: false, code: "HANDLED" } as const);
+    } finally {
+      submissionInFlight.current = false;
+      setSubmitting(false);
     }
-    if (result.ok || !["NETWORK_ERROR", "HTTP_500"].includes(result.code))
-      await refresh();
-    return result.ok ? result : ({ ok: false, code: "HANDLED" } as const);
   }
 
   const autoSubmit = useEffectEvent(() => {
@@ -373,12 +390,17 @@ export function MemberDraftEditor({
       !online ||
       !decision.allowed ||
       !reviewed ||
+      submitting ||
       attemptedExpiry.current
     )
       return;
     attemptedExpiry.current = true;
     autoSubmit();
-  }, [expired, online, decision.allowed, reviewed]);
+  }, [expired, online, decision.allowed, reviewed, submitting]);
+
+  useEffect(() => {
+    if (expired) timeoutHeading.current?.focus();
+  }, [expired]);
 
   const saveText = t(
     draftSaveText({
@@ -393,12 +415,52 @@ export function MemberDraftEditor({
     assignment.deadlineState.replacementCount + 1 >=
       assignment.deadlineState.maxReplacements;
 
+  if (expired) {
+    return (
+      <DataPanel>
+        <div className="grid gap-3 p-4 sm:p-5">
+          <h2
+            ref={timeoutHeading}
+            tabIndex={-1}
+            className="text-lg font-semibold outline-none"
+          >
+            {quizLabels.timeExpiredTitle}
+          </h2>
+          <p role="status" className="text-sm text-muted-foreground">
+            {submitting
+              ? quizLabels.timeExpiredSubmitting
+              : !online
+                ? t("m05SubmissionsOffline")
+                : !decision.allowed
+                  ? policyText(decision.reason)
+                  : !reviewed
+                    ? quizLabels.revised
+                    : quizLabels.timeFinished}
+          </p>
+          {changeError && (
+            <p role="alert" className="text-sm text-destructive">
+              {changeError}
+            </p>
+          )}
+          {decision.allowed && reviewed && (
+            <Button
+              type="button"
+              className="min-h-11 justify-self-start"
+              disabled={!online || submitting}
+              onClick={() => void submit()}
+            >
+              {quizLabels.submitSavedWork}
+            </Button>
+          )}
+        </div>
+      </DataPanel>
+    );
+  }
+
   const timer =
     seconds === null ? null : (
       <span className="flex items-center gap-2 rounded-md bg-muted px-2 py-0.5 text-sm">
-        <span>
-          {expired ? quizLabels.timeFinished : quizLabels.remainingTime}
-        </span>
+        <span>{quizLabels.remainingTime}</span>
         <strong className="shrink-0 font-mono tabular-nums">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </strong>
@@ -707,7 +769,7 @@ export function MemberDraftEditor({
           type="button"
           className="min-h-11 w-full"
           disabled={
-            !reviewed || (!expired && Boolean(block)) || removing || !online
+            !reviewed || Boolean(block) || removing || !online || submitting
           }
           aria-describedby={blockedText ? `${id}-blocked` : undefined}
           onClick={() => {

@@ -5,6 +5,9 @@ import type { Locale, QuizQuestion } from "@qllh/domain";
 
 const copy = {
   vi: {
+    timeExpiredTitle: "Đã hết thời gian làm bài",
+    timeExpiredSubmitting: "Đang nộp phần bài làm đã lưu…",
+    submitSavedWork: "Nộp phần đã lưu",
     supplementalText: "Văn bản bổ sung",
     supplementalTextPlaceholder:
       "Nhập phần bổ sung theo yêu cầu của giáo viên…",
@@ -207,6 +210,9 @@ const copy = {
     },
   },
   en: {
+    timeExpiredTitle: "Time is up",
+    timeExpiredSubmitting: "Submitting your saved work…",
+    submitSavedWork: "Submit saved work",
     supplementalText: "Supplemental text",
     supplementalTextPlaceholder:
       "Enter any additional work requested by your teacher…",
@@ -412,6 +418,9 @@ const copy = {
     },
   },
   "zh-CN": {
+    timeExpiredTitle: "作答时间已结束",
+    timeExpiredSubmitting: "正在提交已保存的答案…",
+    submitSavedWork: "提交已保存的答案",
     supplementalText: "补充文字",
     supplementalTextPlaceholder: "输入教师要求的补充内容…",
     retryAttempt: "开始下一次作答",
