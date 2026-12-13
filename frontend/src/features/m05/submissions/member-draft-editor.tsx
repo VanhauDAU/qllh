@@ -471,18 +471,23 @@ export function MemberDraftEditor({
     <div className="grid min-w-0 gap-3">
       {!quiz && timer}
       <DataPanel
-        className={quiz ? "overflow-visible" : undefined}
+        className={
+          quiz
+            ? "overflow-visible rounded-none border-0 bg-transparent shadow-none"
+            : undefined
+        }
         title={
-          quiz ? (
-            quizLabels.questions
-          ) : (
+          quiz ? undefined : (
             <label htmlFor={allowedForms.includes("TEXT") ? id : undefined}>
               {t("m05SubmissionsTitle")}
             </label>
           )
         }
       >
-        <div className="grid gap-3 p-4" onBlur={autosave.onBlur}>
+        <div
+          className={cn("grid min-w-0 gap-4", !quiz && "p-4")}
+          onBlur={autosave.onBlur}
+        >
           {quiz && (
             <>
               {!reviewed && (
@@ -755,7 +760,8 @@ export function MemberDraftEditor({
       ) : null}
       <div
         className={cn(
-          "fixed inset-x-0 bottom-[env(safe-area-inset-bottom)] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-xl md:border md:px-3",
+          "fixed inset-x-0 bottom-[env(safe-area-inset-bottom)] z-10 grid gap-1.5 border-t bg-background/95 px-4 py-2 backdrop-blur md:sticky md:bottom-0 md:rounded-md md:border md:px-3",
+          quiz && "md:grid-cols-[minmax(0,1fr)_auto] md:items-center",
           "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
           !block && online && "z-[41]",
         )}
@@ -767,7 +773,10 @@ export function MemberDraftEditor({
         ) : null}
         <Button
           type="button"
-          className="min-h-11 w-full"
+          className={cn(
+            "min-h-11 w-full rounded-md",
+            quiz && "md:col-start-2 md:w-auto md:min-w-36",
+          )}
           disabled={
             !reviewed || Boolean(block) || removing || !online || submitting
           }

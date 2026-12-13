@@ -98,19 +98,32 @@ export function QuizPlayer({
       .length === 0;
   const finished = order.filter(complete).length;
   const current = Math.min(page, Math.max(order.length - 1, 0));
+  const showProgress = !!onChange && order.length > 0;
+  const splitLayout = pinProgress && showProgress;
   return (
-    <div className="grid min-w-0 gap-4">
-      {onChange && order.length > 0 && (
+    <div
+      className={cn(
+        "grid min-w-0 gap-4",
+        splitLayout &&
+          "lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-6",
+      )}
+    >
+      {showProgress && (
         <section
           aria-labelledby={`${navId}-progress`}
           className={cn(
-            "grid gap-2 rounded-xl border p-3",
-            pinProgress
-              ? "sticky top-2 z-[12] bg-card shadow-sm"
-              : "bg-muted/35",
+            "grid min-w-0 gap-2 border p-3",
+            splitLayout
+              ? "sticky top-2 z-[12] rounded-md bg-card lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:p-4"
+              : "rounded-md bg-muted/35",
           )}
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-1 text-sm">
+          <div
+            className={cn(
+              "flex flex-wrap items-baseline justify-between gap-1 text-sm",
+              splitLayout && "lg:grid lg:justify-stretch lg:gap-1.5",
+            )}
+          >
             <h3 id={`${navId}-progress`} className="font-semibold">
               {labels.progress}
             </h3>
@@ -132,7 +145,9 @@ export function QuizPlayer({
               aria-label={labels.jump}
               className={cn(
                 "flex gap-1.5",
-                pinProgress ? "min-w-0 overflow-x-auto px-1 pb-1" : "flex-wrap",
+                splitLayout
+                  ? "min-w-0 overflow-x-auto px-1 pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible"
+                  : "flex-wrap",
               )}
             >
               {order.map((q, index) => {
@@ -150,7 +165,10 @@ export function QuizPlayer({
                             ? "secondary"
                             : "outline"
                       }
-                      className="size-10 shrink-0"
+                      className={cn(
+                        "size-10 shrink-0 rounded-sm",
+                        splitLayout && "lg:size-auto lg:min-h-9",
+                      )}
                       aria-current={index === current ? "step" : undefined}
                       aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
                       onClick={() => setPage(index)}
@@ -164,7 +182,8 @@ export function QuizPlayer({
                     href={`#${navId}-${q.id}`}
                     aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
                     className={cn(
-                      "grid min-h-9 min-w-9 shrink-0 place-items-center rounded-md border px-1 text-xs font-semibold tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                      "grid min-h-9 min-w-9 shrink-0 place-items-center rounded-sm border px-1 text-xs font-semibold tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                      splitLayout && "lg:min-w-0",
                       done
                         ? "border-primary/25 bg-primary/10 text-primary"
                         : "bg-card text-muted-foreground",
@@ -178,76 +197,83 @@ export function QuizPlayer({
           )}
         </section>
       )}
-      {groups.map((group) => {
-        const questions = order.filter(
-          (question) =>
-            question.groupId === group.id &&
-            (!onePage || order[current]?.id === question.id),
-        );
-        return (
-          questions.length > 0 && (
-            <section
-              key={group.id ?? "ungrouped"}
-              className="grid min-w-0 gap-3"
+      <div
+        className={cn(
+          "grid min-w-0 content-start gap-4",
+          splitLayout && "lg:col-start-1 lg:row-start-1",
+        )}
+      >
+        {groups.map((group) => {
+          const questions = order.filter(
+            (question) =>
+              question.groupId === group.id &&
+              (!onePage || order[current]?.id === question.id),
+          );
+          return (
+            questions.length > 0 && (
+              <section
+                key={group.id ?? "ungrouped"}
+                className="grid min-w-0 gap-3"
+              >
+                {group.id && (
+                  <div className="grid gap-2 border-l-2 border-primary/40 bg-muted/35 px-3 py-2 sm:px-4">
+                    <h3 className="font-semibold">{group.title}</h3>
+                    <p className="whitespace-pre-wrap wrap-anywhere">
+                      {group.passage}
+                    </p>
+                    <QuizMedia media={group.media} resolve={resolveMedia} />
+                  </div>
+                )}
+                {questions.map((q) => (
+                  <QuestionInput
+                    key={q.id}
+                    q={q}
+                    anchor={`${navId}-${q.id}`}
+                    number={order.indexOf(q) + 1}
+                    value={
+                      Object.hasOwn(answers, q.id) ? answers[q.id] : undefined
+                    }
+                    disabled={disabled || !onChange}
+                    onChange={(answer) =>
+                      onChange?.({ ...answers, [q.id]: answer })
+                    }
+                    resolveMedia={resolveMedia}
+                  />
+                ))}
+              </section>
+            )
+          );
+        })}
+        {onePage && order.length > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={current === 0}
+              onClick={() => setPage(current - 1)}
             >
-              {group.id && (
-                <div className="grid gap-2 rounded-lg border bg-muted/40 p-3">
-                  <h3 className="font-semibold">{group.title}</h3>
-                  <p className="whitespace-pre-wrap wrap-anywhere">
-                    {group.passage}
-                  </p>
-                  <QuizMedia media={group.media} resolve={resolveMedia} />
-                </div>
-              )}
-              {questions.map((q) => (
-                <QuestionInput
-                  key={q.id}
-                  q={q}
-                  anchor={`${navId}-${q.id}`}
-                  number={order.indexOf(q) + 1}
-                  value={
-                    Object.hasOwn(answers, q.id) ? answers[q.id] : undefined
-                  }
-                  disabled={disabled || !onChange}
-                  onChange={(answer) =>
-                    onChange?.({ ...answers, [q.id]: answer })
-                  }
-                  resolveMedia={resolveMedia}
-                />
-              ))}
-            </section>
-          )
-        );
-      })}
-      {onePage && order.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={current === 0}
-            onClick={() => setPage(current - 1)}
-          >
-            {labels.previousQuestion}
-          </Button>
-          <span
-            aria-live="polite"
-            className="text-sm tabular-nums text-muted-foreground"
-          >
-            {current + 1}/{order.length}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={current === order.length - 1}
-            onClick={() => setPage(current + 1)}
-          >
-            {labels.nextQuestion}
-          </Button>
-        </div>
-      )}
-      {!order.length && (
-        <p className="text-sm text-muted-foreground">{labels.questions}</p>
-      )}
+              {labels.previousQuestion}
+            </Button>
+            <span
+              aria-live="polite"
+              className="text-sm tabular-nums text-muted-foreground"
+            >
+              {current + 1}/{order.length}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={current === order.length - 1}
+              onClick={() => setPage(current + 1)}
+            >
+              {labels.nextQuestion}
+            </Button>
+          </div>
+        )}
+        {!order.length && (
+          <p className="text-sm text-muted-foreground">{labels.questions}</p>
+        )}
+      </div>
     </div>
   );
 }
@@ -336,45 +362,55 @@ function QuestionInput({
     <fieldset
       id={anchor}
       disabled={disabled}
-      className="grid min-w-0 scroll-mt-36 gap-3 rounded-xl border bg-card p-3 sm:p-4"
+      className="grid min-w-0 scroll-mt-36 gap-3 rounded-md border bg-card p-3 sm:p-4 lg:scroll-mt-5"
     >
-      <legend className="px-1 text-sm font-semibold">
+      <legend className="px-1 text-xs font-medium text-muted-foreground sm:text-sm">
         {number}. {labels.kinds[q.kind]} · {q.points / 100} {labels.points}
       </legend>
-      <div id={`${id}-prompt`} className="whitespace-pre-wrap wrap-anywhere">
+      <div
+        id={`${id}-prompt`}
+        className="font-medium leading-relaxed whitespace-pre-wrap wrap-anywhere"
+      >
         {inPrompt}
       </div>
       <QuizMedia media={q.media} resolve={resolveMedia} />
       {choiceQuestion(q.kind) ? (
-        quizChoices(q, labels).map((choice) => {
-          const picked = value?.choices ?? [];
-          const checked = picked.includes(choice.id);
-          return (
-            <label
-              key={choice.id}
-              className="flex min-h-11 items-center gap-3 rounded-lg border px-3 py-1.5 outline-none has-checked:border-primary/60 has-checked:bg-primary/8 has-focus-visible:ring-2 has-focus-visible:ring-ring"
-            >
-              <input
-                type={q.kind === "MULTIPLE" ? "checkbox" : "radio"}
-                name={id}
-                aria-describedby={`${id}-prompt`}
-                className="size-4 shrink-0 accent-primary"
-                checked={checked}
-                onChange={() =>
-                  onChange({
-                    choices:
-                      q.kind !== "MULTIPLE"
-                        ? [choice.id]
-                        : checked
-                          ? picked.filter((item) => item !== choice.id)
-                          : [...picked, choice.id],
-                  })
-                }
-              />
-              <span className="wrap-anywhere">{choice.text}</span>
-            </label>
-          );
-        })
+        <div
+          className={cn(
+            "grid min-w-0 gap-2",
+            q.kind === "TRUE_FALSE" ? "grid-cols-2" : "sm:grid-cols-2",
+          )}
+        >
+          {quizChoices(q, labels).map((choice) => {
+            const picked = value?.choices ?? [];
+            const checked = picked.includes(choice.id);
+            return (
+              <label
+                key={choice.id}
+                className="flex min-h-11 min-w-0 items-start gap-2.5 rounded-sm border px-2.5 py-2 text-sm leading-snug outline-none has-checked:border-primary/60 has-checked:bg-primary/8 has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default"
+              >
+                <input
+                  type={q.kind === "MULTIPLE" ? "checkbox" : "radio"}
+                  name={id}
+                  aria-describedby={`${id}-prompt`}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  checked={checked}
+                  onChange={() =>
+                    onChange({
+                      choices:
+                        q.kind !== "MULTIPLE"
+                          ? [choice.id]
+                          : checked
+                            ? picked.filter((item) => item !== choice.id)
+                            : [...picked, choice.id],
+                    })
+                  }
+                />
+                <span className="min-w-0 wrap-anywhere">{choice.text}</span>
+              </label>
+            );
+          })}
+        </div>
       ) : table ? (
         <QuizTableGrid
           table={table}

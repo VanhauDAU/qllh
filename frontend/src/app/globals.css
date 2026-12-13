@@ -72,7 +72,7 @@ button[data-hydrating]:disabled {
 }
 
 [data-portal-shell="student"]:has([data-m05-taking]) #portal-content {
-  max-width: 58rem;
+  max-width: 72rem;
   padding-top: 1rem;
   padding-bottom: 7rem;
 }

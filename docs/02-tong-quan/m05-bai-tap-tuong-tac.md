@@ -42,6 +42,6 @@ Giáo viên chọn trực tiếp hàng, cột hoặc ô trên lưới. Dữ ki�
 
 Bài đã nộp còn lượt tự làm và vẫn được nhận bài xuất hiện trong mục Cần làm, đồng thời có trong lịch sử Đã nộp hoặc Đã trả. Màn hình bài chuyển sang trạng thái đã nộp, hiện điểm chính thức khi đã trả và nút Làm lượt tiếp theo nếu còn quyền. Học viên chủ động mở lượt tiếp theo.
 
-Trong lượt đang làm, cổng học viên ẩn sidebar và thanh điều hướng dưới, gom nội dung thành một cột và ghim tiến độ, đồng hồ và lối nhảy câu. Khi thoát toàn màn hình trên trình duyệt hỗ trợ, giao diện tạm ẩn phần nhập và yêu cầu bật lại để tiếp tục. Hạn theo máy chủ tiếp tục được tính; hết giờ vẫn nộp phần đã lưu theo quy tắc của bài.
+Trong lượt đang làm, cổng học viên ẩn sidebar và thanh điều hướng dưới, đặt câu hỏi và tiến độ ở hai cột trên màn hình rộng. Màn hình hẹp dùng một cột. Tiến độ, đồng hồ và lối nhảy câu được ghim trong lượt làm. Khi thoát toàn màn hình trên trình duyệt hỗ trợ, giao diện tạm ẩn phần nhập và yêu cầu bật lại để tiếp tục. Hạn theo máy chủ tiếp tục được tính; hết giờ vẫn nộp phần đã lưu theo quy tắc của bài.
 
 Bài tương tác mới mặc định dùng câu trả lời trong đề. Khi giáo viên bật văn bản hoặc tệp bổ sung, khu vực Bài nộp bổ sung xuất hiện trong bản xem trước và trong lượt làm.

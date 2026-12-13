@@ -126,7 +126,12 @@ export function AssignmentPrompt({
     (revision) => revision.revisionId === previousId && !revision.isCurrent,
   );
   return (
-    <DataPanel title={hideTitle ? undefined : t("m05SubmissionsPrompt")}>
+    <DataPanel
+      title={hideTitle ? undefined : t("m05SubmissionsPrompt")}
+      className={
+        hideTitle ? "rounded-none border-0 border-t shadow-none" : undefined
+      }
+    >
       <div className="grid gap-3 p-4">
         {assignment.changedAfterSubmit && current ? (
           <div className="rounded-lg bg-amber-100/70 p-3 text-sm text-amber-950 dark:bg-amber-400/10 dark:text-amber-100">

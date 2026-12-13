@@ -1176,6 +1176,35 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
         (element) => getComputedStyle(element.closest("section")!).position,
       ),
     ).toBe("sticky");
+    const firstQuestion = studentPage.getByRole("group", {
+      name: /1\. Chọn một đáp án/,
+    });
+    const firstOption = firstQuestion.getByRole("radio", {
+      name: "1",
+      exact: true,
+    });
+    const secondOption = firstQuestion.getByRole("radio", {
+      name: "2",
+      exact: true,
+    });
+    await expect(secondOption).toBeVisible();
+    const boxes = await Promise.all([
+      firstQuestion.boundingBox(),
+      progress.boundingBox(),
+      firstOption.boundingBox(),
+      secondOption.boundingBox(),
+    ]);
+    const [questionBox, progressBox, optionABox, optionBBox] = boxes;
+    if (info.project.name === "desktop") {
+      expect(progressBox!.x).toBeGreaterThan(
+        questionBox!.x + questionBox!.width - 1,
+      );
+      expect(Math.abs(optionABox!.y - optionBBox!.y)).toBeLessThan(2);
+      expect(optionBBox!.x).toBeGreaterThan(optionABox!.x);
+    } else {
+      expect(progressBox!.y).toBeLessThan(questionBox!.y);
+      expect(optionBBox!.y).toBeGreaterThan(optionABox!.y);
+    }
     const choose = studentPage.getByRole("radio", {
       name: "Đúng",
       exact: true,

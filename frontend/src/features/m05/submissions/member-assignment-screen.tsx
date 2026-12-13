@@ -273,7 +273,7 @@ function AssignmentDetail({
         </div>
       </div>
       {wantsFullscreen && draft && !expired && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-2 text-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-2 text-sm">
           <span>
             {fullscreen
               ? quizLabels.fullscreenActive
@@ -320,7 +320,7 @@ function AssignmentDetail({
         {draft &&
         assignment.quizzes &&
         Object.keys(assignment.quizzes).length > 0 ? (
-          <details className="rounded-xl border bg-card">
+          <details className="rounded-md border bg-card">
             <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium">
               {t("m05SubmissionsPrompt")}
             </summary>
