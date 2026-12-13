@@ -196,6 +196,25 @@ export const quizQuestionOrder = <
   questions: readonly Q[];
 }) => quizSections(quiz).flatMap(({ questions }) => questions);
 
+/**
+ * Dấu nhận diện câu trùng: cùng dạng, cùng nội dung, cùng phương án và đáp án
+ * (bỏ qua khác biệt khoảng trắng, chữ hoa/thường).
+ */
+export function quizQuestionSignature(
+  q: Pick<QuizQuestion, "kind" | "prompt" | "choices" | "key">,
+) {
+  const norm = (value: string) =>
+    value.normalize("NFC").replace(/\s+/gu, " ").trim().toLowerCase();
+  return JSON.stringify([
+    q.kind,
+    norm(q.prompt),
+    q.choices.map(({ text }) => norm(text)),
+    q.key
+      ? Object.values(q.key.accepted).map((values) => values.map(norm))
+      : null,
+  ]);
+}
+
 export const quizTotal = (quiz: Quiz) =>
   quiz.questions.reduce((sum, q) => sum + q.points, 0);
 export const quizMedia = (quiz: Quiz) =>

@@ -615,6 +615,7 @@ export function QuizAuthor({
       {workbook && (
         <WorkbookDialog
           endpoint={endpoint}
+          existing={quiz}
           onClose={() => setWorkbook(false)}
           onInspect={onInspect}
           onImport={(preview) => onImport(preview)}

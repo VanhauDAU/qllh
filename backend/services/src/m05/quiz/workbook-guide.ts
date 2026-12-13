@@ -767,3 +767,178 @@ export function readBoolean(value: string): boolean | null {
   if (falseWords.includes(folded)) return false;
   return null;
 }
+
+/** Các mục ở trang "Cài đặt". Ô Giá trị để trống thì giữ nguyên cài đặt trong ứng dụng. */
+export const settingKeys = [
+  "title",
+  "instructions",
+  "attempts",
+  "minutes",
+  "result",
+  "layout",
+  "shuffleQuestions",
+  "shuffleOptions",
+  "trackTabSwitches",
+  "fullscreen",
+  "returnMode",
+] as const;
+export type SettingKey = (typeof settingKeys)[number];
+
+type SettingsCopy = {
+  sheet: string;
+  headers: [string, string, string];
+  rows: Record<SettingKey, [label: string, hint: string]>;
+  unlimited: string;
+  result: Record<"LAST" | "HIGHEST" | "FIRST", string>;
+  layout: Record<"ALL" | "ONE", string>;
+  returnMode: Record<"TEACHER" | "AUTO", string>;
+  guide: [string, string];
+};
+
+export const settingsCopy: Record<Locale, SettingsCopy> = {
+  vi: {
+    sheet: "Cài đặt",
+    headers: ["Mục", "Giá trị", "Cách điền"],
+    rows: {
+      title: ["Tiêu đề bài tập", "Tối đa 150 ký tự."],
+      instructions: [
+        "Hướng dẫn cho học viên",
+        "Hiện trước khi học viên bắt đầu làm bài.",
+      ],
+      attempts: ["Số lượt làm", "Số từ 1 đến 20, hoặc Không giới hạn."],
+      minutes: [
+        "Thời gian mỗi lượt (phút)",
+        "Số từ 1 đến 480, hoặc Không giới hạn.",
+      ],
+      result: [
+        "Điểm chính thức",
+        "Chọn: Lượt nộp cuối, Lượt có điểm cao nhất hoặc Lượt nộp đầu.",
+      ],
+      layout: [
+        "Hiển thị đề",
+        "Chọn: Tất cả câu trên một trang hoặc Mỗi trang một câu.",
+      ],
+      shuffleQuestions: ["Trộn thứ tự câu", "Có hoặc Không."],
+      shuffleOptions: ["Trộn phương án lựa chọn", "Có hoặc Không."],
+      trackTabSwitches: ["Ghi nhận khi học viên rời tab", "Có hoặc Không."],
+      fullscreen: ["Toàn màn hình khi làm bài", "Có hoặc Không."],
+      returnMode: [
+        "Trả điểm",
+        "Chọn: Giáo viên duyệt và trả hoặc Tự trả điểm.",
+      ],
+    },
+    unlimited: "Không giới hạn",
+    result: {
+      LAST: "Lượt nộp cuối",
+      HIGHEST: "Lượt có điểm cao nhất",
+      FIRST: "Lượt nộp đầu",
+    },
+    layout: { ALL: "Tất cả câu trên một trang", ONE: "Mỗi trang một câu" },
+    returnMode: { TEACHER: "Giáo viên duyệt và trả", AUTO: "Tự trả điểm" },
+    guide: [
+      "Cài đặt",
+      "Trang “Cài đặt” nhận tiêu đề, hướng dẫn, số lượt làm, thời gian và các tùy chọn làm bài. Ô Giá trị để trống thì giữ nguyên cài đặt đang có trong QLLH.",
+    ],
+  },
+  en: {
+    sheet: "Settings",
+    headers: ["Setting", "Value", "How to fill"],
+    rows: {
+      title: ["Assignment title", "Up to 150 characters."],
+      instructions: [
+        "Instructions for learners",
+        "Shown before learners start.",
+      ],
+      attempts: ["Attempts", "1 to 20, or Unlimited."],
+      minutes: ["Minutes per attempt", "1 to 480, or Unlimited."],
+      result: [
+        "Official score",
+        "Choose: Last submission, Highest score or First submission.",
+      ],
+      layout: [
+        "Question display",
+        "Choose: All questions on one page or One question per page.",
+      ],
+      shuffleQuestions: ["Shuffle questions", "Yes or No."],
+      shuffleOptions: ["Shuffle options", "Yes or No."],
+      trackTabSwitches: ["Record when learners leave the tab", "Yes or No."],
+      fullscreen: ["Full screen while answering", "Yes or No."],
+      returnMode: [
+        "Return scores",
+        "Choose: Teacher reviews and returns, or Return automatically.",
+      ],
+    },
+    unlimited: "Unlimited",
+    result: {
+      LAST: "Last submission",
+      HIGHEST: "Highest score",
+      FIRST: "First submission",
+    },
+    layout: { ALL: "All questions on one page", ONE: "One question per page" },
+    returnMode: {
+      TEACHER: "Teacher reviews and returns",
+      AUTO: "Return automatically",
+    },
+    guide: [
+      "Settings",
+      "The “Settings” sheet takes the title, instructions, attempts, time limit and answering options. Leave a value empty to keep the current setting in QLLH.",
+    ],
+  },
+  "zh-CN": {
+    sheet: "设置",
+    headers: ["项目", "值", "填写方式"],
+    rows: {
+      title: ["作业标题", "最多 150 个字符。"],
+      instructions: ["学员说明", "在学员开始作答前显示。"],
+      attempts: ["作答次数", "1 到 20，或 不限。"],
+      minutes: ["每次时长（分钟）", "1 到 480，或 不限。"],
+      result: ["正式成绩", "选择：最后一次提交、最高分 或 第一次提交。"],
+      layout: ["题目显示", "选择：全部题目在一页 或 每页一题。"],
+      shuffleQuestions: ["打乱题目顺序", "是 或 否。"],
+      shuffleOptions: ["打乱选项", "是 或 否。"],
+      trackTabSwitches: ["记录学员离开页面", "是 或 否。"],
+      fullscreen: ["作答时全屏", "是 或 否。"],
+      returnMode: ["返回成绩", "选择：老师审核后返回 或 自动返回。"],
+    },
+    unlimited: "不限",
+    result: { LAST: "最后一次提交", HIGHEST: "最高分", FIRST: "第一次提交" },
+    layout: { ALL: "全部题目在一页", ONE: "每页一题" },
+    returnMode: { TEACHER: "老师审核后返回", AUTO: "自动返回" },
+    guide: [
+      "设置",
+      "“设置”页可填写标题、说明、作答次数、时长和作答选项。值留空则保留 QLLH 中的当前设置。",
+    ],
+  },
+};
+
+/** So khớp một giá trị với nhãn của mọi ngôn ngữ hoặc mã gốc. */
+export function readChoice<K extends string>(
+  value: string,
+  pick: (copy: SettingsCopy) => Record<K, string>,
+): K | null {
+  const folded = fold(value);
+  for (const copy of Object.values(settingsCopy))
+    for (const [code, label] of Object.entries(pick(copy)) as [K, string][])
+      if (fold(code) === folded || fold(label) === folded) return code;
+  return null;
+}
+
+export const isUnlimited = (value: string) =>
+  Object.values(settingsCopy).some(
+    (copy) => fold(copy.unlimited) === fold(value),
+  ) || ["0", "unlimited", "khonggioihan", "不限"].includes(fold(value));
+
+/** Tìm mục cài đặt theo nhãn ở cột đầu (mọi ngôn ngữ) hoặc mã. */
+export function readSettingKey(value: string): SettingKey | null {
+  const folded = fold(value);
+  if (!folded) return null;
+  for (const key of settingKeys)
+    if (
+      fold(key) === folded ||
+      Object.values(settingsCopy).some(
+        (copy) => fold(copy.rows[key][0]) === folded,
+      )
+    )
+      return key;
+  return null;
+}
