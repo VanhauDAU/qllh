@@ -1,6 +1,7 @@
 import {
   blankWordBankIncomplete,
   choiceQuestion,
+  quizQuestionOrder,
   quizQuestionProblems,
   quizTextLength,
   quizTableProblems,
@@ -179,7 +180,7 @@ export function quizEditorIssues(
     issues.push(...mediaIssues(group.media, files, target));
   });
 
-  quiz.questions.forEach((q, index) => {
+  quizQuestionOrder(quiz).forEach((q, index) => {
     const target: Target = {
       kind: "question",
       id: q.id,

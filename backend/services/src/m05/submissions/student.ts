@@ -1,4 +1,9 @@
-import { compatibleQuizAnswers, quizPublic } from "@qllh/domain";
+import {
+  compatibleQuizAnswers,
+  quizPublic,
+  quizUnanswered,
+  slotQuestion,
+} from "@qllh/domain";
 import {
   assertQuizAnswers,
   assertQuizRevision,
@@ -240,9 +245,18 @@ async function submitLocked(
     );
     await writeQuizAttempt(tx, input.attemptId, quiz, quiz.answers, true);
   }
+  // Nháp mở sẵn mọi câu với giá trị rỗng: đếm câu thật sự có trả lời.
+  const answered =
+    quiz?.quiz.questions.some(
+      (q) =>
+        quizUnanswered(
+          q,
+          Object.hasOwn(quiz.answers, q.id) ? quiz.answers[q.id] : undefined,
+        ).length < (slotQuestion(q.kind) ? q.slots.length : 1),
+    ) ?? false;
   if (
     !expired &&
-    !Object.keys(quiz?.answers ?? {}).length &&
+    !answered &&
     !draft.text.trim() &&
     !draft.links.length &&
     !draft.files.length

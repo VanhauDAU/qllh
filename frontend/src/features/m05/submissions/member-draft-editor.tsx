@@ -13,6 +13,7 @@ import { Link2, Mic, Send, X } from "lucide-react";
 import {
   M04_LIMITS,
   compatibleQuizAnswers,
+  quizQuestionOrder,
   quizUnanswered,
   type QuizAnswers,
   m05LinkSchema,
@@ -265,11 +266,7 @@ export function MemberDraftEditor({
   const answers = quiz
     ? compatibleQuizAnswers(quiz, autosave.value.quizAnswers ?? {})
     : {};
-  const orderedQuestions = quiz
-    ? [null, ...quiz.groups.map((g) => g.id)].flatMap((groupId) =>
-        quiz.questions.filter((q) => q.groupId === groupId),
-      )
-    : [];
+  const orderedQuestions = quiz ? quizQuestionOrder(quiz) : [];
   const incomplete = orderedQuestions.flatMap((q, index) => {
     const missing = quizUnanswered(q, answers[q.id]);
     return missing.length
@@ -277,6 +274,8 @@ export function MemberDraftEditor({
           `${index + 1}${
             q.slots.length
               ? " (" +
+                quizLabels.slots.toLowerCase() +
+                " " +
                 q.slots
                   .filter((slot) => missing.includes(slot.id))
                   .map(({ label }) => label)
@@ -514,6 +513,34 @@ export function MemberDraftEditor({
                 quiz={quiz}
                 pinProgress
                 progressAside={timer}
+                progressFooter={
+                  <div className="hidden gap-2 border-t pt-3 lg:grid">
+                    <Button
+                      type="button"
+                      className="min-h-11 w-full"
+                      disabled={
+                        !reviewed ||
+                        Boolean(block) ||
+                        removing ||
+                        !online ||
+                        submitting
+                      }
+                      aria-describedby={
+                        blockedText ? `${id}-blocked` : undefined
+                      }
+                      onClick={() => {
+                        setChangeError(undefined);
+                        setConfirmOpen(true);
+                      }}
+                    >
+                      <Send aria-hidden />
+                      {t(label)}
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      {blockedText ?? saveText}
+                    </p>
+                  </div>
+                }
                 answers={answers}
                 resolveMedia={resolveMedia}
                 disabled={fieldsDisabled || !reviewed}
@@ -764,6 +791,7 @@ export function MemberDraftEditor({
           quiz && "md:grid-cols-[minmax(0,1fr)_auto] md:items-center",
           "max-md:[body:has(button[aria-controls=m04-upload-tray-list])_&]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]",
           !block && online && "z-[41]",
+          quiz && "lg:hidden",
         )}
       >
         {blockedText ? (
@@ -811,16 +839,38 @@ export function MemberDraftEditor({
                     })
                   : t("m05SubmissionsConfirmNoDue"),
             quiz?.returnMode === "AUTO" ? quizLabels.autoHint : null,
-            incomplete.length
-              ? `${quizLabels.missing}: ${incomplete.join("; ")}`
-              : null,
             blockedText,
           ]
             .filter(Boolean)
             .join(" ")}
           submitLabel={t(label)}
           onSubmit={submit}
-        />
+        >
+          {quiz && (
+            <div
+              className={cn(
+                "grid gap-1 rounded-lg border px-3 py-2.5 text-sm",
+                incomplete.length
+                  ? "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-400/10 dark:text-amber-100"
+                  : "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-400/10 dark:text-emerald-100",
+              )}
+            >
+              <p className="font-medium">
+                {incomplete.length
+                  ? `${quizLabels.unansweredCount
+                      .replace("{count}", String(incomplete.length))
+                      .replace("{total}", String(orderedQuestions.length))}`
+                  : quizLabels.allAnswered}
+              </p>
+              {incomplete.length > 0 && (
+                <p>
+                  {quizLabels.questionNumber} {incomplete.join(", ")}.{" "}
+                  {quizLabels.scoreSkippedRule}
+                </p>
+              )}
+            </div>
+          )}
+        </ActionDialog>
       ) : null}
       {record && !paused ? (
         <RecordingDialog

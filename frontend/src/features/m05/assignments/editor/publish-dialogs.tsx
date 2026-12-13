@@ -9,6 +9,7 @@ import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { formatDateTime } from "@/lib/format";
 import { apiRequest, type ApiResult } from "@/lib/api-client";
 import { DueField } from "../due-field";
+import { useQuizLabels } from "../../quiz/labels";
 import { useAssignmentText } from "../labels";
 import { assignmentApi, type AssignmentEditorView } from "../types";
 import type { DraftValue } from "./draft-value";
@@ -62,6 +63,7 @@ export function ScheduleSummary({
   publishAt,
 }: Pick<Common, "editor" | "value"> & { publishAt?: string | null }) {
   const t = useTranslations();
+  const quizLabels = useQuizLabels();
   const text = useAssignmentText();
   const locale = useLocale();
   const active = editor.members.filter((member) => member.status === "ACTIVE");
@@ -100,7 +102,12 @@ export function ScheduleSummary({
           }),
     ],
     [t("m05AssignmentsDue"), text.due(value.dueAt, editor.class.timezone)],
-    [t("m05AssignmentsForms"), text.forms(value.allowedForms)],
+    [
+      t("m05AssignmentsForms"),
+      value.quiz && !value.allowedForms.length
+        ? quizLabels.onScreen
+        : text.forms(value.allowedForms),
+    ],
     [t("m05AssignmentsGrading"), text.grade(value.gradeMode, value.maxScore)],
     [t("m05AssignmentsTitle"), value.title],
     [t("m05AssignmentsFiles"), String(value.attachments.length)],

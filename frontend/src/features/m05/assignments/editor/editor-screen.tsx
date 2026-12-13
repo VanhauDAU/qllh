@@ -1,6 +1,12 @@
 "use client";
 
-import { emptyQuiz, quizTotal, quizTextLength, type Quiz } from "@qllh/domain";
+import {
+  emptyQuiz,
+  quizQuestionOrder,
+  quizTotal,
+  quizTextLength,
+  type Quiz,
+} from "@qllh/domain";
 import { QuizAuthor, type WorkbookPreview } from "../../quiz/quiz-author";
 import { useQuizLabels } from "../../quiz/labels";
 import { quizEditorIssues, quizIssueText } from "../../quiz/quiz-issues";
@@ -10,8 +16,10 @@ import { useLocale, useNow, useTranslations } from "next-intl";
 import {
   CalendarClock,
   ChevronDown,
+  ClipboardList,
   CloudOff,
   Eye,
+  ListChecks,
   Lock,
   Send,
   Trash2,
@@ -373,7 +381,10 @@ function Editor({
     const quiz: Quiz = {
       ...currentQuiz,
       groups: [...currentQuiz.groups, ...preview.quiz.groups],
-      questions: [...currentQuiz.questions, ...preview.quiz.questions],
+      questions: quizQuestionOrder({
+        groups: [...currentQuiz.groups, ...preview.quiz.groups],
+        questions: [...currentQuiz.questions, ...preview.quiz.questions],
+      }),
     };
     if (
       quiz.groups.length > 40 ||
@@ -824,33 +835,75 @@ function Editor({
               />
             </div>
             {!revising && (editor.quizCreationAllowed || value.quiz) && (
-              <label className="grid gap-1 text-sm font-medium">
-                {quizLabels.format}
-                <select
-                  className="min-h-11 w-fit rounded-md border bg-background px-2"
-                  value={value.quiz ? "quiz" : "regular"}
-                  onChange={(event) => {
-                    if (event.target.value === "quiz")
-                      changeQuiz(emptyQuiz, []);
-                    else if (
-                      (!value.quiz?.questions.length &&
-                        !value.quiz?.groups.length) ||
-                      window.confirm(
-                        quizLabels.remove + " " + quizLabels.questions + "?",
-                      )
-                    )
-                      changeQuiz(
-                        null,
-                        value.allowedForms.length
-                          ? value.allowedForms
-                          : ["TEXT", "FILE"],
-                      );
-                  }}
-                >
-                  <option value="regular">{quizLabels.regular}</option>
-                  <option value="quiz">{quizLabels.interactive}</option>
-                </select>
-              </label>
+              <fieldset className="grid gap-1.5">
+                <legend className="mb-1.5 text-sm font-medium">
+                  {quizLabels.format}
+                </legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      [
+                        "regular",
+                        ClipboardList,
+                        quizLabels.regular,
+                        quizLabels.regularHint,
+                      ],
+                      [
+                        "quiz",
+                        ListChecks,
+                        quizLabels.interactive,
+                        quizLabels.interactiveHint,
+                      ],
+                    ] as const
+                  ).map(([format, Icon, name, hint]) => {
+                    const selected =
+                      (format === "quiz") === Boolean(value.quiz);
+                    return (
+                      <label
+                        key={format}
+                        className={cn(
+                          "flex min-h-14 cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm outline-none transition-colors hover:border-primary/40 has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                          selected && "border-primary/60 bg-primary/5",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name={`${editor.id}-format`}
+                          className="sr-only"
+                          checked={selected}
+                          onChange={() => {
+                            if (format === "quiz") changeQuiz(emptyQuiz, []);
+                            else if (
+                              (!value.quiz?.questions.length &&
+                                !value.quiz?.groups.length) ||
+                              window.confirm(quizLabels.dropQuiz)
+                            )
+                              changeQuiz(
+                                null,
+                                value.allowedForms.length
+                                  ? value.allowedForms
+                                  : ["TEXT", "FILE"],
+                              );
+                          }}
+                        />
+                        <Icon
+                          className={cn(
+                            "mt-0.5 size-4 shrink-0",
+                            selected ? "text-primary" : "text-muted-foreground",
+                          )}
+                          aria-hidden
+                        />
+                        <span className="grid gap-0.5">
+                          <span className="font-medium">{name}</span>
+                          <span className="text-xs leading-snug text-muted-foreground">
+                            {hint}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
             )}
             {value.quiz ? (
               <details

@@ -580,7 +580,7 @@ function Editor({
           </Button>
         ))}
       </div>
-      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)]">
         <div className={cn("min-w-0", pane === "grade" && "hidden md:block")}>
           <DataPanel className="rounded-md" title={t("m05GradingWork")}>
             <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
@@ -657,7 +657,7 @@ function Editor({
         </div>
         <div
           className={cn(
-            "min-w-0 space-y-3",
+            "min-w-0 space-y-3 md:sticky md:top-16 md:max-h-[calc(100dvh-5rem)] md:overflow-y-auto md:pb-1",
             pane === "work" && "hidden md:block",
           )}
         >

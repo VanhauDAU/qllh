@@ -1,4 +1,4 @@
-import type { PublicQuiz } from "@qllh/domain";
+import { quizSections, type PublicQuiz } from "@qllh/domain";
 
 function shuffle<T>(items: readonly T[], seed: string): T[] {
   let state = 2166136261;
@@ -18,9 +18,14 @@ function shuffle<T>(items: readonly T[], seed: string): T[] {
 export function orderQuiz(quiz: PublicQuiz, attemptId: string): PublicQuiz {
   const settings = quiz.assessment;
   if (!settings) return quiz;
+  // Trộn theo khối: câu của cùng một đoạn văn/bài nghe luôn đi cùng nhau.
+  const sections = quizSections(quiz);
   const questions = settings.shuffleQuestions
-    ? shuffle(quiz.questions, `${attemptId}:questions`)
-    : quiz.questions;
+    ? shuffle(sections, `${attemptId}:questions`).flatMap(
+        ({ group, questions: items }) =>
+          group ? shuffle(items, `${attemptId}:${group.id}`) : items,
+      )
+    : sections.flatMap(({ questions: items }) => items);
   return {
     ...quiz,
     questions: settings.shuffleOptions

@@ -5,6 +5,8 @@ import { quizPublic, type Quiz } from "@qllh/domain";
 import { teacherVersionSrc } from "@/features/m04/library/library-parts";
 import { formatQuizKey, QuizPlayer } from "../../quiz/quiz-player";
 import { useQuizLabels } from "../../quiz/labels";
+import { QuestionExplanation } from "../../quiz/question-explanation";
+import { ReviewNote } from "../../quiz/quiz-review";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { History, PencilLine } from "lucide-react";
@@ -167,8 +169,18 @@ function TeacherQuiz({
   files: AssignmentFileView[];
 }) {
   const t = useQuizLabels();
+  const [showKey, setShowKey] = useState(true);
   return (
     <div className="grid min-w-0 gap-3 p-4">
+      <label className="flex min-h-9 items-center gap-2 justify-self-end text-sm">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={showKey}
+          onChange={(event) => setShowKey(event.target.checked)}
+        />
+        {t.showSolutions}
+      </label>
       <QuizPlayer
         quiz={quizPublic(quiz)}
         answers={{}}
@@ -179,17 +191,31 @@ function TeacherQuiz({
             ? teacherVersionSrc(id)
             : undefined
         }
+        questionFooter={
+          showKey
+            ? (publicQuestion) => {
+                const q = quiz.questions.find(
+                  ({ id }) => id === publicQuestion.id,
+                );
+                if (!q) return null;
+                return (
+                  <ReviewNote
+                    solution={formatQuizKey(q, q.key, t) || t.manualSolution}
+                    explanation={
+                      q.explanation && (
+                        <QuestionExplanation
+                          question={q}
+                          answerKey={q.key}
+                          explanation={q.explanation}
+                        />
+                      )
+                    }
+                  />
+                );
+              }
+            : undefined
+        }
       />
-      <details className="rounded-md border p-3">
-        <summary className="cursor-pointer font-medium">{t.solution}</summary>
-        <ul className="grid gap-2 pt-3 text-sm">
-          {quiz.questions.map((q) => (
-            <li key={q.id} className="wrap-anywhere">
-              {q.prompt} · {formatQuizKey(q, q.key, t) || t.manual}
-            </li>
-          ))}
-        </ul>
-      </details>
     </div>
   );
 }

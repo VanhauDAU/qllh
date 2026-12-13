@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { Button } from "@qllh/ui/components/button";
 import {
   choiceQuestion,
+  quizSections,
   quizUnanswered,
   quizTableFor,
   quizWordBank,
@@ -65,6 +66,11 @@ export function QuizMedia({
   });
 }
 
+type QuizSection = {
+  group: PublicQuiz["groups"][number] | null;
+  questions: Question[];
+};
+
 export function QuizPlayer({
   quiz,
   answers,
@@ -73,6 +79,10 @@ export function QuizPlayer({
   disabled,
   pinProgress = false,
   progressAside,
+  progressFooter,
+  questionStatus,
+  questionFooter,
+  answerKey,
 }: {
   quiz: PublicQuiz;
   answers: QuizAnswers;
@@ -81,18 +91,22 @@ export function QuizPlayer({
   disabled?: boolean;
   pinProgress?: boolean;
   progressAside?: ReactNode;
+  /** Cuối khung tiến độ (ví dụ nút nộp bài trên màn hình rộng). */
+  progressFooter?: ReactNode;
+  /** Nhãn ở góc câu khi xem lại (đúng/sai, điểm). */
+  questionStatus?: (q: Question) => ReactNode;
+  /** Nội dung dưới câu khi xem lại (đáp án, lời giải, nhận xét). */
+  questionFooter?: (q: Question) => ReactNode;
+  /** Đáp án để tô phương án đúng/sai khi xem lại (chỉ khi được phép xem). */
+  answerKey?: (q: Question) => QuizQuestion["key"] | undefined;
 }) {
   const labels = useQuizLabels();
   const navId = useId();
   const [page, setPage] = useState(0);
   const onePage = onChange !== undefined && quiz.assessment?.layout === "ONE";
-  const groups = [
-    { id: null, title: "", passage: "", media: [] },
-    ...quiz.groups,
-  ];
-  const order = groups.flatMap((group) =>
-    quiz.questions.filter((question) => question.groupId === group.id),
-  );
+  const sections: QuizSection[] = quizSections(quiz);
+  const order = sections.flatMap(({ questions }) => questions);
+  const numberOf = new Map(order.map((q, index) => [q.id, index + 1]));
   const complete = (q: Question) =>
     quizUnanswered(q, Object.hasOwn(answers, q.id) ? answers[q.id] : undefined)
       .length === 0;
@@ -100,101 +114,113 @@ export function QuizPlayer({
   const current = Math.min(page, Math.max(order.length - 1, 0));
   const showProgress = !!onChange && order.length > 0;
   const splitLayout = pinProgress && showProgress;
+  const visible = (q: Question) => !onePage || order[current]?.id === q.id;
+  const goTo = (index: number) => {
+    setPage(index);
+    requestAnimationFrame(() =>
+      document
+        .getElementById(`${navId}-${order[index]?.id}`)
+        ?.scrollIntoView({ block: "start", behavior: "smooth" }),
+    );
+  };
+  const renderQuestion = (q: Question) => (
+    <QuestionInput
+      key={q.id}
+      q={q}
+      anchor={`${navId}-${q.id}`}
+      number={numberOf.get(q.id) ?? 0}
+      value={Object.hasOwn(answers, q.id) ? answers[q.id] : undefined}
+      disabled={Boolean(disabled)}
+      readOnly={!onChange}
+      onChange={(answer) => onChange?.({ ...answers, [q.id]: answer })}
+      resolveMedia={resolveMedia}
+      status={questionStatus?.(q)}
+      footer={questionFooter?.(q)}
+      answerKey={answerKey?.(q) ?? undefined}
+    />
+  );
   return (
     <div
       className={cn(
         "grid min-w-0 gap-4",
         splitLayout &&
-          "lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start lg:gap-6",
+          "lg:grid-cols-[minmax(0,1fr)_15rem] lg:items-start lg:gap-6",
       )}
     >
       {showProgress && (
         <section
           aria-labelledby={`${navId}-progress`}
           className={cn(
-            "grid min-w-0 gap-2 border p-3",
-            splitLayout
-              ? "sticky top-2 z-[12] rounded-md bg-card lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:p-4"
-              : "rounded-md bg-muted/35",
+            "grid min-w-0 gap-2.5 rounded-xl border bg-card p-3",
+            splitLayout &&
+              "sticky top-2 z-[12] shadow-xs lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:p-4",
           )}
         >
-          <div
-            className={cn(
-              "flex flex-wrap items-baseline justify-between gap-1 text-sm",
-              splitLayout && "lg:grid lg:justify-stretch lg:gap-1.5",
-            )}
-          >
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-sm">
             <h3 id={`${navId}-progress`} className="font-semibold">
               {labels.progress}
             </h3>
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="tabular-nums text-muted-foreground">
-                {finished}/{order.length} {labels.complete.toLowerCase()}
-              </span>
-              {progressAside}
-            </div>
+            <span className="tabular-nums text-muted-foreground">
+              {finished}/{order.length} {labels.complete.toLowerCase()}
+            </span>
+            {progressAside && (
+              <div className={cn(splitLayout && "lg:basis-full")}>
+                {progressAside}
+              </div>
+            )}
           </div>
-          <progress
-            className="h-2 w-full accent-primary"
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
             aria-labelledby={`${navId}-progress`}
-            value={finished}
-            max={order.length}
-          />
+            aria-valuemin={0}
+            aria-valuemax={order.length}
+            aria-valuenow={finished}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{
+                width: `${order.length ? (finished / order.length) * 100 : 0}%`,
+              }}
+            />
+          </div>
           {order.length > 1 && (
             <nav
               aria-label={labels.jump}
               className={cn(
                 "flex gap-1.5",
                 splitLayout
-                  ? "min-w-0 overflow-x-auto px-1 pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible"
+                  ? "min-w-0 overflow-x-auto pb-1 lg:grid lg:grid-cols-5 lg:overflow-visible lg:pb-0"
                   : "flex-wrap",
               )}
             >
               {order.map((q, index) => {
                 const done = complete(q);
-                if (onePage)
-                  return (
-                    <Button
-                      key={q.id}
-                      type="button"
-                      size="sm"
-                      variant={
-                        index === current
-                          ? "default"
-                          : done
-                            ? "secondary"
-                            : "outline"
-                      }
-                      className={cn(
-                        "size-10 shrink-0 rounded-sm",
-                        splitLayout && "lg:size-auto lg:min-h-9",
-                      )}
-                      aria-current={index === current ? "step" : undefined}
-                      aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
-                      onClick={() => setPage(index)}
-                    >
-                      {index + 1}
-                    </Button>
-                  );
+                const active = onePage && index === current;
                 return (
-                  <a
+                  <button
                     key={q.id}
-                    href={`#${navId}-${q.id}`}
+                    type="button"
+                    aria-current={active ? "step" : undefined}
                     aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
+                    onClick={() => goTo(index)}
                     className={cn(
-                      "grid min-h-9 min-w-9 shrink-0 place-items-center rounded-sm border px-1 text-xs font-semibold tabular-nums outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
-                      splitLayout && "lg:min-w-0",
-                      done
-                        ? "border-primary/25 bg-primary/10 text-primary"
-                        : "bg-card text-muted-foreground",
+                      "grid size-9 shrink-0 place-items-center rounded-md border text-xs font-semibold tabular-nums outline-none transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring",
+                      splitLayout && "lg:size-auto lg:h-9",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : done
+                          ? "border-primary/30 bg-primary/10 text-primary"
+                          : "bg-background text-muted-foreground",
                     )}
                   >
                     {index + 1}
-                  </a>
+                  </button>
                 );
               })}
             </nav>
           )}
+          {progressFooter}
         </section>
       )}
       <div
@@ -203,54 +229,51 @@ export function QuizPlayer({
           splitLayout && "lg:col-start-1 lg:row-start-1",
         )}
       >
-        {groups.map((group) => {
-          const questions = order.filter(
-            (question) =>
-              question.groupId === group.id &&
-              (!onePage || order[current]?.id === question.id),
-          );
+        {sections.map((section, index) => {
+          const questions = section.questions.filter(visible);
+          if (!questions.length) return null;
+          if (!section.group)
+            return (
+              <div key={`q-${questions[0]!.id}`} className="grid min-w-0">
+                {questions.map(renderQuestion)}
+              </div>
+            );
+          const first = numberOf.get(section.questions[0]!.id) ?? 0;
+          const last = first + section.questions.length - 1;
           return (
-            questions.length > 0 && (
-              <section
-                key={group.id ?? "ungrouped"}
-                className="grid min-w-0 gap-3"
-              >
-                {group.id && (
-                  <div className="grid gap-2 border-l-2 border-primary/40 bg-muted/35 px-3 py-2 sm:px-4">
-                    <h3 className="font-semibold">{group.title}</h3>
-                    <p className="whitespace-pre-wrap wrap-anywhere">
-                      {group.passage}
-                    </p>
-                    <QuizMedia media={group.media} resolve={resolveMedia} />
-                  </div>
+            <section
+              key={`${section.group.id}-${index}`}
+              className="grid min-w-0 gap-3 rounded-xl border border-primary/20 bg-primary/[0.03] p-2.5 sm:p-3"
+            >
+              <div className="grid gap-2 rounded-lg bg-card px-3 py-3 sm:px-4">
+                <p className="text-xs font-semibold text-primary">
+                  {labels.questionNumber}{" "}
+                  {first === last ? first : `${first}–${last}`}
+                </p>
+                {section.group.title && (
+                  <h3 className="font-semibold wrap-anywhere">
+                    {section.group.title}
+                  </h3>
                 )}
-                {questions.map((q) => (
-                  <QuestionInput
-                    key={q.id}
-                    q={q}
-                    anchor={`${navId}-${q.id}`}
-                    number={order.indexOf(q) + 1}
-                    value={
-                      Object.hasOwn(answers, q.id) ? answers[q.id] : undefined
-                    }
-                    disabled={disabled || !onChange}
-                    onChange={(answer) =>
-                      onChange?.({ ...answers, [q.id]: answer })
-                    }
-                    resolveMedia={resolveMedia}
-                  />
-                ))}
-              </section>
-            )
+                {section.group.passage && (
+                  <p className="leading-relaxed whitespace-pre-wrap wrap-anywhere">
+                    {section.group.passage}
+                  </p>
+                )}
+                <QuizMedia media={section.group.media} resolve={resolveMedia} />
+              </div>
+              {questions.map(renderQuestion)}
+            </section>
           );
         })}
         {onePage && order.length > 1 && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
             <Button
               type="button"
               variant="outline"
+              className="min-h-11"
               disabled={current === 0}
-              onClick={() => setPage(current - 1)}
+              onClick={() => goTo(current - 1)}
             >
               {labels.previousQuestion}
             </Button>
@@ -262,16 +285,17 @@ export function QuizPlayer({
             </span>
             <Button
               type="button"
-              variant="outline"
+              variant={current === order.length - 1 ? "outline" : "default"}
+              className="min-h-11"
               disabled={current === order.length - 1}
-              onClick={() => setPage(current + 1)}
+              onClick={() => goTo(current + 1)}
             >
               {labels.nextQuestion}
             </Button>
           </div>
         )}
         {!order.length && (
-          <p className="text-sm text-muted-foreground">{labels.questions}</p>
+          <p className="text-sm text-muted-foreground">{labels.noQuestions}</p>
         )}
       </div>
     </div>
@@ -284,45 +308,56 @@ function QuestionInput({
   number,
   value,
   disabled,
+  readOnly,
   onChange,
   resolveMedia,
+  status,
+  footer,
+  answerKey,
 }: {
   q: Question;
   anchor: string;
   number: number;
   value?: QuizAnswers[string];
   disabled: boolean;
+  readOnly: boolean;
   onChange: (answer: QuizAnswers[string]) => void;
   resolveMedia?: ResolveMedia;
+  status?: ReactNode;
+  footer?: ReactNode;
+  answerKey?: QuizQuestion["key"];
 }) {
   const labels = useQuizLabels();
   const id = useId();
   const wordBank = q.kind === "BLANKS" ? quizWordBank(q) : [];
+  const locked = disabled || readOnly;
+  // Xem lại: chữ vẫn rõ như lúc làm, chỉ không sửa được.
+  const fieldClass = readOnly
+    ? "disabled:opacity-100 read-only:bg-muted/30 read-only:focus-visible:ring-0"
+    : "";
+  const setSlot = (slotId: string, text: string) =>
+    onChange({ slots: { ...value?.slots, [slotId]: text } });
   const slotInput = (slot: Question["slots"][number], inline = false) => (
     <label
       key={slot.id}
       className={
         inline
-          ? "inline-flex max-w-full items-center align-middle"
-          : "grid min-w-24 gap-1"
+          ? "inline-flex max-w-full items-center align-baseline"
+          : "grid max-w-sm min-w-24 gap-1"
       }
     >
       <span className={inline ? "sr-only" : "text-sm text-muted-foreground"}>
-        {slot.label}
+        {labels.slots} {slot.label}
       </span>
-      {wordBank.length > 0 ? (
+      {wordBank.length > 0 && !readOnly ? (
         <select
           className={cn(
-            "max-w-full rounded-md border bg-background px-2 py-1 text-sm",
+            "min-h-9 max-w-full rounded-md border bg-background px-2 text-sm",
             inline && "mx-1 w-32",
           )}
-          disabled={disabled}
+          disabled={locked}
           value={value?.slots?.[slot.id] ?? ""}
-          onChange={(event) =>
-            onChange({
-              slots: { ...value?.slots, [slot.id]: event.target.value },
-            })
-          }
+          onChange={(event) => setSlot(slot.id, event.target.value)}
         >
           <option value="">—</option>
           {wordBank.map((word) => (
@@ -333,15 +368,16 @@ function QuestionInput({
         </select>
       ) : (
         <Input
-          className={inline ? "mx-1 inline-flex w-28" : ""}
+          className={cn(
+            "h-9",
+            inline && "mx-1 inline-flex w-28 px-2",
+            fieldClass,
+          )}
           maxLength={2000}
           disabled={disabled}
+          readOnly={readOnly}
           value={value?.slots?.[slot.id] ?? ""}
-          onChange={(event) =>
-            onChange({
-              slots: { ...value?.slots, [slot.id]: event.target.value },
-            })
-          }
+          onChange={(event) => setSlot(slot.id, event.target.value)}
         />
       )}
     </label>
@@ -361,15 +397,30 @@ function QuestionInput({
   return (
     <fieldset
       id={anchor}
-      disabled={disabled}
-      className="grid min-w-0 scroll-mt-36 gap-3 rounded-md border bg-card p-3 sm:p-4 lg:scroll-mt-5"
+      className="grid min-w-0 scroll-mt-36 gap-3 rounded-xl border bg-card p-4 shadow-xs sm:p-5 lg:scroll-mt-5"
     >
-      <legend className="px-1 text-xs font-medium text-muted-foreground sm:text-sm">
-        {number}. {labels.kinds[q.kind]} · {q.points / 100} {labels.points}
+      <legend className="sr-only">
+        {labels.questionNumber} {number}
       </legend>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary">
+          {labels.questionNumber} {number}
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {labels.askKinds[q.kind]}
+        </span>
+        <span className="ml-auto flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
+          {status}
+          {!status && (
+            <span>
+              {q.points / 100} {labels.points.toLowerCase()}
+            </span>
+          )}
+        </span>
+      </div>
       <div
         id={`${id}-prompt`}
-        className="font-medium leading-relaxed whitespace-pre-wrap wrap-anywhere"
+        className="text-[15px] leading-relaxed font-medium whitespace-pre-wrap wrap-anywhere"
       >
         {inPrompt}
       </div>
@@ -381,20 +432,36 @@ function QuestionInput({
             q.kind === "TRUE_FALSE" ? "grid-cols-2" : "sm:grid-cols-2",
           )}
         >
-          {quizChoices(q, labels).map((choice) => {
+          {quizChoices(q, labels).map((choice, index) => {
             const picked = value?.choices ?? [];
             const checked = picked.includes(choice.id);
+            const correct = answerKey?.choices.includes(choice.id);
             return (
               <label
                 key={choice.id}
-                className="flex min-h-11 min-w-0 items-start gap-2.5 rounded-sm border px-2.5 py-2 text-sm leading-snug outline-none has-checked:border-primary/60 has-checked:bg-primary/8 has-focus-visible:ring-2 has-focus-visible:ring-ring has-disabled:cursor-default"
+                className={cn(
+                  "flex min-h-11 min-w-0 items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm leading-snug outline-none transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                  !answerKey &&
+                    "has-checked:border-primary/60 has-checked:bg-primary/8",
+                  answerKey &&
+                    correct &&
+                    "border-emerald-400 bg-emerald-50 dark:border-emerald-500/50 dark:bg-emerald-400/10",
+                  answerKey &&
+                    checked &&
+                    !correct &&
+                    "border-red-300 bg-red-50 dark:border-red-500/50 dark:bg-red-400/10",
+                  locked
+                    ? "cursor-default"
+                    : "cursor-pointer hover:border-primary/40",
+                )}
               >
                 <input
                   type={q.kind === "MULTIPLE" ? "checkbox" : "radio"}
                   name={id}
                   aria-describedby={`${id}-prompt`}
-                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                  className="mt-0.5 size-4 shrink-0 accent-primary disabled:opacity-100"
                   checked={checked}
+                  disabled={locked}
                   onChange={() =>
                     onChange({
                       choices:
@@ -406,6 +473,14 @@ function QuestionInput({
                     })
                   }
                 />
+                {q.kind !== "TRUE_FALSE" && (
+                  <span
+                    aria-hidden
+                    className="w-4 shrink-0 text-[13px] leading-5 font-semibold text-muted-foreground"
+                  >
+                    {String.fromCharCode(65 + index)}.
+                  </span>
+                )}
                 <span className="min-w-0 wrap-anywhere">{choice.text}</span>
               </label>
             );
@@ -444,30 +519,35 @@ function QuestionInput({
               table.columnLabels[column - 1] || `${labels.column} ${column}`;
             return (
               <Input
-                className="min-h-10 min-w-24"
+                className={cn("min-h-10 min-w-24", fieldClass)}
                 maxLength={2000}
                 disabled={disabled}
+                readOnly={readOnly}
                 aria-label={`${rowLabel} · ${columnLabel}${!q.table && slot.label ? ` · ${slot.label}` : ""}`}
                 value={value?.slots?.[slot.id] ?? ""}
-                onChange={(event) =>
-                  onChange({
-                    slots: { ...value?.slots, [slot.id]: event.target.value },
-                  })
-                }
+                onChange={(event) => setSlot(slot.id, event.target.value)}
               />
             );
           }}
         />
       ) : slotQuestion(q.kind) ? (
-        q.slots
-          .filter((slot) => !used.has(slot.id))
-          .map((slot) => slotInput(slot))
+        q.slots.some((slot) => !used.has(slot.id)) && (
+          <div className="flex flex-wrap gap-3">
+            {q.slots
+              .filter((slot) => !used.has(slot.id))
+              .map((slot) => slotInput(slot))}
+          </div>
+        )
       ) : (
         <Textarea
           aria-label={labels.yourAnswer}
           aria-describedby={`${id}-prompt`}
+          placeholder={readOnly ? undefined : labels.answerPlaceholder}
+          className={cn("text-base!", fieldClass)}
           rows={q.kind === "ESSAY" ? 5 : 2}
           value={value?.text ?? ""}
+          disabled={disabled}
+          readOnly={readOnly}
           maxLength={
             q.kind === "ESSAY" || (value?.text && value.text.length > 2000)
               ? 20_000
@@ -476,6 +556,7 @@ function QuestionInput({
           onChange={(event) => onChange({ text: event.target.value })}
         />
       )}
+      {footer}
     </fieldset>
   );
 }

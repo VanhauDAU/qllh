@@ -184,8 +184,11 @@ function AssignmentDetail({
     },
     now,
   );
+  // Bài tương tác luôn có bước "Bắt đầu làm bài" để học viên xem số câu,
+  // thời gian và lượt làm trước; bài thường mở nháp ngay như trước.
   const shouldAutoOpen =
     !run &&
+    !assignment.quizScoring &&
     decision.allowed &&
     !assignment.currentAttemptId &&
     !draft &&
@@ -235,6 +238,172 @@ function AssignmentDetail({
       ? "m05SubmissionsSendAgain"
       : "m05SubmissionsSubmit";
 
+  const isQuiz = Boolean(assignment.quizScoring);
+  const currentRevision = assignment.revisions.find((item) => item.isCurrent);
+  const questionCount = currentRevision
+    ? assignment.quizzes?.[currentRevision.revisionId]?.questions.length
+    : undefined;
+  const hasPrompt = Boolean(
+    currentRevision &&
+    (currentRevision.body.trim() ||
+      currentRevision.links.length ||
+      currentRevision.attachments.length),
+  );
+  const startLabel = openError
+    ? t("retry")
+    : !run && !isQuiz
+      ? t(action)
+      : assignment.deadlineState.openResubmit
+        ? t(action)
+        : decision.replaces
+          ? quizLabels.editAndResubmit
+          : submittedAttempt
+            ? quizLabels.retryAttempt
+            : quizLabels.startAttempt;
+
+  const actionArea = (
+    <div className="grid gap-2">
+      {!decision.allowed ? (
+        <p className="text-sm text-muted-foreground">
+          {decision.reason === "QUIZ_ATTEMPT_LIMIT"
+            ? quizLabels.noAttemptsLeft
+            : decision.reason === "QUIZ_TIME_EXPIRED"
+              ? quizLabels.timeFinished
+              : t(`m05SubmitBlocked_${decision.reason}`)}
+          {[
+            "DEADLINE_PASSED",
+            "ASSIGNMENT_CLOSED",
+            "ALREADY_SUBMITTED_LATE",
+          ].includes(decision.reason)
+            ? ` ${t("m05SubmissionsNextAsk")}`
+            : null}
+        </p>
+      ) : opening || syncingSubmission || (shouldAutoOpen && !openError) ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("loading")}
+        </p>
+      ) : (
+        <Button
+          className={
+            isQuiz
+              ? "min-h-11 w-full sm:w-auto sm:min-w-48 sm:justify-self-start"
+              : "min-h-11 w-full"
+          }
+          type="button"
+          variant={isQuiz && submittedAttempt ? "outline" : "default"}
+          onClick={() => {
+            enterFullscreen();
+            void open();
+          }}
+        >
+          {startLabel}
+        </Button>
+      )}
+      {openError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorText(openError)}
+        </p>
+      ) : null}
+    </div>
+  );
+
+  const submittedNote = submittedAttempt && (
+    <div
+      className="flex items-center gap-3 text-sm text-muted-foreground outline-none"
+      data-mascot-area=""
+      ref={celebration}
+      tabIndex={-1}
+    >
+      <Mascot state="celebrate" size="md" />
+      <div className="grid gap-0.5">
+        <p className="font-semibold text-foreground">
+          {t("m05SubmissionsSuccess")}
+        </p>
+        <p>
+          {t("m05SubmissionsSentAt", {
+            time: formatDateTime(
+              submittedAttempt.submittedAt,
+              locale,
+              timeZone,
+            ),
+          })}
+        </p>
+      </div>
+    </div>
+  );
+
+  const fullscreenBar = wantsFullscreen && draft && !expired && (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm">
+      <span>
+        {fullscreen
+          ? quizLabels.fullscreenActive
+          : fullscreenPaused
+            ? quizLabels.fullscreenPaused
+            : quizLabels.fullscreen}
+      </span>
+      {!fullscreen && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={enterFullscreen}
+        >
+          {quizLabels.fullscreen}
+        </Button>
+      )}
+      {fullscreenUnavailable && (
+        <p role="status" className="basis-full text-xs text-muted-foreground">
+          {quizLabels.fullscreenUnavailable}
+        </p>
+      )}
+    </div>
+  );
+
+  const editor = draft && (
+    <div hidden={fullscreenPaused}>
+      <MemberDraftEditor
+        key={draft.attemptId}
+        assignment={assignment}
+        draft={draft}
+        decision={decision}
+        now={now}
+        timeZone={timeZone}
+        refresh={refresh}
+        paused={fullscreenPaused}
+        onSubmitted={submitted}
+      />
+    </div>
+  );
+
+  const stats = [
+    {
+      label: quizLabels.introQuestions,
+      value: questionCount ?? "—",
+    },
+    {
+      label: quizLabels.total,
+      value:
+        assignment.quizScoring?.maxScore != null
+          ? new Intl.NumberFormat(locale).format(
+              Number(assignment.quizScoring.maxScore),
+            )
+          : "—",
+    },
+    {
+      label: quizLabels.introTime,
+      value: run?.settings.minutes
+        ? `${run.settings.minutes} ${quizLabels.minutes}`
+        : quizLabels.noTimer,
+    },
+    {
+      label: quizLabels.introAttempts,
+      value:
+        run?.settings.attempts != null
+          ? `${Math.max(0, run.settings.attempts - run.submitted)}/${run.settings.attempts}`
+          : quizLabels.noTimer,
+    },
+  ];
+
   return (
     <section
       data-m05-taking={draft ? "" : undefined}
@@ -244,70 +413,19 @@ function AssignmentDetail({
         title={<span className="wrap-anywhere">{assignment.title}</span>}
         className="mb-2!"
       />
-      <div className="mb-5 grid gap-2">
-        <p className="text-sm text-muted-foreground wrap-anywhere">
-          {assignment.className}
-        </p>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
-          <AssignmentStatus label={badgeLabel} />
-          {run?.settings.attempts != null && (
-            <span className="rounded-full border px-2 py-1">
-              {quizLabels.remainingAttempts}{" "}
-              {Math.max(0, run.settings.attempts - run.submitted)}/
-              {run.settings.attempts}
-            </span>
-          )}
-          {run?.settings.minutes && !draft ? (
-            <span className="rounded-full border px-2 py-1">
-              {quizLabels.timeLimit} {run.settings.minutes}
-            </span>
-          ) : null}
-          <AssignmentDue
-            dueAt={assignment.dueAt}
-            now={now}
-            timeZone={timeZone}
-            absolute
-          />
-          {assignment.allowLate ? (
-            <span>{t("m05SubmissionsAllowLate")}</span>
-          ) : null}
-        </div>
+      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+        <span className="wrap-anywhere">{assignment.className}</span>
+        <AssignmentStatus label={badgeLabel} />
+        <AssignmentDue
+          dueAt={assignment.dueAt}
+          now={now}
+          timeZone={timeZone}
+          absolute
+        />
+        {assignment.allowLate ? (
+          <span>{t("m05SubmissionsAllowLate")}</span>
+        ) : null}
       </div>
-      <AssignmentScoring assignment={assignment} />
-      {wantsFullscreen && draft && !expired && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card p-2 text-sm">
-          <span>
-            {fullscreen
-              ? quizLabels.fullscreenActive
-              : fullscreenPaused
-                ? quizLabels.fullscreenPaused
-                : quizLabels.fullscreen}
-          </span>
-          {!fullscreen && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={enterFullscreen}
-            >
-              {quizLabels.fullscreen}
-            </Button>
-          )}
-          {fullscreenUnavailable && (
-            <p
-              role="status"
-              className="basis-full text-xs text-muted-foreground"
-            >
-              {quizLabels.fullscreenUnavailable}
-            </p>
-          )}
-        </div>
-      )}
-      {run?.settings.trackTabSwitches && !draft && !current && (
-        <p className="mb-3 text-sm text-muted-foreground">
-          {quizLabels.tabNotice}
-        </p>
-      )}
       {assignment.resubmitReason ? (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-600/60 dark:bg-amber-400/10 dark:text-amber-100">
           <p className="font-semibold">{t("m05SubmissionsResubmitReason")}</p>
@@ -316,118 +434,110 @@ function AssignmentDetail({
           </p>
         </div>
       ) : null}
-      <div
-        className={`grid min-w-0 items-start gap-4 ${draft ? "" : "lg:grid-cols-2"}`}
-      >
-        {draft &&
-        assignment.quizzes &&
-        Object.keys(assignment.quizzes).length > 0 ? (
-          <details className="rounded-md border bg-card">
-            <summary className="cursor-pointer px-4 py-2.5 text-sm font-medium">
-              {t("m05SubmissionsPrompt")}
-            </summary>
-            <AssignmentPrompt assignment={assignment} hideTitle />
-          </details>
+      {isQuiz ? (
+        draft ? (
+          <>
+            {fullscreenBar}
+            {hasPrompt && (
+              <details className="mb-4 rounded-xl border bg-card">
+                <summary className="min-h-11 cursor-pointer px-4 py-2.5 text-sm font-medium">
+                  {quizLabels.studentInstructions}
+                </summary>
+                <AssignmentPrompt assignment={assignment} hideTitle />
+              </details>
+            )}
+            {editor}
+          </>
         ) : (
-          <AssignmentPrompt assignment={assignment} />
-        )}
-        <div className="grid min-w-0 gap-4">
-          {draft ? (
-            <div hidden={fullscreenPaused}>
-              <MemberDraftEditor
-                key={draft.attemptId}
-                assignment={assignment}
-                draft={draft}
-                decision={decision}
-                now={now}
-                timeZone={timeZone}
-                refresh={refresh}
-                paused={fullscreenPaused}
-                onSubmitted={submitted}
-              />
-            </div>
-          ) : (
-            <DataPanel
-              title={
-                submittedAttempt
-                  ? t("m05SubmissionsSuccess")
-                  : t("m05SubmissionsTitle")
-              }
-            >
-              <div
-                className="grid gap-3 p-4"
-                ref={submittedAttempt ? celebration : undefined}
-                tabIndex={submittedAttempt ? -1 : undefined}
-              >
-                {submittedAttempt && (
+          <div className="grid gap-4">
+            <div className="grid gap-5 rounded-xl border bg-card p-4 shadow-xs sm:p-6">
+              {submittedNote}
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {stats.map((item) => (
                   <div
-                    className="flex items-center gap-3 text-sm text-muted-foreground"
-                    data-mascot-area=""
+                    key={item.label}
+                    className="grid gap-0.5 rounded-lg bg-muted/45 px-3 py-2.5"
                   >
-                    <Mascot state="celebrate" size="md" />
-                    <p>
-                      {t("m05SubmissionsSentAt", {
-                        time: formatDateTime(
-                          submittedAttempt.submittedAt,
-                          locale,
-                          timeZone,
-                        ),
-                      })}
-                    </p>
+                    <dt className="text-xs text-muted-foreground">
+                      {item.label}
+                    </dt>
+                    <dd className="font-semibold tabular-nums">{item.value}</dd>
                   </div>
-                )}
-                {!decision.allowed ? (
-                  <p className="text-sm text-muted-foreground">
-                    {decision.reason === "QUIZ_ATTEMPT_LIMIT"
-                      ? `${quizLabels.remainingAttempts} 0`
-                      : decision.reason === "QUIZ_TIME_EXPIRED"
-                        ? quizLabels.timeFinished
-                        : t(`m05SubmitBlocked_${decision.reason}`)}
-                    {[
-                      "DEADLINE_PASSED",
-                      "ASSIGNMENT_CLOSED",
-                      "ALREADY_SUBMITTED_LATE",
-                    ].includes(decision.reason)
-                      ? ` ${t("m05SubmissionsNextAsk")}`
-                      : null}
-                  </p>
-                ) : opening ||
-                  syncingSubmission ||
-                  (shouldAutoOpen && !openError) ? (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {t("loading")}
-                  </p>
-                ) : (
-                  <Button
-                    className="min-h-11 w-full"
-                    type="button"
-                    onClick={() => {
-                      enterFullscreen();
-                      void open();
-                    }}
-                  >
-                    {openError
-                      ? t("retry")
-                      : assignment.deadlineState.openResubmit ||
-                          decision.replaces
-                        ? t(action)
-                        : run
-                          ? submittedAttempt
-                            ? quizLabels.retryAttempt
-                            : quizLabels.startAttempt
-                          : t(action)}
-                  </Button>
-                )}
-                {openError ? (
-                  <p role="alert" className="text-sm text-destructive">
-                    {errorText(openError)}
-                  </p>
-                ) : null}
-              </div>
-            </DataPanel>
-          )}
-        </div>
-      </div>
+                ))}
+              </dl>
+              {hasPrompt && !submittedAttempt && (
+                <div className="grid gap-1.5">
+                  <h2 className="text-sm font-semibold">
+                    {quizLabels.studentInstructions}
+                  </h2>
+                  <div className="overflow-hidden rounded-lg border [&>*]:border-t-0 [&>*>div]:p-3">
+                    <AssignmentPrompt assignment={assignment} hideTitle />
+                  </div>
+                </div>
+              )}
+              {!submittedAttempt && (
+                <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground marker:text-primary/60">
+                  <li>{quizLabels.introAutoSave}</li>
+                  {run?.settings.minutes ? (
+                    <li>{quizLabels.introTimer}</li>
+                  ) : null}
+                  {run?.settings.trackTabSwitches ? (
+                    <li>{quizLabels.tabNotice}</li>
+                  ) : null}
+                  {wantsFullscreen ? <li>{quizLabels.fullscreen}</li> : null}
+                </ul>
+              )}
+              {actionArea}
+            </div>
+            <AssignmentScoring assignment={assignment} />
+          </div>
+        )
+      ) : (
+        <>
+          <AssignmentScoring assignment={assignment} />
+          <div
+            className={`grid min-w-0 items-start gap-4 ${draft ? "" : "lg:grid-cols-2"}`}
+          >
+            <AssignmentPrompt assignment={assignment} />
+            <div className="grid min-w-0 gap-4">
+              {draft ? (
+                editor
+              ) : (
+                <DataPanel
+                  title={
+                    submittedAttempt
+                      ? t("m05SubmissionsSuccess")
+                      : t("m05SubmissionsTitle")
+                  }
+                >
+                  <div className="grid gap-3 p-4">
+                    {submittedAttempt && (
+                      <div
+                        className="flex items-center gap-3 text-sm text-muted-foreground outline-none"
+                        data-mascot-area=""
+                        ref={celebration}
+                        tabIndex={-1}
+                      >
+                        <Mascot state="celebrate" size="md" />
+                        <p>
+                          {t("m05SubmissionsSentAt", {
+                            time: formatDateTime(
+                              submittedAttempt.submittedAt,
+                              locale,
+                              timeZone,
+                            ),
+                          })}
+                        </p>
+                      </div>
+                    )}
+                    {actionArea}
+                  </div>
+                </DataPanel>
+              )}
+            </div>
+          </div>
+        </>
+      )}
       {!draft && submittedAttempt && (
         <div className="mt-4 grid gap-4">
           <AssignmentResults

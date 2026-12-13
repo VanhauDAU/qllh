@@ -12,14 +12,6 @@ export const quizKinds = [
   "REWRITE",
   "ESSAY",
 ] as const;
-export const quizTemplates = [
-  "mixed",
-  "true-false",
-  "choice",
-  "blanks-table",
-  "writing",
-  "reading-listening",
-] as const;
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const text = (max: number) => z.string().max(max);
 const cents = z
@@ -160,6 +152,49 @@ export function quizPublic(quiz: Quiz) {
   };
 }
 export type PublicQuiz = ReturnType<typeof quizPublic>;
+
+/**
+ * Thứ tự hiển thị chung cho trình soạn, màn làm bài và màn chấm: câu thuộc một
+ * nhóm (đoạn văn/bài nghe) đứng liền nhau tại vị trí câu đầu tiên của nhóm, câu
+ * độc lập giữ nguyên chỗ. Nhờ vậy "Câu 2" của giáo viên cũng là "Câu 2" của học
+ * viên (khi không trộn câu).
+ */
+export function quizSections<
+  Q extends { id: string; groupId: string | null },
+  G extends { id: string },
+>(quiz: {
+  groups: readonly G[];
+  questions: readonly Q[];
+}): Array<{ group: G | null; questions: Q[] }> {
+  const sections: Array<{ group: G | null; questions: Q[] }> = [];
+  const byGroup = new Map<string, { group: G; questions: Q[] }>();
+  for (const question of quiz.questions) {
+    const group =
+      question.groupId === null
+        ? undefined
+        : quiz.groups.find(({ id }) => id === question.groupId);
+    if (!group) {
+      sections.push({ group: null, questions: [question] });
+      continue;
+    }
+    let section = byGroup.get(group.id);
+    if (!section) {
+      section = { group, questions: [] };
+      byGroup.set(group.id, section);
+      sections.push(section);
+    }
+    section.questions.push(question);
+  }
+  return sections;
+}
+
+/** Danh sách câu theo đúng thứ tự hiển thị (xem `quizSections`). */
+export const quizQuestionOrder = <
+  Q extends { id: string; groupId: string | null },
+>(quiz: {
+  groups: readonly { id: string }[];
+  questions: readonly Q[];
+}) => quizSections(quiz).flatMap(({ questions }) => questions);
 
 export const quizTotal = (quiz: Quiz) =>
   quiz.questions.reduce((sum, q) => sum + q.points, 0);

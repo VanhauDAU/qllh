@@ -1,380 +1,769 @@
 import type { Locale, QuizQuestion } from "@qllh/domain";
 
-export const workbookGuide = {
-  vi: {
-    title: "Hướng dẫn nhập câu hỏi vào QLLH",
-    headers: ["Mục", "Cách điền"],
+/** Dạng câu nhập được bằng Excel. Bảng điền (TABLE) chỉ soạn trong ứng dụng. */
+export const importKinds = [
+  "SINGLE",
+  "MULTIPLE",
+  "TRUE_FALSE",
+  "BLANKS",
+  "SHORT",
+  "REWRITE",
+  "ESSAY",
+] as const satisfies readonly QuizQuestion["kind"][];
+export type ImportKind = (typeof importKinds)[number];
+
+export const optionLetters = ["A", "B", "C", "D", "E", "F"] as const;
+
+type Copy = {
+  sheets: {
+    questions: string;
+    passages: string;
+    guide: string;
+    example: string;
+  };
+  questionHeaders: string[];
+  questionHint: string[];
+  passageHeaders: string[];
+  passageHint: string[];
+  kinds: Record<ImportKind, string>;
+  yes: string;
+  no: string;
+  guide: { title: string; intro: string; steps: Array<[string, string]> };
+  example: { questions: string[][]; passages: string[][] };
+};
+
+const vi: Copy = {
+  sheets: {
+    questions: "Câu hỏi",
+    passages: "Đoạn văn",
+    guide: "Hướng dẫn",
+    example: "Ví dụ",
+  },
+  questionHeaders: [
+    "Dạng câu",
+    "Câu hỏi",
+    "Điểm",
+    "Phương án A",
+    "Phương án B",
+    "Phương án C",
+    "Phương án D",
+    "Phương án E",
+    "Phương án F",
+    "Đáp án đúng",
+    "Giải thích",
+    "Đoạn văn",
+    "Phân biệt hoa/thường",
+    "Ngân hàng từ",
+  ],
+  questionHint: [
+    "# Chọn trong danh sách",
+    "Nội dung câu hỏi. Điền chỗ trống: ghi đáp án trong [ ], ví dụ 我[是]越南人。",
+    "Ví dụ 1 hoặc 0,5",
+    "Chỉ cho câu chọn đáp án",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "A · A, C · Đúng/Sai · đáp án 1 | đáp án 2",
+    "Không bắt buộc",
+    "Mã ở trang Đoạn văn",
+    "Để trống = Có",
+    "từ 1 | từ 2",
+  ],
+  passageHeaders: ["Mã", "Tiêu đề", "Nội dung"],
+  passageHint: [
+    "# Ví dụ DV1",
+    "Hiện trên khung đoạn văn",
+    "Đoạn đọc hoặc hướng dẫn nghe. Âm thanh gắn trong ứng dụng sau khi nhập.",
+  ],
+  kinds: {
+    SINGLE: "Một đáp án",
+    MULTIPLE: "Nhiều đáp án",
+    TRUE_FALSE: "Đúng/Sai",
+    BLANKS: "Điền chỗ trống",
+    SHORT: "Trả lời ngắn",
+    REWRITE: "Viết lại câu",
+    ESSAY: "Tự luận",
+  },
+  yes: "Có",
+  no: "Không",
+  guide: {
+    title: "Nhập câu hỏi từ Excel",
+    intro:
+      "Mỗi câu hỏi nằm trên một dòng của trang “Câu hỏi”, bắt đầu từ dòng 3. Dòng 2 là gợi ý, giữ nguyên hoặc xóa đều được. Trang “Ví dụ” có mẫu đủ các dạng câu để sao chép.",
     steps: [
-      [
-        "Một tệp cho mọi dạng câu",
-        "Mỗi dòng Questions chọn một mã ở cột type. Có thể phối hợp tất cả dạng câu trong cùng tệp.",
-      ],
-      [
-        "Explanations",
-        "Mỗi dòng ghi question_id và explanation. Để trống target_id và answer cho giải thích chung. Với chọn đáp án, target_id là mã lựa chọn hoặc TRUE/FALSE. Với câu điền, ghi mã ô và đáp án cụ thể. Câu viết ngắn dùng target_id là text.",
-      ],
-      [
-        "Điền trực tiếp và ngân hàng từ",
-        "Có thể viết Tôi [là|đến từ] Việt Nam trong prompt và bỏ qua Slots, Answers của câu đó. Mã ô tự tạo là B1, B2… Trang WordBank nhận question_id và word, mỗi lựa chọn một dòng.",
-      ],
-      [
-        "Bắt đầu",
-        "Chỉ nhập dữ liệu từ hàng 2 trong Groups, Questions, Options, Slots và Answers. Dùng đúng tên trang và tiêu đề cột. Giữ nguyên Meta. Các trang Example_* chỉ để xem hoặc sao chép dữ liệu theo từng cột.",
-      ],
-      [
-        "Thứ tự",
-        "Thứ tự dòng trong Groups là thứ tự nhóm. Thứ tự dòng trong Questions là thứ tự câu trong mỗi nhóm. Thứ tự dòng trong Options và Slots là thứ tự lựa chọn và ô điền. Bỏ qua hàng hoàn toàn trống.",
-      ],
-      [
-        "Groups",
-        "Không bắt buộc. group_id là mã nhóm duy nhất. Điền title và passage. Với nhóm nghe, ghi chỉ dẫn vào passage và gắn audio trong QLLH sau khi nhập.",
-      ],
-      [
-        "Questions",
-        "Bắt buộc có question_id, type, prompt, points. group_id để trống với câu độc lập. scoring mặc định AUTO; ESSAY luôn chấm tay. case_sensitive mặc định TRUE. Gõ FALSE để bỏ phân biệt hoa thường; dấu và dấu câu vẫn được so khớp.",
-      ],
-      [
-        "Mã liên kết",
-        "Mã dài 1–64 ký tự, dùng chữ Latin, số, gạch ngang hoặc gạch dưới. question_id và group_id là duy nhất trong trang của chúng. Lặp lại mã câu ở Options, Slots và Answers. Mã lựa chọn và ô chỉ cần duy nhất trong cùng một câu.",
-      ],
-      [
-        "TRUE_FALSE",
-        "Không tạo Options. Tạo đúng một dòng Answers với target_id là TRUE hoặc FALSE, để trống accepted.",
-      ],
-      [
-        "SINGLE / MULTIPLE",
-        "Nhập 2–12 dòng Options cho mỗi câu. Mỗi phương án gồm option_id và text. Answers dùng option_id ở cột target_id, để trống accepted. SINGLE có đúng 1 đáp án, MULTIPLE có từ 2 đáp án đúng và chấm theo tập đáp án khớp hoàn toàn.",
-      ],
-      [
-        "BLANKS",
-        "Nhập một dòng Slots cho mỗi ô, gồm slot_id, label và points. Dùng {{1}}, {{2}} trong prompt để chèn ô theo thứ tự dòng Slots. Ô chưa được chèn sẽ nằm bên dưới đề. Answers dùng slot_id ở target_id và câu trả lời ở accepted. Bỏ trống row và column.",
-      ],
-      [
-        "TABLE",
-        "Dùng Slots và Answers cho ô học viên phải điền. Thêm tiêu đề và dữ kiện trong TableCells: ROW_HEADER điền cột row, COLUMN_HEADER điền cột column, TEXT điền cả hai tọa độ. Tiêu đề và dữ kiện gõ vào text. Một ô dữ kiện không được trùng với Slots. Tối đa 20 hàng và 10 cột.",
-      ],
-      [
-        "SHORT / REWRITE",
-        "Chọn AUTO và thêm Answers với target_id là text. Với câu chấm tay, chọn MANUAL và bỏ qua Answers. Mỗi câu trả lời tương đương ghi trên một dòng Answers riêng.",
-      ],
-      [
-        "ESSAY",
-        "Điền đề và điểm ở Questions, chọn MANUAL. Bỏ qua Options, Slots và Answers.",
-      ],
+      ["Dạng câu", "Chọn từ danh sách ở cột Dạng câu."],
       [
         "Điểm",
-        "Điểm là số dương, tối đa 2 chữ số thập phân. Tổng điểm ô bằng điểm câu điền. Tổng điểm đề phải nằm trong thang điểm cấu hình của QLLH. Câu và ô bỏ trống nhận 0.",
+        "Số dương, tối đa 2 chữ số thập phân, ví dụ 1 hoặc 0,5. Tổng điểm phải nằm trong thang điểm của bài.",
       ],
       [
-        "Định dạng tệp",
-        "Lưu .xlsx, tối đa 50 MB, tối đa 100 câu và 40 nhóm. Chỉ dùng giá trị, không dùng công thức, macro, liên kết dữ liệu ngoài hay đối tượng nhúng. Dùng ô kiểu Văn bản nếu đáp án có số 0 ở đầu.",
+        "Một đáp án",
+        "Điền từ 2 phương án ở cột Phương án A–F. Đáp án đúng là một chữ cái, ví dụ B.",
       ],
       [
-        "Kiểm tra trước khi lưu",
-        "Tải tệp lên để xem câu hỏi, đáp án và tổng điểm. Sửa lỗi dựa vào tên trang, hàng và cột rồi tải lại. Xác nhận để thêm vào cuối bản nháp. Ảnh và âm thanh được gắn từ tệp đề sau khi nhập.",
+        "Nhiều đáp án",
+        "Điền từ 2 phương án. Đáp án đúng gồm từ 2 chữ cái, ví dụ A, C. Học viên chọn đúng và đủ mới được điểm.",
+      ],
+      ["Đúng/Sai", "Không điền phương án. Đáp án đúng ghi Đúng hoặc Sai."],
+      [
+        "Điền chỗ trống",
+        "Ghi đáp án trong ngoặc vuông ngay trong câu hỏi: 我[是]越南人。 Nhiều cách đúng ngăn bằng |, ví dụ [学|学习]. Điểm câu chia đều cho các ô. Cột Ngân hàng từ (không bắt buộc) liệt kê các từ cho học viên chọn, ngăn bằng |.",
+      ],
+      [
+        "Trả lời ngắn, Viết lại câu",
+        "Đáp án đúng ghi các câu trả lời được chấp nhận, ngăn bằng |. Để trống nếu giáo viên chấm tay.",
+      ],
+      ["Tự luận", "Chỉ cần câu hỏi và điểm. Giáo viên chấm tay."],
+      [
+        "Phân biệt hoa/thường",
+        "Dùng cho câu tự chấm có gõ chữ. Để trống là Có. Chọn Không để chấp nhận cả chữ hoa lẫn chữ thường.",
+      ],
+      [
+        "Đoạn văn, bài nghe",
+        "Khai báo ở trang “Đoạn văn” (Mã, Tiêu đề, Nội dung). Ghi Mã vào cột Đoạn văn của các câu dùng chung đoạn đó.",
+      ],
+      [
+        "Thêm trong ứng dụng",
+        "Dạng Điền vào bảng, hình ảnh và âm thanh được thêm trong ứng dụng sau khi nhập.",
+      ],
+      [
+        "Giới hạn",
+        "Tệp .xlsx tối đa 50 MB, 100 câu, 40 đoạn văn. Không dùng công thức, macro, gộp ô hay liên kết. Dòng có ô đầu bắt đầu bằng # được bỏ qua.",
+      ],
+      [
+        "Sau khi tải lên",
+        "QLLH hiện bản xem trước và báo lỗi theo trang, dòng, cột. Câu hỏi được thêm vào cuối bản nháp.",
       ],
     ],
   },
-  en: {
-    title: "Importing questions into QLLH",
-    headers: ["Topic", "Instructions"],
+  example: {
+    questions: [
+      [
+        "Một đáp án",
+        "“你好” có nghĩa là gì?",
+        "1",
+        "Xin chào",
+        "Tạm biệt",
+        "Cảm ơn",
+        "Xin lỗi",
+        "",
+        "",
+        "A",
+        "你好 = xin chào.",
+        "",
+        "",
+        "",
+      ],
+      [
+        "Đúng/Sai",
+        "小明是中国人。",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "Sai",
+        "小明是越南人。",
+        "DV1",
+        "",
+        "",
+      ],
+      [
+        "Nhiều đáp án",
+        "Những thông tin nào đúng về 小明?",
+        "2",
+        "20 tuổi",
+        "Học ở Hà Nội",
+        "Học tiếng Anh",
+        "",
+        "",
+        "",
+        "A, B",
+        "",
+        "DV1",
+        "",
+        "",
+      ],
+      [
+        "Điền chỗ trống",
+        "我[是]越南人。我[学|学习]汉语。",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "是 | 学 | 去",
+      ],
+      [
+        "Trả lời ngắn",
+        "Viết pinyin của 谢谢",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "xièxie | xiexie",
+        "",
+        "",
+        "Không",
+        "",
+      ],
+      [
+        "Viết lại câu",
+        "Viết lại câu 我是学生 thành câu phủ định",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "我不是学生。",
+        "",
+        "",
+        "",
+        "",
+      ],
+      [
+        "Tự luận",
+        "Giới thiệu bản thân bằng tiếng Trung (3–5 câu).",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+      ],
+    ],
+    passages: [
+      ["DV1", "Đọc đoạn văn", "小明是越南人。他今年二十岁。他在河内学习汉语。"],
+    ],
+  },
+};
+
+const en: Copy = {
+  sheets: {
+    questions: "Questions",
+    passages: "Passages",
+    guide: "Guide",
+    example: "Example",
+  },
+  questionHeaders: [
+    "Type",
+    "Question",
+    "Points",
+    "Option A",
+    "Option B",
+    "Option C",
+    "Option D",
+    "Option E",
+    "Option F",
+    "Correct answer",
+    "Explanation",
+    "Passage",
+    "Case sensitive",
+    "Word bank",
+  ],
+  questionHint: [
+    "# Pick from the list",
+    "Question text. Fill in blanks: put answers in [ ], e.g. I [am] a student.",
+    "e.g. 1 or 0.5",
+    "Choice questions only",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "A · A, C · True/False · answer 1 | answer 2",
+    "Optional",
+    "Code from the Passages sheet",
+    "Empty = Yes",
+    "word 1 | word 2",
+  ],
+  passageHeaders: ["Code", "Title", "Content"],
+  passageHint: [
+    "# e.g. P1",
+    "Shown above the passage",
+    "Reading passage or listening instructions. Attach audio in the app after import.",
+  ],
+  kinds: {
+    SINGLE: "Single choice",
+    MULTIPLE: "Multiple choice",
+    TRUE_FALSE: "True/False",
+    BLANKS: "Fill in blanks",
+    SHORT: "Short answer",
+    REWRITE: "Rewrite",
+    ESSAY: "Essay",
+  },
+  yes: "Yes",
+  no: "No",
+  guide: {
+    title: "Import questions from Excel",
+    intro:
+      "Enter one question per row on the “Questions” sheet, starting at row 3. Row 2 holds hints; keep or delete it. The “Example” sheet shows every type and can be copied.",
     steps: [
-      [
-        "Mix question types",
-        "Choose one type per Questions row. All supported types can be mixed in one file.",
-      ],
-      [
-        "Explanations",
-        "Enter question_id and explanation. Leave target_id and answer empty for the whole question. For choices enter the option ID or TRUE/FALSE. For blanks enter the slot ID and particular answer. For short text answers use target_id text.",
-      ],
-      [
-        "Inline blanks and word bank",
-        "You can write I [am|come] from Vietnam in prompt and omit Slots and Answers for that question. Generated slot IDs are B1, B2 and so on. In WordBank give the question_id and one word per row.",
-      ],
-      [
-        "Start here",
-        "Enter data beginning on row 2 of Groups, Questions, Options, Slots and Answers. Keep sheet names, headers and Meta intact. Example_* sheets show exactly what to enter and can be copied column by column.",
-      ],
-      [
-        "Order",
-        "Group and question rows determine their order. Options and Slots rows determine the order within each question. Empty rows are skipped.",
-      ],
-      [
-        "Groups",
-        "Optional. Enter a unique group_id, a title and a passage. For listening groups, use passage for instructions and attach the audio in QLLH after import.",
-      ],
-      [
-        "Questions",
-        "Enter question_id, type, prompt and points. Leave group_id empty for a standalone question. Scoring defaults to AUTO. ESSAY is manual. Set case_sensitive to FALSE to ignore letter case. Diacritics and punctuation are retained.",
-      ],
-      [
-        "IDs",
-        "Use 1–64 Latin letters, digits, underscores or hyphens. Question and group IDs are unique within their sheets. Repeat the question ID on Options, Slots and Answers. Option and slot IDs are unique within each question.",
-      ],
-      [
-        "TRUE_FALSE",
-        "Skip Options. Enter one Answers row with TRUE or FALSE in target_id. Leave accepted empty.",
-      ],
-      [
-        "SINGLE / MULTIPLE",
-        "Enter 2–12 Options rows per question. Each option has an option_id and text. In Answers, use the correct option_id in target_id and leave accepted empty. SINGLE has one key. MULTIPLE has at least two and requires an exact set.",
-      ],
-      [
-        "BLANKS",
-        "Use one Slots row per blank with slot_id, label and points. In prompt, {{1}}, {{2}} place blanks in slot order. Unplaced blanks appear below the prompt. In Answers, use the slot_id as target_id and supply accepted. Leave row and column empty.",
-      ],
-      [
-        "TABLE",
-        "Use Slots and Answers for graded blanks. Add headings and given values in TableCells: ROW_HEADER takes a row, COLUMN_HEADER a column, TEXT both. Enter the label or value in text. A given value cannot overlap a slot. Maximum 20 rows and 10 columns.",
-      ],
-      [
-        "SHORT / REWRITE",
-        "For AUTO, enter Answers with target_id set to text. For MANUAL, leave Answers empty for that question. Use one Answers row per accepted alternative.",
-      ],
-      [
-        "ESSAY",
-        "Enter the prompt and points in Questions with MANUAL scoring. Skip Options, Slots and Answers.",
-      ],
+      ["Type", "Pick from the list in the Type column."],
       [
         "Points",
-        "Enter positive numbers with up to two decimals. Slot points must add up to question points. The assignment total must fit the configured grading scale. Unanswered items and blanks earn zero.",
+        "A positive number with up to two decimals, e.g. 1 or 0.5. The total must fit the assignment's grading scale.",
       ],
       [
-        "File requirements",
-        "Save as .xlsx, up to 50 MB, 100 questions and 40 groups. Enter values only. Formulas, macros, external data links and embedded objects are rejected. Use Text format to preserve leading zeroes.",
+        "Single choice",
+        "Fill at least two options in Option A–F. The correct answer is one letter, e.g. B.",
       ],
       [
-        "Review and save",
-        "Upload the file to review questions, answers and total points. Fix errors using the reported sheet, row and column. Confirm to append the batch to the draft. Attach images and audio from assignment files after import.",
+        "Multiple choice",
+        "Fill at least two options. The correct answer has two or more letters, e.g. A, C. Learners must choose exactly that set.",
+      ],
+      ["True/False", "Leave the options empty. Enter True or False."],
+      [
+        "Fill in blanks",
+        "Write each answer in square brackets inside the question: I [am] a student. Separate alternatives with |, e.g. [study|learn]. Points are split evenly. The optional Word bank lists words to choose from, separated by |.",
+      ],
+      [
+        "Short answer, Rewrite",
+        "List accepted answers separated by |. Leave empty to grade by hand.",
+      ],
+      ["Essay", "Only the question and points are needed. Graded by hand."],
+      [
+        "Case sensitive",
+        "For typed, auto-graded answers. Empty means Yes. Choose No to accept any letter case.",
+      ],
+      [
+        "Passages, listening",
+        "Define them on the “Passages” sheet (Code, Title, Content). Enter the code in the Passage column of every question that uses it.",
+      ],
+      [
+        "Add in the app",
+        "Table questions, images and audio are added in the app after import.",
+      ],
+      [
+        "Limits",
+        ".xlsx up to 50 MB, 100 questions, 40 passages. No formulas, macros, merged cells or links. Rows whose first cell starts with # are skipped.",
+      ],
+      [
+        "After upload",
+        "QLLH shows a preview and lists errors by sheet, row and column. Questions are appended to the draft.",
       ],
     ],
   },
-  "zh-CN": {
-    title: "QLLH 题目导入说明",
-    headers: ["项目", "填写方法"],
+  example: {
+    questions: [
+      [
+        "Single choice",
+        "What does “你好” mean?",
+        "1",
+        "Hello",
+        "Goodbye",
+        "Thank you",
+        "Sorry",
+        "",
+        "",
+        "A",
+        "你好 = hello.",
+        "",
+        "",
+        "",
+      ],
+      [
+        "True/False",
+        "小明是中国人。",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "False",
+        "小明是越南人。",
+        "P1",
+        "",
+        "",
+      ],
+      [
+        "Multiple choice",
+        "Which statements about 小明 are true?",
+        "2",
+        "He is 20",
+        "He studies in Hanoi",
+        "He studies English",
+        "",
+        "",
+        "",
+        "A, B",
+        "",
+        "P1",
+        "",
+        "",
+      ],
+      [
+        "Fill in blanks",
+        "我[是]越南人。我[学|学习]汉语。",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "是 | 学 | 去",
+      ],
+      [
+        "Short answer",
+        "Write the pinyin of 谢谢",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "xièxie | xiexie",
+        "",
+        "",
+        "No",
+        "",
+      ],
+      [
+        "Rewrite",
+        "Rewrite 我是学生 as a negative sentence",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "我不是学生。",
+        "",
+        "",
+        "",
+        "",
+      ],
+      [
+        "Essay",
+        "Introduce yourself in Chinese (3–5 sentences).",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+      ],
+    ],
+    passages: [
+      [
+        "P1",
+        "Read the passage",
+        "小明是越南人。他今年二十岁。他在河内学习汉语。",
+      ],
+    ],
+  },
+};
+
+const zh: Copy = {
+  sheets: {
+    questions: "题目",
+    passages: "阅读材料",
+    guide: "说明",
+    example: "示例",
+  },
+  questionHeaders: [
+    "题型",
+    "题干",
+    "分值",
+    "选项A",
+    "选项B",
+    "选项C",
+    "选项D",
+    "选项E",
+    "选项F",
+    "正确答案",
+    "解析",
+    "材料",
+    "区分大小写",
+    "词库",
+  ],
+  questionHint: [
+    "# 从列表中选择",
+    "题目内容。填空题：把答案写在 [ ] 中，例如 我[是]越南人。",
+    "例如 1 或 0.5",
+    "仅用于选择题",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "A · A, C · 对/错 · 答案1 | 答案2",
+    "可选",
+    "阅读材料页的编号",
+    "留空 = 是",
+    "词1 | 词2",
+  ],
+  passageHeaders: ["编号", "标题", "内容"],
+  passageHint: [
+    "# 例如 M1",
+    "显示在材料上方",
+    "阅读材料或听力说明。音频在导入后于应用中添加。",
+  ],
+  kinds: {
+    SINGLE: "单选",
+    MULTIPLE: "多选",
+    TRUE_FALSE: "判断",
+    BLANKS: "填空",
+    SHORT: "简答",
+    REWRITE: "改写句子",
+    ESSAY: "作文",
+  },
+  yes: "是",
+  no: "否",
+  guide: {
+    title: "从 Excel 导入题目",
+    intro:
+      "在“题目”页每行填写一道题，从第 3 行开始。第 2 行是提示，可保留或删除。“示例”页包含所有题型，可直接复制。",
     steps: [
+      ["题型", "在题型列的下拉列表中选择。"],
+      ["分值", "正数，最多两位小数，例如 1 或 0.5。总分须在作业分制范围内。"],
+      ["单选", "在选项A–F中至少填写两个选项。正确答案为一个字母，例如 B。"],
       [
-        "可混合题型",
-        "在 Questions 表的 type 列为每行选择题型。同一文件可混合全部支持的题型。",
+        "多选",
+        "至少填写两个选项。正确答案为两个或以上字母，例如 A, C。学员须全部选对才得分。",
+      ],
+      ["判断", "不填选项。正确答案填写 对 或 错。"],
+      [
+        "填空",
+        "在题干中用方括号写出答案：我[是]越南人。多个可接受答案用 | 分隔，例如 [学|学习]。分值平均分配到各空。词库（可选）列出供选择的词，用 | 分隔。",
+      ],
+      ["简答、改写句子", "填写可接受的答案，用 | 分隔。留空则由老师批改。"],
+      ["作文", "只需题干和分值，由老师批改。"],
+      [
+        "区分大小写",
+        "用于自动评分的输入题。留空为“是”。选择“否”则不区分大小写。",
       ],
       [
-        "Explanations",
-        "填写 question_id 和 explanation。全题解析可留空 target_id 和 answer。选择题填选项编号或 TRUE/FALSE。填空题填空格编号和具体答案。简答题的 target_id 填 text。",
+        "阅读、听力材料",
+        "在“阅读材料”页填写（编号、标题、内容），并在使用该材料的题目的“材料”列填写编号。",
+      ],
+      ["在应用中添加", "表格填空题、图片和音频请在导入后于应用中添加。"],
+      [
+        "限制",
+        ".xlsx 文件最大 50 MB，最多 100 道题、40 份材料。不要使用公式、宏、合并单元格或链接。首格以 # 开头的行会被跳过。",
       ],
       [
-        "直接输入填空和词库",
-        "可在 prompt 中写“我[是|来自]越南”，并省略该题的 Slots 和 Answers。空格编号为 B1、B2 等。在 WordBank 填 question_id，每行一个词。",
-      ],
-      [
-        "开始",
-        "从 Groups、Questions、Options、Slots 和 Answers 的第 2 行开始填写。请保留工作表名称、表头和 Meta。Example_* 是完整示例，可复制相应列。",
-      ],
-      [
-        "顺序",
-        "Groups 的行顺序决定题组顺序。Questions 的行顺序决定题组内的题目顺序。选项和填空也按各自行顺序排列。完全空白的行会跳过。",
-      ],
-      [
-        "Groups",
-        "可选。填写唯一的 group_id、title 和 passage。听力题组可在 passage 填说明，导入后在 QLLH 添加音频。",
-      ],
-      [
-        "Questions",
-        "必填 question_id、type、prompt 和 points。独立题的 group_id 留空。scoring 默认为 AUTO，ESSAY 始终人工评分。case_sensitive 默认 TRUE，填 FALSE 忽略大小写，仍核对重音和标点。",
-      ],
-      [
-        "编号",
-        "编号使用 1–64 个拉丁字母、数字、下划线或连字符。题目和题组编号在各自工作表唯一。Options、Slots 和 Answers 使用同一个题目编号。选项和空格编号在本题内唯一。",
-      ],
-      [
-        "TRUE_FALSE",
-        "无需填写 Options。在 Answers 中填写一行，target_id 填 TRUE 或 FALSE，accepted 留空。",
-      ],
-      [
-        "SINGLE / MULTIPLE",
-        "每题填写 2–12 行 Options，每行填 option_id 和 text。Answers 的 target_id 填正确选项编号。单选只有 1 个答案，多选至少 2 个且必须完全匹配。",
-      ],
-      [
-        "BLANKS",
-        "每空在 Slots 填一行，包括 slot_id、label 和 points。在题干中用 {{1}}、{{2}} 按顺序插入空格，未插入的空格显示在题干下。Answers 的 target_id 填 slot_id，accepted 填答案。row 和 column 留空。",
-      ],
-      [
-        "TABLE",
-        "与填空题填写方法相同，但须填写 row（1–20）和 column（1–10）。同题的坐标不能重复。答案通过 slot_id 关联。",
-      ],
-      [
-        "SHORT / REWRITE",
-        "自动评分填 AUTO，Answers 的 target_id 填 text。人工评分填 MANUAL，该题无需填 Answers。每个可接受答案占一行。",
-      ],
-      [
-        "ESSAY",
-        "在 Questions 填题干与分值并选择 MANUAL。无需填写 Options、Slots 和 Answers。",
-      ],
-      [
-        "分值",
-        "分值必须为正数，最多两位小数。各空格分值之和必须等于题目分值。总分不得超过 QLLH 的配置上限。未作答得 0 分。",
-      ],
-      [
-        "文件要求",
-        "保存为 .xlsx，最多 50 MB、100 题和 40 个题组。只填写值。系统拒绝公式、宏、外部数据链接和嵌入对象。保留前导零时请使用文本格式。",
-      ],
-      [
-        "预览和保存",
-        "上传后核对题目、答案和总分。按提示的页名、行和列修正错误，再上传。确认后将题目追加到草稿。导入后可在编辑器中从作业附件添加图片和音频。",
+        "上传之后",
+        "QLLH 会显示预览，并按工作表、行、列列出错误。题目会追加到草稿末尾。",
       ],
     ],
   },
-} satisfies Record<
-  Locale,
-  { title: string; headers: string[]; steps: string[][] }
->;
+  example: {
+    questions: [
+      [
+        "单选",
+        "“你好”是什么意思？",
+        "1",
+        "Xin chào",
+        "Tạm biệt",
+        "Cảm ơn",
+        "Xin lỗi",
+        "",
+        "",
+        "A",
+        "你好 = xin chào。",
+        "",
+        "",
+        "",
+      ],
+      [
+        "判断",
+        "小明是中国人。",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "错",
+        "小明是越南人。",
+        "M1",
+        "",
+        "",
+      ],
+      [
+        "多选",
+        "关于小明，哪些说法正确？",
+        "2",
+        "二十岁",
+        "在河内学习",
+        "学习英语",
+        "",
+        "",
+        "",
+        "A, B",
+        "",
+        "M1",
+        "",
+        "",
+      ],
+      [
+        "填空",
+        "我[是]越南人。我[学|学习]汉语。",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "是 | 学 | 去",
+      ],
+      [
+        "简答",
+        "写出“谢谢”的拼音",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "xièxie | xiexie",
+        "",
+        "",
+        "否",
+        "",
+      ],
+      [
+        "改写句子",
+        "把“我是学生”改成否定句",
+        "1",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "我不是学生。",
+        "",
+        "",
+        "",
+        "",
+      ],
+      [
+        "作文",
+        "用中文介绍自己（3–5 句）。",
+        "2",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+      ],
+    ],
+    passages: [
+      ["M1", "阅读短文", "小明是越南人。他今年二十岁。他在河内学习汉语。"],
+    ],
+  },
+};
 
-const sample = {
-  vi: {
-    group: "Đọc đoạn văn",
-    passage: "Lan trồng ba cây. Sau đó Lan trồng thêm một cây.",
-    prompts: [
-      "Lan trồng thêm một cây. Mệnh đề đúng hay sai?",
-      "Cuối cùng Lan có bao nhiêu cây?",
-      "Chọn hai số có trong đoạn văn.",
-      "Lan có {{1}} cây.",
-      "Điền số cây ban đầu và số cây trồng thêm.",
-      "Viết số cây cuối cùng bằng chữ.",
-      "Viết lại câu: Lan có 4 cây.",
-      "Kể về một việc em đã làm để chăm sóc cây.",
-    ],
-    four: "bốn",
-    final: "Lan có bốn cây.",
-    labels: ["Số cây ban đầu", "Số cây trồng thêm"],
-  },
-  en: {
-    group: "Read the passage",
-    passage: "Lan planted three trees. Then Lan planted one more.",
-    prompts: [
-      "Lan planted one more tree. Is this true?",
-      "How many trees did Lan plant in total?",
-      "Choose the two numbers in the passage.",
-      "Lan planted {{1}} trees.",
-      "Fill in the initial number and the number added.",
-      "Write the total number in words.",
-      "Rewrite: Lan planted 4 trees.",
-      "Describe something you did to take care of a plant.",
-    ],
-    four: "four",
-    final: "Lan planted four trees.",
-    labels: ["Initial number", "Number added"],
-  },
-  "zh-CN": {
-    group: "阅读短文",
-    passage: "兰种了三棵树。后来兰又种了一棵。",
-    prompts: [
-      "兰后来又种了一棵树。这个说法正确吗？",
-      "兰一共种了几棵树？",
-      "请选择短文中的两个数字。",
-      "兰一共种了 {{1}} 棵树。",
-      "填写最初的数量和后来增加的数量。",
-      "用汉字写出总数。",
-      "改写：兰种了 4 棵树。",
-      "写一写你照顾植物的一次经历。",
-    ],
-    four: "四",
-    final: "兰种了四棵树。",
-    labels: ["最初数量", "增加数量"],
-  },
-} satisfies Record<
-  Locale,
-  {
-    group: string;
-    passage: string;
-    prompts: string[];
-    four: string;
-    final: string;
-    labels: string[];
-  }
->;
+export const workbookCopy: Record<Locale, Copy> = { vi, en, "zh-CN": zh };
 
-export function exampleRows(
-  types: readonly QuizQuestion["kind"][],
-  locale: Locale,
-  grouped: boolean,
-) {
-  const example = sample[locale];
-  const correct = (id: string, target: string, value = "") => [
-    id,
-    target,
-    value,
-  ];
-  const sheets = {
-    Groups: grouped ? [["G01", example.group, example.passage]] : [],
-    Questions: [] as Array<Array<string | number>>,
-    Options: [] as Array<Array<string | number>>,
-    Slots: [] as Array<Array<string | number>>,
-    Answers: [] as Array<Array<string | number>>,
-    Explanations: [] as Array<Array<string | number>>,
-    WordBank: [] as Array<Array<string | number>>,
-    TableCells: [] as Array<Array<string | number>>,
-  };
-  const order = [
-    "TRUE_FALSE",
-    "SINGLE",
-    "MULTIPLE",
-    "BLANKS",
-    "TABLE",
-    "SHORT",
-    "REWRITE",
-    "ESSAY",
-  ];
-  for (const type of types) {
-    const index = order.indexOf(type);
-    const id = `Q0${index + 1}`;
-    sheets.Questions.push([
-      id,
-      type,
-      example.prompts[index]!,
-      1,
-      grouped ? "G01" : "",
-      type === "ESSAY" ? "MANUAL" : "AUTO",
-      "FALSE",
-    ]);
-    switch (type) {
-      case "TRUE_FALSE":
-        sheets.Answers.push(correct(id, "TRUE"));
-        break;
-      case "SINGLE":
-      case "MULTIPLE":
-        sheets.Options.push([id, "A", "1"], [id, "B", "3"], [id, "C", "4"]);
-        if (type === "SINGLE") sheets.Answers.push(correct(id, "C"));
-        else sheets.Answers.push(correct(id, "A"), correct(id, "B"));
-        break;
-      case "BLANKS":
-        sheets.Slots.push([id, "S1", example.labels[0]!, 1]);
-        sheets.Answers.push(correct(id, "S1", "4"));
-        break;
-      case "TABLE":
-        sheets.TableCells.push(
-          [id, "COLUMN_HEADER", "", 1, example.labels[0]!],
-          [id, "COLUMN_HEADER", "", 2, example.labels[1]!],
-          [id, "TEXT", 1, 3, example.group],
-        );
-        sheets.Slots.push(
-          [id, "S1", example.labels[0]!, 0.5, 1, 1],
-          [id, "S2", example.labels[1]!, 0.5, 1, 2],
-        );
-        sheets.Answers.push(correct(id, "S1", "3"), correct(id, "S2", "1"));
-        break;
-      case "SHORT":
-        sheets.Answers.push(
-          correct(id, "text", example.four),
-          correct(id, "text", "4"),
-        );
-        break;
-      case "REWRITE":
-        sheets.Answers.push(correct(id, "text", example.final));
-        break;
-    }
+const fold = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[đĐ]/gu, "d")
+    .replace(/[\s/_-]+/gu, "")
+    .toLowerCase();
+
+/** Nhận nhãn dạng câu của mọi ngôn ngữ hoặc mã gốc (SINGLE, TRUE_FALSE…). */
+export function readKind(value: string): QuizQuestion["kind"] | null {
+  const folded = fold(value);
+  if (!folded) return null;
+  for (const kind of importKinds) {
+    if (fold(kind) === folded) return kind;
+    if (
+      Object.values(workbookCopy).some(
+        (copy) => fold(copy.kinds[kind]) === folded,
+      )
+    )
+      return kind;
   }
-  if (sheets.Questions.length) {
-    const [questionId] = sheets.Questions[0]!;
-    sheets.Explanations.push([questionId!, "", "", example.passage]);
-  }
-  return sheets;
+  return fold("TABLE") === folded ? "TABLE" : null;
+}
+
+const trueWords = [
+  "dung",
+  "d",
+  "true",
+  "t",
+  "yes",
+  "y",
+  "co",
+  "c",
+  "对",
+  "正确",
+  "是",
+  "√",
+];
+const falseWords = [
+  "sai",
+  "s",
+  "false",
+  "f",
+  "no",
+  "n",
+  "khong",
+  "k",
+  "错",
+  "错误",
+  "否",
+  "×",
+];
+
+/** Đúng/Sai, Có/Không… của mọi ngôn ngữ. */
+export function readBoolean(value: string): boolean | null {
+  const folded = fold(value);
+  if (trueWords.includes(folded)) return true;
+  if (falseWords.includes(folded)) return false;
+  return null;
 }

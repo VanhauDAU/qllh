@@ -2,152 +2,201 @@ import { randomUUID } from "node:crypto";
 import type ExcelJS from "exceljs";
 import {
   applyBlankSource,
-  choiceQuestion,
-  quizKinds,
+  locales,
+  quizQuestionOrder,
   quizQuestionProblems,
   quizSchema,
-  quizTemplates,
-  quizTableFor,
-  quizTableLimits,
-  slotQuestion,
   quizTotal,
   type Locale,
   type Quiz,
   type QuizQuestion,
 } from "@qllh/domain";
 import { inspectWorkbook } from "./package";
-import { exampleRows, workbookGuide } from "./workbook-guide";
+import {
+  importKinds,
+  optionLetters,
+  readBoolean,
+  readKind,
+  workbookCopy,
+} from "./workbook-guide";
 export { workbookBytes } from "./package";
 
-type Template = (typeof quizTemplates)[number];
-const columns = {
-  Groups: ["group_id", "title", "passage"],
-  Questions: [
-    "question_id",
-    "type",
-    "prompt",
-    "points",
-    "group_id",
-    "scoring",
-    "case_sensitive",
-  ],
-  Options: ["question_id", "option_id", "text"],
-  Slots: ["question_id", "slot_id", "label", "points", "row", "column"],
-  Answers: ["question_id", "target_id", "accepted"],
-  Explanations: ["question_id", "target_id", "answer", "explanation"],
-  WordBank: ["question_id", "word"],
-  TableCells: ["question_id", "kind", "row", "column", "text"],
+/**
+ * Mẫu Excel nhập câu hỏi (phiên bản 3): mỗi dòng một câu ở trang "Câu hỏi",
+ * đoạn văn dùng chung ở trang "Đoạn văn". Trang hướng dẫn và ví dụ không được đọc.
+ */
+const FORMAT = "QLLH_QUIZ";
+const VERSION = "3";
+const firstDataRow = 3;
+const dataRows = 300;
+const brand = "FF1D4D42";
+
+const column = {
+  kind: 0,
+  prompt: 1,
+  points: 2,
+  options: 3,
+  answer: 9,
+  explanation: 10,
+  passage: 11,
+  caseSensitive: 12,
+  wordBank: 13,
 } as const;
-
-export const workbookTemplates: Record<
-  Template,
-  readonly QuizQuestion["kind"][]
-> = {
-  mixed: quizKinds,
-  "true-false": ["TRUE_FALSE"],
-  choice: ["SINGLE", "MULTIPLE"],
-  "blanks-table": ["BLANKS", "TABLE"],
-  writing: ["SHORT", "REWRITE", "ESSAY"],
-  "reading-listening": quizKinds,
+/** exceljs có `dataValidations.add` nhưng bản khai báo kiểu chưa có. */
+type SheetValidations = {
+  dataValidations: { add(range: string, rule: ExcelJS.DataValidation): void };
 };
+const questionWidths = [18, 52, 9, 18, 18, 18, 18, 18, 18, 22, 32, 12, 14, 24];
+const passageWidths = [14, 32, 90];
 
-function addSheet(
+function styleHeader(row: ExcelJS.Row) {
+  row.font = { bold: true, color: { argb: "FFFFFFFF" }, name: "Aptos" };
+  row.alignment = { vertical: "middle", wrapText: true };
+  row.height = 30;
+  row.eachCell((cell) => {
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: brand },
+    };
+  });
+}
+
+function styleHint(row: ExcelJS.Row) {
+  row.font = {
+    italic: true,
+    color: { argb: "FF5B6B66" },
+    name: "Aptos",
+    size: 10,
+  };
+  row.alignment = { vertical: "top", wrapText: true };
+  row.height = 42;
+  row.eachCell((cell) => {
+    cell.fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FFEFF5F3" },
+    };
+  });
+}
+
+function addTable(
   book: ExcelJS.Workbook,
   name: string,
-  headers: readonly string[],
+  headers: string[],
+  widths: number[],
+  hint?: string[],
 ) {
   const sheet = book.addWorksheet(name, {
-    views: [{ state: "frozen", ySplit: 1 }],
+    views: [{ state: "frozen", ySplit: hint ? 2 : 1 }],
   });
-  sheet.addRow([...headers]);
-  sheet.getRow(1).font = {
-    bold: true,
-    color: { argb: "FFFFFFFF" },
-    name: "Aptos",
-  };
-  sheet.getRow(1).fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: "FF1D4D42" },
-  };
-  headers.forEach((header, index) => {
-    sheet.getColumn(index + 1).width = [
-      "prompt",
-      "passage",
-      "text",
-      "accepted",
-      "explanation",
-    ].includes(header)
-      ? 48
-      : 22;
-    if (
-      header.endsWith("_id") ||
-      [
-        "prompt",
-        "passage",
-        "text",
-        "accepted",
-        "label",
-        "answer",
-        "explanation",
-        "word",
-      ].includes(header)
-    )
-      sheet.getColumn(index + 1).numFmt = "@";
+  styleHeader(sheet.addRow(headers));
+  if (hint) styleHint(sheet.addRow(hint));
+  widths.forEach((width, index) => {
+    const col = sheet.getColumn(index + 1);
+    col.width = width;
+    col.numFmt = "@";
+    col.alignment = { vertical: "top", wrapText: true };
   });
   return sheet;
 }
 
-export async function makeQuizWorkbook(template: Template, locale: Locale) {
+export async function makeQuizWorkbook(locale: Locale) {
   const { default: ExcelJS } = await import("exceljs");
+  const copy = workbookCopy[locale];
   const book = new ExcelJS.Workbook();
-  const guide = workbookGuide[locale];
-  const instructions = addSheet(book, "Instructions", guide.headers);
-  instructions.getColumn(1).width = 25;
-  instructions.getColumn(2).width = 96;
-  instructions.getRow(1).height = 22;
-  const heading = instructions.addRow([guide.title]);
-  heading.font = { bold: true, size: 14, name: "Aptos" };
-  for (const line of guide.steps) {
-    const row = instructions.addRow(line);
-    row.alignment = { wrapText: true, vertical: "middle" };
-    row.getCell(1).font = { name: "Aptos", bold: true };
-    row.height = 55;
-  }
-  const meta = addSheet(book, "Meta", ["format", "version", "template"]);
-  meta.addRow(["QLLH_QUIZ", 1, template]);
-  for (const [name, headers] of Object.entries(columns))
-    addSheet(book, name, headers);
-  const questions = book.getWorksheet("Questions")!;
-  const allowedTypes = workbookTemplates[template];
-  for (let row = 2; row <= 101; row++) {
-    questions.getCell(`B${row}`).dataValidation = {
-      type: "list",
-      allowBlank: true,
-      showErrorMessage: true,
-      formulae: [`"${quizKinds.join(",")}"`],
-    };
-  }
-  const examples = exampleRows(
-    allowedTypes,
-    locale,
-    template === "mixed" || template === "reading-listening",
+  book.creator = "QLLH";
+
+  const questions = addTable(
+    book,
+    copy.sheets.questions,
+    copy.questionHeaders,
+    questionWidths,
+    copy.questionHint,
   );
-  for (const [name, headers] of Object.entries(columns)) {
-    const sheet = addSheet(book, `Example_${name}`, headers);
-    sheet.addRows(examples[name as keyof typeof examples]);
-    sheet.getColumn(3).alignment = { wrapText: true, vertical: "top" };
+  const kinds = importKinds.map((kind) => copy.kinds[kind]).join(",");
+  // Thêm theo vùng: đặt từng ô làm exceljs ghi các vùng chồng nhau và Excel báo lỗi.
+  const validations = (questions as unknown as SheetValidations)
+    .dataValidations;
+  const last = firstDataRow + dataRows - 1;
+  validations.add(`A${firstDataRow}:A${last}`, {
+    type: "list",
+    allowBlank: true,
+    showErrorMessage: true,
+    formulae: [`"${kinds}"`],
+  });
+  validations.add(`M${firstDataRow}:M${last}`, {
+    type: "list",
+    allowBlank: true,
+    showErrorMessage: true,
+    formulae: [`"${copy.yes},${copy.no}"`],
+  });
+  addTable(
+    book,
+    copy.sheets.passages,
+    copy.passageHeaders,
+    passageWidths,
+    copy.passageHint,
+  );
+
+  const guide = book.addWorksheet(copy.sheets.guide);
+  guide.getColumn(1).width = 26;
+  guide.getColumn(2).width = 100;
+  const title = guide.addRow([copy.guide.title]);
+  title.font = { bold: true, size: 15, name: "Aptos", color: { argb: brand } };
+  title.height = 26;
+  const intro = guide.addRow(["", copy.guide.intro]);
+  intro.alignment = { wrapText: true, vertical: "top" };
+  intro.height = 36;
+  guide.addRow([]);
+  for (const [label, text] of copy.guide.steps) {
+    const row = guide.addRow([label, text]);
+    row.alignment = { wrapText: true, vertical: "top" };
+    row.getCell(1).font = { bold: true, name: "Aptos" };
+    row.height = Math.max(20, Math.ceil(text.length / 95) * 17);
   }
+
+  const example = addTable(
+    book,
+    copy.sheets.example,
+    copy.questionHeaders,
+    questionWidths,
+  );
+  example.addRows(copy.example.questions);
+  example.addRow([]);
+  styleHeader(example.addRow(copy.passageHeaders));
+  example.addRows(copy.example.passages);
+
+  const meta = book.addWorksheet("Meta", { state: "hidden" });
+  meta.addRow([FORMAT, VERSION, locale]);
   return book.xlsx.writeBuffer();
 }
 
-type ErrorRow = { sheet: string; row: number; column: string; code: string };
-type ImportResult = { errors: ErrorRow[]; quiz?: Quiz };
+export type WorkbookError = {
+  sheet: string;
+  row: number;
+  column: string;
+  code: string;
+};
+type ImportResult = { errors: WorkbookError[]; quiz?: Quiz };
 type Source = { row: number; values: string[] };
-const machineId = /^[a-zA-Z0-9_-]{1,64}$/u;
+
+const fold = (value: string) => value.normalize("NFC").trim().toLowerCase();
+const list = (value: string) =>
+  value
+    .split("|")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+function readPoints(value: string) {
+  const canonical = value.trim().replace(",", ".");
+  return /^\d+(?:\.\d{1,2})?$/u.test(canonical)
+    ? Math.round(Number(canonical) * 100)
+    : -1;
+}
 
 export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
-  const errors: ErrorRow[] = [];
+  const errors: WorkbookError[] = [];
   const issue = (sheet: string, row: number, column: string, code: string) => {
     if (errors.length < 100) errors.push({ sheet, row, column, code });
   };
@@ -158,43 +207,55 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
     await book.xlsx.load(Uint8Array.from(bytes).buffer);
   } catch {
     return {
-      errors: [{ sheet: "Workbook", row: 0, column: "", code: "PACKAGE" }],
+      errors: [{ sheet: "", row: 0, column: "", code: "PACKAGE" }],
     };
   }
-  const meta = book.getWorksheet("Meta");
-  const template = meta?.getCell("C2").text as Template;
-  if (
-    meta?.getCell("A2").text !== "QLLH_QUIZ" ||
-    meta.getCell("B2").text !== "1" ||
-    !Object.hasOwn(workbookTemplates, template)
-  )
-    return {
-      errors: [{ sheet: "Meta", row: 2, column: "version", code: "TEMPLATE" }],
-    };
 
-  function rows(name: keyof typeof columns): Source[] {
-    const sheet = book.getWorksheet(name);
-    const headers = columns[name];
-    if (
-      !sheet &&
-      (name === "Explanations" || name === "WordBank" || name === "TableCells")
-    )
-      return [];
-    if (
-      !sheet ||
-      headers.some(
-        (header, index) => sheet.getRow(1).getCell(index + 1).text !== header,
-      )
-    ) {
-      issue(name, 1, "", "HEADERS");
-      return [];
+  const meta = book.getWorksheet("Meta");
+  const find = (key: "questions" | "passages") => {
+    for (const locale of locales) {
+      const sheet = book.getWorksheet(workbookCopy[locale].sheets[key]);
+      if (sheet) return sheet;
+    }
+    return undefined;
+  };
+  const questionSheet = find("questions");
+  if (
+    (meta &&
+      (meta.getCell("A1").text !== FORMAT ||
+        meta.getCell("B1").text !== VERSION)) ||
+    !questionSheet
+  )
+    return { errors: [{ sheet: "", row: 0, column: "", code: "TEMPLATE" }] };
+
+  /** Đọc một trang theo tiêu đề cột của bất kỳ ngôn ngữ nào. */
+  function rows(
+    sheet: ExcelJS.Worksheet | undefined,
+    headerSets: string[][],
+  ): { headers: string[]; entries: Source[] } {
+    if (!sheet) return { headers: headerSets[0]!, entries: [] };
+    const actual = headerSets[0]!.map((_, index) =>
+      sheet
+        .getRow(1)
+        .getCell(index + 1)
+        .text.trim(),
+    );
+    const headers = headerSets.find((set) =>
+      set.every((header, index) => header === actual[index]),
+    );
+    if (!headers) {
+      issue(sheet.name, 1, "", "HEADERS");
+      return { headers: actual, entries: [] };
     }
     const entries: Source[] = [];
     sheet.eachRow((row, number) => {
       if (number === 1) return;
+      const values = headers.map((_, i) => row.getCell(i + 1).text);
+      if (values[0]!.trim().startsWith("#")) return;
+      if (!values.some((value) => value.trim())) return;
       row.eachCell((cell, col) => {
         if (
-          col > headers.length ||
+          col <= headers.length &&
           ![
             ExcelJS.ValueType.Null,
             ExcelJS.ValueType.Number,
@@ -203,331 +264,186 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
             ExcelJS.ValueType.Boolean,
           ].includes(cell.type)
         )
-          issue(name, number, headers[col - 1] ?? cell.address, "VALUE");
+          issue(sheet.name, number, headers[col - 1]!, "VALUE");
       });
-      const values = headers.map((_, i) => row.getCell(i + 1).text);
-      if (values.some((value) => value.trim()))
-        entries.push({ row: number, values });
+      entries.push({ row: number, values });
     });
-    return entries;
+    return { headers, entries };
   }
 
-  const points = (value: string) => {
-    const canonical = value.trim().replace(",", ".");
-    return /^\d+(?:\.\d{1,2})?$/u.test(canonical)
-      ? Math.round(Number(canonical) * 100)
-      : -1;
-  };
+  const passageSheet = find("passages");
+  const passages = rows(
+    passageSheet,
+    locales.map((locale) => workbookCopy[locale].passageHeaders),
+  );
   const groups = new Map<string, Quiz["groups"][number]>();
+  const passageName = passageSheet?.name ?? "";
   for (const {
     row,
-    values: [id = "", title = "", passage = ""],
-  } of rows("Groups")) {
-    if (!machineId.test(id) || groups.has(id))
-      issue("Groups", row, "group_id", "ID");
-    else if (
-      !title.trim() ||
-      !passage.trim() ||
-      title.length > 300 ||
-      passage.length > 30_000
-    )
-      issue("Groups", row, "passage", "VALUE");
-    else groups.set(id, { id: randomUUID(), title, passage, media: [] });
-  }
-  const questions = new Map<string, { row: number; q: QuizQuestion }>();
-  for (const {
-    row,
-    values: [
-      id = "",
-      type = "",
-      prompt = "",
-      score = "",
-      group = "",
-      scoring = "",
-      sensitive = "",
-    ],
-  } of rows("Questions")) {
-    const kind = type.trim().toUpperCase() as QuizQuestion["kind"];
-    if (!machineId.test(id) || questions.has(id)) {
-      issue("Questions", row, "question_id", "ID");
+    values: [code = "", title = "", passage = ""],
+  } of passages.entries) {
+    const key = fold(code);
+    if (!key || key.length > 64 || groups.has(key)) {
+      issue(passageName, row, passages.headers[0]!, "ID");
       continue;
     }
-    if (!quizKinds.includes(kind)) {
-      issue("Questions", row, "type", "TYPE");
+    const name = title.trim() || code.trim();
+    if (name.length > 300) {
+      issue(passageName, row, passages.headers[1]!, "VALUE");
       continue;
     }
-    if (group && !groups.has(group))
-      issue("Questions", row, "group_id", "REFERENCE");
-    if (
-      !["", "AUTO", "MANUAL"].includes(scoring.toUpperCase()) ||
-      (scoring.toUpperCase() === "MANUAL" &&
-        !["SHORT", "REWRITE", "ESSAY"].includes(kind))
-    )
-      issue("Questions", row, "scoring", "VALUE");
-    if (!["", "TRUE", "FALSE"].includes(sensitive.toUpperCase()))
-      issue("Questions", row, "case_sensitive", "VALUE");
-    const amount = points(score);
-    if (amount <= 0 || amount > 100_000)
-      issue("Questions", row, "points", "POINTS");
-    questions.set(id, {
-      row,
-      q: {
-        id: randomUUID(),
-        kind,
-        prompt,
-        points: amount,
-        groupId: groups.get(group)?.id ?? null,
-        choices: [],
-        slots: [],
-        media: [],
-        key:
-          kind === "ESSAY" || scoring.toUpperCase() === "MANUAL"
-            ? null
-            : {
-                choices: [],
-                accepted: Object.create(null) as Record<string, string[]>,
-                caseSensitive: sensitive.toUpperCase() !== "FALSE",
-              },
-      },
-    });
+    if (!passage.trim() || passage.length > 30_000) {
+      issue(passageName, row, passages.headers[2]!, "VALUE");
+      continue;
+    }
+    groups.set(key, { id: randomUUID(), title: name, passage, media: [] });
   }
 
-  for (const {
-    row,
-    values: [code = "", id = "", text = ""],
-  } of rows("Options")) {
-    const q = questions.get(code)?.q;
-    if (!q || !["SINGLE", "MULTIPLE"].includes(q.kind))
-      issue("Options", row, "question_id", "REFERENCE");
-    else if (
-      !machineId.test(id) ||
-      q.choices.some((choice) => choice.id === id)
-    )
-      issue("Options", row, "option_id", "ID");
-    else if (!text.trim() || text.length > 2000)
-      issue("Options", row, "text", "VALUE");
-    else q.choices.push({ id, text });
-  }
-  for (const {
-    row,
-    values: [
-      code = "",
-      id = "",
-      label = "",
-      value = "",
-      line = "",
-      column = "",
-    ],
-  } of rows("Slots")) {
-    const q = questions.get(code)?.q;
-    if (!q || !slotQuestion(q.kind))
-      issue("Slots", row, "question_id", "REFERENCE");
-    else if (!machineId.test(id) || q.slots.some((slot) => slot.id === id))
-      issue("Slots", row, "slot_id", "ID");
-    else if (points(value) < 1 || points(value) > 100_000)
-      issue("Slots", row, "points", "POINTS");
-    else if (
-      q.kind === "TABLE" &&
-      (!/^\d+$/u.test(line) ||
-        Number(line) < 1 ||
-        Number(line) > 20 ||
-        !/^\d+$/u.test(column) ||
-        Number(column) < 1 ||
-        Number(column) > 10)
-    )
-      issue("Slots", row, "row", "VALUE");
-    else
-      q.slots.push({
-        id,
-        label,
-        points: points(value),
-        row: q.kind === "TABLE" ? Number(line) : 1,
-        column: q.kind === "TABLE" ? Number(column) : 1,
-      });
-  }
-  for (const {
-    row,
-    values: [code = "", target = "", value = ""],
-  } of rows("Answers")) {
-    const q = questions.get(code)?.q;
-    if (!q?.key) {
-      issue("Answers", row, "question_id", "REFERENCE");
+  const sheetName = questionSheet.name;
+  const source = rows(
+    questionSheet,
+    locales.map((locale) => workbookCopy[locale].questionHeaders),
+  );
+  const header = (index: number) => source.headers[index] ?? "";
+  const parsed: Array<{ row: number; q: QuizQuestion }> = [];
+  for (const { row, values } of source.entries) {
+    const at = (index: number) => values[index] ?? "";
+    const fail = (index: number, code: string) =>
+      issue(sheetName, row, header(index), code);
+    const kind = readKind(at(column.kind));
+    if (!kind || kind === "TABLE") {
+      fail(column.kind, "TYPE");
       continue;
     }
-    if (choiceQuestion(q.kind)) {
-      const valid =
-        q.kind === "TRUE_FALSE"
-          ? ["TRUE", "FALSE"].includes(target)
-          : q.choices.some((c) => c.id === target);
-      if (!valid || q.key.choices.includes(target))
-        issue("Answers", row, "target_id", "REFERENCE");
-      else q.key.choices.push(target);
-    } else if (
-      (slotQuestion(q.kind)
-        ? q.slots.some((slot) => slot.id === target)
-        : target === "text") &&
-      value.trim() &&
-      value.length <= 2000
-    ) {
-      (q.key.accepted[target] ??= []).push(value);
-    } else {
-      issue("Answers", row, "accepted", "VALUE");
-    }
-  }
-  for (const data of questions.values()) {
-    const { q } = data;
-    if (q.kind !== "BLANKS" || q.slots.length || !q.prompt.includes("["))
-      continue;
-    let blank = 0;
-    data.q = {
-      ...q,
-      ...applyBlankSource(
-        q,
-        q.prompt,
-        () => `B${++blank}`,
-        (position) => String(position),
-      ),
+    const points = readPoints(at(column.points));
+    if (points <= 0 || points > 100_000) fail(column.points, "POINTS");
+
+    const caseValue = at(column.caseSensitive).trim();
+    const caseSensitive = caseValue ? readBoolean(caseValue) : true;
+    if (caseSensitive === null) fail(column.caseSensitive, "VALUE");
+
+    const passageCode = fold(at(column.passage));
+    const group = passageCode ? groups.get(passageCode) : undefined;
+    if (passageCode && !group) fail(column.passage, "REFERENCE");
+
+    const options = optionLetters
+      .map((letter, index) => ({
+        id: letter,
+        text: at(column.options + index).trim(),
+      }))
+      .filter(({ text }) => text);
+    const choice = kind === "SINGLE" || kind === "MULTIPLE";
+    if (!choice && options.length) fail(column.options, "VALUE");
+    if (options.some(({ text }) => text.length > 2000))
+      fail(column.options, "VALUE");
+
+    const answer = at(column.answer).trim();
+    let key: QuizQuestion["key"] = {
+      choices: [],
+      accepted: {},
+      caseSensitive: caseSensitive ?? true,
     };
-  }
-  for (const {
-    row,
-    values: [code = "", word = ""],
-  } of rows("WordBank")) {
-    const q = questions.get(code)?.q;
-    if (q?.kind !== "BLANKS")
-      issue("WordBank", row, "question_id", "REFERENCE");
-    else if (
-      !word.trim() ||
-      word.length > 2000 ||
-      (q.wordBank?.length ?? 0) >= 80
-    )
-      issue("WordBank", row, "word", "VALUE");
-    else (q.wordBank ??= []).push(word.trim());
-  }
-  for (const {
-    row,
-    values: [code = "", target = "", answer = "", text = ""],
-  } of rows("Explanations")) {
-    const q = questions.get(code)?.q;
-    if (!q) {
-      issue("Explanations", row, "question_id", "REFERENCE");
-      continue;
-    }
-    if (!text.trim() || text.length > 2000) {
-      issue("Explanations", row, "explanation", "VALUE");
-      continue;
-    }
-    const explanation = (q.explanation ??= { text: "", answers: [] });
-    if (!target && !answer && !explanation.text) {
-      explanation.text = text;
-    } else if (!target) {
-      issue("Explanations", row, "target_id", "VALUE");
-    } else {
-      const valid = choiceQuestion(q.kind)
-        ? !answer &&
-          (q.kind === "TRUE_FALSE"
-            ? ["TRUE", "FALSE"].includes(target)
-            : q.choices.some(({ id }) => id === target))
-        : !!answer.trim() &&
-          (slotQuestion(q.kind)
-            ? q.slots.some(({ id }) => id === target)
-            : target === "text") &&
-          q.key?.accepted[target]?.some(
-            (entry) => entry.trim() === answer.trim(),
-          );
+    if (choice) {
+      const letters = /^[a-f]+$/iu.test(answer)
+        ? [...answer.toUpperCase()]
+        : answer
+            .toUpperCase()
+            .split(/[\s,;、，；]+/u)
+            .filter(Boolean);
       if (
-        !valid ||
-        explanation.answers.some(
-          (entry) =>
-            entry.target === target &&
-            entry.answer === (answer.trim() || undefined),
-        )
-      ) {
-        issue("Explanations", row, "target_id", "REFERENCE");
-      } else
-        explanation.answers.push({
-          target,
-          ...(answer.trim() ? { answer: answer.trim() } : {}),
-          text,
-        });
+        !letters.length ||
+        letters.some((letter) => !options.some(({ id }) => id === letter))
+      )
+        fail(column.answer, "KEY");
+      key.choices = [...new Set(letters)];
+    } else if (kind === "TRUE_FALSE") {
+      const value = readBoolean(answer);
+      if (value === null) fail(column.answer, "KEY");
+      key.choices = value === null ? [] : [value ? "TRUE" : "FALSE"];
+    } else if (kind === "SHORT" || kind === "REWRITE") {
+      const accepted = list(answer);
+      if (accepted.length > 20 || accepted.some((item) => item.length > 2000))
+        fail(column.answer, "VALUE");
+      key = accepted.length ? { ...key, accepted: { text: accepted } } : null;
+    } else if (kind === "ESSAY") key = null;
+
+    const words = list(at(column.wordBank));
+    if (words.length && kind !== "BLANKS") fail(column.wordBank, "VALUE");
+    if (words.length > 80 || words.some((word) => word.length > 2000))
+      fail(column.wordBank, "VALUE");
+
+    const explanation = at(column.explanation).trim();
+    if (explanation.length > 2000) fail(column.explanation, "VALUE");
+
+    let q: QuizQuestion = {
+      id: randomUUID(),
+      kind,
+      prompt: at(column.prompt).trim(),
+      points,
+      groupId: group?.id ?? null,
+      choices: choice ? options : [],
+      slots: [],
+      media: [],
+      key,
+      ...(explanation
+        ? { explanation: { text: explanation, answers: [] } }
+        : {}),
+    };
+    if (kind === "BLANKS") {
+      if (answer) fail(column.answer, "VALUE");
+      let blank = 0;
+      q = {
+        ...q,
+        ...applyBlankSource(
+          q,
+          q.prompt,
+          () => `B${++blank}`,
+          (position) => String(position),
+        ),
+        ...(words.length ? { wordBank: words } : {}),
+      };
+      if (!q.slots.length || q.key?.blankDraft !== undefined) {
+        fail(column.prompt, "BLANKS");
+        continue;
+      }
     }
+    parsed.push({ row, q });
   }
-  const usedCells = new Set<string>();
-  for (const {
-    row,
-    values: [code = "", type = "", rowValue = "", columnValue = "", text = ""],
-  } of rows("TableCells")) {
-    const q = questions.get(code)?.q;
-    if (q?.kind !== "TABLE") {
-      issue("TableCells", row, "question_id", "REFERENCE");
-      continue;
+
+  for (const { row, q } of parsed)
+    for (const problem of quizQuestionProblems(q)) {
+      const target =
+        problem === "CHOICES"
+          ? column.options
+          : problem === "KEY"
+            ? q.kind === "BLANKS"
+              ? column.prompt
+              : column.answer
+            : problem === "SLOTS"
+              ? column.points
+              : q.prompt.trim()
+                ? column.points
+                : column.prompt;
+      issue(sheetName, row, header(target), problem);
     }
-    const kind = type.trim().toUpperCase();
-    if (!["ROW_HEADER", "COLUMN_HEADER", "TEXT"].includes(kind)) {
-      issue("TableCells", row, "kind", "TYPE");
-      continue;
-    }
-    const r = rowValue.trim() ? Number(rowValue) : 0;
-    const c = columnValue.trim() ? Number(columnValue) : 0;
-    if (
-      kind !== "COLUMN_HEADER"
-        ? !Number.isInteger(r) || r < 1 || r > quizTableLimits.rows
-        : r !== 0
-    ) {
-      issue("TableCells", row, "row", "VALUE");
-      continue;
-    }
-    if (
-      kind !== "ROW_HEADER"
-        ? !Number.isInteger(c) || c < 1 || c > quizTableLimits.columns
-        : c !== 0
-    ) {
-      issue("TableCells", row, "column", "VALUE");
-      continue;
-    }
-    if (!text.trim() || text.length > quizTableLimits.text) {
-      issue("TableCells", row, "text", "VALUE");
-      continue;
-    }
-    const coordinate = `${code}:${r}:${c}`;
-    if (
-      usedCells.has(coordinate) ||
-      (kind === "TEXT" &&
-        q.slots.some((slot) => slot.row === r && slot.column === c))
-    ) {
-      issue("TableCells", row, "row", "ID");
-      continue;
-    }
-    usedCells.add(coordinate);
-    const table = (q.table ??= quizTableFor(q));
-    while (table.rowLabels.length < r) table.rowLabels.push("");
-    while (table.columnLabels.length < c) table.columnLabels.push("");
-    if (kind === "ROW_HEADER") table.rowLabels[r - 1] = text;
-    else if (kind === "COLUMN_HEADER") table.columnLabels[c - 1] = text;
-    else table.cells.push({ row: r, column: c, text });
-  }
-  for (const { row, q } of questions.values()) {
-    for (const problem of quizQuestionProblems(q))
-      issue(
-        "Questions",
-        row,
-        problem === "QUESTION" ? "prompt" : "question_id",
-        problem,
-      );
-  }
-  const candidate = {
+
+  const candidate = quizSchema.safeParse({
     returnMode: "TEACHER",
-    questions: [...questions.values()].map(({ q }) => q),
     groups: [...groups.values()],
-  };
-  const parsed = quizSchema.safeParse(candidate);
+    questions: parsed.map(({ q }) => q),
+  });
   if (
-    !parsed.success ||
-    !questions.size ||
-    (parsed.success && quizTotal(parsed.data) > 100_000)
+    !candidate.success ||
+    !parsed.length ||
+    quizTotal(candidate.data) > 100_000
   )
-    issue("Questions", 1, "points", "LIMIT");
-  return errors.length || !parsed.success
-    ? { errors }
-    : { errors, quiz: parsed.data };
+    issue(sheetName, 0, "", "LIMIT");
+  if (errors.length || !candidate.success) return { errors };
+  return {
+    errors,
+    quiz: {
+      ...candidate.data,
+      questions: quizQuestionOrder(candidate.data),
+    },
+  };
 }

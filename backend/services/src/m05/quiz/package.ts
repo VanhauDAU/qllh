@@ -55,7 +55,7 @@ function inspectXml(contents: Buffer, path: string) {
     if (
       worksheet &&
       tag.local === "dataValidation" &&
-      !/^[A-Z][1-9][0-9]{0,3}(?::[A-Z][1-9][0-9]{0,3})?$/u.test(
+      !/^[A-Z][1-9][0-9]{0,3}(?::[A-Z][1-9][0-9]{0,3})?(?: [A-Z][1-9][0-9]{0,3}(?::[A-Z][1-9][0-9]{0,3})?){0,400}$/u.test(
         attribute("sqref") ?? "",
       )
     )

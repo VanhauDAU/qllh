@@ -1,6 +1,6 @@
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { m01ErrorResponse } from "@qllh/backend/m01";
-import { DomainError, locales, quizTemplates, type Locale } from "@qllh/domain";
+import { DomainError, locales, type Locale } from "@qllh/domain";
 import {
   getAssignmentEditor,
   makeQuizWorkbook,
@@ -18,17 +18,14 @@ export async function GET(request: Request, { params }: Context) {
     const actor = await getTeacherActor(request.headers);
     await getAssignmentEditor(actor, (await params).assignmentId);
     const search = new URL(request.url).searchParams;
-    const template =
-      quizTemplates.find((value) => value === search.get("template")) ??
-      "mixed";
     const locale =
       locales.find((value) => value === search.get("locale")) ??
       ("vi" satisfies Locale);
-    const bytes = await makeQuizWorkbook(template, locale);
+    const bytes = await makeQuizWorkbook(locale);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="QLLH-quiz-${template}.xlsx"`,
+        "Content-Disposition": `attachment; filename="QLLH-cau-hoi.xlsx"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

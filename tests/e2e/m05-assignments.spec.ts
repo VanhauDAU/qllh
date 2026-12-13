@@ -1028,7 +1028,7 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
   await saved(page);
 
   const response = await page.request.get(
-    `/api/m05/assignments/${created.id}/quiz-workbook?template=true-false&locale=vi`,
+    `/api/m05/assignments/${created.id}/quiz-workbook?locale=vi`,
   );
   expect(response.ok()).toBe(true);
   const requireFromServices = createRequire(
@@ -1039,27 +1039,35 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
   ) as typeof import("../../backend/services/node_modules/exceljs");
   const workbook = new Workbook();
   await workbook.xlsx.load(Uint8Array.from(await response.body()).buffer);
-  expect(workbook.getWorksheet("Instructions")!.actualRowCount).toBeGreaterThan(
-    12,
+  expect(workbook.getWorksheet("Hướng dẫn")!.actualRowCount).toBeGreaterThan(
+    10,
   );
-  workbook
-    .getWorksheet("Questions")!
-    .addRow([
-      "Q1",
-      "TRUE_FALSE",
-      "Hà Nội là thủ đô của Việt Nam.",
-      1,
-      "",
-      "AUTO",
-      "TRUE",
-    ]);
-  workbook.getWorksheet("Answers")!.addRow(["Q1", "TRUE", ""]);
-  workbook
-    .getWorksheet("Questions")!
-    .addRow(["Q2", "BLANKS", "Con [mèo|miu] đuổi chuột.", 1]);
-  workbook
-    .getWorksheet("Explanations")!
-    .addRow(["Q2", "B1", "mèo", "Tên con vật trong câu."]);
+  const questionSheet = workbook.getWorksheet("Câu hỏi")!;
+  questionSheet.getRow(3).values = [
+    "Đúng/Sai",
+    "Hà Nội là thủ đô của Việt Nam.",
+    "1",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Đúng",
+  ];
+  questionSheet.getRow(4).values = [
+    "Điền chỗ trống",
+    "Con [mèo|miu] đuổi chuột.",
+    "1",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Tên con vật trong câu.",
+  ];
   await page.getByRole("button", { name: "Nhập câu hỏi Excel" }).click();
   await page.getByLabel("Chọn tệp Excel đã điền").setInputFiles({
     name: "quiz.xlsx",
