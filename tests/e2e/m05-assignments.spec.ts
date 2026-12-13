@@ -920,9 +920,11 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
   await page
     .getByRole("textbox", { name: "Tiêu đề" })
     .fill("Quiz nhập từ Excel");
-  await page
-    .getByRole("combobox", { name: "Hình thức bài tập" })
-    .selectOption("quiz");
+  const format = page.getByRole("group", { name: "Hình thức bài tập" });
+  await format.getByText("Bài tập tương tác", { exact: true }).click();
+  await expect(
+    format.getByRole("radio", { name: /^Bài tập tương tác/ }),
+  ).toBeChecked();
   await saved(page);
   await page
     .getByRole("button", { name: /Chọn một đáp án.*Một đáp án đúng/ })
@@ -1190,7 +1192,8 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       ),
     ).toBe("sticky");
     const firstQuestion = studentPage.getByRole("group", {
-      name: /1\. Chọn một đáp án/,
+      name: "Câu 1",
+      exact: true,
     });
     const firstOption = firstQuestion.getByRole("radio", {
       name: "1",
@@ -1241,7 +1244,7 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await choose.check();
     await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
     await studentPage
-      .getByRole("textbox", { name: "1", exact: true })
+      .getByRole("textbox", { name: "Ô điền 1", exact: true })
       .fill("miu");
     await expect(studentPage.getByText("4/4 đã trả lời")).toBeVisible();
     await audit(studentPage);
@@ -1268,9 +1271,8 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await expect(
       studentPage.getByRole("button", { name: "Nộp bài", exact: true }),
     ).toBeHidden();
-    await expect(
-      studentPage.getByRole("radio", { name: "2", exact: true }),
-    ).toBeHidden();
+    await expect(secondOption).toBeChecked();
+    await expect(secondOption).toBeDisabled();
     await page.goto(`/giaovien/cham-bai/${attempt.id}`);
     const total = page.getByRole("region", { name: "Tổng điểm lượt nộp" });
     await expect(total).toContainText("4.5 / 4.5");
@@ -1283,10 +1285,20 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await expect(
       page.getByRole("definition").filter({ hasText: "miu" }).first(),
     ).toBeVisible();
-    const questionPoints = page.getByRole("spinbutton", {
+    const firstMark = page
+      .getByRole("heading", {
+        name: "Một cộng một bằng bao nhiêu?",
+        exact: true,
+      })
+      .locator("xpath=ancestor::section[1]");
+    const adjust = firstMark.getByRole("button", {
+      name: "Sửa điểm hoặc nhận xét",
+    });
+    const questionPoints = firstMark.getByRole("spinbutton", {
       name: "Điểm / 1.5",
       exact: true,
     });
+    await adjust.click();
     await questionPoints.fill("1.25");
     await expect(total).toContainText("4.25 / 4.5");
     await questionPoints.fill("1.5");
@@ -1308,6 +1320,7 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     await expect(total).toContainText("Điểm đang sửa");
     if (info.project.name === "mobile")
       await page.getByRole("button", { name: "Bài làm", exact: true }).click();
+    await adjust.click();
     await questionPoints.fill("1.25");
     await expect(total).toContainText("4.25 / 4.5");
     await expect(total).toContainText("Điểm đã trả trước đó: 4.5/4.5");

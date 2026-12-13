@@ -316,9 +316,9 @@ function AssignmentDetail({
     >
       <Mascot state="celebrate" size="md" />
       <div className="grid gap-0.5">
-        <p className="font-semibold text-foreground">
+        <h2 className="font-semibold text-foreground">
           {t("m05SubmissionsSuccess")}
-        </p>
+        </h2>
         <p>
           {t("m05SubmissionsSentAt", {
             time: formatDateTime(
@@ -406,7 +406,8 @@ function AssignmentDetail({
 
   return (
     <section
-      data-m05-taking={draft ? "" : undefined}
+      className={draft && !isQuiz ? "pb-8 md:pb-0" : undefined}
+      data-m05-taking={draft && isQuiz ? "" : undefined}
       data-m05-fullscreen={wantsFullscreen ? "" : undefined}
     >
       <PageHeader

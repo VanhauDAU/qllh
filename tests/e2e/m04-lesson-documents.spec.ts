@@ -21,6 +21,9 @@ import { m04Document, m04Root } from "../support/m04-fixtures";
 const suffix = randomUUID().slice(0, 8);
 const ids = fixtureIds(suffix);
 const password = `Taileubuoi-${suffix}-A!`;
+const timezone = "Asia/Ho_Chi_Minh";
+test.use({ timezoneId: timezone });
+
 const screenshotRoot = "tests/e2e/screenshots/m04-lesson-documents";
 let teacher: { userId: string; workspaceId: string };
 let lessonId = "";
@@ -75,7 +78,7 @@ test.beforeAll(async () => {
     tag: suffix,
   });
   className = klass.name;
-  // Buổi đã công bố trong hôm nay (tuần đang xem mặc định của Lịch dạy).
+  // Lịch đọc khoảng tuần theo múi giờ của trình duyệt.
   const startsAt = new Date(Date.now() + 60 * 60_000);
   startsAt.setUTCSeconds(0, 0);
   const lesson = await m03Lesson(owner, {
@@ -83,11 +86,12 @@ test.beforeAll(async () => {
     classId: klass.id,
     teacherId: teacher.userId,
     startsAt,
+    timezone,
   });
   // Fixture ghi ngày địa phương cố định; Lịch dạy xếp buổi theo ngày này.
   const local = (date: Date) =>
     new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Ho_Chi_Minh",
+      timeZone: timezone,
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
