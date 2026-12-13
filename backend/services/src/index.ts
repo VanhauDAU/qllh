@@ -1,3 +1,4 @@
+import { portalSubdomains } from "@qllh/domain/server";
 import { z } from "zod";
 import { PgBoss } from "pg-boss";
 import nodemailer from "nodemailer";
@@ -163,15 +164,14 @@ export function storageCorsOrigins() {
     process.env.STORAGE_CORS_ORIGINS?.trim() ||
     process.env.BETTER_AUTH_URL ||
     "http://localhost:3000";
-  return [
-    ...new Set(
-      raw
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean)
-        .map((value) => new URL(value).origin),
-    ),
-  ];
+  const domains = portalSubdomains();
+  const origins = raw
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => new URL(value).origin);
+  if (domains) origins.push(domains.origin, ...Object.values(domains.portals));
+  return [...new Set(origins)];
 }
 
 async function ensureBucketCors() {

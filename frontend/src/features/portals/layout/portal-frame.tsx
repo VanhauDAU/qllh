@@ -11,7 +11,8 @@ import {
   getViewerStudentBrandColor,
   getViewerWorkspace,
 } from "../shared/viewer";
-import { portalPathForRole, portalRoles, type PortalKey } from "../paths";
+import { portalForRole, portalRoles, type PortalKey } from "../paths";
+import { loginHref, portalHref } from "../server-paths";
 import { PortalShell } from "./portal-shell";
 
 /** Cookie do sidebar shadcn ghi khi người dùng thu gọn/mở rộng. */
@@ -22,12 +23,15 @@ async function requirePortalAccess(portal: PortalKey, allowGuest: boolean) {
   const access = await getViewerPortalAccess(portalRoles[portal]);
   if (access.kind === "guest") {
     if (allowGuest) return false;
-    redirect("/login");
+    redirect(loginHref());
   }
-  if (access.kind === "other-portal") redirect(portalPathForRole(access.role));
-  if (access.kind === "two-factor-setup") redirect("/admin/two-factor/setup");
+  if (access.kind === "other-portal")
+    redirect(portalHref(portalForRole(access.role)));
+  if (access.kind === "two-factor-setup")
+    redirect(portalHref("admin", "/two-factor/setup"));
   // Tài khoản do giáo viên cấp: đổi mật khẩu tạm trước (ADR 0009).
-  if (access.kind === "password-change-required") redirect("/hocvien/bat-dau");
+  if (access.kind === "password-change-required")
+    redirect(portalHref("student", "/bat-dau"));
   return true;
 }
 

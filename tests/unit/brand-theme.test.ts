@@ -24,6 +24,9 @@ describe("workspace brand theme", () => {
         contrast(tokens["--primary"]!, tokens["--primary-foreground"]!),
       ).toBeGreaterThanOrEqual(4.5);
       expect(
+        contrast(tokens["--primary-hover"]!, tokens["--primary-foreground"]!),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
         contrast(tokens["--accent"]!, tokens["--accent-foreground"]!),
       ).toBeGreaterThanOrEqual(4.5);
     }

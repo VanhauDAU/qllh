@@ -1,9 +1,12 @@
 import React from "react";
-import { deflateRawSync } from "node:zlib";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { messages } from "@qllh/i18n";
+import {
+  officeZip as zip,
+  wordLayoutFixture,
+} from "../support/office-fixtures";
 import { FilePreview } from "../../frontend/src/features/m04/shared/file-preview";
 import { OfficePreview } from "../../frontend/src/features/m04/shared/office/office-preview";
 import { parseCsv } from "../../frontend/src/features/m04/shared/office/csv";
@@ -14,43 +17,6 @@ import {
   readZip,
   resolvePart,
 } from "../../frontend/src/features/m04/shared/office/zip";
-
-/** Tạo ZIP tối giản (deflate, không CRC — bộ đọc không kiểm CRC). */
-function zip(files: Record<string, string>) {
-  const locals: Buffer[] = [];
-  const central: Buffer[] = [];
-  let offset = 0;
-  for (const [name, content] of Object.entries(files)) {
-    const raw = Buffer.from(content, "utf8");
-    const data = deflateRawSync(raw);
-    const fileName = Buffer.from(name, "utf8");
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(raw.length, 22);
-    local.writeUInt16LE(fileName.length, 26);
-    locals.push(local, fileName, data);
-    const entry = Buffer.alloc(46);
-    entry.writeUInt32LE(0x02014b50, 0);
-    entry.writeUInt16LE(8, 10);
-    entry.writeUInt32LE(data.length, 20);
-    entry.writeUInt32LE(raw.length, 24);
-    entry.writeUInt16LE(fileName.length, 28);
-    entry.writeUInt32LE(offset, 42);
-    central.push(entry, fileName);
-    offset += 30 + fileName.length + data.length;
-  }
-  const directory = Buffer.concat(central);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(files).length, 8);
-  end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  const out = Buffer.concat([...locals, directory, end]);
-  return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
-}
 
 const W =
   'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -127,7 +93,66 @@ describe("Xem trước Office trên trình duyệt", () => {
     expect(links[1]).toMatchObject({ text: "xấu", href: undefined });
     expect(blocks[5]).toMatchObject({
       kind: "table",
-      rows: [[{ colSpan: 2 }]],
+      rows: [{ cells: [{ colSpan: 2 }] }],
+    });
+  });
+
+  it("Word giữ khổ giấy, lề, ngắt trang đã lưu, kiểu kế thừa, đầu chân trang và định dạng bảng", async () => {
+    const { pages } = await parseDocx(wordLayoutFixture(), []);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toMatchObject({
+      layout: {
+        width: 792,
+        height: 16838 / 15,
+        margin: { left: 96, right: 72 },
+      },
+      header: [{ runs: [{ text: "Lớp Hoa văn · 中文" }] }],
+      footer: [{ runs: [{ text: "Tài liệu thực hành" }] }],
+      blocks: [
+        {
+          heading: 7,
+          format: {
+            style: { textAlign: "center", lineHeight: 1.5, marginBottom: 16 },
+          },
+          runs: [
+            {
+              text: "Luyện đọc tiếng Trung",
+              bold: true,
+              style: {
+                color: "#245789",
+                fontFamily: '"Georgia"',
+                fontSize: "20pt",
+              },
+            },
+          ],
+        },
+        {
+          kind: "table",
+          columns: [144, 240],
+          rows: [
+            {
+              cells: [
+                {
+                  rowSpan: 2,
+                  style: {
+                    backgroundColor: "#D9E8F7",
+                    borderTop: "1pt solid #245789",
+                  },
+                },
+                {},
+              ],
+            },
+            { cells: [{ hidden: true }, {}] },
+          ],
+        },
+        { marker: "3)", runs: [{ text: "Mục số ba" }] },
+        { runs: [{ text: "Cuối trang một" }] },
+      ],
+    });
+    expect(pages[1]).toMatchObject({
+      header: pages[0]!.header,
+      footer: pages[0]!.footer,
+      blocks: [{ runs: [{ text: "Đầu trang hai" }] }],
     });
   });
 
@@ -222,7 +247,7 @@ describe("Xem trước Office trên trình duyệt", () => {
       expect(onError).not.toHaveBeenCalled();
     });
 
-    it("Word hiện tiêu đề và đoạn, kèm ghi chú bản xem nhanh", async () => {
+    it("Word hiện tiêu đề, đoạn và điều khiển tỷ lệ xem", async () => {
       const onError = show(
         zip({
           "word/document.xml": `<w:document ${W}><w:body>
@@ -236,7 +261,14 @@ describe("Xem trước Office trên trình duyệt", () => {
         await screen.findByRole("heading", { name: "Bài học" }),
       ).toBeTruthy();
       expect(screen.getByText("Nội dung")).toBeTruthy();
-      expect(screen.getByText(/Bản xem nhanh/)).toBeTruthy();
+      expect(screen.getByText(/Phông chữ và cách ngắt trang/)).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Vừa chiều rộng", pressed: true }),
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "100%" }));
+      expect(
+        screen.getByRole("button", { name: "100%", pressed: true }),
+      ).toBeTruthy();
       expect(onError).not.toHaveBeenCalled();
     });
 

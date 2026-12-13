@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loginHref } from "@/features/portals/server-paths";
 import { getTranslations } from "next-intl/server";
 import { AuthShell } from "@/components/auth-shell";
 import { TotpPanel } from "@/components/totp-panel";
@@ -30,7 +31,7 @@ export default async function TwoFactorChallengePage() {
       />
       <div className="auth-links">
         <div className="auth-link-row">
-          <Link className="text-link" href="/login">
+          <Link className="text-link" href={loginHref()}>
             {t("backToLogin")}
           </Link>
         </div>

@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { activateStudent } from "@qllh/backend/m02";
-import { hashToken, issueClassInvitations, m02TokenLink } from "@qllh/services";
+import {
+  bucket,
+  hashToken,
+  issueClassInvitations,
+  m02TokenLink,
+  storage,
+} from "@qllh/services";
 import {
   activeTeacher,
   cleanupFixtures,
@@ -12,6 +19,7 @@ import {
 } from "../support/m01-fixtures";
 import { m03Class } from "../support/m03-fixtures";
 import { m04Document, m04Root, m04Share } from "../support/m04-fixtures";
+import { wordLayoutFixture } from "../support/office-fixtures";
 
 /*
  * E2E kho tài liệu (M04): giáo viên xem kho, tạo thư mục, thêm liên kết, tải
@@ -337,4 +345,97 @@ test("giáo viên quản lý kho và chia sẻ cho lớp, học viên thấy tà
   expect(body).not.toContain("folderId");
   expect(body).not.toContain("privateNote");
   await context.close();
+});
+
+test("giáo viên và học viên xem bố cục Word theo quyền chia sẻ", async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  test.setTimeout(90_000);
+  const mobile = info.project.name === "mobile";
+  const name = `Bản Word ${suffix}`;
+  const base = { workspaceId: teacher.workspaceId, teacherId: teacher.userId };
+  const word = await m04Document(owner, { ...base, name, group: "WORD" });
+  const sharing = await m04Share(owner, {
+    ...base,
+    versionId: word.version.id,
+    classId,
+    allowDownload: false,
+  });
+  const key = word.asset.derivedObjectKey!;
+  await storage.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: Buffer.from(wordLayoutFixture()),
+    }),
+  );
+  try {
+    await signIn(page, "/giaovien", ids.email("library-ui"), teacherPassword);
+    await page.goto(`/giaovien/tai-lieu/${word.document.id}`);
+    const preview = page.getByRole("region", {
+      name: "Nội dung tài liệu Word",
+    });
+    await expect(preview.getByRole("article")).toHaveCount(2);
+    await expect(preview.getByText("Lớp Hoa văn · 中文")).toHaveCount(2);
+    await expect(
+      preview.getByRole("heading", { name: "Luyện đọc tiếng Trung" }),
+    ).toHaveCSS("text-align", "center");
+    await expect(
+      preview.getByText("Luyện đọc tiếng Trung", { exact: true }),
+    ).toHaveCSS("color", "rgb(36, 87, 137)");
+    await expect(
+      page.getByRole("link", { name: "Tải xuống", exact: true }).first(),
+    ).toBeVisible();
+    await audit(page);
+    if (mobile) {
+      const pageFits = () =>
+        preview.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth + 1,
+        );
+      await expect.poll(pageFits).toBe(true);
+      await page.getByRole("button", { name: "100%" }).click();
+      await expect.poll(pageFits).toBe(false);
+      await page.getByRole("button", { name: "Vừa chiều rộng" }).click();
+      await expect.poll(pageFits).toBe(true);
+    }
+
+    const context = await browser.newContext({
+      ...(mobile ? { viewport: { width: 390, height: 844 } } : {}),
+    });
+    try {
+      const student = await context.newPage();
+      await signIn(student, "/hocvien", studentEmail, studentPassword);
+      await context.addCookies([
+        { name: "locale", value: "zh-CN", url: baseURL! },
+        { name: "theme", value: "system", url: baseURL! },
+      ]);
+      await student.emulateMedia({ colorScheme: "dark" });
+      await student.goto("/hocvien/tai-lieu");
+      const previewResponse = student.waitForResponse((response) =>
+        response.url().includes(`/me/shares/${sharing.id}/file?`),
+      );
+      await student.getByRole("button", { name: new RegExp(name) }).click();
+      const dialog = student.getByRole("dialog");
+      const paper = dialog.getByRole("region", { name: "Word 文档内容" });
+      await expect(paper.getByRole("article")).toHaveCount(2);
+      await expect(paper.getByText("Đầu trang hai")).toBeVisible();
+      await expect(dialog.getByRole("link", { name: "下载" })).toHaveCount(0);
+      const response = await previewResponse;
+      expect(response.ok()).toBe(true);
+      const download = new URL(response.url());
+      download.searchParams.set("download", "1");
+      const denied = await student.request.get(download.href);
+      expect(denied.status()).toBe(409);
+      expect(await denied.json()).toMatchObject({
+        error: { code: "SHARE_NOT_ALLOWED" },
+      });
+      await audit(student);
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
 });

@@ -4,7 +4,8 @@ import { getTranslations } from "next-intl/server";
 import { getM01Actor } from "@qllh/backend/m01";
 import { AuthShell } from "@/components/auth-shell";
 import { TotpPanel } from "@/components/totp-panel";
-import { portalPathForRole } from "@/features/portals/paths";
+import { portalForRole } from "@/features/portals/paths";
+import { portalHref } from "@/features/portals/server-paths";
 import { titleFrom } from "@/lib/page-metadata";
 
 export const generateMetadata = titleFrom("totpSetupTitle");
@@ -14,9 +15,9 @@ export default async function TwoFactorSetupPage() {
   try {
     actor = await getM01Actor(await headers(), { admin: true });
   } catch {
-    redirect("/admin");
+    redirect(portalHref("admin"));
   }
-  if (actor.role !== "ADMIN") redirect(portalPathForRole(actor.role));
+  if (actor.role !== "ADMIN") redirect(portalHref(portalForRole(actor.role)));
 
   const t = await getTranslations();
 

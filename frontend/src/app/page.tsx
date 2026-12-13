@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getM01Actor } from "@qllh/backend/m01";
-import { portalPathForRole } from "@/features/portals/paths";
+import { portalForRole } from "@/features/portals/paths";
+import { portalHref } from "@/features/portals/server-paths";
 
 /** Vào cổng theo vai trò; khách đi tới trang đăng nhập chung. */
 export default async function HomePage() {
@@ -12,7 +13,7 @@ export default async function HomePage() {
     !actor
       ? "/login"
       : actor.mustChangePassword
-        ? "/hocvien/bat-dau"
-        : portalPathForRole(actor.role),
+        ? portalHref("student", "/bat-dau")
+        : portalHref(portalForRole(actor.role)),
   );
 }

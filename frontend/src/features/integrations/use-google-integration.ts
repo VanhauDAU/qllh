@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api-client";
+import { toPortalPath } from "@/features/portals/paths";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
 import { apiQueryKey, useApiQuery } from "@/lib/api-query";
 
@@ -42,7 +43,7 @@ function isConnectMessage(value: unknown): value is ConnectMessage {
 }
 
 function currentPath() {
-  return `${window.location.pathname}${window.location.search}`;
+  return `${toPortalPath("teacher", window.location.pathname)}${window.location.search}`;
 }
 
 /**

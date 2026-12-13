@@ -6,6 +6,7 @@ name: qllh
 x-production: &production
   NODE_ENV: production
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set BETTER_AUTH_URL=https://<domain>}
+  PORTAL_SUBDOMAINS: ${PORTAL_SUBDOMAINS:-false}
   SMTP_HOST: ${SMTP_HOST:?Set production SMTP_HOST}
   SMTP_PORT: ${SMTP_PORT:-587}
   S3_ENDPOINT: ${DOCKER_S3_ENDPOINT:?Set DOCKER_S3_ENDPOINT to the R2 endpoint}
@@ -44,7 +45,18 @@ services:
     tmpfs: ["/tmp"]
   caddy:
     image: caddy:2-alpine
-    environment: { APP_DOMAIN: "${APP_DOMAIN:?Set APP_DOMAIN}" }
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN}
+      PORTAL_SUBDOMAINS: ${PORTAL_SUBDOMAINS:-false}
+    command:
+      - sh
+      - -ec
+      - |
+        export APP_HOSTS="$$APP_DOMAIN"
+        if [ "$$PORTAL_SUBDOMAINS" = true ]; then
+          export APP_HOSTS="$$APP_DOMAIN, giaovien.$$APP_DOMAIN, admin.$$APP_DOMAIN, hocvien.$$APP_DOMAIN"
+        fi
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       [

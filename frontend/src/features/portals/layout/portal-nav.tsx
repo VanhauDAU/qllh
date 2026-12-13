@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronRight } from "lucide-react";
@@ -44,8 +43,13 @@ import {
  * nhóm với mọi mục luôn hiện: chữ nhỏ phía trên, đường kẻ bên dưới, và khi
  * sidebar thu về dạng icon thì chỉ còn đường kẻ ngắn phân cách.
  */
-export function PortalNav({ navigation }: { navigation: PortalNavigation }) {
-  const pathname = usePathname();
+export function PortalNav({
+  navigation,
+  pathname,
+}: {
+  navigation: PortalNavigation;
+  pathname: string;
+}) {
   if (navigation.sections.some((section) => section.icon))
     return <AccordionNav sections={navigation.sections} pathname={pathname} />;
   return (

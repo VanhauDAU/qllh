@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { DomainError } from "@qllh/domain";
+import { portalSubdomains } from "@qllh/domain/server";
 import { completeGoogleConnect } from "@qllh/services";
 
 const FALLBACK_RETURN = "/giaovien/workspace?tab=integrations";
@@ -8,7 +9,10 @@ const FALLBACK_RETURN = "/giaovien/workspace?tab=integrations";
 /** Origin cố định của QLLH cho `postMessage` (mục 10). */
 function appOrigin(request: Request) {
   try {
-    return new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
+    return (
+      portalSubdomains()?.portals.teacher ??
+      new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
+    );
   } catch {
     return new URL(request.url).origin;
   }
@@ -74,7 +78,26 @@ function popupPage(request: Request, target: string, error: string | null) {
 
 /** Callback Google OAuth (SQ-GM-01). Không log URL (có `code`). */
 export async function GET(request: Request) {
-  const params = new URL(request.url).searchParams;
+  const callback = new URL(request.url);
+  const domains = portalSubdomains();
+  // Giữ URI đã đăng ký với Google. Cửa sổ nhỏ xử lý kết quả trên cùng
+  // origin với trang giáo viên để BroadcastChannel vẫn nhận được tín hiệu.
+  if (
+    domains &&
+    (request.headers.get("host") ?? callback.host) ===
+      new URL(domains.origin).host
+  ) {
+    const teacherCallback = new URL(
+      "/api/integrations/google/callback",
+      domains.portals.teacher,
+    );
+    teacherCallback.search = callback.search;
+    return new Response(null, {
+      status: 303,
+      headers: { ...SECURITY_HEADERS, location: teacherCallback.href },
+    });
+  }
+  const params = callback.searchParams;
   const input = {
     state: params.get("state") ?? "",
     code: params.get("code") ?? undefined,
