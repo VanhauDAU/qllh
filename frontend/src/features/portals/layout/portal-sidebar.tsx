@@ -15,7 +15,7 @@ import {
   SidebarRail,
   SidebarSeparator,
 } from "@qllh/ui/components/sidebar";
-import { portalPaths, type PortalKey } from "../paths";
+import { portalPaths, toPortalPath, type PortalKey } from "../paths";
 import { portalNavigation } from "../navigation";
 import { NavLinkItem, PortalNav } from "./portal-nav";
 import { portalLongLabel } from "./portal-labels";
@@ -31,7 +31,7 @@ export function PortalSidebar({
   workspaceName?: string | null;
 }) {
   const t = useTranslations();
-  const pathname = usePathname();
+  const pathname = toPortalPath(portal, usePathname());
   const navigation = portalNavigation[portal];
   const subtitle = workspaceName || t(portalLongLabel[portal]);
 
@@ -68,7 +68,7 @@ export function PortalSidebar({
       <SidebarSeparator />
       <SidebarContent className="gap-0">
         <nav aria-label={t("shellNavigation")}>
-          <PortalNav navigation={navigation} />
+          <PortalNav navigation={navigation} pathname={pathname} />
         </nav>
       </SidebarContent>
       <SidebarSeparator />

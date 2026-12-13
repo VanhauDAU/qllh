@@ -160,12 +160,12 @@ export function RoleChangeConsentForm({ token }: { token: string }) {
         <p className="alert alert-info" role="status">
           {t("roleChangeDone")}
         </p>
-        <Link
+        <a
           className="text-link"
           href={done === "TEACHER" ? "/giaovien" : "/hocvien"}
         >
           {t("backToLogin")}
-        </Link>
+        </a>
       </div>
     );
   return (

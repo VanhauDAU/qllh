@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { toPortalPath } from "@/features/portals/paths";
 import { useFormatter, useTranslations } from "next-intl";
 import { BellRing, CircleCheck, Clock3 } from "lucide-react";
 import { Button } from "@qllh/ui/components/button";
@@ -68,7 +69,7 @@ export function LessonStartAlert() {
   const t = useTranslations();
   const format = useFormatter();
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = toPortalPath("teacher", usePathname());
   const [lessons, setLessons] = useState<AlertLesson[]>([]);
   const [current, setCurrent] = useState<AlertLesson | null>(null);
   const offset = useRef(0);

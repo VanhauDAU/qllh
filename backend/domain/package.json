@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./client": "./src/client.ts",
+    "./portal-paths": "./src/portal-paths.ts",
     "./server": "./src/server.ts"
   },
   "scripts": {

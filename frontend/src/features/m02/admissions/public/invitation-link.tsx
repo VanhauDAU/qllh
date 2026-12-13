@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { LoaderCircle } from "lucide-react";
@@ -129,9 +128,9 @@ export function InvitationLink({ token }: { token: string }) {
               ? t("m02AdmissionsAccountCreated", { email: invitation.email })
               : t("m02AdmissionsSignInToAccept", { email: invitation.email })}
           </p>
-          <Link className={buttonVariants()} href="/hocvien">
+          <a className={buttonVariants()} href="/hocvien">
             {t("m02AdmissionsSignInStudent")}
-          </Link>
+          </a>
         </div>
       ) : (
         <form

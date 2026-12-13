@@ -1,5 +1,5 @@
 name: Deploy production
-# Merge vào main là tự deploy lên eduvh.click: build image trên GitHub (máy
+# Merge vào main là tự deploy lên VPS: build image trên GitHub (máy
 # mạnh, có cache), đẩy lên ghcr.io, rồi server chỉ kéo image và khởi động lại.
 # Chạy tay: tab Actions → Deploy production → Run workflow (chọn nhánh main).
 # Cài đặt một lần: docs/06-deployment/README.md mục "Deploy tự động".
@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: production
-      url: https://eduvh.click
+      url: ${{ vars.PRODUCTION_APP_URL || 'https://eduvh.click' }}
     env:
       SSH: ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
     steps:
@@ -146,4 +146,6 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Health check
         if: steps.cutover.outputs.current == 'true'
-        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://eduvh.click/health/ready
+        env:
+          PRODUCTION_APP_URL: ${{ vars.PRODUCTION_APP_URL || 'https://eduvh.click' }}
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${PRODUCTION_APP_URL%/}/health/ready"

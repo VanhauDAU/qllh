@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import { DomainError } from "@qllh/domain";
+import { portalSubdomains } from "@qllh/domain/server";
 import { completeGoogleConnect } from "@qllh/services";
 
 const FALLBACK_RETURN = "/giaovien/workspace?tab=integrations";
@@ -8,7 +9,10 @@ const FALLBACK_RETURN = "/giaovien/workspace?tab=integrations";
 /** Origin cố định của QLLH cho `postMessage` (mục 10). */
 function appOrigin(request: Request) {
   try {
-    return new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
+    return (
+      portalSubdomains()?.portals.teacher ??
+      new URL(process.env.BETTER_AUTH_URL ?? request.url).origin
+    );
   } catch {
     return new URL(request.url).origin;
   }
