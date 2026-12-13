@@ -1,7 +1,10 @@
 "use client";
 
 import { quizTotal } from "@qllh/domain";
-import { AssessmentSettings } from "../../quiz/assessment-settings";
+import {
+  AssessmentSettings,
+  RevealSettings,
+} from "../../quiz/assessment-settings";
 import { useQuizLabels } from "../../quiz/labels";
 import { useId, useState } from "react";
 import Link from "next/link";
@@ -205,6 +208,7 @@ function GradingPanel({
             <option value="AUTO">{quizLabels.auto}</option>
           </select>
         </label>
+        <RevealSettings quiz={quiz} onChange={(quiz) => onChange({ quiz })} />
         <AssessmentSettings
           quiz={quiz}
           locked={editor.revising && editor.submittedCount > 0}
