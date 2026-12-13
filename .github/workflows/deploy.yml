@@ -78,44 +78,21 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Ba image dùng chung các stage dependencies/source nên bước sau dùng lại
-      # cache của bước trước; scope web/worker trùng với CI để PR cũng hưởng.
-      - name: Build web
+      - name: Build and publish release images
         if: steps.release.outputs.current == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/bake-action@v6
+        env:
+          CACHE_ENABLED: "true"
+          CACHE_WRITE: "true"
+          IMAGE_PREFIX: ${{ steps.meta.outputs.prefix }}
+          IMAGE_TAG: ${{ github.sha }}
         with:
-          context: .
-          target: web
+          source: .
+          files: docker-bake.hcl
+          targets: release
           push: true
           provenance: false
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: ${{ steps.meta.outputs.prefix }}-web:${{ github.sha }}
-          cache-from: |
-            type=gha,scope=web
-            type=gha,scope=worker
-          cache-to: type=gha,mode=max,scope=web
-      - name: Build worker
-        if: steps.release.outputs.current == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: worker
-          push: true
-          provenance: false
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: ${{ steps.meta.outputs.prefix }}-worker:${{ github.sha }}
-          cache-from: type=gha,scope=worker
-          cache-to: type=gha,mode=max,scope=worker
-      - name: Build migrate
-        if: steps.release.outputs.current == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          target: tools
-          push: true
-          provenance: false
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          tags: ${{ steps.meta.outputs.prefix }}-migrate:${{ github.sha }}
+          set: "*.labels.org.opencontainers.image.source=https://github.com/${{ github.repository }}"
       - name: Verify commit before SSH
         if: steps.release.outputs.current == 'true'
         id: cutover
