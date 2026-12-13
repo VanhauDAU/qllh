@@ -96,8 +96,36 @@ export const defaultQuizAssessment: QuizAssessment = {
   trackTabSwitches: false,
 };
 
+/**
+ * Khi nào học viên được xem kết quả từng câu (đúng/sai, điểm) và đáp án, lời giải
+ * của lượt đã được trả điểm. RETURNED: ngay khi có kết quả; FINISHED: khi không
+ * còn lượt làm (hoặc bài đã đóng/hết hạn của học viên); CLOSED: khi bài đóng hoặc
+ * mọi học viên hết hạn; NEVER: không hiện đáp án. Không cấu hình = quy tắc cũ.
+ */
+export const quizRevealTimes = [
+  "RETURNED",
+  "FINISHED",
+  "CLOSED",
+  "NEVER",
+] as const;
+export const quizRevealSchema = z.object({
+  marks: z.enum(["RETURNED", "FINISHED", "CLOSED"]),
+  answers: z.enum(quizRevealTimes),
+});
+export type QuizReveal = z.infer<typeof quizRevealSchema>;
+export const defaultQuizReveal: QuizReveal = {
+  marks: "RETURNED",
+  answers: "FINISHED",
+};
+/** Đề cũ chưa có cấu hình: kết quả và đáp án chỉ hiện khi bài kết thúc. */
+export const legacyQuizReveal: QuizReveal = {
+  marks: "CLOSED",
+  answers: "CLOSED",
+};
+
 export const quizSchema = z.object({
   assessment: quizAssessmentSchema.optional(),
+  reveal: quizRevealSchema.optional(),
   returnMode: z.enum(["TEACHER", "AUTO"]),
   groups: z.array(group).max(40),
   questions: z.array(question).max(100),
@@ -124,6 +152,7 @@ export type QuizAnswers = z.infer<typeof quizAnswersSchema>;
 export type QuizMarks = z.infer<typeof quizMarksSchema>;
 export const emptyQuiz: Quiz = {
   returnMode: "TEACHER",
+  reveal: defaultQuizReveal,
   groups: [],
   questions: [],
 };
@@ -136,6 +165,7 @@ export function quizPublic(quiz: Quiz) {
   return {
     returnMode: quiz.returnMode,
     ...(quiz.assessment ? { assessment: quiz.assessment } : {}),
+    ...(quiz.reveal ? { reveal: quiz.reveal } : {}),
     groups: quiz.groups,
     questions: quiz.questions.map((q) => ({
       id: q.id,

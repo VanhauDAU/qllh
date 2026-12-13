@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ExternalLink } from "lucide-react";
-import { quizUnanswered, type M05Link } from "@qllh/domain";
+import { ExternalLink, EyeOff } from "lucide-react";
+import { legacyQuizReveal, quizUnanswered, type M05Link } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatDateTime } from "@/lib/format";
@@ -189,13 +189,41 @@ export function SubmittedWork({
   const revision = assignment?.revisions.find(
     (r) => r.revisionId === attempt.revisionId,
   );
+  const reveal = quiz?.reveal ?? legacyQuizReveal;
+  const hidden =
+    !quiz || attempt.state === "DRAFT"
+      ? null
+      : !review
+        ? labels.revealWaitMarks[reveal.marks]
+        : Object.keys(review.keys).length === 0
+          ? labels.revealWaitAnswers[reveal.answers]
+          : null;
   return (
     <div className="grid gap-3">
+      {hidden && (
+        <p className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
+          <EyeOff className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {hidden}
+        </p>
+      )}
       {quiz && (
         <QuizPlayer
           quiz={quiz}
           answers={answers}
           answerKey={review ? (q) => review.keys[q.id] : undefined}
+          verdict={
+            review
+              ? (q) => {
+                  const points = review.marks?.[q.id]?.points;
+                  if (points == null) return undefined;
+                  return points >= q.points
+                    ? "correct"
+                    : points <= 0
+                      ? "wrong"
+                      : "partial";
+                }
+              : undefined
+          }
           resolveMedia={(versionId) => {
             const asset = revision?.attachments.find(
               (file) => file.versionId === versionId && file.ready,

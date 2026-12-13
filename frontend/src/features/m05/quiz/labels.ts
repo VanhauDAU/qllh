@@ -268,6 +268,21 @@ const copy = {
     duplicateSkipped: "Trùng câu đã có · bỏ qua",
     duplicatesNote:
       "{count} câu trùng với câu đã có trong đề và sẽ không được thêm lại.",
+    revealTitle: "Học viên xem lại bài",
+    revealMarks: "Đúng/sai và điểm từng câu",
+    revealAnswers: "Đáp án đúng và lời giải",
+    revealReturned: "Ngay khi có điểm",
+    revealFinished: "Khi học viên hết lượt làm hoặc hết hạn",
+    revealClosed: "Khi bài tập kết thúc (cả lớp)",
+    revealNever: "Không hiện",
+    revealHint:
+      "Tổng điểm luôn hiện khi trả điểm. Cài đặt này áp dụng ngay cho cả bài đã nộp.",
+    revealEarlyWarning:
+      "Bài cho làm nhiều lượt: hiện đáp án ngay sau khi chấm thì học viên có thể xem đáp án rồi làm lại.",
+    correctChoice: "Đáp án đúng",
+    yourCorrectChoice: "Bạn chọn đúng",
+    yourWrongChoice: "Bạn chọn sai",
+    yourChoice: "Bạn đã chọn",
     askKinds: {
       TRUE_FALSE: "Chọn Đúng hoặc Sai",
       SINGLE: "Chọn một đáp án",
@@ -277,6 +292,19 @@ const copy = {
       SHORT: "Trả lời ngắn",
       REWRITE: "Viết lại câu",
       ESSAY: "Viết bài tự luận",
+    },
+    revealWaitMarks: {
+      RETURNED: "Kết quả từng câu sẽ hiện khi bài được chấm xong.",
+      FINISHED:
+        "Kết quả từng câu sẽ hiện khi bạn dùng hết lượt làm hoặc hết hạn nộp.",
+      CLOSED: "Kết quả từng câu sẽ hiện khi bài tập kết thúc.",
+    },
+    revealWaitAnswers: {
+      RETURNED: "Đáp án đang được cập nhật.",
+      FINISHED:
+        "Đáp án và lời giải sẽ hiện khi bạn dùng hết lượt làm hoặc hết hạn nộp.",
+      CLOSED: "Đáp án và lời giải sẽ hiện khi bài tập kết thúc.",
+      NEVER: "Giáo viên không công bố đáp án cho bài này.",
     },
     kinds: {
       TRUE_FALSE: "Đúng/sai",
@@ -561,6 +589,22 @@ const copy = {
     duplicateSkipped: "Already in the quiz · skipped",
     duplicatesNote:
       "{count} questions are already in the quiz and won't be added again.",
+    revealTitle: "Learner review",
+    revealMarks: "Right/wrong and points per question",
+    revealAnswers: "Correct answers and explanations",
+    revealReturned: "As soon as it is graded",
+    revealFinished:
+      "When the learner has no attempts left or the deadline passes",
+    revealClosed: "When the assignment ends for everyone",
+    revealNever: "Never",
+    revealHint:
+      "The total score always shows once returned. This applies at once, including to submitted work.",
+    revealEarlyWarning:
+      "Several attempts are allowed: showing answers right after grading lets learners see them before retrying.",
+    correctChoice: "Correct answer",
+    yourCorrectChoice: "Your answer · correct",
+    yourWrongChoice: "Your answer · wrong",
+    yourChoice: "Your answer",
     askKinds: {
       TRUE_FALSE: "Choose True or False",
       SINGLE: "Choose one answer",
@@ -570,6 +614,19 @@ const copy = {
       SHORT: "Short answer",
       REWRITE: "Rewrite the sentence",
       ESSAY: "Write your answer",
+    },
+    revealWaitMarks: {
+      RETURNED: "Per-question results appear once this attempt is graded.",
+      FINISHED:
+        "Per-question results appear when you have no attempts left or the deadline passes.",
+      CLOSED: "Per-question results appear when the assignment ends.",
+    },
+    revealWaitAnswers: {
+      RETURNED: "Answers are being updated.",
+      FINISHED:
+        "Answers and explanations appear when you have no attempts left or the deadline passes.",
+      CLOSED: "Answers and explanations appear when the assignment ends.",
+      NEVER: "Your teacher doesn't share the answers for this assignment.",
     },
     kinds: {
       TRUE_FALSE: "True/false",
@@ -826,6 +883,21 @@ const copy = {
     off: "关闭",
     duplicateSkipped: "与现有题目重复 · 跳过",
     duplicatesNote: "{count} 道题与现有题目重复，不会再次添加。",
+    revealTitle: "学员查看结果",
+    revealMarks: "每题对错与得分",
+    revealAnswers: "正确答案与解析",
+    revealReturned: "评分后立即显示",
+    revealFinished: "学员用完次数或截止后",
+    revealClosed: "作业对全班结束后",
+    revealNever: "不显示",
+    revealHint:
+      "发放成绩后总分始终可见。此设置立即生效，也适用于已提交的作业。",
+    revealEarlyWarning:
+      "允许多次作答：评分后立即显示答案，学员可看到答案再重做。",
+    correctChoice: "正确答案",
+    yourCorrectChoice: "你的选择 · 正确",
+    yourWrongChoice: "你的选择 · 错误",
+    yourChoice: "你的选择",
     askKinds: {
       TRUE_FALSE: "判断对错",
       SINGLE: "选择一个答案",
@@ -835,6 +907,17 @@ const copy = {
       SHORT: "简答",
       REWRITE: "改写句子",
       ESSAY: "写作",
+    },
+    revealWaitMarks: {
+      RETURNED: "评分完成后将显示每题结果。",
+      FINISHED: "用完作答次数或截止后将显示每题结果。",
+      CLOSED: "作业结束后将显示每题结果。",
+    },
+    revealWaitAnswers: {
+      RETURNED: "答案正在更新。",
+      FINISHED: "用完作答次数或截止后将显示答案与解析。",
+      CLOSED: "作业结束后将显示答案与解析。",
+      NEVER: "老师不公开本作业的答案。",
     },
     kinds: {
       TRUE_FALSE: "判断题",
@@ -849,7 +932,13 @@ const copy = {
   },
 } satisfies Record<
   Locale,
-  Record<string, string | string[] | Record<QuizQuestion["kind"], string>>
+  Record<
+    string,
+    | string
+    | string[]
+    | Record<QuizQuestion["kind"], string>
+    | Record<string, string>
+  >
 >;
 
 export function useQuizLabels() {

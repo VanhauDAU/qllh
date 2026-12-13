@@ -272,9 +272,12 @@ export function ReviseDialog(props: Common) {
   const t = useTranslations();
   const ids = useId();
   const { editor, expectedVersion, draftToken, onOpenChange } = props;
+  // Chỉ đổi cài đặt xem lại (reveal) thì đề không đổi, vẫn được chọn thay đổi nhỏ.
+  const withoutReveal = (quiz: object | null | undefined) =>
+    quiz ? { ...quiz, reveal: undefined } : null;
   const quizChanged =
-    JSON.stringify(editor.currentQuiz ?? null) !==
-    JSON.stringify(props.value.quiz ?? null);
+    JSON.stringify(withoutReveal(editor.currentQuiz)) !==
+    JSON.stringify(withoutReveal(props.value.quiz));
   const [kind, setKind] = useState<"MINOR" | "MAJOR">(
     quizChanged ? "MAJOR" : "MINOR",
   );
