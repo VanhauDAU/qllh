@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type ExcelJS from "exceljs";
 import {
+  applyBlankSource,
   choiceQuestion,
   quizKinds,
   quizQuestionProblems,
@@ -31,6 +32,8 @@ const columns = {
   Options: ["question_id", "option_id", "text"],
   Slots: ["question_id", "slot_id", "label", "points", "row", "column"],
   Answers: ["question_id", "target_id", "accepted"],
+  Explanations: ["question_id", "target_id", "answer", "explanation"],
+  WordBank: ["question_id", "word"],
 } as const;
 
 export const workbookTemplates: Record<
@@ -70,12 +73,22 @@ function addSheet(
       "passage",
       "text",
       "accepted",
+      "explanation",
     ].includes(header)
       ? 48
       : 22;
     if (
       header.endsWith("_id") ||
-      ["prompt", "passage", "text", "accepted", "label"].includes(header)
+      [
+        "prompt",
+        "passage",
+        "text",
+        "accepted",
+        "label",
+        "answer",
+        "explanation",
+        "word",
+      ].includes(header)
     )
       sheet.getColumn(index + 1).numFmt = "@";
   });
@@ -109,7 +122,7 @@ export async function makeQuizWorkbook(template: Template, locale: Locale) {
       type: "list",
       allowBlank: true,
       showErrorMessage: true,
-      formulae: [`"${allowedTypes.join(",")}"`],
+      formulae: [`"${quizKinds.join(",")}"`],
     };
   }
   const examples = exampleRows(
@@ -159,6 +172,7 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
   function rows(name: keyof typeof columns): Source[] {
     const sheet = book.getWorksheet(name);
     const headers = columns[name];
+    if (!sheet && (name === "Explanations" || name === "WordBank")) return [];
     if (
       !sheet ||
       headers.some(
@@ -231,7 +245,7 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
       issue("Questions", row, "question_id", "ID");
       continue;
     }
-    if (!workbookTemplates[template].includes(kind)) {
+    if (!quizKinds.includes(kind)) {
       issue("Questions", row, "type", "TYPE");
       continue;
     }
@@ -351,6 +365,84 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
       (q.key.accepted[target] ??= []).push(value);
     } else {
       issue("Answers", row, "accepted", "VALUE");
+    }
+  }
+  for (const data of questions.values()) {
+    const { q } = data;
+    if (q.kind !== "BLANKS" || q.slots.length || !q.prompt.includes("["))
+      continue;
+    let blank = 0;
+    data.q = {
+      ...q,
+      ...applyBlankSource(
+        q,
+        q.prompt,
+        () => `B${++blank}`,
+        (position) => String(position),
+      ),
+    };
+  }
+  for (const {
+    row,
+    values: [code = "", word = ""],
+  } of rows("WordBank")) {
+    const q = questions.get(code)?.q;
+    if (q?.kind !== "BLANKS")
+      issue("WordBank", row, "question_id", "REFERENCE");
+    else if (
+      !word.trim() ||
+      word.length > 2000 ||
+      (q.wordBank?.length ?? 0) >= 80
+    )
+      issue("WordBank", row, "word", "VALUE");
+    else (q.wordBank ??= []).push(word.trim());
+  }
+  for (const {
+    row,
+    values: [code = "", target = "", answer = "", text = ""],
+  } of rows("Explanations")) {
+    const q = questions.get(code)?.q;
+    if (!q) {
+      issue("Explanations", row, "question_id", "REFERENCE");
+      continue;
+    }
+    if (!text.trim() || text.length > 2000) {
+      issue("Explanations", row, "explanation", "VALUE");
+      continue;
+    }
+    const explanation = (q.explanation ??= { text: "", answers: [] });
+    if (!target && !answer && !explanation.text) {
+      explanation.text = text;
+    } else if (!target) {
+      issue("Explanations", row, "target_id", "VALUE");
+    } else {
+      const valid = choiceQuestion(q.kind)
+        ? !answer &&
+          (q.kind === "TRUE_FALSE"
+            ? ["TRUE", "FALSE"].includes(target)
+            : q.choices.some(({ id }) => id === target))
+        : !!answer.trim() &&
+          (slotQuestion(q.kind)
+            ? q.slots.some(({ id }) => id === target)
+            : target === "text") &&
+          q.key?.accepted[target]?.some(
+            (entry) => entry.trim() === answer.trim(),
+          );
+      if (
+        !valid ||
+        explanation.answers.some(
+          (entry) =>
+            entry.target === target &&
+            entry.answer === (answer.trim() || undefined),
+        )
+      ) {
+        issue("Explanations", row, "target_id", "REFERENCE");
+      } else
+        explanation.answers.push({
+          target,
+          ...(answer.trim() ? { answer: answer.trim() } : {}),
+          text,
+        });
     }
   }
   for (const { row, q } of questions.values()) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useLocale } from "next-intl";
 import {
   AudioLines,
   ArrowDown,
@@ -20,12 +21,7 @@ import {
   Type,
   Trash2,
 } from "lucide-react";
-import {
-  quizQuestionProblems,
-  quizTotal,
-  type Quiz,
-  type QuizQuestion,
-} from "@qllh/domain";
+import { quizTotal, type Quiz, type QuizQuestion } from "@qllh/domain";
 import { Button } from "@qllh/ui/components/button";
 import {
   DropdownMenu,
@@ -38,6 +34,7 @@ import { Input } from "@qllh/ui/components/input";
 import { Textarea } from "@qllh/ui/components/textarea";
 import type { AssignmentFileView } from "../assignments/types";
 import { useQuizLabels } from "./labels";
+import { quizIssueText, type QuizIssue } from "./quiz-issues";
 import { MediaEditor } from "./media-editor";
 import { createQuestion, QuestionEditor } from "./question-editor";
 import { WorkbookDialog, type WorkbookPreview } from "./workbook-dialog";
@@ -138,6 +135,7 @@ export function QuizAuthor({
   quiz,
   files,
   attachmentAnchor,
+  issues,
   endpoint,
   onChange,
   onInspect,
@@ -146,12 +144,14 @@ export function QuizAuthor({
   quiz: Quiz;
   files: AssignmentFileView[];
   attachmentAnchor: string;
+  issues: QuizIssue[];
   endpoint: string;
   onChange: (quiz: Quiz) => void;
   onInspect: (file: File) => Promise<WorkbookPreview | null>;
   onImport: (preview: WorkbookPreview) => Promise<boolean>;
 }) {
   const t = useQuizLabels();
+  const locale = useLocale();
   const uid = useId();
   const [activeQuestion, setActiveQuestion] = useState<string | null>(null);
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
@@ -159,9 +159,14 @@ export function QuizAuthor({
   const [workbook, setWorkbook] = useState(false);
   const [creating, setCreating] = useState(false);
   const showTypes = !quiz.questions.length || creating;
-  const pending = quiz.questions.filter(
-    (q) => quizQuestionProblems(q).length > 0,
-  ).length;
+  const itemIssues = new Map<string, QuizIssue[]>();
+  for (const issue of issues)
+    if (issue.target) {
+      const list = itemIssues.get(issue.target.id) ?? [];
+      list.push(issue);
+      itemIssues.set(issue.target.id, list);
+    }
+  const pending = itemIssues.size;
 
   function addQuestion(kind: QuizQuestion["kind"]) {
     const q = createQuestion(kind, `${t.slots} 1`);
@@ -284,6 +289,7 @@ export function QuizAuthor({
             className="grid min-w-0 overflow-hidden rounded-xl border bg-muted/25"
           >
             <button
+              id={`quiz-edit-${group.id}`}
               type="button"
               className="flex min-h-12 min-w-0 items-center gap-2 px-3 py-2 text-left outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               aria-expanded={edit}
@@ -305,6 +311,11 @@ export function QuizAuthor({
             <div id={`${uid}-${group.id}`} hidden={!edit}>
               {edit && (
                 <div className="grid gap-3 border-t p-3">
+                  <ItemIssues
+                    items={itemIssues.get(group.id)}
+                    locale={locale}
+                    blank={t.slots}
+                  />
                   <OrderActions
                     name={name}
                     index={index}
@@ -384,7 +395,7 @@ export function QuizAuthor({
         const edit = activeQuestion === q.id;
         const name = `${t.questions} ${index + 1}`;
         const group = quiz.groups.find((g) => g.id === q.groupId);
-        const incomplete = quizQuestionProblems(q).length > 0;
+        const problems = itemIssues.get(q.id);
         return (
           <section
             key={q.id}
@@ -392,6 +403,7 @@ export function QuizAuthor({
           >
             <div className="flex min-w-0 items-center pr-2">
               <button
+                id={`quiz-edit-${q.id}`}
                 type="button"
                 className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-4"
                 aria-expanded={edit}
@@ -409,8 +421,8 @@ export function QuizAuthor({
                     {[
                       t.kinds[q.kind],
                       group?.title,
-                      incomplete
-                        ? t.needsReview
+                      problems?.length
+                        ? quizIssueText(problems[0]!, locale, t.slots)
                         : q.key
                           ? t.automatic
                           : t.manual,
@@ -458,6 +470,11 @@ export function QuizAuthor({
             <div hidden={!edit} id={`${uid}-${q.id}`}>
               {edit && (
                 <div className="grid gap-3 border-t p-3 sm:p-4">
+                  <ItemIssues
+                    items={problems}
+                    locale={locale}
+                    blank={t.slots}
+                  />
                   <QuestionEditor
                     q={q}
                     groups={quiz.groups}
@@ -504,5 +521,24 @@ export function QuizAuthor({
         />
       )}
     </section>
+  );
+}
+
+function ItemIssues({
+  items,
+  locale,
+  blank,
+}: {
+  items?: QuizIssue[];
+  locale: string;
+  blank: string;
+}) {
+  if (!items?.length) return null;
+  return (
+    <ul className="list-disc space-y-0.5 rounded-md border border-destructive/25 bg-destructive/5 py-2 pr-2 pl-6 text-sm text-destructive">
+      {items.map((item, index) => (
+        <li key={index}>{quizIssueText(item, locale, blank)}</li>
+      ))}
+    </ul>
   );
 }

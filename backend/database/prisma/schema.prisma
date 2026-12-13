@@ -2735,6 +2735,8 @@ model Submission {
 /// Một lần nộp. Rời DRAFT thì nội dung bất biến (trigger).
 model SubmissionAttempt {
   quizAnswers       Json          @default("{}")
+  quizTabSwitches   Int           @default(0)
+  quizLastTabAt      DateTime?     @db.Timestamptz
   quizAutoScores    Json          @default("{}")
   id                String        @id @default(cuid())
   workspaceId       String

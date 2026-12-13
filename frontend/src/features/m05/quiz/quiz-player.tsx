@@ -1,9 +1,11 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
+import { Button } from "@qllh/ui/components/button";
 import {
   choiceQuestion,
   quizUnanswered,
+  quizWordBank,
   slotQuestion,
   type PublicQuiz,
   type QuizAnswers,
@@ -76,6 +78,8 @@ export function QuizPlayer({
 }) {
   const labels = useQuizLabels();
   const navId = useId();
+  const [page, setPage] = useState(0);
+  const onePage = onChange !== undefined && quiz.assessment?.layout === "ONE";
   const groups = [
     { id: null, title: "", passage: "", media: [] },
     ...quiz.groups,
@@ -87,6 +91,7 @@ export function QuizPlayer({
     quizUnanswered(q, Object.hasOwn(answers, q.id) ? answers[q.id] : undefined)
       .length === 0;
   const finished = order.filter(complete).length;
+  const current = Math.min(page, Math.max(order.length - 1, 0));
   return (
     <div className="grid min-w-0 gap-4">
       {onChange && order.length > 0 && (
@@ -112,6 +117,27 @@ export function QuizPlayer({
             <nav aria-label={labels.jump} className="flex flex-wrap gap-1.5">
               {order.map((q, index) => {
                 const done = complete(q);
+                if (onePage)
+                  return (
+                    <Button
+                      key={q.id}
+                      type="button"
+                      size="sm"
+                      variant={
+                        index === current
+                          ? "default"
+                          : done
+                            ? "secondary"
+                            : "outline"
+                      }
+                      className="size-10"
+                      aria-current={index === current ? "step" : undefined}
+                      aria-label={`${labels.jump} ${index + 1} · ${done ? labels.complete : labels.missing}`}
+                      onClick={() => setPage(index)}
+                    >
+                      {index + 1}
+                    </Button>
+                  );
                 return (
                   <a
                     key={q.id}
@@ -134,7 +160,9 @@ export function QuizPlayer({
       )}
       {groups.map((group) => {
         const questions = order.filter(
-          (question) => question.groupId === group.id,
+          (question) =>
+            question.groupId === group.id &&
+            (!onePage || order[current]?.id === question.id),
         );
         return (
           questions.length > 0 && (
@@ -171,6 +199,32 @@ export function QuizPlayer({
           )
         );
       })}
+      {onePage && order.length > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={current === 0}
+            onClick={() => setPage(current - 1)}
+          >
+            {labels.previousQuestion}
+          </Button>
+          <span
+            aria-live="polite"
+            className="text-sm tabular-nums text-muted-foreground"
+          >
+            {current + 1}/{order.length}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={current === order.length - 1}
+            onClick={() => setPage(current + 1)}
+          >
+            {labels.nextQuestion}
+          </Button>
+        </div>
+      )}
       {!order.length && (
         <p className="text-sm text-muted-foreground">{labels.questions}</p>
       )}
@@ -197,6 +251,7 @@ function QuestionInput({
 }) {
   const labels = useQuizLabels();
   const id = useId();
+  const wordBank = q.kind === "BLANKS" ? quizWordBank(q) : [];
   const slotInput = (slot: Question["slots"][number], inline = false) => (
     <label
       key={slot.id}
@@ -209,17 +264,40 @@ function QuestionInput({
       <span className={inline ? "sr-only" : "text-sm text-muted-foreground"}>
         {slot.label}
       </span>
-      <Input
-        className={inline ? "mx-1 inline-flex w-28" : ""}
-        maxLength={2000}
-        disabled={disabled}
-        value={value?.slots?.[slot.id] ?? ""}
-        onChange={(event) =>
-          onChange({
-            slots: { ...value?.slots, [slot.id]: event.target.value },
-          })
-        }
-      />
+      {wordBank.length > 0 ? (
+        <select
+          className={cn(
+            "max-w-full rounded-md border bg-background px-2 py-1 text-sm",
+            inline && "mx-1 w-32",
+          )}
+          disabled={disabled}
+          value={value?.slots?.[slot.id] ?? ""}
+          onChange={(event) =>
+            onChange({
+              slots: { ...value?.slots, [slot.id]: event.target.value },
+            })
+          }
+        >
+          <option value="">—</option>
+          {wordBank.map((word) => (
+            <option key={word} value={word}>
+              {word}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          className={inline ? "mx-1 inline-flex w-28" : ""}
+          maxLength={2000}
+          disabled={disabled}
+          value={value?.slots?.[slot.id] ?? ""}
+          onChange={(event) =>
+            onChange({
+              slots: { ...value?.slots, [slot.id]: event.target.value },
+            })
+          }
+        />
+      )}
     </label>
   );
   const used = new Set<string>();

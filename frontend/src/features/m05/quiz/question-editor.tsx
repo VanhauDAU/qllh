@@ -16,6 +16,9 @@ import { cn } from "@qllh/ui/lib/utils";
 import type { AssignmentFileView } from "../assignments/types";
 import { useQuizLabels } from "./labels";
 import { MediaEditor } from "./media-editor";
+import { PointsField } from "./points-field";
+import { BlankEditor } from "./blank-editor";
+import { ExplanationEditor } from "./question-explanation";
 import { quizChoices } from "./quiz-player";
 
 const fieldLabel = "grid min-w-0 gap-1.5 text-sm font-medium";
@@ -59,52 +62,9 @@ export function createQuestion(
       kind === "SINGLE" || kind === "MULTIPLE"
         ? [newOption(), newOption()]
         : [],
-    slots: slotQuestion(kind) ? [nextSlot([], blankLabel)] : [],
+    slots: kind === "TABLE" ? [nextSlot([], blankLabel)] : [],
     key: kind === "ESSAY" ? null : newKey(),
   };
-}
-
-function PointsField({
-  value,
-  onChange,
-  context,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-  context?: string;
-}) {
-  const t = useQuizLabels();
-  const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const valid = (text: string) =>
-    /^\d+(?:[.,]\d{1,2})?$/u.test(text) &&
-    Number(text.replace(",", ".")) <= 1000;
-  const invalid = draft !== null && draft.trim() !== "" && !valid(draft);
-  return (
-    <label className={fieldLabel}>
-      {t.points}
-      <Input
-        inputMode="decimal"
-        className="w-full tabular-nums"
-        value={draft ?? String(value / 100)}
-        aria-label={context ? `${t.points} · ${context}` : undefined}
-        aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? id : undefined}
-        onBlur={() => setDraft(null)}
-        onChange={(event) => {
-          const input = event.target.value;
-          setDraft(input);
-          if (valid(input))
-            onChange(Math.round(Number(input.replace(",", ".")) * 100));
-        }}
-      />
-      {invalid && (
-        <span id={id} className="text-xs text-destructive">
-          {t.invalidPoints}
-        </span>
-      )}
-    </label>
-  );
 }
 
 function ChoiceEditor({
@@ -320,7 +280,6 @@ function SlotEditor({
 }) {
   const t = useQuizLabels();
   const key = q.key ?? newKey();
-  const table = q.kind === "TABLE";
   function changeSlots(slots: QuizQuestion["slots"], nextKey = key) {
     onChange({
       ...q,
@@ -338,9 +297,6 @@ function SlotEditor({
           {t.blankPoints} · {q.points / 100}
         </span>
       </div>
-      {q.kind === "BLANKS" && (
-        <p className="text-xs text-muted-foreground">{t.blankHint}</p>
-      )}
       {q.slots.map((slot, index) => {
         const name = `${t.slots} ${index + 1}`;
         const change = (patch: Partial<typeof slot>) =>
@@ -389,44 +345,42 @@ function SlotEditor({
                 context={name}
               />
             </div>
-            {table && (
-              <div className="grid grid-cols-2 gap-2">
-                <label className={fieldLabel}>
-                  {t.row}
-                  <Input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={slot.row}
-                    onChange={(event) =>
-                      change({
-                        row: Math.max(
-                          1,
-                          Math.min(20, Math.trunc(Number(event.target.value))),
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label className={fieldLabel}>
-                  {t.column}
-                  <Input
-                    type="number"
-                    min={1}
-                    max={10}
-                    value={slot.column}
-                    onChange={(event) =>
-                      change({
-                        column: Math.max(
-                          1,
-                          Math.min(10, Math.trunc(Number(event.target.value))),
-                        ),
-                      })
-                    }
-                  />
-                </label>
-              </div>
-            )}
+            <div className="grid grid-cols-2 gap-2">
+              <label className={fieldLabel}>
+                {t.row}
+                <Input
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={slot.row}
+                  onChange={(event) =>
+                    change({
+                      row: Math.max(
+                        1,
+                        Math.min(20, Math.trunc(Number(event.target.value))),
+                      ),
+                    })
+                  }
+                />
+              </label>
+              <label className={fieldLabel}>
+                {t.column}
+                <Input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={slot.column}
+                  onChange={(event) =>
+                    change({
+                      column: Math.max(
+                        1,
+                        Math.min(10, Math.trunc(Number(event.target.value))),
+                      ),
+                    })
+                  }
+                />
+              </label>
+            </div>
             <AcceptedAnswers
               values={key.accepted[slot.id] ?? []}
               onChange={(values) =>
@@ -503,6 +457,13 @@ export function QuestionEditor({
     if (slotQuestion(kind) && slots) {
       patch({
         kind,
+        ...(kind === "TABLE"
+          ? {
+              prompt: q.prompt.replace(/\{\{\d+\}\}/gu, "____"),
+              wordBank: undefined,
+              key: q.key ? { ...q.key, blankDraft: undefined } : null,
+            }
+          : {}),
         slots: q.slots.map((slot, index) =>
           kind === "TABLE"
             ? {
@@ -529,7 +490,8 @@ export function QuestionEditor({
     const next = createQuestion(kind, `${t.slots} 1`);
     patch({
       kind,
-      points: slotQuestion(kind) ? next.points : q.points || 100,
+      points: kind === "TABLE" ? next.points : q.points || 100,
+      wordBank: undefined,
       choices: next.choices,
       slots: next.slots,
       key: next.key,
@@ -538,33 +500,37 @@ export function QuestionEditor({
 
   return (
     <div className="grid min-w-0 gap-4">
-      <div
-        className={cn(
-          "grid items-start gap-2",
-          !slots &&
-            "grid-cols-[minmax(0,1fr)_5rem] sm:grid-cols-[minmax(0,1fr)_7rem]",
-        )}
-      >
-        <label className={fieldLabel}>
-          {t.prompt}
-          <Textarea
-            value={q.prompt}
-            rows={2}
-            maxLength={30_000}
-            placeholder={t.promptPlaceholder}
-            className="min-h-20 resize-y bg-background text-base leading-relaxed"
-            onChange={(event) => patch({ prompt: event.target.value })}
-          />
-        </label>
-        {!slots && (
-          <PointsField
-            value={q.points}
-            onChange={(points) => patch({ points })}
-          />
-        )}
-      </div>
+      {q.kind === "BLANKS" ? (
+        <BlankEditor q={q} onChange={onChange} />
+      ) : (
+        <div
+          className={cn(
+            "grid items-start gap-2",
+            !slots &&
+              "grid-cols-[minmax(0,1fr)_5rem] sm:grid-cols-[minmax(0,1fr)_7rem]",
+          )}
+        >
+          <label className={fieldLabel}>
+            {t.prompt}
+            <Textarea
+              value={q.prompt}
+              rows={2}
+              maxLength={30_000}
+              placeholder={t.promptPlaceholder}
+              className="min-h-20 resize-y bg-background text-base leading-relaxed"
+              onChange={(event) => patch({ prompt: event.target.value })}
+            />
+          </label>
+          {!slots && (
+            <PointsField
+              value={q.points}
+              onChange={(points) => patch({ points })}
+            />
+          )}
+        </div>
+      )}
       {choiceQuestion(q.kind) && <ChoiceEditor q={q} onChange={onChange} />}
-      {slots && <SlotEditor q={q} onChange={onChange} />}
+      {q.kind === "TABLE" && <SlotEditor q={q} onChange={onChange} />}
       {writing && (
         <fieldset className="grid gap-2">
           <legend className="sr-only">{t.questionGrading}</legend>
@@ -612,6 +578,10 @@ export function QuestionEditor({
           )}
         </fieldset>
       )}
+      <ExplanationEditor
+        question={q}
+        onChange={(explanation) => patch({ explanation })}
+      />
       <div className="border-t">
         <button
           type="button"

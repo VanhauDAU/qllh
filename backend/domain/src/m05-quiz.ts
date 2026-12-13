@@ -45,6 +45,19 @@ const slot = z.object({
   row: z.number().int().min(1).max(20),
   column: z.number().int().min(1).max(10),
 });
+const quizExplanation = z.object({
+  text: text(2_000),
+  answers: z
+    .array(
+      z.object({
+        target: id,
+        answer: text(2_000).optional(),
+        text: text(2_000),
+      }),
+    )
+    .max(800),
+});
+
 const question = z.object({
   id,
   kind: z.enum(quizKinds),
@@ -54,6 +67,8 @@ const question = z.object({
   media: z.array(media).max(10),
   choices: z.array(choice).max(12),
   slots: z.array(slot).max(40),
+  wordBank: z.array(text(2_000)).max(80).optional(),
+  explanation: quizExplanation.optional(),
   key: z
     .object({
       choices: z.array(id).max(12),
@@ -61,11 +76,34 @@ const question = z.object({
         .record(id, z.array(text(2_000)).max(20))
         .refine((value) => Object.keys(value).length <= 40),
       caseSensitive: z.boolean(),
+      blankDraft: text(30_000).optional(),
     })
     .nullable(),
 });
 
+export const quizAssessmentSchema = z.object({
+  attempts: z.number().int().min(1).max(20).nullable().default(null),
+  result: z.enum(["LAST", "HIGHEST", "FIRST"]),
+  layout: z.enum(["ALL", "ONE"]),
+  minutes: z.number().int().min(1).max(480).nullable(),
+  shuffleQuestions: z.boolean(),
+  shuffleOptions: z.boolean(),
+  trackTabSwitches: z.boolean(),
+  fullscreen: z.boolean().optional(),
+});
+export type QuizAssessment = z.infer<typeof quizAssessmentSchema>;
+export const defaultQuizAssessment: QuizAssessment = {
+  attempts: null,
+  result: "LAST",
+  layout: "ALL",
+  minutes: null,
+  shuffleQuestions: false,
+  shuffleOptions: false,
+  trackTabSwitches: false,
+};
+
 export const quizSchema = z.object({
+  assessment: quizAssessmentSchema.optional(),
   returnMode: z.enum(["TEACHER", "AUTO"]),
   groups: z.array(group).max(40),
   questions: z.array(question).max(100),
@@ -103,6 +141,7 @@ export const slotQuestion = (kind: QuizQuestion["kind"]) =>
 export function quizPublic(quiz: Quiz) {
   return {
     returnMode: quiz.returnMode,
+    ...(quiz.assessment ? { assessment: quiz.assessment } : {}),
     groups: quiz.groups,
     questions: quiz.questions.map((q) => ({
       id: q.id,
@@ -113,6 +152,7 @@ export function quizPublic(quiz: Quiz) {
       media: q.media,
       choices: q.choices,
       slots: q.slots,
+      ...(q.kind === "BLANKS" && q.wordBank ? { wordBank: q.wordBank } : {}),
     })),
   };
 }
@@ -130,9 +170,33 @@ const normalize = (value: string, caseSensitive: boolean) => {
   return caseSensitive ? normalized : normalized.toLowerCase();
 };
 
+export function quizWordBank(question: { wordBank?: string[] }) {
+  return [
+    ...new Set(question.wordBank?.map((word) => word.trim()).filter(Boolean)),
+  ];
+}
+
+export function blankWordBankIncomplete(q: QuizQuestion) {
+  const bank = quizWordBank(q);
+  if (q.kind !== "BLANKS" || !bank.length || !q.key) return false;
+  const sensitive = q.key.caseSensitive;
+  const words = new Set(bank.map((word) => normalize(word, sensitive)));
+  return q.slots.some(
+    ({ id }) =>
+      !q.key?.accepted[id]?.some((answer) =>
+        words.has(normalize(answer, sensitive)),
+      ),
+  );
+}
+
 export function quizQuestionProblems(q: QuizQuestion): string[] {
   const errors: string[] = [];
   if (!q.prompt.trim() || q.points < 1) errors.push("QUESTION");
+  if (
+    q.kind === "BLANKS" &&
+    (q.key?.blankDraft !== undefined || blankWordBankIncomplete(q))
+  )
+    errors.push("KEY");
   if (choiceQuestion(q.kind)) {
     const options =
       q.kind === "TRUE_FALSE"
@@ -217,6 +281,13 @@ export function quizTextLength(quiz: Quiz) {
       (n, q) =>
         n +
         q.prompt.length +
+        (q.wordBank?.reduce((sum, word) => sum + word.length, 0) ?? 0) +
+        (q.explanation?.text.length ?? 0) +
+        (q.explanation?.answers.reduce(
+          (sum, answer) =>
+            sum + answer.text.length + (answer.answer?.length ?? 0),
+          0,
+        ) ?? 0) +
         Object.values(q.key?.accepted ?? {})
           .flat()
           .reduce((m, a) => m + a.length, 0) +
@@ -258,10 +329,17 @@ export function compatibleQuizAnswers(
         choices: q.kind === "MULTIPLE" ? choices : choices.slice(0, 1),
       };
     } else if (slotQuestion(q.kind)) {
+      const bank = q.kind === "BLANKS" ? quizWordBank(q) : [];
       result[q.id] = {
         slots: Object.fromEntries(
           q.slots
-            .filter(({ id }) => Object.hasOwn(value.slots ?? {}, id))
+            .filter(
+              ({ id }) =>
+                Object.hasOwn(value.slots ?? {}, id) &&
+                (!bank.length ||
+                  value.slots?.[id] === "" ||
+                  bank.includes(value.slots![id]!)),
+            )
             .map(({ id }) => [id, value.slots![id]!]),
         ),
       };

@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
   quizProblems,
+  quizSchema,
   quizPublic,
   quizTemplates,
   scoreQuiz,
@@ -115,4 +116,146 @@ describe("M05 quiz workbook", () => {
     expect(formula).toMatchObject({ errors: [{ code: "PACKAGE" }] });
     expect(formula.quiz).toBeUndefined();
   });
+});
+
+describe("inline blank authoring and mixed workbook", () => {
+  it("turns bracket answers into separate scored blanks without leaking answers into the prompt", async () => {
+    const { applyBlankSource, blankSource, scoreQuiz, quizPublic } =
+      await import("@qllh/domain");
+    const initial = { prompt: "", points: 101, slots: [], key: null };
+    let id = 0;
+    const next = (
+      base: Parameters<typeof applyBlankSource>[0],
+      text: string,
+    ) => ({
+      ...base,
+      ...applyBlankSource(
+        base,
+        text,
+        () => `b${++id}`,
+        (number) => `Ô ${number}`,
+      ),
+    });
+    const source = "Con [mèo|miu] đuổi con [chó].";
+    const question = next(initial, source);
+    expect(question.prompt).toBe("Con {{1}} đuổi con {{2}}.");
+    expect(blankSource(question)).toBe(source);
+    expect(question.slots.map(({ points }) => points)).toEqual([51, 50]);
+    const updated = next(question, "[Hôm qua] " + source);
+    expect(updated.slots.slice(1).map(({ id }) => id)).toEqual(
+      question.slots.map(({ id }) => id),
+    );
+    const malformed = next(question, "Con [mèo");
+    expect(blankSource(malformed)).toBe("Con [mèo");
+    const exam = {
+      returnMode: "TEACHER",
+      groups: [],
+      questions: [
+        {
+          ...question,
+          kind: "BLANKS",
+          id: "q",
+          groupId: null,
+          media: [],
+          choices: [],
+          explanation: { text: "PRIVATE_EXPLANATION", answers: [] },
+        },
+      ],
+    } as const;
+    const quiz = quizSchema.parse(exam);
+    expect(JSON.stringify(quizPublic(quiz))).not.toMatch(
+      /miu|PRIVATE_EXPLANATION/u,
+    );
+    expect(scoreQuiz(quiz, { q: { slots: { b1: "miu" } } }).q).toBe(51);
+  });
+
+  it("accepts several kinds, inline blanks, and explanations even in an older specialized workbook", async () => {
+    const book = await filled("true-false");
+    book
+      .getWorksheet("Questions")!
+      .addRow(["Q99", "BLANKS", "Tôi [ở|sống ở] Việt Nam.", 2]);
+    book.getWorksheet("WordBank")!.addRows([
+      ["Q99", "ở"],
+      ["Q99", "đến"],
+    ]);
+    book.getWorksheet("Explanations")!.addRows([
+      ["Q99", "", "", "Giải thích chung"],
+      ["Q99", "B1", "ở", "Giải thích đáp án"],
+    ]);
+    const { quiz, errors } = await parseQuizWorkbook(
+      Buffer.from(await book.xlsx.writeBuffer()),
+    );
+    expect(errors).toEqual([]);
+    expect(quiz?.questions.map(({ kind }) => kind)).toEqual([
+      "TRUE_FALSE",
+      "BLANKS",
+    ]);
+    expect(quiz?.questions[1]).toMatchObject({
+      prompt: "Tôi {{1}} Việt Nam.",
+      wordBank: ["ở", "đến"],
+      explanation: {
+        text: "Giải thích chung",
+        answers: [{ target: "B1", answer: "ở", text: "Giải thích đáp án" }],
+      },
+    });
+  });
+
+  it("chooses the official result only among the latest returned grades of counted attempts", async () => {
+    const { officialGrade } = await import("@qllh/domain");
+    const attempts = [
+      {
+        number: 1,
+        state: "RETAINED",
+        grades: [
+          { number: 1, state: "RETURNED", score: 9, maxScore: 10 },
+          { number: 2, state: "RETURNED", score: 8, maxScore: 10 },
+        ],
+      },
+      {
+        number: 2,
+        state: "SUBMITTED",
+        grades: [{ number: 1, state: "RETURNED", score: 14, maxScore: 20 }],
+      },
+      {
+        number: 3,
+        state: "DRAFT",
+        grades: [{ number: 1, state: "RETURNED", score: 20, maxScore: 20 }],
+      },
+    ];
+    expect(officialGrade(attempts, "HIGHEST")?.score).toBe(8);
+    expect(officialGrade(attempts, "LAST")?.score).toBe(14);
+    expect(officialGrade(attempts, "FIRST")?.score).toBe(8);
+  });
+});
+
+it("keeps question and option order stable for the same attempt without changing IDs", async () => {
+  const { orderQuiz } =
+    await import("../../frontend/src/features/m05/quiz/quiz-order");
+  const { defaultQuizAssessment, quizPublic } = await import("@qllh/domain");
+  const { quiz } = await parseQuizWorkbook(
+    Buffer.from(await (await filled("mixed")).xlsx.writeBuffer()),
+  );
+  const publicQuiz = quizPublic({
+    ...quiz!,
+    assessment: {
+      ...defaultQuizAssessment,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+    },
+  });
+  const first = orderQuiz(publicQuiz, "attempt-a");
+  expect(orderQuiz(publicQuiz, "attempt-a")).toEqual(first);
+  expect(
+    orderQuiz(publicQuiz, "attempt-b").questions.map(({ id }) => id),
+  ).not.toEqual(first.questions.map(({ id }) => id));
+  expect(first.questions.map(({ id }) => id).sort()).toEqual(
+    publicQuiz.questions.map(({ id }) => id).sort(),
+  );
+  for (const q of first.questions)
+    expect(q.choices.map(({ id }) => id).sort()).toEqual(
+      publicQuiz.questions
+        .find(({ id }) => id === q.id)
+        ?.choices.map(({ id }) => id)
+        .sort(),
+    );
 });

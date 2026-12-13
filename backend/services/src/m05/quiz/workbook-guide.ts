@@ -6,6 +6,18 @@ export const workbookGuide = {
     headers: ["Mục", "Cách điền"],
     steps: [
       [
+        "Một tệp cho mọi dạng câu",
+        "Mỗi dòng Questions chọn một mã ở cột type. Có thể phối hợp tất cả dạng câu trong cùng tệp.",
+      ],
+      [
+        "Explanations",
+        "Mỗi dòng ghi question_id và explanation. Để trống target_id và answer cho giải thích chung. Với chọn đáp án, target_id là mã lựa chọn hoặc TRUE/FALSE. Với câu điền, ghi mã ô và đáp án cụ thể. Câu viết ngắn dùng target_id là text.",
+      ],
+      [
+        "Điền trực tiếp và ngân hàng từ",
+        "Có thể viết Tôi [là|đến từ] Việt Nam trong prompt và bỏ qua Slots, Answers của câu đó. Mã ô tự tạo là B1, B2… Trang WordBank nhận question_id và word, mỗi lựa chọn một dòng.",
+      ],
+      [
         "Bắt đầu",
         "Chỉ nhập dữ liệu từ hàng 2 trong Groups, Questions, Options, Slots và Answers. Dùng đúng tên trang và tiêu đề cột. Giữ nguyên Meta. Các trang Example_* chỉ để xem hoặc sao chép dữ liệu theo từng cột.",
       ],
@@ -68,6 +80,18 @@ export const workbookGuide = {
     headers: ["Topic", "Instructions"],
     steps: [
       [
+        "Mix question types",
+        "Choose one type per Questions row. All supported types can be mixed in one file.",
+      ],
+      [
+        "Explanations",
+        "Enter question_id and explanation. Leave target_id and answer empty for the whole question. For choices enter the option ID or TRUE/FALSE. For blanks enter the slot ID and particular answer. For short text answers use target_id text.",
+      ],
+      [
+        "Inline blanks and word bank",
+        "You can write I [am|come] from Vietnam in prompt and omit Slots and Answers for that question. Generated slot IDs are B1, B2 and so on. In WordBank give the question_id and one word per row.",
+      ],
+      [
         "Start here",
         "Enter data beginning on row 2 of Groups, Questions, Options, Slots and Answers. Keep sheet names, headers and Meta intact. Example_* sheets show exactly what to enter and can be copied column by column.",
       ],
@@ -129,6 +153,18 @@ export const workbookGuide = {
     title: "QLLH 题目导入说明",
     headers: ["项目", "填写方法"],
     steps: [
+      [
+        "可混合题型",
+        "在 Questions 表的 type 列为每行选择题型。同一文件可混合全部支持的题型。",
+      ],
+      [
+        "Explanations",
+        "填写 question_id 和 explanation。全题解析可留空 target_id 和 answer。选择题填选项编号或 TRUE/FALSE。填空题填空格编号和具体答案。简答题的 target_id 填 text。",
+      ],
+      [
+        "直接输入填空和词库",
+        "可在 prompt 中写“我[是|来自]越南”，并省略该题的 Slots 和 Answers。空格编号为 B1、B2 等。在 WordBank 填 question_id，每行一个词。",
+      ],
       [
         "开始",
         "从 Groups、Questions、Options、Slots 和 Answers 的第 2 行开始填写。请保留工作表名称、表头和 Meta。Example_* 是完整示例，可复制相应列。",
@@ -273,6 +309,8 @@ export function exampleRows(
     Options: [] as Array<Array<string | number>>,
     Slots: [] as Array<Array<string | number>>,
     Answers: [] as Array<Array<string | number>>,
+    Explanations: [] as Array<Array<string | number>>,
+    WordBank: [] as Array<Array<string | number>>,
   };
   const order = [
     "TRUE_FALSE",
@@ -327,6 +365,10 @@ export function exampleRows(
         sheets.Answers.push(correct(id, "text", example.final));
         break;
     }
+  }
+  if (sheets.Questions.length) {
+    const [questionId] = sheets.Questions[0]!;
+    sheets.Explanations.push([questionId!, "", "", example.passage]);
   }
   return sheets;
 }

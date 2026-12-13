@@ -935,6 +935,13 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
   await optionB.press("Enter");
   const optionC = page.getByRole("textbox", { name: "Lựa chọn C" });
   await expect(optionC).toBeFocused();
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  const optionIssue = page.getByRole("button", {
+    name: "Câu 1 · Chưa nhập nội dung phương án C.",
+  });
+  await expect(optionIssue).toBeVisible();
+  await optionIssue.click();
+  await expect(optionC).toBeVisible();
   await optionC.fill("3");
   await page.getByRole("radio", { name: "Đáp án đúng · B" }).check();
   await expect(page.getByRole("combobox", { name: "Dạng câu" })).toBeHidden();
@@ -944,6 +951,26 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     page.getByRole("link", { name: "Mở tệp đính kèm của bài" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await page
+    .getByText("Lượt làm và điều kiện làm bài", { exact: true })
+    .click();
+  const attempts = page.getByRole("spinbutton", { name: "Số lượt làm" });
+  await expect(attempts).toHaveValue("");
+  const shuffle = page.getByRole("checkbox", {
+    name: "Trộn phương án lựa chọn",
+  });
+  await shuffle.check();
+  await expect(attempts).toHaveValue("");
+  await shuffle.uncheck();
+  await attempts.fill("2");
+  await page
+    .getByRole("combobox", { name: "Điểm chính thức" })
+    .selectOption("HIGHEST");
+  await page.getByRole("combobox", { name: "Hiển thị đề" }).selectOption("ONE");
+  if (info.project.name === "desktop")
+    await page
+      .getByRole("checkbox", { name: "Toàn màn hình khi làm bài" })
+      .check();
   await saved(page);
   await audit(page);
   expect(
@@ -979,6 +1006,12 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       "TRUE",
     ]);
   workbook.getWorksheet("Answers")!.addRow(["Q1", "TRUE", ""]);
+  workbook
+    .getWorksheet("Questions")!
+    .addRow(["Q2", "BLANKS", "Con [mèo|miu] đuổi chuột.", 1]);
+  workbook
+    .getWorksheet("Explanations")!
+    .addRow(["Q2", "B1", "mèo", "Tên con vật trong câu."]);
   await page.getByRole("button", { name: "Nhập câu hỏi Excel" }).click();
   await page.getByLabel("Chọn tệp Excel đã điền").setInputFiles({
     name: "quiz.xlsx",
@@ -1007,13 +1040,36 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     const studentPage = await studentContext.newPage();
     await signIn(studentPage, "/hocvien", studentEmail, studentPassword);
     await studentPage.goto(`/hocvien/bai-tap/${created.id}`);
+    await studentPage.getByRole("button", { name: "Bắt đầu làm bài" }).click();
+    if (info.project.name === "desktop") {
+      await expect
+        .poll(() =>
+          studentPage.evaluate(() => Boolean(document.fullscreenElement)),
+        )
+        .toBe(true);
+      await studentPage.evaluate(() => document.exitFullscreen());
+      await studentPage
+        .getByRole("button", { name: "Toàn màn hình khi làm bài" })
+        .click();
+      await expect
+        .poll(() =>
+          studentPage.evaluate(() => Boolean(document.fullscreenElement)),
+        )
+        .toBe(true);
+    }
     const choose = studentPage.getByRole("radio", {
       name: "Đúng",
       exact: true,
     });
     await studentPage.getByRole("radio", { name: "2", exact: true }).check();
+    await expect(choose).toBeHidden();
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
     await choose.check();
-    await expect(studentPage.getByText("2/2 đã trả lời")).toBeVisible();
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
+    await studentPage
+      .getByRole("textbox", { name: "1", exact: true })
+      .fill("miu");
+    await expect(studentPage.getByText("3/3 đã trả lời")).toBeVisible();
     await audit(studentPage);
     await studentPage
       .getByRole("button", { name: "Nộp bài", exact: true })
@@ -1034,7 +1090,7 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       Object.values(attempt.quizAutoScores as Record<string, number>).sort(
         (a, b) => a - b,
       ),
-    ).toEqual([100, 150]);
+    ).toEqual([100, 100, 150]);
   } finally {
     await studentContext.close();
   }

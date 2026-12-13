@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useLocale } from "next-intl";
 import { AlertCircle, Download, FileSpreadsheet, Upload } from "lucide-react";
-import { quizTemplates, quizTotal, type Quiz } from "@qllh/domain";
+import { quizTotal, type Quiz } from "@qllh/domain";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
   Dialog,
@@ -27,10 +27,10 @@ const messages = {
   vi: {
     PACKAGE:
       "Định dạng tệp không hợp lệ hoặc có công thức, macro hay nội dung nhúng.",
-    TEMPLATE: "Tải lại mẫu để dùng đúng loại và phiên bản.",
+    TEMPLATE: "Tải mẫu chung để dùng đúng phiên bản.",
     HEADERS: "Kiểm tra tên trang tính và tiêu đề cột.",
     ID: "Mã bị trùng hoặc có ký tự không hợp lệ.",
-    TYPE: "Dạng câu không có trong mẫu này.",
+    TYPE: "Mã dạng câu không hợp lệ. Xem trang hướng dẫn trong mẫu chung.",
     REFERENCE: "Mã câu, nhóm, lựa chọn hoặc ô không khớp.",
     VALUE: "Giá trị chưa đúng cách điền trong mẫu.",
     POINTS: "Nhập điểm dương, tối đa hai chữ số thập phân.",
@@ -43,10 +43,10 @@ const messages = {
   en: {
     PACKAGE:
       "The workbook format is invalid or contains formulas, macros or embedded content.",
-    TEMPLATE: "Download the correct template and version.",
+    TEMPLATE: "Download the current universal template.",
     HEADERS: "Check the sheet name and column headers.",
     ID: "This ID is duplicated or contains invalid characters.",
-    TYPE: "This question type is unavailable in the selected template.",
+    TYPE: "Use a supported type code listed in the template instructions.",
     REFERENCE: "A question, group, option or blank ID does not match.",
     VALUE: "Check the value against the template instructions.",
     POINTS: "Enter positive points with up to two decimals.",
@@ -58,10 +58,10 @@ const messages = {
   },
   "zh-CN": {
     PACKAGE: "工作簿格式无效，或含公式、宏或嵌入内容。",
-    TEMPLATE: "请下载正确题型和版本的模板。",
+    TEMPLATE: "请下载当前通用模板。",
     HEADERS: "请检查工作表名称和表头。",
     ID: "编号重复或含有无效字符。",
-    TYPE: "所选模板不支持该题型。",
+    TYPE: "题型编号无效，请查看通用模板说明。",
     REFERENCE: "题目、题组、选项或空格编号不匹配。",
     VALUE: "请按照模板说明检查值。",
     POINTS: "请输入正分值，最多两位小数。",
@@ -87,8 +87,6 @@ export function WorkbookDialog({
   const t = useQuizLabels();
   const locale = useLocale();
   const fieldId = useId();
-  const [template, setTemplate] =
-    useState<(typeof quizTemplates)[number]>("mixed");
   const [imported, setImported] = useState<WorkbookPreview | null>(null);
   const [filename, setFilename] = useState("");
   const [error, setError] = useState("");
@@ -129,29 +127,13 @@ export function WorkbookDialog({
           </DialogTitle>
           <DialogDescription>{t.workbookAbout}</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 rounded-xl border bg-muted/35 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <label className="grid min-w-0 gap-1.5 text-sm font-medium">
-            {t.type}
-            <select
-              className="min-h-11 min-w-0 rounded-md border bg-background px-2 text-sm"
-              value={template}
-              onChange={(event) =>
-                setTemplate(event.target.value as typeof template)
-              }
-            >
-              {quizTemplates.map((value, index) => (
-                <option key={value} value={value}>
-                  {t.template[index]}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="flex flex-wrap rounded-xl border bg-muted/35 p-3">
           <a
             className={buttonVariants({
               variant: "outline",
               className: "min-h-11 gap-2",
             })}
-            href={`${endpoint}?template=${template}&locale=${locale}`}
+            href={`${endpoint}?locale=${locale}`}
           >
             <Download className="size-4" aria-hidden />
             {t.download}

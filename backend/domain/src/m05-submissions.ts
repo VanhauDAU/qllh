@@ -19,6 +19,7 @@ const draftIdentity = membership.extend({
 
 export const draftCommand = z.discriminatedUnion("action", [
   membership.extend({ action: z.literal("open") }),
+  membership.extend({ action: z.literal("tabHidden"), attemptId: m05IdSchema }),
   draftIdentity.extend({
     action: z.literal("save"),
     quizAnswers: quizAnswersSchema.optional(),

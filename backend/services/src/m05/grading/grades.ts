@@ -255,7 +255,11 @@ async function publishGrade(
   if (grade.version !== input.expectedVersion) stale();
   if (
     target.submission?.currentAttemptId !== grade.attemptId &&
-    grade.number === 1
+    grade.number === 1 &&
+    !(
+      attempt.state === "RETAINED" &&
+      readQuiz(attempt.revision.quiz)?.assessment
+    )
   )
     stale();
   const problem = validateGrade(grade, grade, { complete: true });

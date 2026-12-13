@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { canSubmit, submissionLabel } from "@qllh/domain/client";
+import { quizRunDecision, submissionLabel } from "@qllh/domain/client";
 import { Button } from "@qllh/ui/components/button";
 import { AssignmentResults } from "../grading/member-results-section";
 import { Mascot } from "@/features/mascot";
@@ -20,6 +20,7 @@ import {
   SubmissionHistory,
   SubmittedWork,
 } from "./submission-content";
+import { useQuizLabels } from "../quiz/labels";
 import { SubmissionLoadError, SubmissionSkeleton } from "./submission-loading";
 import {
   loadAssignment,
@@ -83,7 +84,50 @@ function AssignmentDetail({
   const locale = useLocale();
   const errorText = useErrorText();
   const now = useAssignmentClock(assignment.now);
-  const decision = canSubmit(assignment.deadlineState, now);
+  const quizLabels = useQuizLabels();
+  const run = assignment.quizRun ?? null;
+  const decision = quizRunDecision(assignment.deadlineState, now, run, true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreenUnavailable, setFullscreenUnavailable] = useState(false);
+  const ownedFullscreen = useRef(false);
+  const wantsFullscreen = run?.settings.fullscreen ?? false;
+
+  useEffect(() => {
+    if (!wantsFullscreen) return;
+    function sync() {
+      setFullscreen(Boolean(document.fullscreenElement));
+      if (!document.fullscreenElement) ownedFullscreen.current = false;
+    }
+    document.addEventListener("fullscreenchange", sync);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      if (
+        ownedFullscreen.current &&
+        document.fullscreenElement === document.documentElement
+      )
+        void document.exitFullscreen().catch(() => {});
+    };
+  }, [wantsFullscreen]);
+
+  function enterFullscreen() {
+    if (!wantsFullscreen || document.fullscreenElement) return;
+    if (
+      !document.fullscreenEnabled ||
+      !document.documentElement.requestFullscreen
+    ) {
+      setFullscreenUnavailable(true);
+      return;
+    }
+    setFullscreenUnavailable(false);
+    void document.documentElement
+      .requestFullscreen({ navigationUI: "hide" })
+      .then(() => {
+        ownedFullscreen.current = true;
+        setFullscreen(true);
+      })
+      .catch(() => setFullscreenUnavailable(true));
+  }
+
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string>();
   const [completed, setCompleted] = useState<StudentAttempt>();
@@ -102,7 +146,11 @@ function AssignmentDetail({
     now,
   );
   const shouldAutoOpen =
-    decision.allowed && !assignment.currentAttemptId && !draft && !completed;
+    !run &&
+    decision.allowed &&
+    !assignment.currentAttemptId &&
+    !draft &&
+    !completed;
   const startedOpening = useRef(false);
 
   const open = useCallback(async () => {
@@ -127,6 +175,11 @@ function AssignmentDetail({
   }, [completed]);
 
   function submitted(receipt: SubmitReceipt, snapshot: StudentAttempt) {
+    if (
+      ownedFullscreen.current &&
+      document.fullscreenElement === document.documentElement
+    )
+      void document.exitFullscreen().catch(() => {});
     setCompleted({
       ...snapshot,
       submittedAt: receipt.submittedAt,
@@ -160,6 +213,18 @@ function AssignmentDetail({
         </p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
           <AssignmentStatus label={badgeLabel} />
+          {run?.settings.attempts != null && (
+            <span className="rounded-full border px-2 py-1">
+              {quizLabels.remainingAttempts}{" "}
+              {Math.max(0, run.settings.attempts - run.submitted)}/
+              {run.settings.attempts}
+            </span>
+          )}
+          {run?.settings.minutes && !draft ? (
+            <span className="rounded-full border px-2 py-1">
+              {quizLabels.timeLimit} {run.settings.minutes}
+            </span>
+          ) : null}
           <AssignmentDue
             dueAt={assignment.dueAt}
             now={now}
@@ -171,6 +236,36 @@ function AssignmentDetail({
           ) : null}
         </div>
       </div>
+      {wantsFullscreen && draft && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-2 text-sm">
+          <span>
+            {fullscreen ? quizLabels.fullscreenActive : quizLabels.fullscreen}
+          </span>
+          {!fullscreen && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={enterFullscreen}
+            >
+              {quizLabels.fullscreen}
+            </Button>
+          )}
+          {fullscreenUnavailable && (
+            <p
+              role="status"
+              className="basis-full text-xs text-muted-foreground"
+            >
+              {quizLabels.fullscreenUnavailable}
+            </p>
+          )}
+        </div>
+      )}
+      {run?.settings.trackTabSwitches && !draft && !current && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          {quizLabels.tabNotice}
+        </p>
+      )}
       {assignment.resubmitReason ? (
         <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-600/60 dark:bg-amber-400/10 dark:text-amber-100">
           <p className="font-semibold">{t("m05SubmissionsResubmitReason")}</p>
@@ -248,7 +343,11 @@ function AssignmentDetail({
                 ) : null}
                 {!decision.allowed ? (
                   <p className="text-sm text-muted-foreground">
-                    {t(`m05SubmitBlocked_${decision.reason}`)}
+                    {decision.reason === "QUIZ_ATTEMPT_LIMIT"
+                      ? `${quizLabels.remainingAttempts} 0`
+                      : decision.reason === "QUIZ_TIME_EXPIRED"
+                        ? quizLabels.timeFinished
+                        : t(`m05SubmitBlocked_${decision.reason}`)}
                     {[
                       "DEADLINE_PASSED",
                       "ASSIGNMENT_CLOSED",
@@ -267,10 +366,15 @@ function AssignmentDetail({
                     type="button"
                     onClick={() => {
                       setCompleted(undefined);
+                      enterFullscreen();
                       void open();
                     }}
                   >
-                    {t(openError ? "retry" : action)}
+                    {openError
+                      ? t("retry")
+                      : run
+                        ? quizLabels.startAttempt
+                        : t(action)}
                   </Button>
                 )}
                 {openError ? (

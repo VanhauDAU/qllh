@@ -484,6 +484,11 @@ function Editor({
             title={t("m05GradingPanel")}
           >
             <div className="grid gap-4 p-4 sm:p-5" onBlur={autosave.onBlur}>
+              {data.quiz?.assessment?.trackTabSwitches && (
+                <p className="text-xs text-muted-foreground">
+                  {quizLabels.tabEvents} · {data.quizTabSwitches}
+                </p>
+              )}
               {data.quiz && (
                 <QuizGrading
                   quiz={data.quiz}

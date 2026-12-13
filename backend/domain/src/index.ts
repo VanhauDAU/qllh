@@ -14,6 +14,7 @@ export * from "./m05-grade";
 export * from "./m05-assignment-rules";
 export * from "./m05-assignments";
 export * from "./m05-quiz";
+export * from "./m05-quiz-blanks";
 export * from "./m04-program-publication";
 export * from "./integrations";
 export * from "./class-access-rules";

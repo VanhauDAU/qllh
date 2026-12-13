@@ -92,7 +92,7 @@ async function draft(quiz: Quiz) {
   return { id, value, saved };
 }
 
-async function submit(id: string, includeEssay = false) {
+async function submit(id: string, includeEssay = false, choice = "TRUE") {
   const opened = await writeStudentDraft(member.actor, id, {
     ...member,
     action: "open",
@@ -110,7 +110,7 @@ async function submit(id: string, includeEssay = false) {
     text: "",
     links: [],
     quizAnswers: {
-      "q-true": { choices: ["TRUE"] },
+      "q-true": { choices: [choice] },
       ...(includeEssay ? { "q-essay": { text: "Em giải thích." } } : {}),
     },
   });
@@ -241,4 +241,203 @@ describe("M05 interactive assignment", () => {
       ).score?.toString(),
     ).toBe("3.75");
   });
+});
+
+describe("M05 configured quiz attempts", () => {
+  it("retains counted attempts, keeps the highest result, and withholds explanations until closing", async () => {
+    const { id, saved } = await draft({
+      returnMode: "AUTO",
+      groups: [],
+      questions: [
+        {
+          ...closedQuestion,
+          explanation: {
+            text: "INTERNAL_HINT",
+            answers: [{ target: "TRUE", text: "Giải thích cho đáp án đúng" }],
+          },
+        },
+      ],
+      assessment: {
+        attempts: 2,
+        result: "HIGHEST",
+        layout: "ONE",
+        minutes: null,
+        shuffleQuestions: true,
+        shuffleOptions: true,
+        trackTabSwitches: true,
+      },
+    });
+    const publication = await publishAssignment(teacher, id, {
+      expectedVersion: saved.version,
+      draftToken: saved.draftToken,
+    });
+    const first = await submit(id);
+    const opened = await writeStudentDraft(member.actor, id, {
+      action: "open",
+      membershipId: member.membershipId,
+    });
+    await writeStudentDraft(member.actor, id, {
+      action: "tabHidden",
+      membershipId: member.membershipId,
+      attemptId: opened.draft!.attemptId,
+    });
+    const second = await submit(id, false, "FALSE");
+    for (const { attemptId } of [first, second]) {
+      const event = await owner.outboxEvent.findFirstOrThrow({
+        where: { dedupeKey: `${M05_EVENTS.submissionSubmitted}:${attemptId}` },
+      });
+      await m05NotificationsForOutbox(event);
+    }
+    expect(
+      await owner.submissionAttempt.findUnique({
+        where: { id: first.attemptId },
+      }),
+    ).toMatchObject({ state: "RETAINED" });
+    expect(
+      await owner.submissionAttempt.findUnique({
+        where: { id: second.attemptId },
+      }),
+    ).toMatchObject({ quizTabSwitches: 1 });
+    const detail = await readStudentAssignment(member.actor, id);
+    expect(detail.quizRun?.submitted).toBe(2);
+    expect(JSON.stringify(detail)).not.toContain("INTERNAL_HINT");
+    expect(detail.decision).toMatchObject({
+      allowed: false,
+      reason: "QUIZ_ATTEMPT_LIMIT",
+    });
+    const expected = await owner.gradeRevision.findFirstOrThrow({
+      where: { attemptId: first.attemptId, state: "RETURNED" },
+    });
+    const target = await owner.assignmentTarget.findFirstOrThrow({
+      where: { assignmentId: id, membershipId: member.membershipId },
+    });
+    const [official] = await owner.$queryRaw<
+      Array<{ id: string }>
+    >`SELECT m05_official_grade_id(${target.id}) AS id`;
+    expect(official?.id).toBe(expected.id);
+    await closeAssignment(teacher, id, {
+      expectedVersion: publication.version,
+    });
+    const reviewed = await readStudentAssignment(member.actor, id);
+    expect(
+      reviewed.quizReviews?.[first.attemptId]?.explanations["q-true"]?.text,
+    ).toBe("INTERNAL_HINT");
+  });
+
+  it("requires opening a timed attempt, rejects writes after expiry and scores the last saved response", async () => {
+    const { id, saved } = await draft({
+      returnMode: "TEACHER",
+      groups: [],
+      questions: [closedQuestion],
+      assessment: {
+        attempts: 1,
+        result: "LAST",
+        layout: "ALL",
+        minutes: 1,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        trackTabSwitches: false,
+      },
+    });
+    await publishAssignment(teacher, id, {
+      expectedVersion: saved.version,
+      draftToken: saved.draftToken,
+    });
+    const initial = await readStudentAssignment(member.actor, id);
+    expect(initial.quizRun).toMatchObject({ expiresAt: null });
+    expect(JSON.stringify(initial.quizzes)).not.toContain(
+      closedQuestion.prompt,
+    );
+    const opened = await writeStudentDraft(member.actor, id, {
+      action: "open",
+      membershipId: member.membershipId,
+    });
+    const attempt = opened.draft!;
+    const payload = {
+      attemptId: attempt.attemptId,
+      revisionId: attempt.revisionId,
+      membershipId: member.membershipId,
+      expectedVersion: attempt.version,
+      text: "",
+      links: [],
+      quizAnswers: { "q-true": { choices: ["TRUE"] } },
+    };
+    const savedAnswer = await writeStudentDraft(member.actor, id, {
+      ...payload,
+      action: "save",
+    });
+    await owner.submissionAttempt.update({
+      where: { id: attempt.attemptId },
+      data: { createdAt: new Date(Date.now() - 120_000) },
+    });
+    await expect(
+      writeStudentDraft(member.actor, id, {
+        ...payload,
+        expectedVersion: savedAnswer.version,
+        action: "save",
+        quizAnswers: { "q-true": { choices: ["FALSE"] } },
+      }),
+    ).rejects.toMatchObject({ details: { reason: "QUIZ_TIME_EXPIRED" } });
+    await submitStudentAssignment(member.actor, id, {
+      ...payload,
+      expectedVersion: savedAnswer.version,
+    });
+    expect(
+      await owner.submissionAttempt.findUnique({
+        where: { id: attempt.attemptId },
+      }),
+    ).toMatchObject({ quizAutoScores: { "q-true": 125 } });
+  });
+});
+
+it("allows standalone shuffle, tab tracking, and fullscreen with ordinary M05 replacement rules", async () => {
+  const { id, saved } = await draft({
+    returnMode: "TEACHER",
+    groups: [],
+    questions: [closedQuestion],
+    assessment: {
+      attempts: null,
+      result: "LAST",
+      layout: "ONE",
+      minutes: null,
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      trackTabSwitches: true,
+      fullscreen: true,
+    },
+  });
+  await publishAssignment(teacher, id, {
+    expectedVersion: saved.version,
+    draftToken: saved.draftToken,
+  });
+  const first = await submit(id);
+  const detail = await readStudentAssignment(member.actor, id);
+  expect(detail.quizRun?.settings).toMatchObject({
+    attempts: null,
+    shuffleOptions: true,
+    fullscreen: true,
+  });
+  expect(detail.decision).toMatchObject({ allowed: true, replaces: true });
+  const second = await submit(id, false, "FALSE");
+  expect(second.replacedAttemptId).toBe(first.attemptId);
+  expect(
+    await owner.submissionAttempt.findUnique({
+      where: { id: first.attemptId },
+    }),
+  ).toMatchObject({ state: "SUPERSEDED" });
+
+  const grade = await saveGrade(teacher, second.attemptId, {
+    gradeId: null,
+    expectedVersion: 0,
+    score: null,
+    passed: null,
+    feedback: "",
+  });
+  await returnGrade(teacher, grade.id, { expectedVersion: grade.version });
+  await expect(
+    writeStudentDraft(member.actor, id, {
+      action: "open",
+      membershipId: member.membershipId,
+    }),
+  ).rejects.toMatchObject({ details: { reason: "RETURNED_NEEDS_RESUBMIT" } });
 });

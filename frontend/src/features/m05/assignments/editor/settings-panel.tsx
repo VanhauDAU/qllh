@@ -1,6 +1,7 @@
 "use client";
 
 import { quizTotal } from "@qllh/domain";
+import { AssessmentSettings } from "../../quiz/assessment-settings";
 import { useQuizLabels } from "../../quiz/labels";
 import { useId, useState } from "react";
 import Link from "next/link";
@@ -204,6 +205,11 @@ function GradingPanel({
             <option value="AUTO">{quizLabels.auto}</option>
           </select>
         </label>
+        <AssessmentSettings
+          quiz={quiz}
+          locked={editor.revising && editor.submittedCount > 0}
+          onChange={(quiz) => onChange({ quiz })}
+        />
         {quiz.returnMode === "AUTO" && (
           <p className="text-xs text-muted-foreground">{quizLabels.autoHint}</p>
         )}

@@ -1,8 +1,8 @@
-import { memberQuizViews } from "./quiz";
+import { memberQuizViews, readQuizRun } from "./quiz";
 import { dbNow, studentReadTransaction } from "../shared/context";
 import {
   M05_LIMITS,
-  canSubmit,
+  quizRunDecision,
   effectiveDue,
   m05IdSchema,
   submissionLabel,
@@ -98,11 +98,27 @@ export async function readStudentAssignment(actor: M01Actor, id: string) {
     const state = memberDeadlineState(row, max);
     const revisions = await memberAssignmentDetail(tx, row.membershipId, id);
     const attempts = await memberSubmission(tx, row.membershipId, id);
+    const quizRun = await readQuizRun(tx, row.membershipId, id);
+    const quizViews = await memberQuizViews(tx, row.membershipId, id);
+    if (
+      quizRun?.settings.minutes &&
+      !attempts.some((attempt) => attempt.state === "DRAFT")
+    ) {
+      const currentId = revisions.find(
+        (revision) => revision.isCurrent,
+      )?.revisionId;
+      if (
+        currentId &&
+        !attempts.some((attempt) => attempt.revisionId === currentId)
+      )
+        delete quizViews.quizzes?.[currentId];
+    }
     return {
       ...summary(row, now, max),
-      ...(await memberQuizViews(tx, row.membershipId, id)),
+      ...quizViews,
+      ...(quizRun ? { quizRun } : ({} as { quizRun?: never })),
       now: now.toISOString(),
-      decision: canSubmit(state, now),
+      decision: quizRunDecision(state, now, quizRun),
       deadlineState: state,
       allowedForms: row.allowedForms,
       allowLate: row.allowLate,

@@ -8,6 +8,7 @@ import { Button } from "@qllh/ui/components/button";
 import { DataPanel } from "@/features/portals/shared/data-panel";
 import { formatDateTime } from "@/lib/format";
 import { formatQuizKey, QuizPlayer } from "../quiz/quiz-player";
+import { QuestionExplanation } from "../quiz/question-explanation";
 import { useQuizLabels } from "../quiz/labels";
 import { memberFileHref } from "../shared/links";
 import { AssignmentStatus } from "./assignment-labels";
@@ -209,6 +210,11 @@ export function SubmittedWork({
                   {q.prompt} · {mark ? mark.points / 100 : "—"}/{q.points / 100}
                 </strong>
                 {solution && <span>{solution}</span>}
+                <QuestionExplanation
+                  question={q}
+                  answerKey={review.keys[q.id] ?? null}
+                  explanation={review.explanations[q.id]}
+                />
                 {mark?.feedback && (
                   <span className="whitespace-pre-wrap">{mark.feedback}</span>
                 )}

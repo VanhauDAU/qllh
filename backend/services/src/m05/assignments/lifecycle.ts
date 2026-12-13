@@ -1,3 +1,4 @@
+import { readQuiz } from "./common";
 import { isDeepStrictEqual } from "node:util";
 /**
  * Bài đã công bố (thiết kế 8.4, 8.7, 8.8): đăng bản sửa đề, đổi hạn, đổi cài đặt,
@@ -32,7 +33,7 @@ import {
   revisionFiles,
   type Scope,
 } from "./common";
-import { assertGradeConfig, assertLesson } from "./draft";
+import { assertGradeConfig, assertLesson, countSubmitted } from "./draft";
 import { assignmentSearchText } from "./common";
 
 type Locked = Awaited<ReturnType<typeof lockAssignment>>;
@@ -140,6 +141,14 @@ export async function reviseAssignment(
         issues: ["QUIZ_INVALID"],
       });
     if (issues.length) throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", { issues });
+    if (
+      !isDeepStrictEqual(
+        readQuiz(current.quiz)?.assessment,
+        readQuiz(draft.quiz)?.assessment,
+      ) &&
+      (await countSubmitted(scope, row.id)) > 0
+    )
+      throw m05Error("GRADE_CONFIG_LOCKED");
     await assertGradeConfig(scope, row, draft);
     const now = await dbNow(tx);
     const due = input.due;

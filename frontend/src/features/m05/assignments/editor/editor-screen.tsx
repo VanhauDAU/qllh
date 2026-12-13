@@ -3,6 +3,7 @@
 import { emptyQuiz, quizTotal, quizTextLength, type Quiz } from "@qllh/domain";
 import { QuizAuthor, type WorkbookPreview } from "../../quiz/quiz-author";
 import { useQuizLabels } from "../../quiz/labels";
+import { quizEditorIssues, quizIssueText } from "../../quiz/quiz-issues";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale, useNow, useTranslations } from "next-intl";
@@ -300,6 +301,21 @@ function Editor({
   const current = draftIssues(editor, value, files, now);
   const issues =
     checked || failedAt ? [...new Set([...current, ...refused])] : [];
+  const quizDetails = value.quiz
+    ? quizEditorIssues(value.quiz, files, editor.limits, value.body)
+    : [];
+  function focusQuizTarget(id: string) {
+    const trigger = document.getElementById(`quiz-edit-${id}`);
+    if (
+      trigger instanceof HTMLButtonElement &&
+      trigger.getAttribute("aria-expanded") === "false"
+    )
+      trigger.click();
+    requestAnimationFrame(() => {
+      trigger?.scrollIntoView({ block: "center" });
+      trigger?.focus({ preventScroll: true });
+    });
+  }
   const showIssues = (list: AssignmentIssue[]) => {
     setChecked(true);
     setRefused(list);
@@ -734,9 +750,43 @@ function Editor({
               ) : null}
               {issues.length ? (
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                  {issues.map((issue) => (
-                    <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
-                  ))}
+                  {issues.map((issue) =>
+                    issue === "QUIZ_INVALID" && quizDetails.length ? (
+                      quizDetails.map((detail, index) => {
+                        const target = detail.target;
+                        const name = target
+                          ? `${target.kind === "question" ? quizLabels.questionNumber : quizLabels.group} ${target.number}`
+                          : null;
+                        const text = quizIssueText(
+                          detail,
+                          locale,
+                          quizLabels.slots,
+                        );
+                        return (
+                          <li
+                            key={`${detail.code}-${target?.id ?? ""}-${index}`}
+                          >
+                            {target && writable ? (
+                              <button
+                                type="button"
+                                className="min-h-8 text-left underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring"
+                                onClick={() => focusQuizTarget(target.id)}
+                              >
+                                <strong>{name}</strong> · {text}
+                              </button>
+                            ) : (
+                              <span>
+                                {name ? `${name} · ` : ""}
+                                {text}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      })
+                    ) : (
+                      <li key={issue}>{t(`m05AssignmentsIssue_${issue}`)}</li>
+                    ),
+                  )}
                 </ul>
               ) : null}
             </div>
@@ -863,6 +913,7 @@ function Editor({
                 files={files}
                 endpoint={workbookPath}
                 attachmentAnchor={`${ids}-files`}
+                issues={quizDetails}
                 onChange={changeQuiz}
                 onInspect={inspectWorkbook}
                 onImport={importWorkbook}

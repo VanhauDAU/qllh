@@ -4,13 +4,14 @@ import {
   assertQuizRevision,
   quizScoringInput,
   memberQuizAnswers,
+  readQuizRun,
   writeQuizAttempt,
 } from "./quiz";
 import { dbNow, memberTransaction } from "../shared/context";
 import type { Prisma } from "@qllh/database";
 import {
   M05_EVENTS,
-  canSubmit,
+  quizRunDecision,
   effectiveMaxBytes,
   m05IdSchema,
   type M05Link,
@@ -130,12 +131,19 @@ export async function writeStudentDraft(
   return withM05Errors(() =>
     memberTransaction(actor, input.membershipId, async ({ tx }) => {
       const { row, state, now } = await lockMemberAssignment(tx, id);
-      assertAllowed(canSubmit(state, now));
+      const run = await readQuizRun(tx, row.membershipId, id);
+      assertAllowed(quizRunDecision(state, now, run));
+      const counted = run?.settings.attempts != null;
       if (input.action === "open") {
         const { attemptId, created } = await openMemberDraft(tx, row, {
-          copyCurrent: true,
+          copyCurrent: !counted,
         });
-        if (created && row.currentAttemptId && !row.resubmitRequestId) {
+        if (
+          created &&
+          !counted &&
+          row.currentAttemptId &&
+          !row.resubmitRequestId
+        ) {
           const quiz = await quizScoringInput(tx, attemptId);
           if (quiz) {
             const prior =
@@ -158,6 +166,11 @@ export async function writeStudentDraft(
       }
       if (row.draftAttemptId !== input.attemptId)
         throw m05Error("SUBMISSION_DRAFT_STALE");
+      if (input.action === "tabHidden") {
+        if (run?.settings.trackTabSwitches)
+          await tx.$executeRaw`SELECT m05_member_quiz_tab_hidden(${input.attemptId})`;
+        return {};
+      }
       if (input.action === "detach") {
         await detachMemberFile(tx, input);
         return {};
@@ -199,7 +212,8 @@ async function submitLocked(
   input: ReturnType<typeof submitCommand.parse>,
 ) {
   const { row, state, now } = await lockMemberAssignment(tx, id);
-  assertAllowed(canSubmit(state, now));
+  const run = await readQuizRun(tx, row.membershipId, id);
+  assertAllowed(quizRunDecision(state, now, run, true));
   if (
     row.draftAttemptId !== input.attemptId ||
     row.draftVersion !== input.expectedVersion
@@ -212,6 +226,8 @@ async function submitLocked(
   const limits = await readM05Settings(tx, submissionLimitKeys);
   validateContent(row.allowedForms, draft, limits);
   validateFiles(row.allowedForms, draft.files, limits);
+  const expired =
+    run?.expiresAt && now.getTime() >= new Date(run.expiresAt).getTime();
   const quiz = await quizScoringInput(tx, input.attemptId);
   if (quiz) {
     assertQuizRevision(quiz, input.revisionId);
@@ -225,6 +241,7 @@ async function submitLocked(
     await writeQuizAttempt(tx, input.attemptId, quiz, quiz.answers, true);
   }
   if (
+    !expired &&
     !Object.keys(quiz?.answers ?? {}).length &&
     !draft.text.trim() &&
     !draft.links.length &&
@@ -233,10 +250,10 @@ async function submitLocked(
     throw m05Error("SUBMISSION_EMPTY");
 
   // Kiểm lại sau khi xác nhận nội dung và đối chiếu giờ mà hàm nền đóng dấu.
-  const decision = canSubmit(state, await dbNow(tx));
+  const decision = quizRunDecision(state, await dbNow(tx), run, true);
   assertAllowed(decision);
   const result = await submitMemberDraft(tx, { ...input, late: decision.late });
-  const atSubmission = canSubmit(state, result.submittedAt);
+  const atSubmission = quizRunDecision(state, result.submittedAt, run, true);
   assertAllowed(atSubmission);
   // Nếu vừa qua hạn và được nộp muộn, rollback rồi nộp lại với đúng cờ late.
   if (atSubmission.late !== decision.late)

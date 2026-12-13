@@ -23,3 +23,13 @@ Dùng `M05_QUIZ_CLASS_IDS` trong `backend/.env` cho lớp thí điểm. Chấp n
 ## Giao diện
 
 Trình soạn đặt tiêu đề và hướng dẫn tùy chọn ở đầu. Danh sách dạng câu có nút thêm trực tiếp, mỗi câu hiển thị dạng, phân loại chấm và điểm trong thẻ có thể thu gọn. Hạn nộp, đối tượng, bài nộp bổ sung và cách trả điểm ở cột thiết lập. Hộp nhập Excel đặt tải mẫu, chọn tệp, lỗi và xác nhận trong cùng một luồng. Trang học viên có tiến độ, điều hướng đến từng câu và xác nhận các phần còn trống trước khi nộp.
+
+## Cấu hình làm bài và lời giải
+
+Số lượt làm là một cấu hình độc lập. Để trống thì dùng quy tắc tự thay bài của M05. Trộn câu, trộn phương án, ghi nhận trang bị ẩn, toàn màn hình và chế độ hiển thị đều có thể dùng riêng. Giáo viên có thể đặt giới hạn 1–20 lượt làm với cách lấy điểm theo lượt cao nhất, lượt cuối hoặc lượt đầu đã có kết quả được trả. Nếu chọn cao nhất, so theo tỷ lệ điểm và dùng lượt mới nhất khi hòa. Các lượt làm được giữ để đối chiếu. Yêu cầu nộp lại của giáo viên vẫn là một lượt bổ sung. Bài đã có lần nộp khóa thay đổi quy tắc lượt và điểm.
+
+Mỗi câu có lời giải chung và có thể có lời giải riêng cho phương án hoặc đáp án. Lời giải cùng quyền xem đáp án. Với đề bật cấu hình lượt làm, giáo viên đóng bài rồi hệ thống mới mở đáp án và lời giải đã trả. Mẫu Excel chung hỗ trợ trộn mọi dạng câu. Trang Explanations dùng để nhập lời giải và WordBank dùng để nhập ngân hàng từ của câu điền.
+
+Học viên làm toàn đề trên một trang hoặc từng câu trên từng trang và có thể quay lại trước khi nộp. Trật tự trộn ổn định trong một lượt. Đồng hồ tính từ lúc mở nháp theo giờ PostgreSQL. Khi hết giờ, máy chủ chặn sửa bài và cho gửi dữ liệu đã lưu theo quyền nhận bài. Trình duyệt thử nộp tự động nếu đang trực tuyến. Số lần tab bị ẩn hỗ trợ giáo viên đối chiếu và không được dùng để tự trừ điểm. [1EdTech QTI 3](https://developers.imsglobal.org/spec/qti/v3p0/guide) · [MDN Page Visibility API](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API)
+
+Khi giáo viên bật toàn màn hình, hệ thống yêu cầu trình duyệt mở chế độ này từ thao tác bắt đầu. Học viên có thể bật lại hoặc tiếp tục làm trên trình duyệt chưa hỗ trợ. [MDN Fullscreen API](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestFullscreen)

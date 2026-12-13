@@ -7,6 +7,8 @@ import {
   quizAnswersSchema,
   quizPublic,
   scoreQuiz,
+  quizAssessmentSchema,
+  type QuizRun,
   type PublicQuiz,
   type Quiz,
   type QuizAnswers,
@@ -19,6 +21,7 @@ import { m05Error } from "../shared/errors";
 type Tx = Prisma.TransactionClient;
 type QuizReview = {
   keys: Record<string, QuizQuestion["key"]>;
+  explanations: Record<string, NonNullable<QuizQuestion["explanation"]>>;
   marks: Record<string, Omit<QuizMarks[string], "reason">>;
 };
 
@@ -33,7 +36,7 @@ export async function memberQuizViews(
     SELECT * FROM m05_quiz_member_view(${membershipId}, ${assignmentId})`;
   const answers = await memberQuizAnswers(tx, membershipId, assignmentId);
   const reviews = await tx.$queryRaw<Array<{ attemptId: string } & QuizReview>>`
-    SELECT * FROM m05_quiz_member_review(${membershipId}, ${assignmentId})`;
+    SELECT * FROM m05_quiz_member_review_details(${membershipId}, ${assignmentId})`;
   return {
     quizzes: Object.fromEntries(
       views.map(({ revisionId, quiz }) => [revisionId, quiz]),
@@ -42,9 +45,9 @@ export async function memberQuizViews(
       answers.map(({ attemptId, answers }) => [attemptId, answers]),
     ),
     quizReviews: Object.fromEntries(
-      reviews.map(({ attemptId, keys, marks }) => [
+      reviews.map(({ attemptId, keys, marks, explanations }) => [
         attemptId,
-        { keys, marks } satisfies QuizReview,
+        { keys, marks, explanations } satisfies QuizReview,
       ]),
     ),
   } as Partial<{
@@ -118,4 +121,22 @@ export async function writeQuizAttempt(
     ${attemptId}, ${current.revisionId}, ${JSON.stringify(answers)}::jsonb, ${JSON.stringify(scores)}::jsonb
   ) AS saved`;
   if (!row?.saved) throw m05Error("SUBMISSION_DRAFT_STALE");
+}
+
+export async function readQuizRun(
+  tx: Tx,
+  membershipId: string,
+  assignmentId: string,
+): Promise<QuizRun | null> {
+  const [row] = await tx.$queryRaw<
+    Array<{ settings: unknown; submitted: number; expiresAt: Date | null }>
+  >`
+    SELECT * FROM m05_member_quiz_run(${membershipId}, ${assignmentId})`;
+  return row
+    ? {
+        settings: quizAssessmentSchema.parse(row.settings),
+        submitted: row.submitted,
+        expiresAt: row.expiresAt?.toISOString() ?? null,
+      }
+    : null;
 }

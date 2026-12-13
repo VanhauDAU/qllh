@@ -52,6 +52,7 @@ type GradingTargetRow = Pick<
   >[0]["assignment"]["status"];
   assignmentDueAt: Date | null;
   assignmentAllowLate: boolean;
+  quizResult: "FIRST" | "LAST" | "HIGHEST" | null;
   resubmitId: string | null;
   resubmitDueAt: Date | null;
   returned: boolean;
@@ -87,7 +88,7 @@ function gradingTarget(
     ? { id: row.resubmitId, dueAt: row.resubmitDueAt }
     : null;
   const submittedInTurn = Boolean(row.attemptId && !openResubmit);
-  const official = officialGrade(candidates);
+  const official = officialGrade(candidates, row.quizResult ?? undefined);
   return {
     id: row.id,
     student: memberDto(row.membership),
@@ -172,13 +173,14 @@ async function readGradingTargets(
     tx.$queryRaw<GradingTargetRow[]>`
       SELECT t.id, t."assignmentId", t.source, t."assignedAt", t."revokedAt", t."individualDueAt",
         ${targetMember} AS membership,
-        a.status AS "assignmentStatus", a."dueAt" AS "assignmentDueAt", a."allowLate" AS "assignmentAllowLate",
+        a.status AS "assignmentStatus", a."dueAt" AS "assignmentDueAt", a."allowLate" AS "assignmentAllowLate", revision.quiz->'assessment'->>'result' AS "quizResult",
         r.id AS "resubmitId", r."dueAt" AS "resubmitDueAt",
         current.id AS "attemptId", current."submittedAt", COALESCE(current.late, false) AS late,
         ${targetReviewFlags}
       ${targetSubmissionFrom}
       ${targetMemberJoin}
       JOIN "Assignment" a ON a."workspaceId" = t."workspaceId" AND a.id = t."assignmentId"
+      LEFT JOIN "AssignmentRevision" revision ON revision.id = a."currentRevisionId"
       ${targetCurrentJoin}
       WHERE ${filter}`,
     options.includeOfficialGrade
@@ -450,6 +452,8 @@ export function readAttempt(actor: M01Actor, id: string) {
         links: true,
         quizAnswers: true,
         quizAutoScores: true,
+        quizTabSwitches: true,
+        state: true,
         late: true,
         revision: {
           select: {
@@ -527,6 +531,7 @@ export function readAttempt(actor: M01Actor, id: string) {
       prompt: attempt.revision.body,
       quiz: readQuiz(attempt.revision.quiz),
       quizAnswers: quizAnswersSchema.parse(attempt.quizAnswers),
+      quizTabSwitches: attempt.quizTabSwitches,
       quizAutoScores: attempt.quizAutoScores as Record<string, number | null>,
       promptFiles: await revisionFiles(scope, attempt.revision.id),
       limits: await readM05Settings(tx, [
@@ -553,7 +558,10 @@ export function readAttempt(actor: M01Actor, id: string) {
             select: { status: true },
           })
         )?.status === "ACTIVE",
-      current: attempt.submission.currentAttemptId === id,
+      current:
+        attempt.submission.currentAttemptId === id ||
+        (attempt.state === "RETAINED" &&
+          Boolean(readQuiz(attempt.revision.quiz)?.assessment)),
       note: attempt.privateNote,
       grades: attempt.grades.map(({ attachments, ...g }) => ({
         ...g,

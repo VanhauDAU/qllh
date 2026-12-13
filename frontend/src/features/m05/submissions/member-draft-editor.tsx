@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link2, Mic, Send, X } from "lucide-react";
 import {
@@ -31,6 +38,7 @@ import { useVersionedAutosave } from "@/lib/autosave/use-versioned-autosave";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { useOnline } from "@/lib/use-online";
 import { pickRecordingFormat } from "../shared/recording";
+import { orderQuiz } from "../quiz/quiz-order";
 import { QuizPlayer } from "../quiz/quiz-player";
 import { useQuizLabels } from "../quiz/labels";
 import { memberFileHref } from "../shared/links";
@@ -121,7 +129,42 @@ export function MemberDraftEditor({
   const context = { membershipId, assignmentId };
   const attemptId = draft.attemptId;
   const revision = assignment.revisions.find((item) => item.isCurrent);
-  const quiz = revision ? assignment.quizzes?.[revision.revisionId] : undefined;
+  const originalQuiz = revision
+    ? assignment.quizzes?.[revision.revisionId]
+    : undefined;
+  const quiz = originalQuiz
+    ? orderQuiz(
+        {
+          ...originalQuiz,
+          assessment: assignment.quizRun?.settings ?? originalQuiz.assessment,
+        },
+        attemptId,
+      )
+    : undefined;
+  const trackTabs = assignment.quizRun?.settings.trackTabSwitches;
+  useEffect(() => {
+    if (!trackTabs) return;
+    const hidden = () => {
+      if (document.visibilityState === "hidden")
+        void writeDraft(assignmentId, {
+          action: "tabHidden",
+          membershipId,
+          attemptId,
+        });
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [trackTabs, assignmentId, membershipId, attemptId]);
+  const seconds = assignment.quizRun?.expiresAt
+    ? Math.max(
+        0,
+        Math.ceil(
+          (new Date(assignment.quizRun.expiresAt).getTime() - now.getTime()) /
+            1000,
+        ),
+      )
+    : null;
+  const expired = seconds === 0;
   const resolveMedia = (versionId: string) => {
     const asset = revision?.attachments.find(
       (file) => file.versionId === versionId && file.ready,
@@ -248,7 +291,7 @@ export function MemberDraftEditor({
   const size = ready.reduce((total, file) => total + (file.bytes ?? 0), 0);
   const attachmentsFull =
     ready.length >= limits.files || size >= limits.totalBytes;
-  const fieldsDisabled = !decision.allowed || confirmOpen;
+  const fieldsDisabled = expired || !decision.allowed || confirmOpen;
   const label = decision.replaces
     ? "m05SubmissionsReplace"
     : assignment.resubmitReason
@@ -285,7 +328,7 @@ export function MemberDraftEditor({
           : null;
 
   async function submit() {
-    if (!reviewed || block || !(await autosave.flush()))
+    if (!reviewed || (!expired && (block || !(await autosave.flush()))))
       return { ok: false, code: "HANDLED" } as const;
     const body = {
       membershipId,
@@ -315,6 +358,23 @@ export function MemberDraftEditor({
     return result.ok ? result : ({ ok: false, code: "HANDLED" } as const);
   }
 
+  const autoSubmit = useEffectEvent(() => {
+    void submit();
+  });
+  const attemptedExpiry = useRef(false);
+  useEffect(() => {
+    if (
+      !expired ||
+      !online ||
+      !decision.allowed ||
+      !reviewed ||
+      attemptedExpiry.current
+    )
+      return;
+    attemptedExpiry.current = true;
+    autoSubmit();
+  }, [expired, online, decision.allowed, reviewed]);
+
   const saveText = t(
     draftSaveText({
       status: autosave.status,
@@ -330,6 +390,16 @@ export function MemberDraftEditor({
 
   return (
     <div className="grid min-w-0 gap-3">
+      {seconds !== null && (
+        <div className="sticky top-14 z-10 flex items-center justify-between rounded-xl border bg-card px-4 py-2 text-sm shadow-xs">
+          <span>
+            {expired ? quizLabels.timeFinished : quizLabels.remainingTime}
+          </span>
+          <strong className="shrink-0 font-mono tabular-nums">
+            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+          </strong>
+        </div>
+      )}
       <DataPanel
         title={
           <label htmlFor={allowedForms.includes("TEXT") ? id : undefined}>
@@ -586,7 +656,9 @@ export function MemberDraftEditor({
         <Button
           type="button"
           className="min-h-11 w-full"
-          disabled={!reviewed || Boolean(block) || removing || !online}
+          disabled={
+            !reviewed || (!expired && Boolean(block)) || removing || !online
+          }
           aria-describedby={blockedText ? `${id}-blocked` : undefined}
           onClick={() => {
             setChangeError(undefined);
