@@ -227,8 +227,10 @@ const copy = {
     introTime: "Thời gian",
     introAttempts: "Lượt làm",
     minutes: "phút",
-    introAutoSave: "Bài làm được tự động lưu, có thể quay lại câu trước khi nộp.",
-    introTimer: "Đồng hồ bắt đầu chạy khi bấm Bắt đầu làm bài và vẫn chạy khi rời trang.",
+    introAutoSave:
+      "Bài làm được tự động lưu, có thể quay lại câu trước khi nộp.",
+    introTimer:
+      "Đồng hồ bắt đầu chạy khi bấm Bắt đầu làm bài và vẫn chạy khi rời trang.",
     studentInstructions: "Hướng dẫn làm bài",
     reviewCorrect: "Đúng",
     reviewWrong: "Sai",
@@ -249,11 +251,14 @@ const copy = {
     groupEmpty: "Chưa có câu nào dựa trên đoạn này.",
     groupSettings: "Nội dung đoạn văn / bài nghe",
     regularHint: "Học viên nộp bài viết hoặc tệp, giáo viên chấm.",
-    interactiveHint: "Học viên làm trắc nghiệm, điền từ… ngay trên đề; máy tự chấm.",
-    dropQuiz: "Chuyển sang bài tập thường sẽ xóa toàn bộ câu hỏi đã soạn. Tiếp tục?",
+    interactiveHint:
+      "Học viên làm trắc nghiệm, điền từ… ngay trên đề; máy tự chấm.",
+    dropQuiz:
+      "Chuyển sang bài tập thường sẽ xóa toàn bộ câu hỏi đã soạn. Tiếp tục?",
     onScreen: "Làm trực tiếp trên đề",
     workbookStep1: "Tải mẫu Excel (có trang Hướng dẫn và Ví dụ).",
-    workbookStep2: "Mỗi câu hỏi một dòng ở trang Câu hỏi: chọn dạng câu, ghi đáp án bằng chữ cái A, B…",
+    workbookStep2:
+      "Mỗi câu hỏi một dòng ở trang Câu hỏi: chọn dạng câu, ghi đáp án bằng chữ cái A, B…",
     workbookStep3: "Tải tệp lên để xem trước, rồi xác nhận thêm vào đề.",
     askKinds: {
       TRUE_FALSE: "Chọn Đúng hoặc Sai",
@@ -506,8 +511,10 @@ const copy = {
     introTime: "Time limit",
     introAttempts: "Attempts",
     minutes: "min",
-    introAutoSave: "Your answers save automatically, and you can revisit questions before submitting.",
-    introTimer: "The timer starts when you begin and keeps running if you leave the page.",
+    introAutoSave:
+      "Your answers save automatically, and you can revisit questions before submitting.",
+    introTimer:
+      "The timer starts when you begin and keeps running if you leave the page.",
     studentInstructions: "Instructions",
     reviewCorrect: "Correct",
     reviewWrong: "Incorrect",
@@ -528,11 +535,15 @@ const copy = {
     groupEmpty: "No questions use this passage yet.",
     groupSettings: "Passage or listening content",
     regularHint: "Learners submit text or files for you to grade.",
-    interactiveHint: "Learners answer questions on screen; scored automatically.",
-    dropQuiz: "Switching to a standard assignment deletes all questions. Continue?",
+    interactiveHint:
+      "Learners answer questions on screen; scored automatically.",
+    dropQuiz:
+      "Switching to a standard assignment deletes all questions. Continue?",
     onScreen: "Answered on screen",
-    workbookStep1: "Download the Excel template (includes Guide and Example sheets).",
-    workbookStep2: "One question per row on the Questions sheet: pick a type, give the answer as a letter A, B…",
+    workbookStep1:
+      "Download the Excel template (includes Guide and Example sheets).",
+    workbookStep2:
+      "One question per row on the Questions sheet: pick a type, give the answer as a letter A, B…",
     workbookStep3: "Upload to preview, then confirm to add the questions.",
     askKinds: {
       TRUE_FALSE: "Choose True or False",
