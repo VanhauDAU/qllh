@@ -23,6 +23,7 @@ export const assignmentIssues = [
   "LINKED_LESSON_CANCELLED",
   "LINKED_LESSON_MISSING",
   "TITLE_REQUIRED",
+  "QUIZ_INVALID",
   "CONTENT_REQUIRED",
   "FORM_REQUIRED",
   "GRADE_SCALE_INVALID",
@@ -66,6 +67,8 @@ export function assignmentFileProblem(
 export type AssignmentContentFacts = {
   title: string;
   body: string;
+  quiz?: boolean;
+  quizInvalid?: boolean;
   links: readonly unknown[];
   files: ReadonlyArray<{ state: AssignmentFileState; bytes: number | null }>;
   grade: GradeConfig;
@@ -78,7 +81,13 @@ export function contentIssues(
 ): AssignmentIssue[] {
   const issues: AssignmentIssue[] = [];
   if (!content.title.trim()) issues.push("TITLE_REQUIRED");
-  if (!content.body.trim() && !content.files.length && !content.links.length)
+  if (content.quizInvalid) issues.push("QUIZ_INVALID");
+  if (
+    !content.quiz &&
+    !content.body.trim() &&
+    !content.files.length &&
+    !content.links.length
+  )
     issues.push("CONTENT_REQUIRED");
   if (!validGradeConfig(content.grade, limits.maxScore))
     issues.push("GRADE_SCALE_INVALID");
@@ -113,7 +122,7 @@ export function publishIssues(
   if (!classAllows("assignments", input.classStatus))
     issues.push("CLASS_NOT_ACTIVE");
   issues.push(...contentIssues(input, limits));
-  if (!input.allowedForms.length) issues.push("FORM_REQUIRED");
+  if (!input.quiz && !input.allowedForms.length) issues.push("FORM_REQUIRED");
   if (input.scope === "INDIVIDUAL" && input.activeStudents < 1)
     issues.push("NO_STUDENTS");
   const publishAt = input.publishAt ?? null;

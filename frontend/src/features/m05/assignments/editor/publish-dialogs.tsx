@@ -9,6 +9,7 @@ import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { formatDateTime } from "@/lib/format";
 import { apiRequest, type ApiResult } from "@/lib/api-client";
 import { DueField } from "../due-field";
+import { useQuizLabels } from "../../quiz/labels";
 import { useAssignmentText } from "../labels";
 import { assignmentApi, type AssignmentEditorView } from "../types";
 import type { DraftValue } from "./draft-value";
@@ -62,6 +63,7 @@ export function ScheduleSummary({
   publishAt,
 }: Pick<Common, "editor" | "value"> & { publishAt?: string | null }) {
   const t = useTranslations();
+  const quizLabels = useQuizLabels();
   const text = useAssignmentText();
   const locale = useLocale();
   const active = editor.members.filter((member) => member.status === "ACTIVE");
@@ -100,7 +102,12 @@ export function ScheduleSummary({
           }),
     ],
     [t("m05AssignmentsDue"), text.due(value.dueAt, editor.class.timezone)],
-    [t("m05AssignmentsForms"), text.forms(value.allowedForms)],
+    [
+      t("m05AssignmentsForms"),
+      value.quiz && !value.allowedForms.length
+        ? quizLabels.onScreen
+        : text.forms(value.allowedForms),
+    ],
     [t("m05AssignmentsGrading"), text.grade(value.gradeMode, value.maxScore)],
     [t("m05AssignmentsTitle"), value.title],
     [t("m05AssignmentsFiles"), String(value.attachments.length)],
@@ -265,7 +272,12 @@ export function ReviseDialog(props: Common) {
   const t = useTranslations();
   const ids = useId();
   const { editor, expectedVersion, draftToken, onOpenChange } = props;
-  const [kind, setKind] = useState<"MINOR" | "MAJOR">("MINOR");
+  const quizChanged =
+    JSON.stringify(editor.currentQuiz ?? null) !==
+    JSON.stringify(props.value.quiz ?? null);
+  const [kind, setKind] = useState<"MINOR" | "MAJOR">(
+    quizChanged ? "MAJOR" : "MINOR",
+  );
   const [mode, setMode] = useState<DueMode>("KEEP");
   const [dueAt, setDueAt] = useState<string | null>(null);
   const major = kind === "MAJOR";
@@ -321,24 +333,26 @@ export function ReviseDialog(props: Common) {
     >
       <fieldset className="grid gap-2">
         <legend className="sr-only">{t("m05AssignmentsReviseTitle")}</legend>
-        {kinds.map((item) => (
-          <label
-            key={item.id}
-            className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-          >
-            <input
-              type="radio"
-              name="kind"
-              className="mt-0.5 size-4 shrink-0 accent-primary"
-              checked={kind === item.id}
-              onChange={() => setKind(item.id)}
-            />
-            <span>
-              <span className="block font-medium">{item.title}</span>
-              <span className="block text-muted-foreground">{item.hint}</span>
-            </span>
-          </label>
-        ))}
+        {kinds
+          .filter((item) => !quizChanged || item.id === "MAJOR")
+          .map((item) => (
+            <label
+              key={item.id}
+              className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm hover:bg-muted/50 has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+            >
+              <input
+                type="radio"
+                name="kind"
+                className="mt-0.5 size-4 shrink-0 accent-primary"
+                checked={kind === item.id}
+                onChange={() => setKind(item.id)}
+              />
+              <span>
+                <span className="block font-medium">{item.title}</span>
+                <span className="block text-muted-foreground">{item.hint}</span>
+              </span>
+            </label>
+          ))}
       </fieldset>
       <Field>
         <FieldLabel htmlFor={`${ids}-note`}>

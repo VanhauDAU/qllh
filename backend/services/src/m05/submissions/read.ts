@@ -1,7 +1,8 @@
+import { memberQuizViews, readQuizRetries, readQuizRun } from "./quiz";
 import { dbNow, studentReadTransaction } from "../shared/context";
 import {
   M05_LIMITS,
-  canSubmit,
+  quizRunDecision,
   effectiveDue,
   m05IdSchema,
   submissionLabel,
@@ -57,11 +58,47 @@ export async function listStudentAssignments(actor: M01Actor, raw: unknown) {
   const query = memberAssignmentQuery.parse(raw);
   return studentReadTransaction(actor, async (tx) => {
     const now = await dbNow(tx);
-    const rows = await memberAssignments(tx, query.membershipId ?? null);
+    const membershipId = query.membershipId ?? null;
+    const rows = await memberAssignments(tx, membershipId);
+    const retries = new Map(
+      (await readQuizRetries(tx, membershipId)).map((retry) => [
+        retry.targetId,
+        retry,
+      ]),
+    );
     const items = rows
-      .map((row) => summary(row, now, 0))
+      .map((row) => {
+        const item = summary(row, now, 0);
+        const retry = retries.get(row.targetId);
+        if (!retry) return { ...item, quizRetry: null };
+        const state = memberDeadlineState(row, 0);
+        const decision = quizRunDecision(
+          state,
+          now,
+          {
+            settings: { attempts: retry.maxAttempts },
+            submitted: retry.submitted,
+            expiresAt: retry.expiresAt?.toISOString() ?? null,
+          },
+          row.hasDraft,
+        );
+        const remaining = retry.maxAttempts - retry.submitted;
+        return {
+          ...item,
+          quizRetry:
+            !state.openResubmit && decision.allowed && remaining > 0
+              ? {
+                  remaining,
+                  until: row.hasDraft || row.allowLate ? null : item.dueAt,
+                }
+              : null,
+        };
+      })
       .filter(
-        (row) => !query.state || assignmentGroup(row.label) === query.state,
+        (row) =>
+          !query.state ||
+          assignmentGroup(row.label) === query.state ||
+          (query.state === "todo" && row.quizRetry !== null),
       )
       .sort(
         (a, b) =>
@@ -97,10 +134,36 @@ export async function readStudentAssignment(actor: M01Actor, id: string) {
     const state = memberDeadlineState(row, max);
     const revisions = await memberAssignmentDetail(tx, row.membershipId, id);
     const attempts = await memberSubmission(tx, row.membershipId, id);
+    const quizRun = await readQuizRun(tx, row.membershipId, id);
+    const quizViews = await memberQuizViews(tx, row.membershipId, id);
+    const current = revisions.find((revision) => revision.isCurrent);
+    const currentQuiz = current && quizViews.quizzes?.[current.revisionId];
+    const quizScoring =
+      currentQuiz && current
+        ? ({
+            maxScore: current.maxScore?.toString() ?? null,
+            result: quizRun?.settings.result ?? "LAST",
+            returnMode: currentQuiz.returnMode,
+          } as const)
+        : undefined;
+    if (
+      quizRun?.settings.minutes &&
+      current &&
+      !attempts.some(
+        (attempt) =>
+          attempt.state === "DRAFT" ||
+          attempt.revisionId === current.revisionId,
+      )
+    ) {
+      delete quizViews.quizzes?.[current.revisionId];
+    }
     return {
       ...summary(row, now, max),
+      ...quizViews,
+      ...(quizScoring ? { quizScoring } : ({} as { quizScoring?: never })),
+      ...(quizRun ? { quizRun } : ({} as { quizRun?: never })),
       now: now.toISOString(),
-      decision: canSubmit(state, now),
+      decision: quizRunDecision(state, now, quizRun),
       deadlineState: state,
       allowedForms: row.allowedForms,
       allowLate: row.allowLate,

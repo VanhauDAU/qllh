@@ -24,6 +24,9 @@ import {
   M05_EVENTS,
   M05_LIMITS,
   normalizeName,
+  quizMedia,
+  quizTextLength,
+  quizTotal,
   type AssignmentContentInput,
 } from "@qllh/domain";
 import { withIdempotency, type IdempotencyOptions } from "../../m01/shared";
@@ -47,6 +50,9 @@ import {
   lockClassShared,
   memberDto,
   memberSelect,
+  readQuiz,
+  quizJson,
+  quizMediaMatches,
   readLinks,
   revisionFiles,
   writeRevision,
@@ -68,6 +74,15 @@ import {
   sameContent,
   stopRelease,
 } from "./release-store";
+
+function quizCreationAllowed(classId: string) {
+  const configured = process.env.M05_QUIZ_CLASS_IDS;
+  return configured === undefined
+    ? process.env.NODE_ENV !== "production"
+    : configured
+        .split(",")
+        .some((value) => value.trim() === classId || value.trim() === "*");
+}
 
 const invalid = (field: string, details?: Record<string, unknown>) =>
   new DomainError("VALIDATION_ERROR", undefined, 400, { field, ...details });
@@ -259,8 +274,28 @@ export async function copyAssignment(
             throw m05Error("ASSIGNMENT_DRAFT_STALE");
           if (config?.lessonId)
             await assertLesson(scope, classId, config.lessonId);
+          const quiz = readQuiz(from.quiz);
+          if (quiz && !quizCreationAllowed(classId)) throw invalid("quiz");
           const files = await revisionFiles(scope, from.id);
           const usable = files.filter((file) => file.fileState === "READY");
+          const usableVersions = new Set(
+            usable.map(({ versionId }) => versionId),
+          );
+          const copiedQuiz = quiz && {
+            ...quiz,
+            groups: quiz.groups.map((group) => ({
+              ...group,
+              media: group.media.filter(({ versionId }) =>
+                usableVersions.has(versionId),
+              ),
+            })),
+            questions: quiz.questions.map((question) => ({
+              ...question,
+              media: question.media.filter(({ versionId }) =>
+                usableVersions.has(versionId),
+              ),
+            })),
+          };
           if (config && files.length !== usable.length)
             throw m05Error("ASSIGNMENT_NOT_PUBLISHABLE", {
               issues: ["FILE_ERROR"],
@@ -291,6 +326,7 @@ export async function copyAssignment(
                 links: from.links as Prisma.InputJsonValue,
                 gradeMode: from.gradeMode,
                 maxScore: from.maxScore,
+                quiz: quizJson(copiedQuiz),
               },
             },
           );
@@ -526,10 +562,13 @@ export async function getAssignmentEditor(
             })
           )?.status === "ACTIVE",
         gradeLocked,
+        quizCreationAllowed: quizCreationAllowed(row.classId),
+        currentQuiz: readQuiz(row.currentRevision?.quiz),
         submittedCount: submitted,
         class: klass,
         content: {
           title: revision.title,
+          quiz: readQuiz(revision.quiz),
           body: revision.body,
           links: readLinks(revision.links),
           gradeMode: revision.gradeMode,
@@ -582,7 +621,10 @@ async function assertContent(
   limits: AssignmentLimits,
   attachedVersionIds: ReadonlySet<string>,
 ) {
-  if (input.body.length > limits.maxBodyChars)
+  if (
+    input.body.length + (input.quiz ? quizTextLength(input.quiz) : 0) >
+    limits.maxBodyChars
+  )
     throw invalid("body", { limit: limits.maxBodyChars });
   if (input.links.length > limits.maxLinks)
     throw invalid("links", { limit: limits.maxLinks });
@@ -601,6 +643,14 @@ async function assertContent(
     )
       throw invalid("attachments", { versionId });
   }
+  if (
+    input.quiz &&
+    quizMedia(input.quiz).some((media) => {
+      const file = files.get(media.versionId);
+      return !file || !quizMediaMatches(file, media);
+    })
+  )
+    throw invalid("attachments");
   const added = input.attachments.some(
     (row) => !attachedVersionIds.has(row.versionId),
   );
@@ -658,6 +708,19 @@ async function saveNewDraft(
   assertDraftToken(row, input.draftToken);
   assertExpected(row.version, input.expectedVersion);
   if (!row.draftRevisionId) throw m05Error("ASSIGNMENT_NOT_FOUND");
+  const prior = await tx.assignmentRevision.findUniqueOrThrow({
+    where: { id: row.draftRevisionId },
+    select: { quiz: true },
+  });
+  if (input.quiz === undefined) input.quiz = readQuiz(prior.quiz);
+  if (input.quiz) {
+    input.gradeMode = "NUMERIC";
+    input.maxScore =
+      quizTotal(input.quiz) / 100 ||
+      Math.min(limits.maxScore, M05_LIMITS.defaultMaxScore);
+  }
+  if (input.quiz && !readQuiz(prior.quiz) && !quizCreationAllowed(row.classId))
+    throw invalid("quiz");
   await assertContent(
     scope,
     input,
@@ -718,6 +781,18 @@ async function saveRevisionDraft(
     throw m05Error("ASSIGNMENT_DRAFT_STALE", {
       currentVersion: draft?.version ?? 0,
     });
+  const current = await tx.assignmentRevision.findUniqueOrThrow({
+    where: { id: row.currentRevisionId ?? "" },
+  });
+  const currentQuiz = readQuiz(current.quiz);
+  input.quiz ??= readQuiz(draft?.quiz ?? current.quiz);
+  if (Boolean(input.quiz) !== Boolean(currentQuiz)) throw invalid("quiz");
+  if (input.quiz) {
+    input.gradeMode = "NUMERIC";
+    input.maxScore =
+      quizTotal(input.quiz) / 100 ||
+      Math.min(limits.maxScore, M05_LIMITS.defaultMaxScore);
+  }
   await assertContent(
     scope,
     input,

@@ -10,7 +10,7 @@
  */
 import type { Prisma } from "@qllh/database";
 import {
-  canSubmit,
+  quizRunDecision,
   classAllows,
   DomainError,
   m05IdSchema,
@@ -32,6 +32,7 @@ import { memberTransaction, studentReadTransaction } from "./context";
 import { m05Error, withM05Errors } from "./errors";
 import { lockMemberAssignment } from "./member-write";
 import { readM05Settings } from "./settings";
+import { readQuizRun } from "../submissions/quiz";
 
 type Tx = Prisma.TransactionClient;
 
@@ -71,7 +72,11 @@ function memberUploads(actor: M01Actor, membershipId: string): UploadSession {
 }
 
 /** Phiên tải của lượt đã có: tìm lại membership từ tệp, không tin client. */
-async function existingUpload(actor: M01Actor, uploadId: string) {
+async function existingUpload(
+  actor: M01Actor,
+  uploadId: string,
+  checkClock = false,
+): Promise<UploadSession> {
   m05IdSchema.parse(uploadId);
   const membershipId = await studentReadTransaction(actor, async (tx) => {
     const [row] = await tx.$queryRaw<Array<{ id: string | null }>>`
@@ -79,7 +84,48 @@ async function existingUpload(actor: M01Actor, uploadId: string) {
     return row?.id ?? null;
   });
   if (!membershipId) throw m04Error("UPLOAD_NOT_FOUND");
-  return memberUploads(actor, membershipId);
+  const session = memberUploads(actor, membershipId);
+  if (!checkClock) return session;
+  return {
+    ...session,
+    run: (options, work) =>
+      session.run(options, async (scope) => {
+        const attachment = await asStorage(scope.tx, () =>
+          scope.tx.submissionFile.findFirst({
+            where: {
+              workspaceId: scope.workspaceId,
+              assetId: uploadId,
+              attempt: { state: "DRAFT" },
+            },
+            select: {
+              attempt: {
+                select: {
+                  submission: {
+                    select: { target: { select: { assignmentId: true } } },
+                  },
+                },
+              },
+            },
+          }),
+        );
+        if (attachment) {
+          const { assignmentId } = attachment.attempt.submission.target;
+          const { now, state } = await lockMemberAssignment(
+            scope.tx,
+            assignmentId,
+          );
+          const assessment = await readQuizRun(
+            scope.tx,
+            membershipId,
+            assignmentId,
+          );
+          const decision = quizRunDecision(state, now, assessment);
+          if (assessment && !decision.allowed)
+            throw m05Error("SUBMISSION_CLOSED", { reason: decision.reason });
+        }
+        return work(scope);
+      }),
+  };
 }
 
 /** `POST /api/m05/me/uploads`: `context` = { membershipId, assignmentId }. */
@@ -117,7 +163,7 @@ export async function completeMemberUpload(
   rawInput: unknown,
 ) {
   return completeUploadIn(
-    await existingUpload(actor, uploadId),
+    await existingUpload(actor, uploadId, true),
     uploadId,
     rawInput,
   );
@@ -182,7 +228,11 @@ registerPurposeGuard("SUBMISSION_FILE", async (tx, _actor, ctx) => {
     tx,
     ctx.context.assignmentId ?? "",
   );
-  const decision = canSubmit(state, now);
+  const decision = quizRunDecision(
+    state,
+    now,
+    await readQuizRun(tx, row.membershipId, row.assignmentId),
+  );
   if (!decision.allowed)
     throw decision.reason === "MEMBER_NOT_ACTIVE"
       ? m05Error("MEMBER_NOT_ACTIVE")

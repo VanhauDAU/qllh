@@ -18,6 +18,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm --filter @qllh/web exec next ${process.env.E2E_USE_BUILD ? "start" : "dev"} --hostname 127.0.0.1 --port ${port}`,
     url: baseURL,
+    env: { M05_QUIZ_CLASS_IDS: "*" },
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
   },

@@ -1,14 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { activateStudent } from "@qllh/backend/m02";
 import {
+  createAssignment,
   getAssignmentEditor,
   hashToken,
   issueClassInvitations,
   m02TokenLink,
+  publishAssignment,
+  saveAssignmentDraft,
   runM05ScheduledPublish,
   scheduleAssignment,
 } from "@qllh/services";
@@ -896,4 +900,577 @@ test("bản hẹn và hộp cập nhật vừa màn hình, có nhãn và trả l
       }
     }
   }
+});
+
+test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm tra khả năng tiếp cận", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(90_000);
+  const created = await createAssignment(
+    {
+      id: teacher.userId,
+      role: "TEACHER",
+      requestId: ids.requestId,
+    },
+    { classId },
+  );
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  await page.goto(`/giaovien/bai-tap/${created.id}/soan`);
+  await page
+    .getByRole("textbox", { name: "Tiêu đề" })
+    .fill("Quiz nhập từ Excel");
+  await page
+    .getByRole("combobox", { name: "Hình thức bài tập" })
+    .selectOption("quiz");
+  await saved(page);
+  await page
+    .getByRole("button", { name: /Chọn một đáp án.*Một đáp án đúng/ })
+    .click();
+  const prompt = page.getByRole("textbox", { name: "Nội dung câu hỏi" });
+  await expect(prompt).toBeFocused();
+  await prompt.fill("Một cộng một bằng bao nhiêu?");
+  await page.getByRole("textbox", { name: "Điểm", exact: true }).fill("1,5");
+  await page.getByRole("textbox", { name: "Lựa chọn A" }).fill("1");
+  const optionB = page.getByRole("textbox", { name: "Lựa chọn B" });
+  await optionB.fill("2");
+  await optionB.press("Enter");
+  const optionC = page.getByRole("textbox", { name: "Lựa chọn C" });
+  await expect(optionC).toBeFocused();
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  const optionIssue = page.getByRole("button", {
+    name: "Câu 1 · Chưa nhập nội dung phương án C.",
+  });
+  await expect(optionIssue).toBeVisible();
+  await optionIssue.click();
+  await expect(optionC).toBeVisible();
+  await optionC.fill("3");
+  await page.getByRole("radio", { name: "Đáp án đúng · B" }).check();
+  await expect(page.getByRole("combobox", { name: "Dạng câu" })).toBeHidden();
+  await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await expect(page.getByRole("combobox", { name: "Dạng câu" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Mở tệp đính kèm của bài" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await page.getByRole("button", { name: "Thêm câu hỏi", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Dạng câu hỏi khác", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Điền bảng", exact: true }).click();
+  await page
+    .getByRole("textbox", { name: "Nội dung câu hỏi" })
+    .fill("Điền số người tham gia.");
+  await page.getByRole("button", { name: "Sửa tiêu đề hàng 1" }).click();
+  await page
+    .getByRole("textbox", { name: "Sửa tiêu đề hàng 1" })
+    .fill("Thứ hai");
+  await page.getByRole("button", { name: "Sửa tiêu đề cột 1" }).click();
+  await page
+    .getByRole("textbox", { name: "Sửa tiêu đề cột 1" })
+    .fill("Số người");
+  await page
+    .getByRole("button", { name: "Ô Thứ hai · Số người", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Ô học viên điền", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Đáp án chấp nhận", exact: true })
+    .fill("12\nmười hai");
+  await page
+    .getByRole("button", { name: "Ô Hàng 2 · Số người", exact: true })
+    .click();
+  await page.getByRole("textbox", { name: "Nội dung hiện sẵn" }).fill("18");
+  await page
+    .getByText("Lượt làm và điều kiện làm bài", { exact: true })
+    .click();
+  const attempts = page.getByRole("spinbutton", { name: "Số lượt làm" });
+  await expect(attempts).toHaveValue("");
+  const shuffle = page.getByRole("checkbox", {
+    name: "Trộn phương án lựa chọn",
+  });
+  await shuffle.check();
+  await expect(attempts).toHaveValue("");
+  await shuffle.uncheck();
+  await attempts.fill("2");
+  await page
+    .getByRole("combobox", { name: "Điểm chính thức" })
+    .selectOption("HIGHEST");
+  await page.getByRole("combobox", { name: "Hiển thị đề" }).selectOption("ONE");
+  if (info.project.name === "desktop")
+    await page
+      .getByRole("checkbox", { name: "Toàn màn hình khi làm bài" })
+      .check();
+  await saved(page);
+  await audit(page);
+  expect(
+    await page
+      .locator("#portal-content")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+  ).toBe(true);
+
+  const supplementary = page.getByText("Bài nộp bổ sung", { exact: true });
+  await supplementary.click();
+  const supplementalText = page.getByRole("checkbox", {
+    name: "Văn bản",
+    exact: true,
+  });
+  await expect(supplementalText).not.toBeChecked();
+  await supplementalText.check();
+  await page.getByRole("button", { name: "Xem trước", exact: true }).click();
+  const preview = page.getByRole("dialog");
+  await expect(
+    preview.getByRole("textbox", { name: "Văn bản bổ sung" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await supplementalText.uncheck();
+  await saved(page);
+
+  const response = await page.request.get(
+    `/api/m05/assignments/${created.id}/quiz-workbook?locale=vi`,
+  );
+  expect(response.ok()).toBe(true);
+  const requireFromServices = createRequire(
+    new URL("../../backend/services/package.json", import.meta.url),
+  );
+  const { Workbook } = requireFromServices(
+    "exceljs",
+  ) as typeof import("../../backend/services/node_modules/exceljs");
+  const workbook = new Workbook();
+  await workbook.xlsx.load(Uint8Array.from(await response.body()).buffer);
+  expect(workbook.getWorksheet("Hướng dẫn")!.actualRowCount).toBeGreaterThan(
+    10,
+  );
+  const questionSheet = workbook.getWorksheet("Câu hỏi")!;
+  questionSheet.getRow(3).values = [
+    "Đúng/Sai",
+    "Hà Nội là thủ đô của Việt Nam.",
+    "1",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Đúng",
+  ];
+  questionSheet.getRow(4).values = [
+    "Điền chỗ trống",
+    "Con [mèo|miu] đuổi chuột.",
+    "1",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Tên con vật trong câu.",
+  ];
+  await page.getByRole("button", { name: "Nhập câu hỏi Excel" }).click();
+  await page.getByLabel("Chọn tệp Excel đã điền").setInputFiles({
+    name: "quiz.xlsx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(await workbook.xlsx.writeBuffer()),
+  });
+  await expect(
+    page.getByRole("heading", { name: /Xem trước dữ liệu nhập/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Thêm vào bản nháp" }).click();
+  await saved(page);
+  await page.getByRole("button", { name: "Công bố", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Công bố" })
+    .click();
+  await expect(page).not.toHaveURL(/\/soan$/, { timeout: 20_000 });
+  const destination = await m03Class(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    tag: `${suffix}copy`,
+  });
+  await page.getByRole("button", { name: "Thao tác khác" }).click();
+  await page.getByRole("menuitem", { name: "Nhân bản" }).click();
+  const copy = page.getByRole("dialog");
+  await copy
+    .getByRole("combobox", { name: "Lớp" })
+    .selectOption(destination.id);
+  const copiedResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/copy"),
+  );
+  await copy.getByRole("button", { name: "Tạo bản sao" }).click();
+  const copied = await copiedResponse;
+  expect(copied.status()).toBe(201);
+  const { data } = (await copied.json()) as { data: { id: string } };
+  await expect(page).toHaveURL(new RegExp(`/${data.id}/soan$`), {
+    timeout: 20_000,
+  });
+  const copiedAssignment = await owner.assignment.findUniqueOrThrow({
+    where: { id: data.id },
+    include: { draftRevision: true, targets: true },
+  });
+  expect(copiedAssignment).toMatchObject({
+    classId: destination.id,
+    status: "DRAFT",
+    targets: [],
+  });
+  expect(copiedAssignment.draftRevision?.quiz).toMatchObject({
+    questions: expect.arrayContaining([
+      expect.objectContaining({
+        kind: "TABLE",
+        table: expect.objectContaining({ rowLabels: ["Thứ hai", ""] }),
+      }),
+    ]),
+  });
+  const studentContext = await browser.newContext({
+    viewport:
+      info.project.name === "mobile"
+        ? { width: 390, height: 844 }
+        : { width: 1280, height: 900 },
+  });
+  try {
+    const studentPage = await studentContext.newPage();
+    await signIn(studentPage, "/hocvien", studentEmail, studentPassword);
+    await studentPage.goto(`/hocvien/bai-tap/${created.id}`);
+    const scoring = studentPage.getByText("Cách tính điểm", { exact: true });
+    await scoring.click();
+    await expect(
+      studentPage.getByText(/Lấy lượt có tỷ lệ điểm cao nhất/),
+    ).toBeVisible();
+    await expect(
+      studentPage.getByText(/Điền chỗ trống và điền bảng: cộng điểm/),
+    ).toBeVisible();
+    await scoring.click();
+    await studentPage.getByRole("button", { name: "Bắt đầu làm bài" }).click();
+    if (info.project.name === "desktop") {
+      await expect
+        .poll(() =>
+          studentPage.evaluate(() => Boolean(document.fullscreenElement)),
+        )
+        .toBe(true);
+      await studentPage.evaluate(() => document.exitFullscreen());
+      await expect(
+        studentPage.getByText("Bật lại toàn màn hình để tiếp tục làm bài."),
+      ).toBeVisible();
+      await expect(
+        studentPage.getByRole("radio", { name: "2", exact: true }),
+      ).toBeHidden();
+      await studentPage
+        .getByRole("button", { name: "Toàn màn hình khi làm bài" })
+        .click();
+      await expect
+        .poll(() =>
+          studentPage.evaluate(() => Boolean(document.fullscreenElement)),
+        )
+        .toBe(true);
+    }
+    await expect(
+      studentPage.locator('[data-portal-shell="student"] [data-portal-header]'),
+    ).toBeHidden();
+    await expect(
+      studentPage.locator(
+        '[data-portal-shell="student"] [data-slot="sidebar"]',
+      ),
+    ).toBeHidden();
+    const progress = studentPage.getByRole("progressbar", {
+      name: "Tiến độ làm bài",
+    });
+    await expect(progress).toBeVisible();
+    await expect(
+      studentPage.getByPlaceholder("Viết bài làm của bạn…"),
+    ).toHaveCount(0);
+    await expect(
+      studentPage.getByRole("textbox", { name: "Văn bản bổ sung" }),
+    ).toHaveCount(0);
+    expect(
+      await progress.evaluate(
+        (element) => getComputedStyle(element.closest("section")!).position,
+      ),
+    ).toBe("sticky");
+    const firstQuestion = studentPage.getByRole("group", {
+      name: /1\. Chọn một đáp án/,
+    });
+    const firstOption = firstQuestion.getByRole("radio", {
+      name: "1",
+      exact: true,
+    });
+    const secondOption = firstQuestion.getByRole("radio", {
+      name: "2",
+      exact: true,
+    });
+    await expect(secondOption).toBeVisible();
+    const boxes = await Promise.all([
+      firstQuestion.boundingBox(),
+      progress.boundingBox(),
+      firstOption.boundingBox(),
+      secondOption.boundingBox(),
+    ]);
+    const [questionBox, progressBox, optionABox, optionBBox] = boxes;
+    if (info.project.name === "desktop") {
+      expect(progressBox!.x).toBeGreaterThan(
+        questionBox!.x + questionBox!.width - 1,
+      );
+      expect(Math.abs(optionABox!.y - optionBBox!.y)).toBeLessThan(2);
+      expect(optionBBox!.x).toBeGreaterThan(optionABox!.x);
+    } else {
+      expect(progressBox!.y).toBeLessThan(questionBox!.y);
+      expect(optionBBox!.y).toBeGreaterThan(optionABox!.y);
+    }
+    const choose = studentPage.getByRole("radio", {
+      name: "Đúng",
+      exact: true,
+    });
+    await studentPage.getByRole("radio", { name: "2", exact: true }).check();
+    await expect(choose).toBeHidden();
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
+    const table = studentPage.getByRole("table", { name: "Bảng điền" });
+    await expect(
+      table.getByRole("columnheader", { name: "Số người" }),
+    ).toBeVisible();
+    await expect(
+      table.getByRole("rowheader", { name: "Thứ hai" }),
+    ).toBeVisible();
+    await expect(table.getByText("18", { exact: true })).toBeVisible();
+    await expect(table.getByText("mười hai")).toHaveCount(0);
+    await expect(table.getByRole("textbox")).toHaveCount(1);
+    await table.getByRole("textbox", { name: "Thứ hai · Số người" }).fill("12");
+    await audit(studentPage);
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
+    await choose.check();
+    await studentPage.getByRole("button", { name: "Câu tiếp theo" }).click();
+    await studentPage
+      .getByRole("textbox", { name: "1", exact: true })
+      .fill("miu");
+    await expect(studentPage.getByText("4/4 đã trả lời")).toBeVisible();
+    await audit(studentPage);
+    await studentPage
+      .getByRole("button", { name: "Nộp bài", exact: true })
+      .click();
+    await studentPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Nộp bài" })
+      .click();
+    await expect(
+      studentPage.getByRole("heading", {
+        name: /nộp bài thành công|đã nộp bài/i,
+      }),
+    ).toBeVisible();
+    const attempt = await owner.submissionAttempt.findFirstOrThrow({
+      where: { revision: { assignmentId: created.id }, state: "SUBMITTED" },
+    });
+    expect(
+      Object.values(attempt.quizAutoScores as Record<string, number>).sort(
+        (a, b) => a - b,
+      ),
+    ).toEqual([100, 100, 100, 150]);
+    await expect(
+      studentPage.getByRole("button", { name: "Nộp bài", exact: true }),
+    ).toBeHidden();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).toBeHidden();
+    await page.goto(`/giaovien/cham-bai/${attempt.id}`);
+    const total = page.getByRole("region", { name: "Tổng điểm lượt nộp" });
+    await expect(total).toContainText("4.5 / 4.5");
+    await expect(
+      page.getByRole("region", { name: "Thông tin bài nộp" }),
+    ).toContainText("Giờ nộp");
+    await expect(
+      page.getByRole("heading", { name: "Chấm theo câu" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("definition").filter({ hasText: "miu" }).first(),
+    ).toBeVisible();
+    const questionPoints = page.getByRole("spinbutton", {
+      name: "Điểm / 1.5",
+      exact: true,
+    });
+    await questionPoints.fill("1.25");
+    await expect(total).toContainText("4.25 / 4.5");
+    await questionPoints.fill("1.5");
+    await expect(total).toContainText("4.5 / 4.5");
+    if (info.project.name === "mobile") {
+      await page.getByRole("button", { name: "Mở điểm và nhận xét" }).click();
+      await expect(total).toBeVisible();
+    }
+    await page
+      .getByRole("button", { name: "Trả kết quả và chấm bài tiếp theo" })
+      .click();
+    await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
+    await studentPage.reload();
+    await expect(studentPage.getByText("4.5/4.5")).toBeVisible();
+    await page.goto(`/giaovien/cham-bai/${attempt.id}`);
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Chấm", exact: true }).click();
+    await page.getByRole("button", { name: "Sửa kết quả" }).click();
+    await expect(total).toContainText("Điểm đang sửa");
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Bài làm", exact: true }).click();
+    await questionPoints.fill("1.25");
+    await expect(total).toContainText("4.25 / 4.5");
+    await expect(total).toContainText("Điểm đã trả trước đó: 4.5/4.5");
+    if (info.project.name === "mobile")
+      await page.getByRole("button", { name: "Mở điểm và nhận xét" }).click();
+    await page
+      .getByRole("textbox", { name: "Lý do sửa kết quả" })
+      .fill("Đối chiếu lại điểm của câu đầu.");
+    const returnCorrection = page.getByRole("button", {
+      name: "Trả kết quả và chấm bài tiếp theo",
+    });
+    await expect(returnCorrection).toBeEnabled();
+    await returnCorrection.click();
+    await expect(page).toHaveURL(/\/giaovien\/cham-bai$/);
+    await studentPage.reload();
+    await expect(studentPage.getByText("4.25/4.5")).toBeVisible();
+    await scoring.click();
+    await expect(
+      studentPage.getByText(/Lấy lượt có tỷ lệ điểm cao nhất/),
+    ).toBeVisible();
+    await scoring.click();
+    await expect(
+      studentPage.getByRole("button", { name: "Làm lượt tiếp theo" }),
+    ).toBeVisible();
+    await studentPage.goto("/hocvien/bai-tap");
+    const retryCard = studentPage.getByRole("link", {
+      name: /Quiz nhập từ Excel.*Làm lượt tiếp theo/,
+    });
+    await expect(retryCard).toBeVisible();
+    await retryCard.click();
+    await studentPage
+      .getByRole("button", { name: "Làm lượt tiếp theo" })
+      .click();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).toBeVisible();
+    await expect(
+      studentPage.getByRole("radio", { name: "2", exact: true }),
+    ).not.toBeChecked();
+  } finally {
+    await studentContext.close();
+  }
+});
+
+test("thoát toàn màn hình và tự nộp phần đã lưu khi hết giờ", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Chrome fullscreen");
+  const actor = {
+    id: teacher.userId,
+    role: "TEACHER" as const,
+    requestId: ids.requestId,
+  };
+  const { id } = await createAssignment(actor, { classId });
+  const editor = await getAssignmentEditor(actor, id);
+  const draft = await saveAssignmentDraft(actor, id, {
+    ...editor.content,
+    ...editor.settings,
+    title: "Bài kiểm tra có giới hạn thời gian",
+    body: "",
+    attachments: [],
+    allowedForms: [],
+    gradeMode: "NUMERIC",
+    maxScore: 1,
+    expectedVersion: editor.version,
+    draftToken: editor.draftToken,
+    quiz: {
+      returnMode: "TEACHER",
+      groups: [],
+      questions: [
+        {
+          id: "timed-question",
+          kind: "TRUE_FALSE",
+          prompt: "Câu hỏi thử hết giờ",
+          points: 100,
+          groupId: null,
+          media: [],
+          choices: [],
+          slots: [],
+          key: { choices: ["TRUE"], accepted: {}, caseSensitive: true },
+        },
+      ],
+      assessment: {
+        attempts: 1,
+        result: "LAST",
+        layout: "ALL",
+        minutes: 1,
+        fullscreen: true,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+        trackTabSwitches: false,
+      },
+    },
+  });
+  await publishAssignment(actor, id, {
+    expectedVersion: draft.version,
+    draftToken: draft.draftToken,
+  });
+
+  await signIn(page, "/hocvien", studentEmail, studentPassword);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.clock.install();
+  await page.goto(`/hocvien/bai-tap/${id}`);
+  await page.getByRole("button", { name: "Bắt đầu làm bài" }).click();
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true);
+  await page.getByRole("radio", { name: "Đúng", exact: true }).check();
+  await expect
+    .poll(async () => {
+      const attempt = await owner.submissionAttempt.findFirst({
+        where: {
+          submission: {
+            target: { assignmentId: id, membershipId: studentMembershipId },
+          },
+        },
+      });
+      return attempt?.quizAnswers;
+    })
+    .toEqual({ "timed-question": { choices: ["TRUE"] } });
+  await page.getByRole("button", { name: "Nộp bài", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  const attempt = await owner.submissionAttempt.findFirstOrThrow({
+    where: {
+      submission: {
+        target: { assignmentId: id, membershipId: studentMembershipId },
+      },
+    },
+  });
+  // Simulate the same elapsed time on the server and in the browser.
+  await owner.submissionAttempt.update({
+    where: { id: attempt.id },
+    data: { createdAt: new Date(Date.now() - 61_000) },
+  });
+  const submitUrl = `**/api/m05/me/assignments/${id}/submit`;
+  await page.route(
+    submitUrl,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "NETWORK_ERROR" } },
+      }),
+    { times: 1 },
+  );
+  await page.clock.fastForward(61_000);
+  await expect(
+    page.getByRole("heading", { name: "Đã hết thời gian làm bài" }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement))
+    .toBeNull();
+  await expect(page.getByText(/Không kết nối được máy chủ/)).toBeVisible();
+  await page.getByRole("button", { name: "Nộp phần đã lưu" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Bạn đã nộp bài!" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-portal-header]")).toBeVisible();
+  expect(
+    await owner.submissionAttempt.findUnique({ where: { id: attempt.id } }),
+  ).toMatchObject({
+    state: "SUBMITTED",
+    quizAutoScores: { "timed-question": 100 },
+  });
 });

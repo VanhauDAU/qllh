@@ -31,6 +31,8 @@ import {
   contentFacts,
   filesByVersion,
   readLinks,
+  readQuiz,
+  quizJson,
   writeRevision,
   type Doer,
   type Scope,
@@ -53,7 +55,7 @@ import {
 type Locked = Awaited<ReturnType<typeof lockAssignment>>;
 type Content = Pick<
   Release,
-  "title" | "body" | "links" | "gradeMode" | "maxScore"
+  "title" | "body" | "links" | "gradeMode" | "maxScore" | "quiz"
 >;
 
 async function loadDraft(scope: Scope, row: Locked) {
@@ -114,7 +116,7 @@ async function inspect(
   const now = await dbNow(tx);
   const issues = publishIssues(
     {
-      ...contentFacts(content, files),
+      ...contentFacts(content, files, limits),
       classStatus: row.classroom.status,
       scope: settings.scope,
       activeStudents: membershipIds.length,
@@ -142,6 +144,7 @@ function copyContent(content: Content) {
     body: content.body,
     links: content.links as Prisma.InputJsonValue,
     gradeMode: content.gradeMode,
+    quiz: quizJson(readQuiz(content.quiz)),
     maxScore: content.maxScore,
   };
 }
@@ -198,6 +201,7 @@ export async function publishIn(
     await writeRevision(scope, currentRevisionId, {
       ...copyContent(content),
       links: readLinks(content.links),
+      quiz: readQuiz(content.quiz),
       maxScore: content.maxScore === null ? null : Number(content.maxScore),
       attachments: attachments.map(({ versionId, caption }) => ({
         versionId,
@@ -225,6 +229,7 @@ export async function publishIn(
       allowedForms: settings.allowedForms,
       notifyOnPublish: settings.notifyOnPublish,
       status: "PUBLISHED",
+      interactive: readQuiz(content.quiz) !== null,
       publishedAt: now,
       currentRevisionId,
       draftRevisionId,

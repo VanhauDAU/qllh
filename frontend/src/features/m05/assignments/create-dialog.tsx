@@ -10,7 +10,7 @@ import {
 } from "@qllh/ui/components/native-select";
 import { toast } from "@qllh/ui/components/sonner";
 import { ActionDialog } from "@/features/portals/shared/action-dialog";
-import { apiRequest, useErrorText } from "@/lib/api-client";
+import { apiRequest, useErrorText, useIdempotencyKey } from "@/lib/api-client";
 import { useApiQuery } from "@/lib/api-query";
 import { assignmentEditorHref } from "../shared/links";
 import { ASSIGNMENTS_API, assignmentApi } from "./types";
@@ -128,7 +128,7 @@ export function CopyAssignmentDialog({
   const t = useTranslations();
   const router = useRouter();
   const [classId, setClassId] = useState(assignment.classId);
-  const [key] = useState(() => crypto.randomUUID());
+  const { keyFor } = useIdempotencyKey();
   return (
     <ActionDialog
       open
@@ -141,9 +141,10 @@ export function CopyAssignmentDialog({
       successText={false}
       reason={false}
       onSubmit={async () => {
+        const body = { classId };
         const result = await apiRequest<{ id: string; skippedFiles: number }>(
           assignmentApi(assignment.id, "/copy"),
-          { body: { classId }, idempotencyKey: `${key}:${classId}` },
+          { body, idempotencyKey: keyFor(body) },
         );
         if (!result.ok) return result;
         if (result.data.skippedFiles)

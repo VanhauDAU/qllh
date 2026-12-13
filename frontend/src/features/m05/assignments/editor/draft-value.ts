@@ -1,3 +1,4 @@
+import { quizProblems, quizTextLength, quizTotal } from "@qllh/domain";
 import {
   contentIssues,
   publishIssues,
@@ -22,9 +23,9 @@ export const toDraftValue = (editor: AssignmentEditorView): DraftValue => ({
 
 /** Bài đã công bố chỉ gửi phần đề; đối tượng, hạn… có lệnh riêng. */
 export function toPayload(value: DraftValue, revising: boolean) {
-  const { title, body, links, attachments, gradeMode, maxScore } = value;
+  const { title, body, links, attachments, gradeMode, maxScore, quiz } = value;
   return revising
-    ? { title, body, links, attachments, gradeMode, maxScore }
+    ? { title, body, links, attachments, gradeMode, maxScore, quiz }
     : value;
 }
 
@@ -38,6 +39,14 @@ export function draftIssues(
 ): AssignmentIssue[] {
   const facts = {
     title: value.title,
+    quiz: Boolean(value.quiz),
+    quizInvalid: Boolean(
+      value.quiz &&
+      (quizProblems(value.quiz, editor.limits.maxScore).length ||
+        quizTotal(value.quiz) / 100 !== value.maxScore ||
+        value.body.length + quizTextLength(value.quiz) >
+          editor.limits.maxBodyChars),
+    ),
     body: value.body,
     links: value.links,
     files: files.map((file) => ({ state: file.fileState, bytes: file.bytes })),

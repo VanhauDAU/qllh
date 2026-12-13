@@ -50,7 +50,9 @@ export type SubmitBlockReason =
   | "DEADLINE_PASSED"
   | "ALREADY_SUBMITTED_LATE"
   | "RETURNED_NEEDS_RESUBMIT"
-  | "REPLACEMENT_LIMIT";
+  | "REPLACEMENT_LIMIT"
+  | "QUIZ_ATTEMPT_LIMIT"
+  | "QUIZ_TIME_EXPIRED";
 
 export type SubmitDecision =
   | { allowed: true; late: boolean; replaces: boolean; reason: null }
@@ -144,4 +146,42 @@ export function submissionLabel(
 /** Hạn mới phải ở tương lai; null = bỏ hạn. */
 export function dueIsFuture(due: When | null, now: Date) {
   return due === null || ms(due) > now.getTime();
+}
+
+export type QuizRun = {
+  settings: import("./m05-quiz").QuizAssessment;
+  submitted: number;
+  expiresAt: string | null;
+};
+
+export function quizRunDecision(
+  state: DeadlineState,
+  now: Date,
+  run:
+    | (Omit<QuizRun, "settings"> & {
+        settings: Pick<QuizRun["settings"], "attempts">;
+      })
+    | null,
+  finalize = false,
+): SubmitDecision {
+  if (!run) return canSubmit(state, now);
+  const expired = run.expiresAt ? new Date(run.expiresAt) : null;
+  const evaluation = finalize && expired && now > expired ? expired : now;
+  const counted = run.settings.attempts !== null;
+  const decision = canSubmit(
+    counted
+      ? { ...state, submittedInTurn: false, returnedInTurn: false }
+      : state,
+    evaluation,
+  );
+  if (!decision.allowed) return decision;
+  if (
+    !state.openResubmit &&
+    run.settings.attempts !== null &&
+    run.submitted >= run.settings.attempts
+  )
+    return blocked("QUIZ_ATTEMPT_LIMIT");
+  if (!finalize && run.expiresAt && now.getTime() > ms(run.expiresAt))
+    return blocked("QUIZ_TIME_EXPIRED");
+  return decision;
 }

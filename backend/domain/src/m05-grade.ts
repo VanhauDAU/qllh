@@ -91,19 +91,40 @@ export type GradedAttempt<G extends { number: number; state: string }> = {
  * hiệu lực hoặc được giữ) có bản đã trả. Nháp và lần bị thay không bao giờ
  * được chọn. Cùng thuật toán với hàm SQL `m05_official_grade_id`.
  */
-export function officialGrade<G extends { number: number; state: string }>(
+export function officialGrade<
+  G extends {
+    number: number;
+    state: string;
+    score?: Decimalish | null;
+    maxScore?: Decimalish | null;
+  },
+>(
   attempts: readonly GradedAttempt<G>[],
+  policy: "LAST" | "HIGHEST" | "FIRST" = "LAST",
 ): G | null {
-  const ordered = attempts
+  const returned = attempts
     .filter((row) => row.state === "SUBMITTED" || row.state === "RETAINED")
-    .sort((a, b) => b.number - a.number);
-  for (const attempt of ordered) {
-    const returned = attempt.grades
-      .filter((grade) => grade.state === "RETURNED")
-      .sort((a, b) => b.number - a.number)[0];
-    if (returned) return returned;
+    .sort((a, b) =>
+      policy === "FIRST" ? a.number - b.number : b.number - a.number,
+    )
+    .flatMap((attempt) =>
+      attempt.grades
+        .filter((grade) => grade.state === "RETURNED")
+        .sort((a, b) => b.number - a.number)
+        .slice(0, 1),
+    );
+  if (policy !== "HIGHEST") return returned[0] ?? null;
+  function ratio(grade: G) {
+    return grade.score != null &&
+      grade.maxScore != null &&
+      num(grade.maxScore) > 0
+      ? num(grade.score) / num(grade.maxScore)
+      : -1;
   }
-  return null;
+  return returned.reduce<G | null>(
+    (best, grade) => (!best || ratio(grade) > ratio(best) ? grade : best),
+    null,
+  );
 }
 
 /** Số gọn: bỏ số 0 thừa ("8.50" → "8.5"), không làm tròn. */

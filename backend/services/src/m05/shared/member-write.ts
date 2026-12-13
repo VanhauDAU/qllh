@@ -6,6 +6,7 @@
  * Thứ tự chuẩn của mọi lệnh ghi: `lockMemberAssignment` → `canSubmit(state,
  * now)` → hàm ghi. Khóa trước để hạn, trạng thái và giờ luôn là bản mới nhất.
  */
+import { submissionForms } from "./member-access";
 import type { Prisma } from "@qllh/database";
 import type {
   AssignmentStatus,
@@ -55,9 +56,10 @@ export type LockedMemberAssignment = {
  * có khóa. Không được giao bài (hoặc bài còn nháp) → 404, không phải 403.
  */
 export async function lockMemberAssignment(tx: Tx, assignmentId: string) {
-  const [row] = await tx.$queryRaw<LockedMemberAssignment[]>`
+  const [locked] = await tx.$queryRaw<LockedMemberAssignment[]>`
     SELECT * FROM m05_member_lock(${assignmentId})`;
-  if (!row) throw m05Error("ASSIGNMENT_NOT_FOUND");
+  if (!locked) throw m05Error("ASSIGNMENT_NOT_FOUND");
+  const row = { ...locked, allowedForms: submissionForms(locked.allowedForms) };
   const settings = await readM05Settings(tx, ["submission.max_replacements"]);
   const open = row.resubmitRequestId !== null;
   const state: DeadlineState = {

@@ -9,6 +9,7 @@ import { cn } from "@qllh/ui/lib/utils";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { useLiveRefresh } from "@/features/realtime/use-live-refresh";
+import { useQuizLabels } from "../quiz/labels";
 import { memberAssignmentHref } from "../shared/links";
 import { AssignmentDue, AssignmentStatus } from "./assignment-labels";
 import { assignmentGroup, type AssignmentGroup } from "./submission-view";
@@ -78,6 +79,7 @@ function AssignmentCards({
   timeZone?: string;
 }) {
   const t = useTranslations();
+  const quizLabels = useQuizLabels();
   const now = useAssignmentClock(dbTime);
   const [active, setActive] = useState<AssignmentGroup>("todo");
   const [classId, setClassId] = useState("");
@@ -86,8 +88,13 @@ function AssignmentCards({
     classId && classes.has(classId)
       ? items.filter((item) => item.classId === classId)
       : items;
+  const retryAvailable = ({ quizRetry }: StudentAssignmentCard) =>
+    quizRetry &&
+    (!quizRetry.until || now.getTime() <= Date.parse(quizRetry.until));
   const grouped = {
-    todo: scoped.filter((item) => assignmentGroup(item.label) === "todo"),
+    todo: scoped.filter(
+      (item) => assignmentGroup(item.label) === "todo" || retryAvailable(item),
+    ),
     submitted: scoped.filter(
       (item) => assignmentGroup(item.label) === "submitted",
     ),
@@ -172,6 +179,13 @@ function AssignmentCards({
                         timeZone={timeZone ?? item.timezone}
                       />
                       <AssignmentStatus label={label} />
+                      {retryAvailable(item) && (
+                        <span className="font-medium text-primary">
+                          {quizLabels.retryAttempt} ·{" "}
+                          {quizLabels.remainingAttempts.toLowerCase()}{" "}
+                          {item.quizRetry?.remaining}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <ChevronRight

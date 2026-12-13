@@ -62,6 +62,8 @@ export const m05Errors = {
       "Đã hết hạn nên không thay được bài đã nộp.",
     m05SubmitBlocked_RETURNED_NEEDS_RESUBMIT:
       "Bài đã có kết quả. Bạn chỉ nộp lại được khi giáo viên yêu cầu.",
+    m05SubmitBlocked_QUIZ_ATTEMPT_LIMIT: "Đã dùng hết số lượt làm bài.",
+    m05SubmitBlocked_QUIZ_TIME_EXPIRED: "Đã hết thời gian làm bài.",
     m05SubmitBlocked_REPLACEMENT_LIMIT:
       "Bạn đã thay bài đủ số lần cho phép. Hãy liên hệ giáo viên.",
   },
@@ -129,6 +131,9 @@ export const m05Errors = {
       "The due date has passed, so submitted work can't be replaced.",
     m05SubmitBlocked_RETURNED_NEEDS_RESUBMIT:
       "Your work has a result. You can resubmit only when your teacher asks.",
+    m05SubmitBlocked_QUIZ_ATTEMPT_LIMIT:
+      "All available attempts have been used.",
+    m05SubmitBlocked_QUIZ_TIME_EXPIRED: "Time for this attempt has expired.",
     m05SubmitBlocked_REPLACEMENT_LIMIT:
       "You've replaced your work the maximum number of times. Contact your teacher.",
   },
@@ -178,6 +183,8 @@ export const m05Errors = {
       "已过截止时间，不能替换已提交的作业。",
     m05SubmitBlocked_RETURNED_NEEDS_RESUBMIT:
       "作业已有成绩。只有老师要求时才能重新提交。",
+    m05SubmitBlocked_QUIZ_ATTEMPT_LIMIT: "已用完可作答次数。",
+    m05SubmitBlocked_QUIZ_TIME_EXPIRED: "本次作答时间已结束。",
     m05SubmitBlocked_REPLACEMENT_LIMIT: "替换次数已达上限，请联系老师。",
   },
 } as const;
