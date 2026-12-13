@@ -922,6 +922,35 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
     .getByRole("combobox", { name: "Hình thức bài tập" })
     .selectOption("quiz");
   await saved(page);
+  await page
+    .getByRole("button", { name: /Chọn một đáp án.*Một đáp án đúng/ })
+    .click();
+  const prompt = page.getByRole("textbox", { name: "Nội dung câu hỏi" });
+  await expect(prompt).toBeFocused();
+  await prompt.fill("Một cộng một bằng bao nhiêu?");
+  await page.getByRole("textbox", { name: "Điểm", exact: true }).fill("1,5");
+  await page.getByRole("textbox", { name: "Lựa chọn A" }).fill("1");
+  const optionB = page.getByRole("textbox", { name: "Lựa chọn B" });
+  await optionB.fill("2");
+  await optionB.press("Enter");
+  const optionC = page.getByRole("textbox", { name: "Lựa chọn C" });
+  await expect(optionC).toBeFocused();
+  await optionC.fill("3");
+  await page.getByRole("radio", { name: "Đáp án đúng · B" }).check();
+  await expect(page.getByRole("combobox", { name: "Dạng câu" })).toBeHidden();
+  await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await expect(page.getByRole("combobox", { name: "Dạng câu" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Mở tệp đính kèm của bài" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Tùy chọn câu hỏi" }).click();
+  await saved(page);
+  await audit(page);
+  expect(
+    await page
+      .locator("#portal-content")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth + 1),
+  ).toBe(true);
 
   const response = await page.request.get(
     `/api/m05/assignments/${created.id}/quiz-workbook?template=true-false&locale=vi`,
@@ -982,8 +1011,9 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       name: "Đúng",
       exact: true,
     });
+    await studentPage.getByRole("radio", { name: "2", exact: true }).check();
     await choose.check();
-    await expect(studentPage.getByText("1/1 đã trả lời")).toBeVisible();
+    await expect(studentPage.getByText("2/2 đã trả lời")).toBeVisible();
     await audit(studentPage);
     await studentPage
       .getByRole("button", { name: "Nộp bài", exact: true })
@@ -1001,8 +1031,10 @@ test("nhập mẫu Excel có hướng dẫn, làm bài tương tác và kiểm t
       where: { revision: { assignmentId: created.id }, state: "SUBMITTED" },
     });
     expect(
-      Object.values(attempt.quizAutoScores as Record<string, number>),
-    ).toEqual([100]);
+      Object.values(attempt.quizAutoScores as Record<string, number>).sort(
+        (a, b) => a - b,
+      ),
+    ).toEqual([100, 150]);
   } finally {
     await studentContext.close();
   }

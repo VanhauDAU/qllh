@@ -5,7 +5,7 @@ import { useQuizLabels } from "../../quiz/labels";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Lock } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import {
   assignmentKinds,
   gradeModes,
@@ -32,12 +32,34 @@ function Panel({
   sectionId,
   title,
   children,
+  summary,
 }: {
   sectionId?: string;
   title: string;
+  summary?: string;
   children: React.ReactNode;
 }) {
   const id = useId();
+  if (summary !== undefined)
+    return (
+      <details id={sectionId} className={cn(card, "group/settings min-w-0")}>
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-2 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-sm font-semibold">{title}</span>
+            {summary && (
+              <span className="truncate text-xs text-muted-foreground">
+                {summary}
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            aria-hidden
+            className="size-4 shrink-0 text-muted-foreground group-open/settings:rotate-180"
+          />
+        </summary>
+        <div className="grid gap-3 border-t p-4">{children}</div>
+      </details>
+    );
   return (
     <section
       id={sectionId}
@@ -333,8 +355,16 @@ export function SettingsPanel({
           />
         ) : null}
       </Panel>
+      {value.quiz && (
+        <GradingPanel editor={editor} value={value} onChange={onChange} />
+      )}
       <Panel
         title={value.quiz ? quizLabels.supplemental : t("m05AssignmentsForms")}
+        summary={
+          value.quiz
+            ? value.allowedForms.map((form) => t(`m05Form_${form}`)).join(", ")
+            : undefined
+        }
       >
         {value.quiz && (
           <p className="text-xs text-muted-foreground">
@@ -358,8 +388,25 @@ export function SettingsPanel({
           ))}
         </div>
       </Panel>
-      <GradingPanel editor={editor} value={value} onChange={onChange} />
-      <Panel title={t("m05AssignmentsMore")}>
+      {!value.quiz && (
+        <GradingPanel editor={editor} value={value} onChange={onChange} />
+      )}
+      <Panel
+        title={t("m05AssignmentsMore")}
+        summary={
+          value.quiz
+            ? [
+                t(`m05Kind_${value.kind}`),
+                value.lessonId
+                  ? editor.lessons.find(({ id }) => id === value.lessonId)
+                      ?.title
+                  : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
+      >
         <div className="grid gap-1.5">
           <label htmlFor={`${ids}-kind`} className="text-sm font-medium">
             {t("m05AssignmentsKind")}

@@ -862,12 +862,13 @@ function Editor({
                 quiz={value.quiz}
                 files={files}
                 endpoint={workbookPath}
+                attachmentAnchor={`${ids}-files`}
                 onChange={changeQuiz}
                 onInspect={inspectWorkbook}
                 onImport={importWorkbook}
               />
             )}
-            <div id={`${ids}-files`}>
+            <div id={`${ids}-files`} className="scroll-mt-20">
               <FilesSection
                 files={files}
                 limits={editor.limits}
