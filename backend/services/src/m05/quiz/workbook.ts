@@ -3,20 +3,28 @@ import type ExcelJS from "exceljs";
 import {
   applyBlankSource,
   locales,
+  M05_LIMITS,
   quizQuestionOrder,
   quizQuestionProblems,
+  quizQuestionSignature,
   quizSchema,
   quizTotal,
   type Locale,
   type Quiz,
+  type QuizAssessment,
   type QuizQuestion,
 } from "@qllh/domain";
 import { inspectWorkbook } from "./package";
 import {
   importKinds,
+  isUnlimited,
   optionLetters,
   readBoolean,
+  readChoice,
   readKind,
+  readSettingKey,
+  settingKeys,
+  settingsCopy,
   workbookCopy,
 } from "./workbook-guide";
 export { workbookBytes } from "./package";
@@ -107,6 +115,50 @@ export async function makeQuizWorkbook(locale: Locale) {
   const book = new ExcelJS.Workbook();
   book.creator = "QLLH";
 
+  const setup = settingsCopy[locale];
+  const settings = addTable(book, setup.sheet, setup.headers, [30, 48, 58]);
+  for (const key of settingKeys) {
+    const [label, hint] = setup.rows[key];
+    const row = settings.addRow([label, "", hint]);
+    row.getCell(1).font = { bold: true, name: "Aptos" };
+    row.getCell(3).font = {
+      italic: true,
+      color: { argb: "FF5B6B66" },
+      name: "Aptos",
+      size: 10,
+    };
+    row.height = key === "instructions" ? 60 : 22;
+  }
+  const settingsValidations = (settings as unknown as SheetValidations)
+    .dataValidations;
+  const rowOf = (key: (typeof settingKeys)[number]) =>
+    `B${settingKeys.indexOf(key) + 2}`;
+  const listRule = (values: string[]): ExcelJS.DataValidation => ({
+    type: "list",
+    allowBlank: true,
+    showErrorMessage: true,
+    formulae: [`"${values.join(",")}"`],
+  });
+  settingsValidations.add(
+    rowOf("result"),
+    listRule(Object.values(setup.result)),
+  );
+  settingsValidations.add(
+    rowOf("layout"),
+    listRule(Object.values(setup.layout)),
+  );
+  settingsValidations.add(
+    rowOf("returnMode"),
+    listRule(Object.values(setup.returnMode)),
+  );
+  for (const key of [
+    "shuffleQuestions",
+    "shuffleOptions",
+    "trackTabSwitches",
+    "fullscreen",
+  ] as const)
+    settingsValidations.add(rowOf(key), listRule([copy.yes, copy.no]));
+
   const questions = addTable(
     book,
     copy.sheets.questions,
@@ -149,7 +201,7 @@ export async function makeQuizWorkbook(locale: Locale) {
   intro.alignment = { wrapText: true, vertical: "top" };
   intro.height = 36;
   guide.addRow([]);
-  for (const [label, text] of copy.guide.steps) {
+  for (const [label, text] of [setup.guide, ...copy.guide.steps]) {
     const row = guide.addRow([label, text]);
     row.alignment = { wrapText: true, vertical: "top" };
     row.getCell(1).font = { bold: true, name: "Aptos" };
@@ -177,8 +229,21 @@ export type WorkbookError = {
   row: number;
   column: string;
   code: string;
+  /** Với DUPLICATE: dòng của câu xuất hiện trước. */
+  detail?: string;
 };
-type ImportResult = { errors: WorkbookError[]; quiz?: Quiz };
+/** Cài đặt đọc từ trang "Cài đặt"; mục không có nghĩa là giữ nguyên. */
+export type WorkbookSettings = {
+  title?: string;
+  instructions?: string;
+  returnMode?: Quiz["returnMode"];
+  assessment?: Partial<QuizAssessment>;
+};
+type ImportResult = {
+  errors: WorkbookError[];
+  quiz?: Quiz;
+  settings?: WorkbookSettings;
+};
 type Source = { row: number; values: string[] };
 
 const fold = (value: string) => value.normalize("NFC").trim().toLowerCase();
@@ -227,6 +292,75 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
     !questionSheet
   )
     return { errors: [{ sheet: "", row: 0, column: "", code: "TEMPLATE" }] };
+
+  function readSettings(): WorkbookSettings | undefined {
+    const sheet = locales
+      .map((locale) => book.getWorksheet(settingsCopy[locale].sheet))
+      .find(Boolean);
+    if (!sheet) return undefined;
+    const valueHeader = sheet.getRow(1).getCell(2).text.trim();
+    const result: WorkbookSettings = {};
+    const assessment: Partial<QuizAssessment> = {};
+    const seen = new Set<string>();
+    sheet.eachRow((row, number) => {
+      if (number === 1) return;
+      const label = row.getCell(1).text;
+      const value = row.getCell(2).text.trim();
+      if (!label.trim() || label.trim().startsWith("#")) return;
+      const key = readSettingKey(label);
+      const fail = () => issue(sheet.name, number, valueHeader, "VALUE");
+      if (!key || seen.has(key)) {
+        issue(sheet.name, number, sheet.getRow(1).getCell(1).text, "SETTING");
+        return;
+      }
+      seen.add(key);
+      if (!value) return;
+      switch (key) {
+        case "title":
+          if (value.length > M05_LIMITS.titleMax) fail();
+          else result.title = value;
+          return;
+        case "instructions":
+          if (value.length > 30_000) fail();
+          else result.instructions = row.getCell(2).text;
+          return;
+        case "attempts":
+        case "minutes": {
+          const max = key === "attempts" ? 20 : 480;
+          if (isUnlimited(value)) assessment[key] = null;
+          else if (/^\d+$/u.test(value) && +value >= 1 && +value <= max)
+            assessment[key] = Number(value);
+          else fail();
+          return;
+        }
+        case "result": {
+          const choice = readChoice(value, (copy) => copy.result);
+          if (choice) assessment.result = choice;
+          else fail();
+          return;
+        }
+        case "layout": {
+          const choice = readChoice(value, (copy) => copy.layout);
+          if (choice) assessment.layout = choice;
+          else fail();
+          return;
+        }
+        case "returnMode": {
+          const choice = readChoice(value, (copy) => copy.returnMode);
+          if (choice) result.returnMode = choice;
+          else fail();
+          return;
+        }
+        default: {
+          const flag = readBoolean(value);
+          if (flag === null) fail();
+          else assessment[key] = flag;
+        }
+      }
+    });
+    if (Object.keys(assessment).length) result.assessment = assessment;
+    return Object.keys(result).length ? result : undefined;
+  }
 
   /** Đọc một trang theo tiêu đề cột của bất kỳ ngôn ngữ nào. */
   function rows(
@@ -299,6 +433,7 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
     groups.set(key, { id: randomUUID(), title: name, passage, media: [] });
   }
 
+  const settings = readSettings();
   const sheetName = questionSheet.name;
   const source = rows(
     questionSheet,
@@ -306,6 +441,7 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
   );
   const header = (index: number) => source.headers[index] ?? "";
   const parsed: Array<{ row: number; q: QuizQuestion }> = [];
+  const signatures = new Map<string, number>();
   for (const { row, values } of source.entries) {
     const at = (index: number) => values[index] ?? "";
     const fail = (index: number, code: string) =>
@@ -407,6 +543,20 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
         continue;
       }
     }
+    const signature = quizQuestionSignature(q);
+    const earlier = signatures.get(signature);
+    if (earlier !== undefined) {
+      if (errors.length < 100)
+        errors.push({
+          sheet: sheetName,
+          row,
+          column: header(column.prompt),
+          code: "DUPLICATE",
+          detail: String(earlier),
+        });
+      continue;
+    }
+    signatures.set(signature, row);
     parsed.push({ row, q });
   }
 
@@ -434,13 +584,14 @@ export async function parseQuizWorkbook(bytes: Buffer): Promise<ImportResult> {
   });
   if (
     !candidate.success ||
-    !parsed.length ||
+    (!parsed.length && !settings) ||
     quizTotal(candidate.data) > 100_000
   )
     issue(sheetName, 0, "", "LIMIT");
   if (errors.length || !candidate.success) return { errors };
   return {
     errors,
+    ...(settings ? { settings } : {}),
     quiz: {
       ...candidate.data,
       questions: quizQuestionOrder(candidate.data),

@@ -12,7 +12,10 @@ import {
   makeQuizWorkbook,
   parseQuizWorkbook,
 } from "../../backend/services/src/m05/quiz/workbook";
-import { workbookCopy } from "../../backend/services/src/m05/quiz/workbook-guide";
+import {
+  settingsCopy,
+  workbookCopy,
+} from "../../backend/services/src/m05/quiz/workbook-guide";
 
 const requireFromServices = createRequire(
   new URL("../../backend/services/package.json", import.meta.url),
@@ -54,6 +57,7 @@ describe("M05 quiz workbook", () => {
       const copy = workbookCopy[locale];
       const blank = await template(locale);
       expect(blank.worksheets.map(({ name }) => name)).toEqual([
+        settingsCopy[locale].sheet,
         copy.sheets.questions,
         copy.sheets.passages,
         copy.sheets.guide,
@@ -188,6 +192,68 @@ describe("M05 quiz workbook", () => {
         { sheet: "Câu hỏi", row: 7, column: "Câu hỏi", code: "BLANKS" },
       ]),
     );
+  });
+
+  it("reads assignment settings and keeps empty values unchanged", async () => {
+    const book = await template("vi");
+    const sheet = book.getWorksheet("Cài đặt")!;
+    const set = (label: string, value: string) => {
+      sheet.eachRow((row) => {
+        if (row.getCell(1).text === label) row.getCell(2).value = value;
+      });
+    };
+    set("Tiêu đề bài tập", "Kiểm tra bài 2");
+    set("Hướng dẫn cho học viên", "Làm cẩn thận.");
+    set("Số lượt làm", "3");
+    set("Thời gian mỗi lượt (phút)", "Không giới hạn");
+    set("Điểm chính thức", "Lượt có điểm cao nhất");
+    set("Hiển thị đề", "Mỗi trang một câu");
+    set("Trộn thứ tự câu", "Có");
+    set("Trả điểm", "Tự trả điểm");
+    const { errors, settings, quiz } = await parse(book);
+    expect(errors).toEqual([]);
+    expect(quiz?.questions).toEqual([]);
+    expect(settings).toEqual({
+      title: "Kiểm tra bài 2",
+      instructions: "Làm cẩn thận.",
+      returnMode: "AUTO",
+      assessment: {
+        attempts: 3,
+        minutes: null,
+        result: "HIGHEST",
+        layout: "ONE",
+        shuffleQuestions: true,
+      },
+    });
+    set("Số lượt làm", "50");
+    sheet.getCell("A20").value = "Mục lạ";
+    sheet.getCell("B20").value = "x";
+    expect((await parse(book)).errors).toEqual([
+      { sheet: "Cài đặt", row: 4, column: "Giá trị", code: "VALUE" },
+      { sheet: "Cài đặt", row: 20, column: "Mục", code: "SETTING" },
+    ]);
+  });
+
+  it("rejects a question repeated in the same workbook", async () => {
+    const book = await template("vi");
+    put(book, "Câu hỏi", [
+      ["Một đáp án", "Câu A", "1", "x", "y", "", "", "", "", "A"],
+      ["Một đáp án", "  câu   a ", "2", "X", "Y", "", "", "", "", "B"],
+      ["Một đáp án", "Câu A", "1", "x", "z", "", "", "", "", "A"],
+      ["Trả lời ngắn", "Câu B", "1", "", "", "", "", "", "", "a | b"],
+      ["Trả lời ngắn", "Câu B", "1", "", "", "", "", "", "", "c"],
+    ]);
+    const { errors, quiz } = await parse(book);
+    expect(quiz).toBeUndefined();
+    expect(errors).toEqual([
+      {
+        sheet: "Câu hỏi",
+        row: 4,
+        column: "Câu hỏi",
+        code: "DUPLICATE",
+        detail: "3",
+      },
+    ]);
   });
 
   it("rejects formulas, renamed headers and older templates", async () => {
