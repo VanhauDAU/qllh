@@ -471,11 +471,9 @@ test("thẻ buổi tiếp theo trên trang Tổng quan không bị cắt trên �
       ]);
       await page.goto("/hocvien");
       const hero = page.locator("[data-mascot-area]").first();
-      const card = hero
-        .locator("section")
-        .filter({
-          has: page.getByRole("link", { name: className, exact: true }),
-        });
+      const card = hero.locator("section").filter({
+        has: page.getByRole("link", { name: className, exact: true }),
+      });
       await expect(card.getByText(lessonTitle, { exact: false })).toBeVisible();
       const bounds = await card.evaluate((element) => ({
         card: element.getBoundingClientRect().right,
