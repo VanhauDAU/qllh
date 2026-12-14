@@ -31,7 +31,7 @@ Yêu cầu khó của M05: hạn do máy chủ quyết định; người vào l�
 
 ## Bổ sung ngày 14/12/2026
 
-Giáo viên chuyển bài tập vào Thùng rác trước khi xóa vĩnh viễn. Thao tác đầu đánh dấu thời điểm vào Thùng rác, dừng lịch giao và thu hồi quyền đọc bài từ phía học viên. Khi xác nhận xóa vĩnh viễn trong Thùng rác, một transaction giới hạn trong bài đã chọn xóa cả bản đề, bài nộp và dữ liệu chấm liên quan. Tài liệu trong kho và nhật ký thao tác được giữ. Worker dọn tệp bài nộp và tệp chữa theo quy tắc lưu trữ V1.
+Giáo viên chuyển bài tập vào Thùng rác trước khi xóa vĩnh viễn. Chủ dự án cho phép thực hiện với lớp đang hoạt động hoặc đã lưu trữ. Chuyển bài vào Thùng rác giữ nguyên trạng thái lớp. Thao tác đầu đánh dấu thời điểm vào Thùng rác, dừng lịch giao và thu hồi quyền đọc bài từ phía học viên. Khi xác nhận xóa vĩnh viễn trong Thùng rác, một transaction giới hạn trong bài đã chọn xóa cả bản đề, bài nộp và dữ liệu chấm liên quan. Tài liệu trong kho và nhật ký thao tác được giữ. Worker dọn tệp bài nộp và tệp chữa theo quy tắc lưu trữ V1.
 
 ## Hệ quả
 

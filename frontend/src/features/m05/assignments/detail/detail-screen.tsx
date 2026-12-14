@@ -250,7 +250,7 @@ export function AssignmentDetailScreen({
                       </DropdownMenuItem>
                     </>
                   ) : null}
-                  {detail.writable ? (
+                  {detail.canTrash ? (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem

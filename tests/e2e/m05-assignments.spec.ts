@@ -711,16 +711,30 @@ test("hai thiết bị: lỗi tải, xung đột và xóa không làm mất bả
   await owner.session.deleteMany({ where: { userId: teacher.userId } });
 });
 
-test("bài đã giao chỉ bị xóa vĩnh viễn sau khi chuyển vào Thùng rác", async ({
+test("chuyển và xóa vĩnh viễn bài của lớp đã lưu trữ từ Thùng rác", async ({
   page,
 }) => {
   const title = "Bài đã giao để kiểm tra Thùng rác";
+  const scope = { workspaceId: teacher.workspaceId, teacherId: teacher.userId };
+  const archivedClass = await m03Class(owner, {
+    ...scope,
+    tag: `trash-${suffix}`,
+  });
   const { assignment } = await m05Assignment(owner, {
-    workspaceId: teacher.workspaceId,
-    teacherId: teacher.userId,
-    classId,
+    ...scope,
+    classId: archivedClass.id,
     title,
-    membershipIds: [studentMembershipId],
+    status: "CLOSED",
+  });
+  const now = new Date();
+  await owner.classroom.update({
+    where: { id: archivedClass.id },
+    data: {
+      status: "ARCHIVED",
+      admissionStatus: "CLOSED",
+      completedAt: now,
+      archivedAt: now,
+    },
   });
   await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
   await page.goto(`/giaovien/bai-tap/${assignment.id}`);
@@ -746,6 +760,13 @@ test("bài đã giao chỉ bị xóa vĩnh viễn sau khi chuyển vào Thùng r
   expect(await owner.assignment.count({ where: { id: assignment.id } })).toBe(
     0,
   );
+  expect(
+    (
+      await owner.classroom.findUniqueOrThrow({
+        where: { id: archivedClass.id },
+      })
+    ).status,
+  ).toBe("ARCHIVED");
   await owner.session.deleteMany({ where: { userId: teacher.userId } });
 });
 

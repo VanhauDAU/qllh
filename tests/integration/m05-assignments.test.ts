@@ -4,10 +4,12 @@ import { tenantTransaction } from "@qllh/database";
 import { DomainError, type AssignmentDraftInput } from "@qllh/domain";
 import {
   addAssignmentTargets,
+  archiveClass,
   assignmentTodos,
   changeAssignmentDue,
   changeMembership,
   closeAssignment,
+  completeClass,
   copyAssignment,
   createAssignment,
   deleteAssignment,
@@ -898,6 +900,57 @@ describe("công bố", () => {
 });
 
 describe("Thùng rác bài tập", () => {
+  it("chuyển bài đã đóng và bài nháp của lớp đã lưu trữ vào Thùng rác", async () => {
+    const student = await makeStudent("archived");
+    const publishedRow = await published();
+    const draftRow = await draft({ title: "Bản nháp của lớp lưu trữ" });
+    const target = await targetOf(publishedRow.id, student.membershipId);
+    const attempt = await m05Attempt(owner, { targetId: target.id });
+    const grade = await m05Grade(owner, {
+      attemptId: attempt.id,
+      teacherId: teacher.userId,
+    });
+    const klass = await owner.classroom.findUniqueOrThrow({
+      where: { id: classId },
+    });
+    await owner.workspaceUsage.update({
+      where: { workspaceId: teacher.workspaceId },
+      data: { classCount: { increment: 1 } },
+    });
+    const completed = await completeClass(actor(), classId, {
+      expectedVersion: klass.version,
+      completionMode: "MATERIALS_AND_RESULTS",
+      confirm: true,
+    });
+    await archiveClass(actor(), classId, {
+      expectedVersion: completed.version,
+    });
+
+    const detail = await getAssignment(actor(), publishedRow.id);
+    expect(detail).toMatchObject({
+      stage: "CLOSED",
+      writable: false,
+      canTrash: true,
+    });
+    await trashAssignment(actor(), detail.id, {
+      expectedVersion: detail.version,
+    });
+    await trashAssignment(actor(), draftRow.id, {
+      expectedVersion: draftRow.version,
+    });
+
+    expect(
+      (await listAssignmentTrash(actor(), 1)).items.map(({ id }) => id),
+    ).toEqual(expect.arrayContaining([detail.id, draftRow.id]));
+    expect(
+      (await owner.classroom.findUniqueOrThrow({ where: { id: classId } }))
+        .status,
+    ).toBe("ARCHIVED");
+    expect(await owner.gradeRevision.count({ where: { id: grade.id } })).toBe(
+      1,
+    );
+  });
+
   it("ẩn bài đã giao và chỉ xóa dữ liệu liên quan khi xác nhận trong Thùng rác", async () => {
     const student = await makeStudent("trash");
     const documentInLibrary = await document();

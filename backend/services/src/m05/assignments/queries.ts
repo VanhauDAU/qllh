@@ -6,6 +6,7 @@ import { Prisma } from "@qllh/database";
 import {
   assignmentListSchema,
   assignmentStage,
+  classAllows,
   toSearchText,
   type AssignmentStage,
 } from "@qllh/domain";
@@ -360,6 +361,7 @@ export async function getAssignment(actor: M02Actor, assignmentId: string) {
         select: {
           ...rowSelect,
           classId: true,
+          workspace: { select: { status: true } },
           allowedForms: true,
           notifyOnPublish: true,
           closedAt: true,
@@ -428,6 +430,9 @@ export async function getAssignment(actor: M02Actor, assignmentId: string) {
       return {
         ...rowDto(row, counts.get(row.id) ?? noCounts),
         class: klass,
+        canTrash:
+          row.workspace.status === "ACTIVE" &&
+          classAllows("assignmentTrash", klass.status),
         now,
         allowedForms: row.allowedForms,
         notifyOnPublish: row.notifyOnPublish,

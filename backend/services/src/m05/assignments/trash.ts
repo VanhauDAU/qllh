@@ -1,6 +1,8 @@
 import {
   assignmentTrashSchema,
   assignmentVersionSchema,
+  classAllows,
+  DomainError,
   M05_EVENTS,
 } from "@qllh/domain";
 import type { M02Actor } from "../../m02/shared";
@@ -8,7 +10,7 @@ import { dbNow, lockAssignment, teacherTransaction } from "../shared/context";
 import { m05Error, withM05Errors } from "../shared/errors";
 import { recordM05 } from "../shared/events";
 import { signalAssignment } from "../shared/signals";
-import { assertClassOpen, assertDraftToken, assertExpected } from "./common";
+import { assertDraftToken, assertExpected } from "./common";
 import { assertReleaseId, pendingRelease, stopRelease } from "./release-store";
 
 const PAGE_SIZE = 50;
@@ -66,7 +68,10 @@ export async function trashAssignment(
     teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
       const row = await lockAssignment(scope, assignmentId);
-      assertClassOpen(row.classroom.status);
+      if (!classAllows("assignmentTrash", row.classroom.status))
+        throw new DomainError("CLASS_STATE_INVALID", undefined, 409, {
+          classStatus: row.classroom.status,
+        });
       assertExpected(row.version, input.expectedVersion);
       if (row.status === "DRAFT") assertDraftToken(row, input.draftToken);
 
