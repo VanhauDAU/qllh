@@ -18,11 +18,14 @@ import {
   getDocument,
   listAssignableMembers,
   listAssignments,
+  listAssignmentTrash,
   listAssignmentTargets,
   lockMemberAssignment,
   memberAssignments,
+  memberResults,
   memberTransaction,
   openMemberDraft,
+  openMemberDispute,
   provisionTeacher,
   publishAssignment,
   removeVersion,
@@ -34,12 +37,14 @@ import {
   scheduleAssignment,
   shareImpact,
   studentReadTransaction,
+  trashAssignment,
   trashDocument,
   unscheduleAssignment,
   updateAssignmentSettings,
   withdrawAssignment,
   withM05Errors,
 } from "@qllh/services";
+import { readAttempt } from "../../backend/services/src/m05/grading/read";
 import {
   cleanupFixtures,
   fixtureAdmin,
@@ -54,6 +59,7 @@ import {
 } from "../support/m03-fixtures";
 import { m04Document, m04Share } from "../support/m04-fixtures";
 import {
+  m05Asset,
   m05Assignment,
   m05Attempt,
   m05Grade,
@@ -331,7 +337,7 @@ describe("soạn đề", () => {
     );
   });
 
-  it("nhân bản sang lớp khác, bỏ tệp đã vào thùng rác; xóa chỉ bài nháp", async () => {
+  it("nhân bản sang lớp khác, bỏ tệp đã vào thùng rác và xóa bản nháp qua Thùng rác", async () => {
     const kept = await document();
     const gone = await document();
     const source = await draft({
@@ -359,9 +365,13 @@ describe("soạn đề", () => {
       settings: { kind: "READING", dueAt: null, lessonId: null },
       files: [{ versionId: kept.version.id, caption: "Giữ" }],
     });
-    await deleteAssignment(actor(), copy.id, {
+    await trashAssignment(actor(), copy.id, {
       expectedVersion: editor.version,
     });
+    const item = (await listAssignmentTrash(actor(), 1)).items.find(
+      ({ id }) => id === copy.id,
+    )!;
+    await deleteAssignment(actor(), copy.id, { expectedVersion: item.version });
     expect(await owner.assignment.count({ where: { id: copy.id } })).toBe(0);
     const open = await published();
     expect(
@@ -369,7 +379,7 @@ describe("soạn đề", () => {
         deleteAssignment(actor(), open.id, { expectedVersion: open.version }),
       ),
     ).toMatchObject({
-      code: "ASSIGNMENT_ALREADY_PUBLISHED",
+      code: "ASSIGNMENT_NOT_FOUND",
     });
   });
 
@@ -887,6 +897,126 @@ describe("công bố", () => {
   });
 });
 
+describe("Thùng rác bài tập", () => {
+  it("ẩn bài đã giao và chỉ xóa dữ liệu liên quan khi xác nhận trong Thùng rác", async () => {
+    const student = await makeStudent("trash");
+    const documentInLibrary = await document();
+    const row = await published({
+      attachments: [{ versionId: documentInLibrary.version.id, caption: "" }],
+    });
+    const target = await targetOf(row.id, student.membershipId);
+    const submissionFile = await m05Asset(owner, {
+      workspaceId: teacher.workspaceId,
+      createdById: student.actor.id,
+      purpose: "SUBMISSION_FILE",
+    });
+    const gradeFile = await m05Asset(owner, {
+      workspaceId: teacher.workspaceId,
+      createdById: teacher.userId,
+      purpose: "GRADE_FILE",
+    });
+    const attempt = await m05Attempt(owner, {
+      targetId: target.id,
+      assetIds: [submissionFile.id],
+    });
+    const grade = await m05Grade(owner, {
+      attemptId: attempt.id,
+      teacherId: teacher.userId,
+      assetIds: [gradeFile.id],
+    });
+    const dispute = await memberTransaction(
+      student.actor,
+      student.membershipId,
+      ({ tx }) =>
+        openMemberDispute(tx, {
+          gradeRevisionId: grade.id,
+          body: "Xem lại giúp em.",
+        }),
+    );
+    const resubmit = await m05Resubmit(owner, {
+      targetId: target.id,
+      teacherId: teacher.userId,
+    });
+    const second = await m05Attempt(owner, {
+      targetId: target.id,
+      state: "DRAFT",
+    });
+    await owner.submissionAttempt.update({
+      where: { id: second.id },
+      data: { resubmitRequestId: resubmit.id },
+    });
+    await owner.gradePrivateNote.create({
+      data: {
+        attemptId: attempt.id,
+        workspaceId: teacher.workspaceId,
+        updatedById: teacher.userId,
+        body: "Ghi chú riêng.",
+      },
+    });
+
+    const results = () =>
+      studentReadTransaction(student.actor, (tx) =>
+        memberResults(tx, student.membershipId, row.id),
+      );
+    expect(await visibleTo(student)).toContain(row.id);
+    expect(await results()).toHaveLength(1);
+    await trashAssignment(actor(), row.id, { expectedVersion: row.version });
+    expect(await visibleTo(student)).not.toContain(row.id);
+    expect(await results()).toEqual([]);
+    expect(await listAssignments(actor(), { classId })).toMatchObject({
+      items: [],
+    });
+    expect(await rejects(readAttempt(actor(), attempt.id))).toMatchObject({
+      code: "SUBMISSION_NOT_FOUND",
+    });
+    expect(await owner.gradeRevision.count({ where: { id: grade.id } })).toBe(
+      1,
+    );
+    expect(
+      await owner.submissionAttempt.count({ where: { id: second.id } }),
+    ).toBe(1);
+
+    const item = (await listAssignmentTrash(actor(), 1)).items.find(
+      ({ id }) => id === row.id,
+    )!;
+    expect(item).toMatchObject({ title: content.title });
+    const command = { expectedVersion: item.version };
+    expect(
+      await rejects(deleteAssignment(actor(other), row.id, command)),
+    ).toMatchObject({
+      code: "ASSIGNMENT_NOT_FOUND",
+    });
+    await deleteAssignment(actor(), row.id, command);
+    expect(await listAssignmentTrash(actor(), 1)).toMatchObject({
+      items: expect.not.arrayContaining([
+        expect.objectContaining({ id: row.id }),
+      ]),
+    });
+    expect(await owner.assignment.count({ where: { id: row.id } })).toBe(0);
+    expect(
+      await owner.submissionAttempt.count({
+        where: { id: { in: [attempt.id, second.id] } },
+      }),
+    ).toBe(0);
+    expect(await owner.gradeDispute.count({ where: { id: dispute } })).toBe(0);
+    expect(
+      await owner.gradeAttachment.count({
+        where: { gradeRevisionId: grade.id },
+      }),
+    ).toBe(0);
+    expect(
+      await owner.submissionFile.count({
+        where: { assetId: submissionFile.id },
+      }),
+    ).toBe(0);
+    expect(
+      await owner.documentVersion.count({
+        where: { id: documentInLibrary.version.id },
+      }),
+    ).toBe(1);
+  });
+});
+
 describe("Audit 06: không mất bản nháp đề", () => {
   const stale = { code: "ASSIGNMENT_DRAFT_STALE" };
 
@@ -902,7 +1032,7 @@ describe("Audit 06: không mất bản nháp đề", () => {
     });
     expect(
       await rejects(
-        deleteAssignment(actor(), row.id, { expectedVersion: row.version }),
+        trashAssignment(actor(), row.id, { expectedVersion: row.version }),
       ),
     ).toMatchObject({ ...stale, details: { currentVersion: other.version } });
     expect(await getAssignmentEditor(actor(), row.id)).toMatchObject({
@@ -910,10 +1040,10 @@ describe("Audit 06: không mất bản nháp đề", () => {
       content: { title: "Bản của máy B" },
       files: [{ versionId: doc.version.id }],
     });
-    expect(await rejects(deleteAssignment(actor(), row.id, {}))).toMatchObject({
+    expect(await rejects(trashAssignment(actor(), row.id, {}))).toMatchObject({
       name: "ZodError",
     });
-    expect(await events("m05.assignment.deleted", row.id)).toHaveLength(0);
+    expect(await events("m05.assignment.trashed", row.id)).toHaveLength(0);
   });
 
   it("TC-A10: xóa và công bố cùng lúc chỉ một lệnh thành công", async () => {
@@ -921,26 +1051,27 @@ describe("Audit 06: không mất bản nháp đề", () => {
       const row = await draft();
       const input = { expectedVersion: row.version };
       const [removed, opened] = await Promise.allSettled([
-        deleteAssignment(actor(), row.id, input),
+        trashAssignment(actor(), row.id, input),
         publishAssignment(actor(), row.id, input),
       ]);
       expect(
         [removed, opened].filter((item) => item.status === "fulfilled"),
       ).toHaveLength(1);
       const left = await owner.assignment.findUnique({ where: { id: row.id } });
-      expect(left?.status ?? null).toBe(
-        opened.status === "fulfilled" ? "PUBLISHED" : null,
+      expect(left?.status).toBe(
+        opened.status === "fulfilled" ? "PUBLISHED" : "DRAFT",
       );
+      expect(Boolean(left?.trashedAt)).toBe(removed.status === "fulfilled");
     }
   });
 
   it("TC-A12: gửi lại lệnh xóa sau khi mất phản hồi không chạm bài khác", async () => {
     const row = await draft();
     const input = { expectedVersion: row.version };
-    await deleteAssignment(actor(), row.id, input);
+    await trashAssignment(actor(), row.id, input);
     const next = await draft();
     expect(
-      await rejects(deleteAssignment(actor(), row.id, input)),
+      await rejects(trashAssignment(actor(), row.id, input)),
     ).toMatchObject({ code: "ASSIGNMENT_NOT_FOUND" });
     expect(await owner.assignment.count({ where: { id: next.id } })).toBe(1);
   });
@@ -953,7 +1084,7 @@ describe("Audit 06: không mất bản nháp đề", () => {
     });
     expect(
       await rejects(
-        deleteAssignment(actor(), row.id, { expectedVersion: row.version }),
+        trashAssignment(actor(), row.id, { expectedVersion: row.version }),
       ),
     ).toMatchObject({ code: "CLASS_STATE_INVALID" });
     expect(await owner.assignment.count({ where: { id: row.id } })).toBe(1);

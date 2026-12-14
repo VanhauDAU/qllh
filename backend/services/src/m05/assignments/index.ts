@@ -6,7 +6,6 @@ export {
   ASSIGNMENT_FOLDER_NAME,
   copyAssignment,
   createAssignment,
-  deleteAssignment,
   discardAssignmentRevision,
   ensureAssignmentFolder,
   getAssignmentEditor,
@@ -36,3 +35,8 @@ export {
   revokeAssignmentTarget,
   type AssignmentTargetRow,
 } from "./targets";
+export {
+  deleteAssignment,
+  listAssignmentTrash,
+  trashAssignment,
+} from "./trash";

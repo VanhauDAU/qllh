@@ -2485,6 +2485,7 @@ enum GradeDisputeStatus {
 
 /// Bài tập của một lớp. Nội dung đề nằm ở AssignmentRevision (bất biến sau khi công bố).
 model Assignment {
+  trashedAt             DateTime?              @db.Timestamptz
   interactive           Boolean                @default(false)
   id                    String                 @id @default(cuid())
   workspaceId           String
@@ -2525,8 +2526,8 @@ model Assignment {
   classroom       Classroom             @relation(fields: [workspaceId, classId], references: [workspaceId, id], onDelete: Restrict)
   lesson          Lesson?               @relation(fields: [workspaceId, lessonId], references: [workspaceId, id], onDelete: Restrict)
   revisions       AssignmentRevision[]  @relation("AssignmentRevisions")
-  draftRevision   AssignmentRevision?   @relation("AssignmentDraft", fields: [workspaceId, draftRevisionId], references: [workspaceId, id], onDelete: Restrict)
-  currentRevision AssignmentRevision?   @relation("AssignmentCurrent", fields: [workspaceId, currentRevisionId], references: [workspaceId, id], onDelete: Restrict)
+  draftRevision   AssignmentRevision?   @relation("AssignmentDraft", fields: [workspaceId, draftRevisionId], references: [workspaceId, id], onDelete: NoAction)
+  currentRevision AssignmentRevision?   @relation("AssignmentCurrent", fields: [workspaceId, currentRevisionId], references: [workspaceId, id], onDelete: NoAction)
   targets         AssignmentTarget[]
   dueChanges      AssignmentDueChange[]
   releases        AssignmentRelease[]
@@ -2759,7 +2760,7 @@ model SubmissionAttempt {
   workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   submission      Submission         @relation("SubmissionAttempts", fields: [workspaceId, submissionId], references: [workspaceId, id], onDelete: Restrict)
   revision        AssignmentRevision @relation(fields: [workspaceId, revisionId], references: [workspaceId, id], onDelete: Restrict)
-  resubmitRequest ResubmitRequest?   @relation("ResubmitAnswer", fields: [workspaceId, resubmitRequestId], references: [workspaceId, id], onDelete: Restrict)
+  resubmitRequest ResubmitRequest?   @relation("ResubmitAnswer", fields: [workspaceId, resubmitRequestId], references: [workspaceId, id], onDelete: NoAction)
   draftOf         Submission?        @relation("SubmissionDraft")
   currentOf       Submission?        @relation("SubmissionCurrent")
   files           SubmissionFile[]

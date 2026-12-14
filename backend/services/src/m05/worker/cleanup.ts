@@ -60,6 +60,7 @@ function staleDraft(
     draftAttemptId: { not: null },
     target: {
       assignment: {
+        trashedAt: null,
         OR: [
           { status: "CLOSED", closedAt: { lt: cutoff } },
           { status: "WITHDRAWN", withdrawnAt: { lt: cutoff } },

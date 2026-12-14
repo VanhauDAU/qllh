@@ -29,6 +29,10 @@ Yêu cầu khó của M05: hạn do máy chủ quyết định; người vào l�
 12. **Bảng điểm là một chế độ xem trong tab Bài tập**, vì tab "Bảng điểm" cũ đã thành Tiến độ (ADR 0013). Tiến độ không tính điểm bài tập.
 13. **Tín hiệu realtime của bài tập chỉ gửi người liên quan** (giáo viên và học viên có target) và không mang ID bài, để bài riêng không lộ qua kênh đồng bộ.
 
+## Bổ sung ngày 14/12/2026
+
+Giáo viên chuyển bài tập vào Thùng rác trước khi xóa vĩnh viễn. Thao tác đầu đánh dấu thời điểm vào Thùng rác, dừng lịch giao và thu hồi quyền đọc bài từ phía học viên. Khi xác nhận xóa vĩnh viễn trong Thùng rác, một transaction giới hạn trong bài đã chọn xóa cả bản đề, bài nộp và dữ liệu chấm liên quan. Tài liệu trong kho và nhật ký thao tác được giữ. Worker dọn tệp bài nộp và tệp chữa theo quy tắc lưu trữ V1.
+
 ## Hệ quả
 
 - Cần sửa nền: membership hook ở M02/M03, đường tải lên cho học viên ở storage M04, kiểm tra tham chiếu phiên bản (nơi dùng, thùng rác, xóa vĩnh viễn) tính bài tập, `deleteDraftLesson` tính bài tập, nhóm dung lượng "Bài nộp" trên đồng hồ quota, danh mục realtime (thiết kế mục 19).

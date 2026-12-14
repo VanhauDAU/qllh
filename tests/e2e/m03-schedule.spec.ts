@@ -438,3 +438,63 @@ test("biểu mẫu giáo viên và học viên vừa màn hình 320 px", async (
     await studentContext.close();
   }
 });
+
+test("thẻ buổi tiếp theo trên trang Tổng quan không bị cắt trên điện thoại", async ({
+  page,
+  baseURL,
+}) => {
+  const className = "Lớp Lập Trình Website Online + Offline và thực hành dự án";
+  const lessonTitle =
+    "Website là gì? Internet hoạt động như thế nào khi có nhiều thiết bị cùng kết nối?";
+  const [klass, lesson] = await Promise.all([
+    owner.classroom.findUniqueOrThrow({ where: { id: classId } }),
+    owner.lesson.findUniqueOrThrow({ where: { id: soonLessonId } }),
+  ]);
+  await owner.classroom.update({
+    where: { id: classId },
+    data: { name: className },
+  });
+  await owner.lesson.update({
+    where: { id: soonLessonId },
+    data: { title: lessonTitle },
+  });
+  try {
+    await signIn(page, "/hocvien", studentEmail, studentPassword);
+    for (const [width, locale, theme] of [
+      [428, "vi", "light"],
+      [320, "zh-CN", "dark"],
+    ] as const) {
+      await page.setViewportSize({ width, height: 820 });
+      await page.context().addCookies([
+        { name: "locale", value: locale, url: baseURL! },
+        { name: "theme", value: theme, url: baseURL! },
+      ]);
+      await page.goto("/hocvien");
+      const hero = page.locator("[data-mascot-area]").first();
+      const card = hero
+        .locator("section")
+        .filter({
+          has: page.getByRole("link", { name: className, exact: true }),
+        });
+      await expect(card.getByText(lessonTitle, { exact: false })).toBeVisible();
+      const bounds = await card.evaluate((element) => ({
+        card: element.getBoundingClientRect().right,
+        hero: element.closest("[data-mascot-area]")!.getBoundingClientRect()
+          .right,
+        contentFits: element.scrollWidth <= element.clientWidth + 1,
+      }));
+      expect(bounds.card).toBeLessThan(bounds.hero - 10);
+      expect(bounds.contentFits).toBe(true);
+      await audit(page);
+    }
+  } finally {
+    await owner.lesson.update({
+      where: { id: soonLessonId },
+      data: { title: lesson.title },
+    });
+    await owner.classroom.update({
+      where: { id: classId },
+      data: { name: klass.name },
+    });
+  }
+});

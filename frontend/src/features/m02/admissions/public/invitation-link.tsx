@@ -187,6 +187,9 @@ export function InvitationLink({ token }: { token: string }) {
             <Field>
               <FieldLabel htmlFor="student-phone">
                 {t("m02AdmissionsPhone")}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
               </FieldLabel>
               <Input
                 id="student-phone"

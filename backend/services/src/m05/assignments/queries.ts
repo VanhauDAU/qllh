@@ -83,11 +83,11 @@ function countsSql(where: Prisma.Sql) {
 }
 
 const inClass = (workspaceId: string, classId?: string) =>
-  Prisma.sql`t."workspaceId" = ${workspaceId} ${
-    classId
-      ? Prisma.sql`AND t."assignmentId" IN (SELECT id FROM "Assignment" WHERE "classId" = ${classId})`
-      : Prisma.empty
-  }`;
+  Prisma.sql`t."workspaceId" = ${workspaceId} AND EXISTS (
+    SELECT 1 FROM "Assignment" a
+    WHERE a."workspaceId" = t."workspaceId" AND a.id = t."assignmentId" AND a."trashedAt" IS NULL
+      ${classId ? Prisma.sql`AND a."classId" = ${classId}` : Prisma.empty}
+  )`;
 
 async function countsFor(tx: Tx, workspaceId: string, ids: string[]) {
   if (!ids.length) return new Map<string, AssignmentCounts>();
@@ -193,6 +193,7 @@ export async function listAssignments(actor: M02Actor, rawInput: unknown) {
       const now = await dbNow(tx);
       const base: Prisma.AssignmentWhereInput = {
         workspaceId,
+        trashedAt: null,
         ...(input.classId ? { classId: input.classId } : {}),
         ...(input.lessonId ? { lessonId: input.lessonId } : {}),
         ...(input.withoutLesson ? { lessonId: null } : {}),
@@ -293,11 +294,16 @@ export async function assignmentTodos(
         .sort((a, b) => b.disputes - a.disputes || b.ungraded - a.ungraded)
         .slice(0, 3);
       const assignments = await tx.assignment.findMany({
-        where: { workspaceId, id: { in: top.map((row) => row.assignmentId) } },
+        where: {
+          workspaceId,
+          trashedAt: null,
+          id: { in: top.map((row) => row.assignmentId) },
+        },
         select: rowSelect,
       });
       const failedWhere: Prisma.AssignmentWhereInput = {
         workspaceId,
+        trashedAt: null,
         ...(filter.classId ? { classId: filter.classId } : {}),
         status: "DRAFT",
         publishFailedAt: { not: null },
@@ -350,7 +356,7 @@ export async function getAssignment(actor: M02Actor, assignmentId: string) {
     async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
       const row = await tx.assignment.findFirst({
-        where: { id: assignmentId, workspaceId },
+        where: { id: assignmentId, workspaceId, trashedAt: null },
         select: {
           ...rowSelect,
           classId: true,
@@ -486,6 +492,7 @@ export async function getAssignmentRevision(
           id: revisionId,
           assignmentId,
           workspaceId,
+          assignment: { trashedAt: null },
           publishedAt: { not: null },
         },
       });

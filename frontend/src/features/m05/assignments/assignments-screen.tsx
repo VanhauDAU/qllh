@@ -3,13 +3,14 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Award, Plus } from "lucide-react";
+import { Award, Plus, Trash2 } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import { PageHeader } from "@/features/portals/shared/page-header";
 import { useLiveRouterRefresh } from "@/features/realtime/use-live-refresh";
 import {
   assignmentEditorHref,
   assignmentHref,
+  ASSIGNMENT_TRASH_PATH,
   GRADING_ENABLED,
   GRADING_PATH,
 } from "../shared/links";
@@ -42,7 +43,21 @@ export function AssignmentsScreen({ todos }: { todos: TodosView }) {
       <PageHeader
         title={t("navAssignments")}
         description={t("m05AssignmentsDescription")}
-        actions={create}
+        actions={
+          <>
+            <Link
+              href={ASSIGNMENT_TRASH_PATH}
+              className={buttonVariants({
+                variant: "outline",
+                className: "min-h-11",
+              })}
+            >
+              <Trash2 aria-hidden />
+              {t("m05AssignmentsTrash")}
+            </Link>
+            {create}
+          </>
+        }
       />
       <Todos todos={todos} />
       <AssignmentsBrowser emptyAction={create} />

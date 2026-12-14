@@ -300,7 +300,11 @@ registerPurposeGuard("GRADE_FILE", async (tx, _actor, ctx) => {
   await tx.$queryRaw`SELECT 1 FROM "GradeRevision"
     WHERE "workspaceId" = ${ctx.workspaceId} AND id = ${id} FOR UPDATE`;
   const grade = await tx.gradeRevision.findFirst({
-    where: { id, workspaceId: ctx.workspaceId },
+    where: {
+      id,
+      workspaceId: ctx.workspaceId,
+      attempt: { submission: { target: { assignment: { trashedAt: null } } } },
+    },
     select: {
       state: true,
       attachments: { select: { assetId: true } },

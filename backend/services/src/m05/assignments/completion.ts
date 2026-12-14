@@ -19,13 +19,14 @@ registerCompletionEffect({
   async preview({ tx, workspaceId, classId }) {
     const [open, scheduled, counts] = await Promise.all([
       tx.assignment.count({
-        where: { workspaceId, classId, status: "PUBLISHED" },
+        where: { workspaceId, classId, status: "PUBLISHED", trashedAt: null },
       }),
       tx.assignment.count({
         where: {
           workspaceId,
           classId,
           status: "DRAFT",
+          trashedAt: null,
           ...scheduledAssignments,
         },
       }),
@@ -43,6 +44,7 @@ registerCompletionEffect({
       where: {
         workspaceId,
         classId,
+        trashedAt: null,
         OR: [
           { status: "PUBLISHED" },
           { status: "DRAFT", ...scheduledAssignments },

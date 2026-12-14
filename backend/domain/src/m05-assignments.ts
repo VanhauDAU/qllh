@@ -121,7 +121,7 @@ export const assignmentReleaseCommandSchema = z.object({
   releaseId: m05IdSchema.nullable(),
 });
 
-export const assignmentDeleteSchema = assignmentVersionSchema.extend({
+export const assignmentTrashSchema = assignmentVersionSchema.extend({
   draftToken,
   releaseId: m05IdSchema.nullable().optional(),
 });

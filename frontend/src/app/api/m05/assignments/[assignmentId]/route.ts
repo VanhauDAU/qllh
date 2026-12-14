@@ -1,7 +1,7 @@
 import { m01ErrorResponse } from "@qllh/backend/m01";
 import { getTeacherActor } from "@qllh/backend/portals/teacher";
 import {
-  deleteAssignment,
+  trashAssignment,
   getAssignment,
   updateAssignmentSettings,
 } from "@qllh/services";
@@ -36,17 +36,13 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-/** Xóa hẳn bài nháp chưa từng công bố (`expectedVersion`). */
+/** Chuyển bài tập vào thùng rác. */
 export async function DELETE(request: Request, context: Context) {
   try {
     const actor = await getTeacherActor(request.headers, { mutation: true });
     const { assignmentId } = await context.params;
     return jsonResponse({
-      data: await deleteAssignment(
-        actor,
-        assignmentId,
-        await readJson(request),
-      ),
+      data: await trashAssignment(actor, assignmentId, await readJson(request)),
     });
   } catch (error) {
     return m01ErrorResponse(error);
