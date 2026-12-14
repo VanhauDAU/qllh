@@ -37,9 +37,14 @@ export async function lockWorkspaceShared({ tx, workspaceId }: Scope) {
  * (SHARE) → Bài (UPDATE): coordinator của M02 khóa lớp FOR UPDATE trước khi đụng
  * tới bài, nên khóa ngược thứ tự sẽ deadlock. Không có bài → 404.
  */
-export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
+export async function lockAssignment(
+  { tx, workspaceId }: Scope,
+  id: string,
+  { includeTrash = false }: { includeTrash?: boolean } = {},
+) {
+  const where = { id, workspaceId, trashedAt: includeTrash ? undefined : null };
   const found = await tx.assignment.findFirst({
-    where: { id, workspaceId },
+    where,
     select: { classId: true },
   });
   if (!found) throw m05Error("ASSIGNMENT_NOT_FOUND");
@@ -49,10 +54,10 @@ export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
   await tx.$queryRaw`SELECT 1 FROM "Assignment"
     WHERE "workspaceId" = ${workspaceId} AND id = ${id} FOR UPDATE`;
   const assignment = await tx.assignment.findFirst({
-    where: { id, workspaceId },
+    where,
     include: { classroom: { select: { status: true, timezone: true } } },
   });
-  // Nháp vừa bị xóa trong lúc chờ khóa.
+  // Bài có thể đã vào thùng rác trong lúc chờ khóa.
   if (!assignment) throw m05Error("ASSIGNMENT_NOT_FOUND");
   return assignment;
 }
@@ -64,7 +69,7 @@ export async function lockAssignment({ tx, workspaceId }: Scope, id: string) {
  */
 export async function lockTarget({ tx, workspaceId }: Scope, id: string) {
   const found = await tx.assignmentTarget.findFirst({
-    where: { id, workspaceId },
+    where: { id, workspaceId, assignment: { trashedAt: null } },
     select: { assignmentId: true },
   });
   if (!found) throw m05Error("TARGET_NOT_FOUND");
@@ -75,8 +80,8 @@ export async function lockTarget({ tx, workspaceId }: Scope, id: string) {
     WHERE "workspaceId" = ${workspaceId} AND id = ${id} FOR UPDATE`;
   await tx.$queryRaw`SELECT 1 FROM "Submission"
     WHERE "workspaceId" = ${workspaceId} AND "targetId" = ${id} FOR UPDATE`;
-  return tx.assignmentTarget.findFirstOrThrow({
-    where: { id, workspaceId },
+  const target = await tx.assignmentTarget.findFirst({
+    where: { id, workspaceId, assignment: { trashedAt: null } },
     include: {
       assignment: { include: { classroom: { select: { status: true } } } },
       membership: { select: { status: true } },
@@ -84,4 +89,6 @@ export async function lockTarget({ tx, workspaceId }: Scope, id: string) {
       resubmits: { where: { status: "OPEN" } },
     },
   });
+  if (!target) throw m05Error("TARGET_NOT_FOUND");
+  return target;
 }

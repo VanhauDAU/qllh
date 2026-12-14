@@ -5,6 +5,7 @@
 const id = encodeURIComponent;
 
 export const ASSIGNMENTS_PATH = "/giaovien/bai-tap";
+export const ASSIGNMENT_TRASH_PATH = `${ASSIGNMENTS_PATH}/thung-rac`;
 export const GRADING_PATH = "/giaovien/cham-bai";
 export const MEMBER_ASSIGNMENTS_PATH = "/hocvien/bai-tap";
 export const MEMBER_RESULTS_PATH = "/hocvien/ket-qua";

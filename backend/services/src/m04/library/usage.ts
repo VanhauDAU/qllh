@@ -47,6 +47,7 @@ export type AssignmentUsage = {
   code: string;
   title: string;
   status: string;
+  trashedAt: Date | null;
   classId: string;
   classCode: string;
   className: string;
@@ -72,6 +73,7 @@ async function assignmentUsage(
       id: true,
       code: true,
       status: true,
+      trashedAt: true,
       classId: true,
       classroom: { select: { code: true, name: true } },
     },
@@ -132,6 +134,7 @@ async function assignmentUsage(
         code: assignment.code,
         title,
         status: assignment.status,
+        trashedAt: assignment.trashedAt,
         classId: assignment.classId,
         classCode: assignment.classroom.code,
         className: assignment.classroom.name,

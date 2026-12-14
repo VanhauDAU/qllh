@@ -304,14 +304,19 @@ async function resolveTarget(
           // M05: bài tập → trang bài; đề nghị xem lại → màn chấm của lần nộp.
           case "Assignment":
             return (await tx.assignment.findFirst({
-              where: { id, workspaceId },
+              where: { id, workspaceId, trashedAt: null },
               select: { id: true },
             }))
               ? teacherAssignmentHref(id, target.kind)
               : null;
           case "SubmissionAttempt":
             return (await tx.submissionAttempt.findFirst({
-              where: { id, workspaceId, state: { not: "DRAFT" } },
+              where: {
+                id,
+                workspaceId,
+                state: { not: "DRAFT" },
+                submission: { target: { assignment: { trashedAt: null } } },
+              },
               select: { id: true },
             }))
               ? `/giaovien/cham-bai/${encodeURIComponent(id)}`

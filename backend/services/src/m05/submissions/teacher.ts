@@ -228,7 +228,7 @@ export async function readTargetSubmission(actor: M01Actor, id: string) {
     { write: false },
     async ({ tx, workspaceId }) => {
       const target = await tx.assignmentTarget.findFirst({
-        where: { workspaceId, id },
+        where: { workspaceId, id, assignment: { trashedAt: null } },
         select: {
           assignmentId: true,
           resubmits: {
@@ -295,7 +295,10 @@ export async function readTeacherSubmissionFile(
           workspaceId,
           id: fileId,
           attemptId,
-          attempt: { state: { not: "DRAFT" } },
+          attempt: {
+            state: { not: "DRAFT" },
+            submission: { target: { assignment: { trashedAt: null } } },
+          },
         },
         select: { assetId: true },
       });

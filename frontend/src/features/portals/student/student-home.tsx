@@ -281,7 +281,7 @@ export async function StudentHome() {
         }
       >
         {next || today.length ? (
-          <div className="grid gap-3">
+          <div className="grid grid-cols-1 gap-3">
             {next ? (
               <NextLesson
                 lesson={next}
@@ -698,7 +698,7 @@ async function NextLesson({
   const t = await getTranslations();
   const ModeIcon = lesson.mode === "ONLINE" ? Video : MapPin;
   return (
-    <section className="flex flex-col gap-4 rounded-xl border bg-card/85 p-4 shadow-xs backdrop-blur-sm sm:flex-row sm:items-center">
+    <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card/85 p-4 shadow-xs backdrop-blur-sm sm:flex-row sm:items-center">
       <div className="grid min-w-40 gap-0.5">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-primary uppercase">
           {live ? (
@@ -718,24 +718,27 @@ async function NextLesson({
       <div className="min-w-0 flex-1 border-t pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5">
         <Link
           href={lessonHref(lesson)}
-          className="block truncate text-lg font-semibold hover:underline"
+          className="block text-lg font-semibold wrap-anywhere hover:underline"
         >
           {lesson.className}
         </Link>
-        <p className="truncate text-sm text-muted-foreground">
+        <p className="text-sm wrap-anywhere text-muted-foreground">
           {[lesson.title || lesson.code, lesson.workspaceName]
             .filter(Boolean)
             .join(" · ")}
         </p>
         <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-          <span className="inline-flex items-center gap-1.5">
-            <CalendarDays aria-hidden className="size-4 text-primary" />
+          <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+            <CalendarDays
+              aria-hidden
+              className="size-4 shrink-0 text-primary"
+            />
             <span className="first-letter:uppercase">{day}</span>
             <span className="font-medium tabular-nums">{range}</span>
           </span>
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <ModeIcon aria-hidden className="size-4 shrink-0 text-primary" />
-            <span className="truncate">{place}</span>
+            <span className="wrap-anywhere">{place}</span>
           </span>
         </p>
       </div>

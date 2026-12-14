@@ -228,6 +228,7 @@ export const M05_EVENTS = {
   assignmentReopened: "m05.assignment.reopened",
   /** → thông báo học viên chưa nộp. */
   assignmentWithdrawn: "m05.assignment.withdrawn",
+  assignmentTrashed: "m05.assignment.trashed",
   assignmentDeleted: "m05.assignment.deleted",
   // --- Bài nộp ---
   /** → thông báo giáo viên (gộp theo bài, 10 phút). Payload: { …, targetId, attemptId } */

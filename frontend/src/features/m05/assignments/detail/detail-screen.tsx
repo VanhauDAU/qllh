@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import {
   Ban,
@@ -17,6 +17,7 @@ import {
   NotebookPen,
   PencilLine,
   Settings2,
+  Trash2,
   Undo2,
   UserPlus,
 } from "lucide-react";
@@ -29,10 +30,15 @@ import {
   DropdownMenuTrigger,
 } from "@qllh/ui/components/dropdown-menu";
 import { cn } from "@qllh/ui/lib/utils";
-import { BackButton } from "@/features/portals/shared/back-navigation";
+import { ActionDialog } from "@/features/portals/shared/action-dialog";
+import {
+  BackButton,
+  forgetCurrentPage,
+} from "@/features/portals/shared/back-navigation";
 import { QueryLink } from "@/features/portals/shared/query-link";
 import { pickTab, SectionTabs } from "@/features/portals/shared/section-tabs";
 import { useLiveRouterRefresh } from "@/features/realtime/use-live-refresh";
+import { apiRequest } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import {
   assignmentEditorHref,
@@ -42,7 +48,7 @@ import {
 import { SubmissionProgress } from "../assignment-list";
 import { CopyAssignmentDialog } from "../create-dialog";
 import { KIND_ICON, StageBadge, useAssignmentText } from "../labels";
-import type { AssignmentDetailView } from "../types";
+import { assignmentApi, type AssignmentDetailView } from "../types";
 import { ContentTab } from "./content-tab";
 import { DetailDialog, type DetailAction } from "./detail-dialogs";
 import { OverviewTab, submissionsHref } from "./overview-tab";
@@ -62,7 +68,10 @@ export function AssignmentDetailScreen({
   const locale = useLocale();
   const text = useAssignmentText();
   const params = useSearchParams();
-  const [action, setAction] = useState<DetailAction | "copy" | null>(null);
+  const router = useRouter();
+  const [action, setAction] = useState<DetailAction | "copy" | "trash" | null>(
+    null,
+  );
   useLiveRouterRefresh(["assignments", "grading"]);
   const { stage, counts } = detail;
   const zone = detail.class.timezone;
@@ -241,6 +250,18 @@ export function AssignmentDetailScreen({
                       </DropdownMenuItem>
                     </>
                   ) : null}
+                  {detail.writable ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => setAction("trash")}
+                      >
+                        <Trash2 aria-hidden />
+                        {t("m05AssignmentsDelete")}
+                      </DropdownMenuItem>
+                    </>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -284,6 +305,29 @@ export function AssignmentDetailScreen({
             classId: detail.class.id,
           }}
           onOpenChange={() => setAction(null)}
+        />
+      ) : action === "trash" ? (
+        <ActionDialog
+          open
+          onOpenChange={() => setAction(null)}
+          title={t("m05AssignmentsDeleteTitle")}
+          description={t("m05AssignmentsDeletePublishedHint")}
+          submitLabel={t("m05AssignmentsDelete")}
+          successText={t("m05AssignmentsDeleted")}
+          destructive
+          reason={false}
+          onSubmit={async () => {
+            const result = await apiRequest(assignmentApi(detail.id), {
+              method: "DELETE",
+              body: { expectedVersion: detail.version },
+            });
+            if (result.ok || result.code === "ASSIGNMENT_NOT_FOUND") {
+              forgetCurrentPage();
+              router.replace(ASSIGNMENTS_PATH);
+              return { ok: true, data: null };
+            }
+            return result;
+          }}
         />
       ) : action ? (
         <DetailDialog

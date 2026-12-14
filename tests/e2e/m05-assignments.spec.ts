@@ -664,10 +664,10 @@ test("hai thiết bị: lỗi tải, xung đột và xóa không làm mất bả
     .toBe("Bản mới nhất của máy B.");
   const remove = async () => {
     await page.getByRole("button", { name: "Thao tác khác" }).click();
-    await page.getByRole("menuitem", { name: "Xóa bài nháp" }).click();
+    await page.getByRole("menuitem", { name: "Chuyển vào thùng rác" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Xóa bài nháp" })
+      .getByRole("button", { name: "Chuyển vào thùng rác" })
       .click();
   };
   await remove();
@@ -684,12 +684,68 @@ test("hai thiết bị: lỗi tải, xung đột và xóa không làm mất bả
   }).toPass({ timeout: 20_000 });
   await audit(page);
 
-  // Đã thấy bản mới thì xóa được.
+  // Đã thấy bản mới thì đưa vào thùng rác, rồi xác nhận xóa tại đó.
   await remove();
   await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
+  expect(
+    await owner.assignment.count({ where: { id, trashedAt: { not: null } } }),
+  ).toBe(1);
+  await page.getByRole("link", { name: "Thùng rác", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Thùng rác bài tập" }),
+  ).toBeVisible();
+  const trashed = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Xóa vĩnh viễn" }) });
+  await audit(page);
+  await trashed.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  const confirmation = page.getByRole("dialog", {
+    name: "Xóa vĩnh viễn bài tập này?",
+  });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  await expect(page.getByText("Thùng rác bài tập đang trống.")).toBeVisible();
   expect(await owner.assignment.count({ where: { id } })).toBe(0);
   await otherContext.close();
   // Trả lại hai phiên: tài khoản có giới hạn số thiết bị, các ca sau còn đăng nhập.
+  await owner.session.deleteMany({ where: { userId: teacher.userId } });
+});
+
+test("bài đã giao chỉ bị xóa vĩnh viễn sau khi chuyển vào Thùng rác", async ({
+  page,
+}) => {
+  const title = "Bài đã giao để kiểm tra Thùng rác";
+  const { assignment } = await m05Assignment(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    classId,
+    title,
+    membershipIds: [studentMembershipId],
+  });
+  await signIn(page, "/giaovien", ids.email("assignment-ui"), teacherPassword);
+  await page.goto(`/giaovien/bai-tap/${assignment.id}`);
+  await page.getByRole("button", { name: "Thao tác khác" }).click();
+  await page.getByRole("menuitem", { name: "Chuyển vào thùng rác" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Chuyển vào thùng rác" })
+    .click();
+  await expect(page).toHaveURL(/\/giaovien\/bai-tap$/);
+  expect(await owner.assignment.count({ where: { id: assignment.id } })).toBe(
+    1,
+  );
+  await page.getByRole("link", { name: "Thùng rác", exact: true }).click();
+  const row = page.getByRole("listitem").filter({ hasText: title });
+  await row.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  const purgeDialog = page.getByRole("dialog", {
+    name: "Xóa vĩnh viễn bài tập này?",
+  });
+  await purgeDialog.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  await expect(purgeDialog).toHaveCount(0);
+  await expect(page.getByText("Thùng rác bài tập đang trống.")).toBeVisible();
+  expect(await owner.assignment.count({ where: { id: assignment.id } })).toBe(
+    0,
+  );
   await owner.session.deleteMany({ where: { userId: teacher.userId } });
 });
 
