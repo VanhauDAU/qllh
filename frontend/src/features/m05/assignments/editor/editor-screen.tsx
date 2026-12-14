@@ -465,7 +465,7 @@ function Editor({
   }
 
   /**
-   * Xóa bài nháp / bỏ bản sửa: gửi đúng phiên bản đang thấy, không lưu nốt phần
+   * Chuyển bài nháp vào thùng rác / bỏ bản sửa: gửi đúng phiên bản đang thấy, không lưu nốt phần
    * đang gõ trước đó. Nơi khác vừa sửa thì đóng hộp và tải bản mới để giáo viên
    * xem lại, không để bấm tiếp trong hộp cũ mà xóa nhầm bản chưa thấy.
    */

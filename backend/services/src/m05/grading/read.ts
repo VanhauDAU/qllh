@@ -274,6 +274,7 @@ async function book(scope: TeacherScope, filter: Filters) {
     where: {
       workspaceId,
       status: { not: "DRAFT" },
+      trashedAt: null,
       ...(filter.classId ? { classId: filter.classId } : {}),
       ...(filter.lessonId ? { lessonId: filter.lessonId } : {}),
       ...(filter.assignmentId ? { id: filter.assignmentId } : {}),
@@ -444,7 +445,12 @@ export function readAttempt(actor: M01Actor, id: string) {
   return teacherTransaction(actor, { write: false }, async (scope) => {
     const { tx, workspaceId } = scope;
     const attempt = await tx.submissionAttempt.findFirst({
-      where: { workspaceId, id, state: { not: "DRAFT" } },
+      where: {
+        workspaceId,
+        id,
+        state: { not: "DRAFT" },
+        submission: { target: { assignment: { trashedAt: null } } },
+      },
       select: {
         id: true,
         number: true,
@@ -599,7 +605,11 @@ export function reviewList(actor: M01Actor, raw: unknown) {
         status: filter.status,
         gradeRevision: {
           attempt: {
-            submission: { target: { assignment: { classId: filter.classId } } },
+            submission: {
+              target: {
+                assignment: { classId: filter.classId, trashedAt: null },
+              },
+            },
           },
         },
       },
@@ -623,6 +633,7 @@ export function gradingQueue(actor: M01Actor) {
     const pending = await tx.assignment.findMany({
       where: {
         workspaceId,
+        trashedAt: null,
         targets: {
           some: {
             submission: { attempts: { some: { state: { not: "DRAFT" } } } },

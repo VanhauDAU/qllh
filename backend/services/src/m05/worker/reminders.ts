@@ -34,6 +34,7 @@ function candidatePage(requestId: string, now: Date, afterId?: string) {
     tx.assignment.findMany({
       where: {
         status: "PUBLISHED",
+        trashedAt: null,
         id: { gt: afterId },
         OR: MARKS.flatMap(({ minutes }) => {
           const due = reminderRange(now, minutes);

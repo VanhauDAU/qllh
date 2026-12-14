@@ -142,7 +142,7 @@ export async function listAssignmentTargets(
     { write: false },
     async ({ tx, workspaceId }) => {
       const assignment = await tx.assignment.findFirst({
-        where: { id: assignmentId, workspaceId },
+        where: { id: assignmentId, workspaceId, trashedAt: null },
         select: { id: true },
       });
       if (!assignment) throw m05Error("ASSIGNMENT_NOT_FOUND");
@@ -167,7 +167,7 @@ export async function listAssignableMembers(
     { write: false },
     async ({ tx, workspaceId }) => {
       const assignment = await tx.assignment.findFirst({
-        where: { id: assignmentId, workspaceId },
+        where: { id: assignmentId, workspaceId, trashedAt: null },
         select: { id: true, classId: true },
       });
       if (!assignment) throw m05Error("ASSIGNMENT_NOT_FOUND");

@@ -19,7 +19,7 @@ import {
   serveMemberAssignmentFile,
   cancelLesson,
   changeAssignmentDue,
-  deleteAssignment,
+  trashAssignment,
   previewLessonCancellation,
   restoreLesson,
   unscheduleAssignment,
@@ -1063,7 +1063,7 @@ describe("hẹn giao bản đã chốt", () => {
                 ...command,
                 publishAt: later(HOUR),
               })
-            : deleteAssignment(actor(), row.id, command),
+            : trashAssignment(actor(), row.id, command),
       ]);
       expect(worker.status).toBe("fulfilled");
       const after = await owner.assignment.findUnique({
@@ -1072,10 +1072,20 @@ describe("hẹn giao bản đã chốt", () => {
       if (mutation.status === "rejected") {
         expect(after?.status).toBe("PUBLISHED");
         expect(mutation.reason).toMatchObject({
-          code: "ASSIGNMENT_ALREADY_PUBLISHED",
+          code:
+            operation === "delete"
+              ? "ASSIGNMENT_DRAFT_STALE"
+              : "ASSIGNMENT_ALREADY_PUBLISHED",
         });
       } else if (operation === "delete") {
-        expect(after).toBeNull();
+        expect(after?.trashedAt).toBeInstanceOf(Date);
+        const release = await owner.assignmentRelease.findUniqueOrThrow({
+          where: { id: receipt.releaseId },
+        });
+        expect(release).toMatchObject({
+          status: "CANCELLED",
+          reasons: ["ASSIGNMENT_TRASHED"],
+        });
       } else {
         expect(after?.status).toBe("DRAFT");
         const release = await owner.assignmentRelease.findUniqueOrThrow({

@@ -37,7 +37,7 @@ export const SUBMISSION_GROUP_MS = 10 * 60_000;
 
 async function assignmentOf({ tx, workspaceId, payload }: Context) {
   return tx.assignment.findFirst({
-    where: { id: str(payload.assignmentId), workspaceId },
+    where: { id: str(payload.assignmentId), workspaceId, trashedAt: null },
     select: { id: true, classId: true, code: true, status: true },
   });
 }
@@ -128,7 +128,7 @@ async function joined(ctx: Context) {
       membershipId,
       id: { in: targetIds },
       revokedAt: null,
-      assignment: { status: "PUBLISHED" },
+      assignment: { status: "PUBLISHED", trashedAt: null },
     },
     select: {
       id: true,

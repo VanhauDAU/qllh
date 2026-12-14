@@ -29,7 +29,10 @@ import { ActionDialog } from "@/features/portals/shared/action-dialog";
 import { DataPanel, EmptyState } from "@/features/portals/shared/data-panel";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-import { assignmentHref } from "@/features/m05/shared/links";
+import {
+  assignmentHref,
+  ASSIGNMENT_TRASH_PATH,
+} from "@/features/m05/shared/links";
 import { ShareStateBadge } from "./library-parts";
 import type { DetailView } from "./document-detail";
 
@@ -274,7 +277,11 @@ export function DocumentShares({
             {detail.usage.assignments.map((assignment) => (
               <li key={`${assignment.id}:${assignment.versionId}`}>
                 <Link
-                  href={assignmentHref(assignment.id)}
+                  href={
+                    assignment.trashedAt
+                      ? ASSIGNMENT_TRASH_PATH
+                      : assignmentHref(assignment.id)
+                  }
                   className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
                 >
                   <ClipboardList
@@ -290,6 +297,9 @@ export function DocumentShares({
                       {t("m04LibraryVersionNumber", {
                         number: numberOf.get(assignment.versionId) ?? 0,
                       })}
+                      {assignment.trashedAt
+                        ? ` · ${t("m05AssignmentsTrash")}`
+                        : null}
                     </span>
                   </span>
                 </Link>

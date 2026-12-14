@@ -104,6 +104,7 @@ export type DetailView = DocumentRowView & {
       title: string;
       className: string;
       versionId: string;
+      trashedAt: string | null;
     }>;
   };
   note: { body: string; version: number } | null;

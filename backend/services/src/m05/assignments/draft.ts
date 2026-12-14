@@ -1,5 +1,5 @@
 /**
- * Soạn đề (thiết kế 8.1): tạo, tự lưu, nhân bản, xóa nháp; bản sửa đề của bài đã
+ * Soạn đề (thiết kế 8.1): tạo, tự lưu, nhân bản; bản sửa đề của bài đã
  * công bố (8.7) tự lưu ở cùng chỗ. Mọi lệnh khóa bài nên hai tab không ghi đè
  * nhau; lệch phiên bản → `ASSIGNMENT_DRAFT_STALE`.
  *
@@ -19,7 +19,6 @@ import {
   assignmentRevisionDraftSchema,
   assignmentRecoverySchema,
   assignmentStage,
-  assignmentDeleteSchema,
   DomainError,
   M05_EVENTS,
   M05_LIMITS,
@@ -64,7 +63,6 @@ import {
 export const ASSIGNMENT_FOLDER_NAME = "Tệp bài tập";
 
 import {
-  assertReleaseId,
   configDifferences,
   draftSettings,
   pendingRelease,
@@ -72,7 +70,6 @@ import {
   releaseAttachments,
   releasePreview,
   sameContent,
-  stopRelease,
 } from "./release-store";
 
 function quizCreationAllowed(classId: string) {
@@ -107,6 +104,7 @@ export async function assertLesson(
     where: {
       workspaceId,
       classId,
+      trashedAt: null,
       OR: [
         { lessonId },
         { releases: { some: { ...pendingSchedule, lessonId } } },
@@ -122,7 +120,7 @@ export async function assertLesson(
 }
 
 // ---------------------------------------------------------------------------
-// Tạo, nhân bản, xóa
+// Tạo, nhân bản
 // ---------------------------------------------------------------------------
 
 async function insertAssignment(
@@ -238,7 +236,7 @@ export async function copyAssignment(
             ? await lockAssignment(scope, assignmentId)
             : null;
           const source = await tx.assignment.findFirst({
-            where: { id: assignmentId, workspaceId },
+            where: { id: assignmentId, workspaceId, trashedAt: null },
             include: { currentRevision: true, draftRevision: true },
           });
           const from = locked
@@ -378,66 +376,6 @@ async function deleteRevision({ tx, workspaceId }: Scope, revisionId: string) {
   await tx.assignmentRevision.delete({ where: { id: revisionId } });
 }
 
-/**
- * Xóa hẳn bài nháp chưa từng công bố (ASSIGNMENT-023). Tệp vẫn ở kho. Chỉ xóa
- * đúng bản người dùng đang thấy: nơi khác vừa lưu thì báo lệch phiên bản.
- */
-export async function deleteAssignment(
-  actor: M02Actor,
-  assignmentId: string,
-  rawInput: unknown,
-) {
-  const input = assignmentDeleteSchema.parse(rawInput);
-  return withM05Errors(() =>
-    teacherTransaction(actor, { write: true }, async ({ tx, workspaceId }) => {
-      const scope = { tx, workspaceId };
-      const row = await lockAssignment(scope, assignmentId);
-      if (row.status !== "DRAFT")
-        throw m05Error("ASSIGNMENT_ALREADY_PUBLISHED");
-      assertClassOpen(row.classroom.status);
-      assertExpected(row.version, input.expectedVersion);
-      assertDraftToken(row, input.draftToken);
-      const pending = await pendingRelease(scope, row.id);
-      assertReleaseId(pending, input.releaseId ?? null);
-      if (pending && !input.draftToken)
-        throw m05Error("ASSIGNMENT_DRAFT_STALE");
-      if (pending)
-        await stopRelease(
-          scope,
-          { ...pending, classId: row.classId },
-          { actorId: actor.id, requestId: actor.requestId },
-          "CANCELLED",
-          ["DRAFT_DELETED"],
-          false,
-        );
-      else
-        await signalAssignment(tx, row.id, "assignments_changed", {
-          teacherOnly: true,
-        });
-      await tx.assignment.update({
-        where: { id: row.id },
-        data: {
-          draftRevisionId: null,
-          scheduledPublishAt: null,
-          scheduledById: null,
-        },
-      });
-      if (row.draftRevisionId) await deleteRevision(scope, row.draftRevisionId);
-      await tx.assignment.delete({ where: { id: row.id } });
-      await recordM05(tx, {
-        event: M05_EVENTS.assignmentDeleted,
-        actorId: actor.id,
-        workspaceId,
-        requestId: actor.requestId,
-        targetType: "Assignment",
-        targetId: row.id,
-        before: { classId: row.classId, code: row.code },
-      });
-      return { id: row.id, classId: row.classId };
-    }),
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Trình soạn
 // ---------------------------------------------------------------------------
@@ -453,7 +391,7 @@ export async function getAssignmentEditor(
     async ({ tx, workspaceId }) => {
       const scope = { tx, workspaceId };
       const row = await tx.assignment.findFirst({
-        where: { id: assignmentId, workspaceId },
+        where: { id: assignmentId, workspaceId, trashedAt: null },
         include: { currentRevision: true, draftRevision: true },
       });
       const revision = row?.draftRevision ?? row?.currentRevision;
