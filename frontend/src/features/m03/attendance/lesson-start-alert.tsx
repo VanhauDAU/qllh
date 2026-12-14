@@ -73,6 +73,7 @@ export function LessonStartAlert() {
   const [lessons, setLessons] = useState<AlertLesson[]>([]);
   const [current, setCurrent] = useState<AlertLesson | null>(null);
   const offset = useRef(0);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
     const result = await apiRequest<AlertData>("/api/m03/attendance/alerts");
@@ -192,46 +193,52 @@ export function LessonStartAlert() {
       {current && (
         <DialogContent
           closeLabel={t("modalClose")}
-          className="gap-0 rounded-3xl p-6 pt-8 text-center sm:max-w-md sm:p-8"
+          initialFocus={openButtonRef}
+          className="max-h-[calc(100dvh-2rem)] grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-6 rounded-3xl px-6 pt-9 pb-6 text-center sm:max-w-md sm:px-8 sm:pb-8"
         >
-          <div className="relative mx-auto mb-5 grid size-28 place-items-center">
-            <span
-              aria-hidden
-              className="absolute inset-0 rounded-full bg-primary/10 motion-safe:animate-ping motion-safe:[animation-duration:2s]"
-            />
-            <span
-              aria-hidden
-              className="absolute inset-0 rounded-full bg-primary/10"
-            />
-            <span className="relative grid size-20 place-items-center rounded-full bg-primary/15">
-              <BellRing
+          <div
+            className="overflow-y-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            tabIndex={0}
+          >
+            <div className="relative mx-auto mb-5 grid size-28 place-items-center">
+              <span
                 aria-hidden
-                className="size-9 text-primary motion-safe:animate-[qllh-bell-ring_1.6s_ease-in-out_infinite]"
+                className="absolute inset-0 rounded-full bg-primary/10 motion-safe:animate-ping motion-safe:[animation-duration:2s]"
               />
-            </span>
+              <span
+                aria-hidden
+                className="absolute inset-0 rounded-full bg-primary/10"
+              />
+              <span className="relative grid size-20 place-items-center rounded-full bg-primary/15">
+                <BellRing
+                  aria-hidden
+                  className="size-9 text-primary motion-safe:animate-[qllh-bell-ring_1.6s_ease-in-out_infinite]"
+                />
+              </span>
+            </div>
+            <DialogTitle className="text-xl leading-snug font-bold text-balance wrap-anywhere sm:text-2xl">
+              {t("m03AttendanceAlertTitle", { name: current.classroom.name })}
+            </DialogTitle>
+            <DialogDescription className="mt-2 text-sm sm:text-base">
+              {t("m03AttendanceAlertBody")}
+            </DialogDescription>
+            <p className="mt-4 flex flex-col items-center gap-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-foreground tabular-nums">
+                <Clock3 aria-hidden className="size-3.5 shrink-0" />
+                {time(current.startsAt, current.timezone)} –{" "}
+                {time(current.endsAt, current.timezone)}
+              </span>
+              <span className="self-stretch wrap-anywhere">
+                {current.classroom.course.name} · {current.code}
+                {current.title ? ` · ${current.title}` : ""}
+              </span>
+            </p>
           </div>
-          <DialogTitle className="text-xl leading-snug font-bold text-balance sm:text-2xl">
-            {t("m03AttendanceAlertTitle", { name: current.classroom.name })}
-          </DialogTitle>
-          <DialogDescription className="mt-2 text-sm text-muted-foreground sm:text-base">
-            {t("m03AttendanceAlertBody")}
-          </DialogDescription>
-          <p className="mt-4 inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-medium text-foreground tabular-nums">
-              <Clock3 aria-hidden className="size-3.5" />
-              {time(current.startsAt, current.timezone)} –{" "}
-              {time(current.endsAt, current.timezone)}
-            </span>
-            <span className="truncate">
-              {current.classroom.course.name} · {current.code}
-              {current.title ? ` · ${current.title}` : ""}
-            </span>
-          </p>
           <Button
+            ref={openButtonRef}
             size="lg"
-            className="mt-6 h-12 w-full rounded-xl text-base font-semibold shadow-sm"
+            className="h-12 w-full rounded-xl text-base font-semibold shadow-sm"
             onClick={open}
-            autoFocus
           >
             <CircleCheck aria-hidden className="size-5" />
             {t("teachOpenLesson")}
