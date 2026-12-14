@@ -357,6 +357,9 @@ export const lessonUpdateSchema = z.object({
 export type LessonUpdateInput = z.infer<typeof lessonUpdateSchema>;
 
 export const lessonVersionSchema = z.object({ expectedVersion: versionSchema });
+export const lessonScheduleVisibilitySchema = lessonVersionSchema.extend({
+  hidden: z.boolean(),
+});
 export const lessonCancelSchema = z.object({
   expectedVersion: versionSchema,
   reason: m03ReasonSchema,

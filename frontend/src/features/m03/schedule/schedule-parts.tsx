@@ -45,6 +45,7 @@ export type TeacherLesson = {
   isSeriesException: boolean;
   makeupForId: string | null;
   cancelReason: string | null;
+  hiddenFromSchedule?: boolean;
   completedAt: string | null;
 };
 

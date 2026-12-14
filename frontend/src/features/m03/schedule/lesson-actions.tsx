@@ -17,23 +17,35 @@ export type LessonAction =
   | "reopen"
   | "makeup"
   | "restore"
+  | "hideFromSchedule"
+  | "showOnSchedule"
   | "cancel"
   | "delete";
 
 /** Thao tác hợp lệ cho một buổi theo trạng thái (thứ tự hiển thị). */
 export function lessonActions(
   lesson: TeacherLesson,
-  { canPublish }: { canPublish: boolean },
+  {
+    canPublish,
+    canEdit,
+    canChangeVisibility,
+  }: { canPublish: boolean; canEdit: boolean; canChangeVisibility: boolean },
 ): LessonAction[] {
   const list: LessonAction[] = [];
   if (lesson.status === "DRAFT" && canPublish) list.push("publish");
   if (lesson.meetingUrl) list.push("copyLink");
-  if (lesson.status !== "CANCELLED") list.push("edit");
-  if (lesson.status === "SCHEDULED") list.push("complete");
-  if (lesson.status === "COMPLETED") list.push("reopen");
-  if (lesson.status === "CANCELLED") list.push("makeup", "restore");
-  if (lesson.status === "SCHEDULED") list.push("cancel");
-  if (lesson.status === "DRAFT") list.push("delete");
+  if (canEdit) {
+    if (lesson.status !== "CANCELLED") list.push("edit");
+    if (lesson.status === "SCHEDULED") list.push("complete");
+    if (lesson.status === "COMPLETED") list.push("reopen");
+    if (lesson.status === "CANCELLED") list.push("makeup", "restore");
+    if (lesson.status === "SCHEDULED") list.push("cancel");
+    if (lesson.status === "DRAFT") list.push("delete");
+  }
+  if (canChangeVisibility && lesson.status === "CANCELLED")
+    list.push(
+      lesson.hiddenFromSchedule ? "showOnSchedule" : "hideFromSchedule",
+    );
   return list;
 }
 
@@ -64,6 +76,10 @@ export function useLessonActionLabel() {
         return t("m03ScheduleMakeup");
       case "restore":
         return t("m03ScheduleRestore");
+      case "hideFromSchedule":
+        return t("m03ScheduleHideLesson");
+      case "showOnSchedule":
+        return t("m03ScheduleShowLesson");
       case "cancel":
         return t("m03ScheduleCancel");
       case "delete":
@@ -127,7 +143,7 @@ export function useLessonActions({
   async function call(
     lesson: TeacherLesson,
     path: string,
-    init: { method?: string },
+    { method, body }: { method?: string; body?: { hidden: boolean } },
     success: string,
   ) {
     if (teaching) {
@@ -137,8 +153,8 @@ export function useLessonActions({
     }
     try {
       const result = await apiRequest(`/api/m03/lessons/${lesson.id}${path}`, {
-        ...init,
-        body: { expectedVersion: lesson.version },
+        method,
+        body: { expectedVersion: lesson.version, ...body },
       });
       if (!result.ok) {
         toast.error(errorText(result.code));
@@ -161,6 +177,16 @@ export function useLessonActions({
         return call(lesson, "/publish", {}, t("actionDone"));
       case "restore":
         return call(lesson, "/restore", {}, t("actionDone"));
+      case "hideFromSchedule":
+      case "showOnSchedule": {
+        const hidden = action === "hideFromSchedule";
+        return call(
+          lesson,
+          "/schedule-visibility",
+          { method: "PATCH", body: { hidden } },
+          t(hidden ? "m03ScheduleLessonHidden" : "m03ScheduleLessonShown"),
+        );
+      }
       case "delete":
         return call(
           lesson,

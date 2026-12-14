@@ -7,6 +7,7 @@
  * | Giáo án, tổng quan lớp     | DRAFT, ACTIVE       | khác CANCELLED (soạn trước được)       |
  * | Công bố cho học viên       | ACTIVE              | SCHEDULED/COMPLETED đã công bố lịch    |
  * | Điểm danh, nhận xét        | ACTIVE, COMPLETED   | COMPLETED, hoặc SCHEDULED đã bắt đầu   |
+ * | Ẩn/hiện trên lịch          | ACTIVE, COMPLETED   | CANCELLED                              |
  * | Soạn/giao/nhận bài tập     | ACTIVE              | (không phụ thuộc buổi)                 |
  * | Chấm, trả, sửa kết quả     | ACTIVE, COMPLETED   | (không phụ thuộc buổi)                 |
  *
@@ -18,7 +19,12 @@ export type ClassStatusValue = "DRAFT" | "ACTIVE" | "COMPLETED" | "ARCHIVED";
 export type LessonStatusValue =
   "DRAFT" | "SCHEDULED" | "COMPLETED" | "CANCELLED";
 export type ClassFeature =
-  "program" | "attendance" | "feedback" | "assignments" | "grading";
+  | "program"
+  | "attendance"
+  | "feedback"
+  | "assignments"
+  | "grading"
+  | "scheduleVisibility";
 
 export const CLASS_WRITE_STATUSES: Readonly<
   Record<ClassFeature, readonly ClassStatusValue[]>
@@ -28,6 +34,7 @@ export const CLASS_WRITE_STATUSES: Readonly<
   feedback: ["ACTIVE", "COMPLETED"],
   assignments: ["ACTIVE"],
   grading: ["ACTIVE", "COMPLETED"],
+  scheduleVisibility: ["ACTIVE", "COMPLETED"],
 };
 
 /** Lớp ở trạng thái này có cho ghi `feature` không. */

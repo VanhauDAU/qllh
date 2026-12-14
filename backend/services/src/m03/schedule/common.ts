@@ -218,6 +218,7 @@ export function revisionSnapshot(row: LessonRow) {
     endsAt: row.endsAt.toISOString(),
     localOrigin: row.localOrigin,
     status: row.status,
+    hiddenFromSchedule: row.hiddenFromSchedule,
     mode: row.mode,
     location: row.location,
     hasMeetingLink: row.meetingUrlCipher !== null,

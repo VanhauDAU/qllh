@@ -22,10 +22,12 @@ import {
   deleteSystemHoliday,
   getLesson,
   joinLesson,
+  lessonLobby,
   listClassLessons,
   listLessons,
   memberCalendar,
   memberCalendarIcs,
+  memberClassLessons,
   memberLessonKeys,
   previewSchedule,
   provisionTeacher,
@@ -35,6 +37,7 @@ import {
   reopenLesson,
   restoreLesson,
   saveLessonNote,
+  setLessonScheduleVisibility,
   updateLesson,
   type LessonChange,
 } from "@qllh/services";
@@ -44,7 +47,12 @@ import {
   fixtureIds,
   owner,
 } from "../support/m01-fixtures";
-import { m03Class, m03Membership, m03Student } from "../support/m03-fixtures";
+import {
+  m03Class,
+  m03Lesson,
+  m03Membership,
+  m03Student,
+} from "../support/m03-fixtures";
 
 /*
  * Lịch học M03 (M03-03/04): xem trước/tạo lịch lặp, DST, ngày nghỉ, công bố
@@ -705,6 +713,130 @@ describe("edit, cancel, makeup, restore, complete (SCHEDULE-027–037)", () => {
 });
 
 describe("student calendar, join and ics (M03-D08, M03-D10)", () => {
+  it("hides and shows a cancelled lesson without removing its records", async () => {
+    const klass = await m03Class(owner, {
+      workspaceId: a.workspaceId,
+      teacherId: a.userId,
+      tag: tag(),
+    });
+    const learner = await m03Student(owner, {
+      workspaceId: a.workspaceId,
+      suffix,
+      name: "hidden-schedule",
+      code: `HV${suffix}H`,
+    });
+    const membership = await m03Membership(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      studentId: learner.student.id,
+      joinedAt: new Date(Date.now() - DAY),
+    });
+    const lesson = await m03Lesson(owner, {
+      workspaceId: a.workspaceId,
+      classId: klass.id,
+      teacherId: a.userId,
+      startsAt: new Date(Date.now() + DAY),
+    });
+    const actor = teacher(a);
+    const calendarQuery = {
+      from: new Date().toISOString(),
+      to: new Date(Date.now() + 2 * DAY).toISOString(),
+    };
+    const learnerActor = student(learner.user);
+    const containsLesson = (rows: readonly { id: string }[]) =>
+      rows.some((row) => row.id === lesson.id);
+    await expect(
+      setLessonScheduleVisibility(actor, lesson.id, {
+        expectedVersion: lesson.version,
+        hidden: true,
+      }),
+    ).rejects.toMatchObject({ code: "LESSON_STATE_INVALID" });
+    await saveLessonNote(actor, lesson.id, {
+      body: "Ghi chú vẫn có trong hồ sơ",
+      expectedVersion: null,
+    });
+    const cancelled = await cancelLesson(actor, lesson.id, {
+      expectedVersion: lesson.version,
+      reason: "Dời buổi học",
+    });
+    const hide = { expectedVersion: cancelled.version, hidden: true };
+    await expect(
+      setLessonScheduleVisibility(teacher(b), lesson.id, hide),
+    ).rejects.toMatchObject({ code: "LESSON_NOT_FOUND" });
+    const hidden = await setLessonScheduleVisibility(actor, lesson.id, hide);
+    await expect(
+      setLessonScheduleVisibility(actor, lesson.id, {
+        expectedVersion: cancelled.version,
+        hidden: false,
+      }),
+    ).rejects.toMatchObject({
+      code: "LESSON_STATE_INVALID",
+      details: { reason: "STALE_VERSION" },
+    });
+
+    expect(
+      containsLesson((await listLessons(actor, calendarQuery)).lessons),
+    ).toBe(false);
+    expect((await listClassLessons(actor, klass.id)).lessons).toContainEqual(
+      expect.objectContaining({ id: lesson.id, hiddenFromSchedule: true }),
+    );
+    expect(
+      containsLesson(
+        (await memberCalendar(learnerActor, calendarQuery)).lessons,
+      ),
+    ).toBe(false);
+    expect(
+      containsLesson(
+        (await memberClassLessons(learnerActor, membership.id)).lessons,
+      ),
+    ).toBe(false);
+    const calendarFile = () =>
+      memberCalendarIcs(learnerActor, {
+        calendarName: "Lịch học",
+        baseUrl: "http://localhost:3000",
+      });
+    expect(await calendarFile()).not.toContain(`UID:${lesson.id}@qllh`);
+    expect(await lessonLobby(learnerActor, lesson.id)).toMatchObject({
+      outcome: "LESSON_INACTIVE",
+      lesson: { id: lesson.id, status: "CANCELLED" },
+    });
+    expect(await getLesson(actor, lesson.id)).toMatchObject({
+      lesson: { status: "CANCELLED", cancelReason: "Dời buổi học" },
+      note: { body: "Ghi chú vẫn có trong hồ sơ" },
+      revisions: expect.arrayContaining([
+        expect.objectContaining({ kind: "CANCELLED" }),
+      ]),
+    });
+
+    const shown = await setLessonScheduleVisibility(actor, lesson.id, {
+      expectedVersion: hidden.version,
+      hidden: false,
+    });
+    expect(shown).toMatchObject({
+      status: "CANCELLED",
+      hiddenFromSchedule: false,
+    });
+    expect(
+      containsLesson((await listLessons(actor, calendarQuery)).lessons),
+    ).toBe(true);
+    expect(
+      containsLesson(
+        (await memberCalendar(learnerActor, calendarQuery)).lessons,
+      ),
+    ).toBe(true);
+    expect(await calendarFile()).toContain(`UID:${lesson.id}@qllh`);
+
+    const hiddenAgain = await setLessonScheduleVisibility(actor, lesson.id, {
+      expectedVersion: shown.version,
+      hidden: true,
+    });
+    expect(
+      await restoreLesson(actor, lesson.id, {
+        expectedVersion: hiddenAgain.version,
+      }),
+    ).toMatchObject({ status: "SCHEDULED", hiddenFromSchedule: false });
+  });
+
   it("shows only published lessons with a whitelisted DTO and gates joining", async () => {
     const klass = await m03Class(owner, {
       workspaceId: a.workspaceId,
