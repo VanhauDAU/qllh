@@ -737,11 +737,12 @@ test("bài đã giao chỉ bị xóa vĩnh viễn sau khi chuyển vào Thùng r
   await page.getByRole("link", { name: "Thùng rác", exact: true }).click();
   const row = page.getByRole("listitem").filter({ hasText: title });
   await row.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
-  await page
-    .getByRole("dialog", { name: "Xóa vĩnh viễn bài tập này?" })
-    .getByRole("button", { name: "Xóa vĩnh viễn" })
-    .click();
-  await expect(row).toHaveCount(0);
+  const purgeDialog = page.getByRole("dialog", {
+    name: "Xóa vĩnh viễn bài tập này?",
+  });
+  await purgeDialog.getByRole("button", { name: "Xóa vĩnh viễn" }).click();
+  await expect(purgeDialog).toHaveCount(0);
+  await expect(page.getByText("Thùng rác bài tập đang trống.")).toBeVisible();
   expect(await owner.assignment.count({ where: { id: assignment.id } })).toBe(
     0,
   );
