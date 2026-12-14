@@ -355,7 +355,7 @@ isOverdue(now) = effectiveDue IS NOT NULL AND now > effectiveDue AND chưa có l
 - **Đóng:** dừng mọi lần nộp mới (kể cả muộn, gia hạn, yêu cầu nộp lại đang mở → giữ `OPEN` nhưng không nộp được). Vẫn chấm/trả. Nháp của học viên giữ nguyên.
 - **Mở lại** (lớp `ACTIVE`): `CLOSED → PUBLISHED`, bắt buộc hạn mới hoặc không hạn; không tạo target cho người vào lớp trong lúc đóng (giáo viên giao riêng nếu cần). Không mở lại bài đóng do kết thúc lớp khi lớp chưa mở lại.
 - **Thu hồi:** lý do bắt buộc + hộp xác nhận ghi rõ hậu quả. `WITHDRAWN`: chặn nộp mới; học viên chưa nộp không còn thấy bài; người đã nộp vẫn thấy tiêu đề, bài nộp và kết quả đã trả của mình. Hủy nhắc hạn. Không xóa dữ liệu.
-- **Chuyển vào Thùng rác:** giáo viên đưa bài ở bất kỳ trạng thái nào của lớp đang hoạt động vào Thùng rác. Hủy lịch giao đang chờ, ẩn bài khỏi danh sách, bảng điểm và màn hình học viên. Dữ liệu bài nộp và kết quả vẫn được lưu cho đến bước xóa vĩnh viễn.
+- **Chuyển vào Thùng rác:** giáo viên đưa bài ở bất kỳ trạng thái nào của lớp đang hoạt động hoặc đã lưu trữ vào Thùng rác. Thao tác này giữ trạng thái lớp. Hủy lịch giao đang chờ, ẩn bài khỏi danh sách, bảng điểm và màn hình học viên. Dữ liệu bài nộp và kết quả vẫn được lưu cho đến bước xóa vĩnh viễn.
 - **Xóa vĩnh viễn:** chỉ thực hiện trong Thùng rác sau xác nhận. Xóa bài, các lần nộp, điểm, nhận xét và lịch sử liên quan trong cùng transaction. Nhật ký thao tác và tài liệu trong kho được giữ. Tệp bài nộp và tệp chữa không còn tham chiếu được dọn theo vòng đời M04/M05.
 - **Gỡ bài khỏi buổi** (`ASSIGNMENT-022`, `JOURNAL-028`): xóa `lessonId`, không đổi gì khác.
 
