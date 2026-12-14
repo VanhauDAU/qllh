@@ -173,6 +173,9 @@ function Editor({
     editor.workspaceWritable &&
     classAllows("assignments", editor.class.status) &&
     (!revising || editor.stage === "OPEN");
+  const canTrash =
+    editor.workspaceWritable &&
+    classAllows("assignmentTrash", editor.class.status);
 
   /** Tệp vừa gắn mà máy chủ chưa trả thông tin. */
   const [extra, setExtra] = useState<Record<string, AssignmentFileView>>({});
@@ -621,7 +624,7 @@ function Editor({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabled={!writable}
+                    disabled={!canTrash}
                     onClick={() => openDialog("delete")}
                   >
                     <Trash2 aria-hidden />

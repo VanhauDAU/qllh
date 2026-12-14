@@ -9,11 +9,12 @@
  * | Điểm danh, nhận xét        | ACTIVE, COMPLETED   | COMPLETED, hoặc SCHEDULED đã bắt đầu   |
  * | Ẩn/hiện trên lịch          | ACTIVE, COMPLETED   | CANCELLED                              |
  * | Soạn/giao/nhận bài tập     | ACTIVE              | (không phụ thuộc buổi)                 |
+ * | Chuyển bài vào Thùng rác   | ACTIVE, ARCHIVED    | (không phụ thuộc buổi)                 |
  * | Chấm, trả, sửa kết quả     | ACTIVE, COMPLETED   | (không phụ thuộc buổi)                 |
  *
  * Lớp COMPLETED: mọi lần ghi điểm danh phải kèm lý do (M03 mục 8.7,
  * ATTENDANCE-024) — kể cả lần lưu đầu của buổi chưa điểm danh.
- * Lớp ARCHIVED: chỉ đọc mọi thứ.
+ * Lớp ARCHIVED: chỉ đọc, ngoại trừ chuyển bài tập vào Thùng rác.
  */
 export type ClassStatusValue = "DRAFT" | "ACTIVE" | "COMPLETED" | "ARCHIVED";
 export type LessonStatusValue =
@@ -23,6 +24,7 @@ export type ClassFeature =
   | "attendance"
   | "feedback"
   | "assignments"
+  | "assignmentTrash"
   | "grading"
   | "scheduleVisibility";
 
@@ -33,6 +35,7 @@ export const CLASS_WRITE_STATUSES: Readonly<
   attendance: ["ACTIVE", "COMPLETED"],
   feedback: ["ACTIVE", "COMPLETED"],
   assignments: ["ACTIVE"],
+  assignmentTrash: ["ACTIVE", "ARCHIVED"],
   grading: ["ACTIVE", "COMPLETED"],
   scheduleVisibility: ["ACTIVE", "COMPLETED"],
 };
