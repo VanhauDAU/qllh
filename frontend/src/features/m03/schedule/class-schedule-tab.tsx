@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { classAllows } from "@qllh/domain/client";
 import {
   CalendarOff,
   CalendarPlus,
@@ -91,7 +92,7 @@ export function ClassScheduleTab({
 }) {
   const t = useTranslations();
   const errorText = useErrorText();
-  const [filter, setFilter] = useState<TimelineFilter>("upcoming");
+  const [filter, setFilter] = useState<TimelineFilter | "hidden">("upcoming");
   const [recurrenceOpen, setRecurrenceOpen] = useState(false);
   const [lessonMode, setLessonMode] = useState<LessonDialogMode | null>(null);
   // Chọn nhiều buổi nháp để công bố/xóa cùng lúc (giáo viên nhập lại lịch cũ
@@ -122,18 +123,26 @@ export function ClassScheduleTab({
   });
 
   const now = data ? new Date(data.now).getTime() : 0;
-  const visible = useMemo(
-    () => (data ? filterLessons(data.lessons, filter, now) : []),
-    [data, filter, now],
+  const onSchedule = useMemo(
+    () => data?.lessons.filter((row) => !row.hiddenFromSchedule) ?? [],
+    [data],
   );
-  const counts = useMemo(
-    () => ({
-      upcoming: data ? filterLessons(data.lessons, "upcoming", now).length : 0,
-      past: data ? filterLessons(data.lessons, "past", now).length : 0,
-      all: data?.lessons.length ?? 0,
-    }),
-    [data, now],
+  const hiddenLessons = useMemo(
+    () => data?.lessons.filter((row) => row.hiddenFromSchedule) ?? [],
+    [data],
   );
+  const visible =
+    filter === "hidden"
+      ? hiddenLessons
+      : filterLessons(onSchedule, filter, now);
+  const counts = {
+    upcoming: filterLessons(onSchedule, "upcoming", now).length,
+    past: filterLessons(onSchedule, "past", now).length,
+    all: onSchedule.length,
+    ...(hiddenLessons.length > 0 || filter === "hidden"
+      ? { hidden: hiddenLessons.length }
+      : {}),
+  };
 
   const holidayOf = useMemo(() => holidayLookup(data?.holidays ?? []), [data]);
   // Buổi sắp tới còn hiệu lực rơi vào ngày nghỉ: việc giáo viên cần xem lại.
@@ -164,6 +173,10 @@ export function ClassScheduleTab({
     !readOnly &&
     (data.classStatus === "ACTIVE" || data.classStatus === "DRAFT");
   const canPublish = editable && data.classStatus === "ACTIVE";
+  const canChangeVisibility = classAllows(
+    "scheduleVisibility",
+    data.classStatus,
+  );
   const drafts = data.lessons.filter((row) => row.status === "DRAFT");
   // Chỉ tính buổi còn là nháp ở dữ liệu mới nhất (buổi đã công bố/xóa tự rơi ra).
   const pickedDrafts = drafts.filter((row) => picked.has(row.id));
@@ -459,11 +472,15 @@ export function ClassScheduleTab({
                   : null
                 : undefined,
               action:
-                editable && !selecting ? (
+                !selecting &&
+                (editable ||
+                  (canChangeVisibility && lesson.status === "CANCELLED")) ? (
                   <LessonMenu
                     lesson={lesson}
                     now={data.now}
                     canPublish={canPublish}
+                    canEdit={editable}
+                    canChangeVisibility={canChangeVisibility}
                     onAction={(action) => actions.run(action, lesson)}
                   />
                 ) : undefined,
@@ -473,9 +490,17 @@ export function ClassScheduleTab({
             <MascotNotice
               variant="empty"
               density="compact"
-              title={t("m03ScheduleEmpty")}
+              title={t(
+                filter === "hidden"
+                  ? "m03ScheduleNoHiddenLessons"
+                  : "m03ScheduleEmpty",
+              )}
               description={
-                editable ? t("m03ScheduleEmptyHint") : t("m03ScheduleEmptyRead")
+                filter === "hidden"
+                  ? undefined
+                  : editable
+                    ? t("m03ScheduleEmptyHint")
+                    : t("m03ScheduleEmptyRead")
               }
               action={
                 editable && data.lessons.length === 0 ? (
@@ -599,16 +624,24 @@ function LessonMenu({
   lesson,
   now,
   canPublish,
+  canEdit,
+  canChangeVisibility,
   onAction,
 }: {
   lesson: TeacherLesson;
   now: string;
   canPublish: boolean;
+  canEdit: boolean;
+  canChangeVisibility: boolean;
   onAction: (action: LessonAction) => void;
 }) {
   const t = useTranslations();
   const label = useLessonActionLabel();
-  const items = lessonActions(lesson, { canPublish });
+  const items = lessonActions(lesson, {
+    canPublish,
+    canEdit,
+    canChangeVisibility,
+  });
   if (!items.length) return <span aria-hidden className="size-8 shrink-0" />;
   return (
     <DropdownMenu>

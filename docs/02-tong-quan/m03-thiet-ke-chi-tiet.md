@@ -380,6 +380,7 @@ publish(lessonIds, expectedVersions):
 ### 8.5 Hủy, bù, khôi phục, hoàn thành, tham gia
 
 - **Hủy** (`SCHEDULE-032`): lý do + xác nhận; `CANCELLED`, `cancelledAt`; join/điểm danh mới bị chặn; kết quả điểm danh đã có giữ nhưng loại khỏi thống kê (`ATTENDANCE-022`); báo vắng `PENDING/APPROVED` → `CANCELLED` (`ATTENDANCE-042`); thông báo web + email (cả học viên `PAUSED` — `SCHEDULE-048`).
+- **Ẩn buổi đã hủy khỏi lịch** (chủ dự án duyệt 14/12/2026). Giáo viên của lớp đang hoạt động hoặc đã kết thúc có thể ẩn và hiện lại buổi `CANCELLED`. Buổi ẩn nằm trong bộ lọc **Đã ẩn** của tab Lịch học của lớp. Lịch giáo viên, lịch học viên và bản tải lịch `.ics` bỏ qua buổi này. Trang chi tiết, trạng thái hủy, mã buổi, buổi bù, lịch sử và mọi dữ liệu gắn buổi vẫn được giữ. Khôi phục buổi theo `SCHEDULE-034` cũng đưa buổi về lịch. Thao tác dùng `PATCH /api/m03/lessons/{id}/schedule-visibility` với `{ expectedVersion, hidden }`, ghi phiên bản và làm mới lịch đang mở.
 - **Buổi bù** (`SCHEDULE-033`): tạo `Lesson MAKEUP` với `makeupForId` → buổi gốc `CANCELLED` cùng lớp; partial unique chặn bù thứ hai còn hiệu lực. Báo vắng không sao chép sang buổi bù (`ATTENDANCE-043`).
 - **Buổi bổ sung** (`SCHEDULE-035`): `EXTRA`, không đụng học phí.
 - **Khôi phục** (`SCHEDULE-034`): chỉ khi không có buổi bù hiệu lực, không trùng, lớp `ACTIVE`; về `SCHEDULED`, `version+1`; báo vắng đã hủy **không** hồi sinh.

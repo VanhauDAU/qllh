@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { classAllows } from "@qllh/domain/client";
 import { LoaderCircle, MoreHorizontal, Video } from "lucide-react";
 import { Button, buttonVariants } from "@qllh/ui/components/button";
 import {
@@ -122,13 +123,11 @@ export function TeachingHeader({
     lesson.mode === "ONLINE"
       ? t(lesson.meetingUrl ? "m03ScheduleOnline" : "m03ScheduleNoLink")
       : lesson.location || t("m03ScheduleInPerson");
-  const actionList = (
-    canChangeSchedule
-      ? lessonActions(lesson, { canPublish })
-      : lesson.meetingUrl
-        ? ["copyLink" as const]
-        : []
-  ).filter((action) => action !== primary || action === "complete");
+  const actionList = lessonActions(lesson, {
+    canPublish,
+    canEdit: canChangeSchedule,
+    canChangeVisibility: classAllows("scheduleVisibility", classroom.status),
+  }).filter((action) => action !== primary || action === "complete");
 
   const run = (action: LessonAction, source: "main" | "menu") => {
     trigger.current = source;
@@ -287,6 +286,11 @@ export function TeachingHeader({
             ) : (
               <LessonStatusBadge status={lesson.status} />
             )}
+            {lesson.hiddenFromSchedule ? (
+              <span className="text-xs text-muted-foreground">
+                {t("m03ScheduleLessonHidden")}
+              </span>
+            ) : null}
           </div>
           <div className="flex shrink-0 items-center gap-2 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-3">
             {roomLink}

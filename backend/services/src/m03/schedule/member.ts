@@ -12,6 +12,7 @@ import { decryptField } from "../../m02/shared";
 import {
   memberLessonJoin,
   memberLessons,
+  memberScheduleLessons,
   memberTransaction,
   readM03Settings,
   type JoinOutcome,
@@ -126,8 +127,17 @@ function conflictIds(rows: readonly MemberLessonRow[]) {
   return hits;
 }
 
-async function loadMemberLessons(tx: Tx, from: Date, to: Date) {
-  const rows = await memberLessons(tx, from, to);
+async function loadMemberLessons(
+  tx: Tx,
+  from: Date,
+  to: Date,
+  { includeHidden = false } = {},
+) {
+  const rows = await (includeHidden ? memberLessons : memberScheduleLessons)(
+    tx,
+    from,
+    to,
+  );
   const labels = await classLabels(
     tx,
     rows.map((row) => row.classId),
@@ -276,6 +286,7 @@ export async function lessonLobby(actor: StudentActor, lessonId: string) {
         tx,
         new Date(check.startsAt!.getTime() - 1000),
         new Date(check.startsAt!.getTime() + 1000),
+        { includeHidden: true },
       )
     ).find((item) => item.id === lessonId);
     return {

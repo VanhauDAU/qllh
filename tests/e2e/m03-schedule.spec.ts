@@ -142,6 +142,64 @@ test.afterAll(async () => {
   await owner.$disconnect();
 });
 
+test("giáo viên ẩn và hiện lại buổi đã hủy trong lịch của lớp", async ({
+  page,
+  baseURL,
+}, info) => {
+  const klass = await m03Class(owner, {
+    workspaceId: teacher.workspaceId,
+    teacherId: teacher.userId,
+    tag: `${suffix}h`,
+  });
+  const lesson = await m03Lesson(owner, {
+    workspaceId: teacher.workspaceId,
+    classId: klass.id,
+    teacherId: teacher.userId,
+    startsAt: new Date(Date.now() + 60 * 60_000),
+    status: "CANCELLED",
+  });
+  await signIn(page, "/giaovien", ids.email("schedule-ui"), teacherPassword);
+  const mobile = info.project.name === "mobile";
+  if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().addCookies([
+    { name: "locale", value: mobile ? "zh-CN" : "vi", url: baseURL },
+    { name: "theme", value: mobile ? "dark" : "light", url: baseURL },
+  ]);
+  const schedule = `/giaovien/lop-hoc/${klass.id}?tab=lich-hoc`;
+  await page.goto(schedule);
+  const menu = page.getByRole("button", {
+    name: mobile
+      ? `课次 ${lesson.code} 的操作`
+      : `Thao tác cho buổi ${lesson.code}`,
+  });
+  const lessonLink = page.getByRole("link").filter({ hasText: lesson.code });
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: mobile ? "从课表隐藏" : "Ẩn khỏi lịch" })
+    .click();
+  await expect(lessonLink).toHaveCount(0);
+  await page.getByRole("tab", { name: mobile ? /^已隐藏/ : /^Đã ẩn/ }).click();
+  await expect(lessonLink).toBeVisible();
+  await audit(page);
+
+  await lessonLink.click();
+  await expect(page).toHaveURL(new RegExp(`/giaovien/buoi-hoc/${lesson.id}$`));
+  await menu.click();
+  await page
+    .getByRole("menuitem", {
+      name: mobile ? "重新显示在课表中" : "Hiện lại trên lịch",
+    })
+    .click();
+  await expect(
+    page.getByText(mobile ? "已重新显示在课表中" : "Đã hiện lại trên lịch"),
+  ).toBeVisible();
+  await page.goto(schedule);
+  await expect(lessonLink).toBeVisible();
+  await expect(
+    page.getByText(mobile ? "已取消" : "Đã hủy").first(),
+  ).toBeVisible();
+});
+
 test("giáo viên tạo và công bố lịch lặp, học viên thấy buổi và vào lớp", async ({
   page,
   browser,

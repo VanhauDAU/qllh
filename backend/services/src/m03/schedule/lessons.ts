@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import {
+  classAllows,
   dstKey,
   lessonBulkDeleteSchema,
   lessonBulkPublishSchema,
@@ -13,6 +14,7 @@ import {
   lessonCreateSchema,
   lessonNoteSchema,
   lessonReopenSchema,
+  lessonScheduleVisibilitySchema,
   lessonUpdateSchema,
   lessonVersionSchema,
   resolveLessonTime,
@@ -211,7 +213,9 @@ export async function listClassLessons(actor: M02Actor, classId: string) {
           planned: classroom.plannedSessions,
           scheduled,
           completed,
-          cancelled: count((row) => row.status === "CANCELLED"),
+          cancelled: count(
+            (row) => row.status === "CANCELLED" && !row.hiddenFromSchedule,
+          ),
           makeup: count(
             (row) => row.kind === "MAKEUP" && row.status !== "CANCELLED",
           ),
@@ -1217,6 +1221,51 @@ export async function cancelLesson(
   );
 }
 
+/** Ẩn hoặc hiện buổi đã hủy trên lịch, giữ trạng thái và hồ sơ buổi. */
+export async function setLessonScheduleVisibility(
+  actor: M02Actor,
+  lessonId: string,
+  rawInput: unknown,
+) {
+  const input = lessonScheduleVisibilitySchema.parse(rawInput);
+  return withLockedLesson(
+    actor,
+    lessonId,
+    input.expectedVersion,
+    async ({ tx, workspaceId, row, classStatus }) => {
+      if (row.status !== "CANCELLED")
+        throw m03Error("LESSON_STATE_INVALID", { reason: row.status });
+      if (!classAllows("scheduleVisibility", classStatus))
+        throw m03Error("LESSON_STATE_INVALID", { reason: classStatus });
+      if (row.hiddenFromSchedule === input.hidden) return teacherLesson(row);
+
+      const updated = await tx.lesson.update({
+        where: { id: row.id },
+        data: { hiddenFromSchedule: input.hidden, version: { increment: 1 } },
+      });
+      await writeRevision(tx, {
+        workspaceId,
+        lesson: updated,
+        kind: "EDITED",
+        scope: "THIS",
+        before: row,
+        actorId: actor.id,
+      });
+      await emitScheduleEvent(tx, {
+        actor,
+        workspaceId,
+        event: M03_EVENTS.lessonUpdated,
+        classId: row.classId,
+        lessonIds: [row.id],
+        dedupe: `${row.id}:${updated.version}`,
+        extra: { hiddenFromSchedule: input.hidden },
+        outbox: false,
+      });
+      return teacherLesson(updated);
+    },
+  );
+}
+
 /** Khôi phục buổi đã hủy (SCHEDULE-034): không có buổi bù hiệu lực, không trùng. */
 export async function restoreLesson(
   actor: M02Actor,
@@ -1249,6 +1298,7 @@ export async function restoreLesson(
           status: "SCHEDULED",
           cancelledAt: null,
           cancelReason: null,
+          hiddenFromSchedule: false,
           version: { increment: 1 },
         },
       });

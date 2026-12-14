@@ -38,6 +38,16 @@ export function memberLessons(
     SELECT * FROM member_lessons(${from}::timestamptz, ${to}::timestamptz)`;
 }
 
+/** Các buổi hiện trên lịch; lịch sử của buổi đã ẩn vẫn dùng memberLessons. */
+export function memberScheduleLessons(
+  tx: Prisma.TransactionClient,
+  from: Date,
+  to: Date,
+) {
+  return tx.$queryRaw<MemberLessonRow[]>`
+    SELECT * FROM member_schedule_lessons(${from}::timestamptz, ${to}::timestamptz)`;
+}
+
 export const joinOutcomes = [
   "ALLOWED",
   "NOT_FOUND",

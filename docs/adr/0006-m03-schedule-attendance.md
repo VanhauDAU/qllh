@@ -18,6 +18,7 @@ M03 mở vận hành lớp (SRS nhóm 10–12, `AT-014`–`AT-018`): trạng th�
 8. Điểm danh chỉ được tạo khi giáo viên lưu toàn danh sách; lưu dùng optimistic concurrency cấp buổi, xung đột trả lỗi thay vì ghi đè. Nháp, báo vắng và đối soát là thực thể riêng, không tự sinh hay tự sửa kết quả điểm danh.
 9. Nhắc lịch và nhắc điểm danh được sinh bởi sweeper đọc dữ liệu thật trong database, chống trùng bằng bảng `ReminderDispatch` gắn `lessonVersion`; không dựa vào timer trong bộ nhớ hay job hẹn giờ cố định, để đổi lịch và khôi phục backup không gửi nhắc sai.
 10. M03 đăng ký hiệu ứng kết thúc lớp vào completion registry M02 (hủy buổi tương lai, hủy báo vắng/yêu cầu đang mở); mở lại lớp không khôi phục chúng.
+11. Bổ sung ngày 14/12/2026 theo quyết định chủ dự án. Giáo viên có thể ẩn buổi đã hủy khỏi lịch. Giữ hàng `Lesson` và các quan hệ để bảo toàn hồ sơ. Projection lịch học viên dùng `member_schedule_lessons` để lọc các buổi ẩn sau khi áp dụng đầy đủ quyền của `member_lessons`. Thao tác hiện lại chỉ đổi hiển thị. Khôi phục buổi tiếp tục tuân thủ quy tắc lịch hiện hành.
 
 ## Hệ quả
 

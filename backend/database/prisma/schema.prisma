@@ -1661,6 +1661,7 @@ model Lesson {
   publishedAt        DateTime?       @db.Timestamptz
   cancelledAt        DateTime?       @db.Timestamptz
   cancelReason       String?         @db.VarChar(1000)
+  hiddenFromSchedule Boolean         @default(false)
   completedAt        DateTime?       @db.Timestamptz
   completionNote     String?         @db.VarChar(1000)
   pastCreationReason String?         @db.VarChar(1000)
