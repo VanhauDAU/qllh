@@ -19,6 +19,7 @@ export async function listLessons(actor: M02Actor, rawQuery: unknown) {
         tx.lesson.findMany({
           where: {
             workspaceId,
+            hiddenFromSchedule: false,
             startsAt: { gte: new Date(query.from), lt: new Date(query.to) },
             ...(query.classId ? { classId: query.classId } : {}),
             ...(query.status ? { status: query.status } : {}),

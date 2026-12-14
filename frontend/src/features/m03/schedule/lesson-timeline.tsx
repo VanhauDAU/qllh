@@ -67,20 +67,21 @@ export function filterLessons<
 }
 
 /** Bộ lọc dạng nút gạt, mỗi lựa chọn kèm số buổi. */
-export function TimelineFilterBar({
+export function TimelineFilterBar<T extends TimelineFilter | "hidden">({
   value,
   onChange,
   counts,
 }: {
-  value: TimelineFilter;
-  onChange: (value: TimelineFilter) => void;
-  counts: Record<TimelineFilter, number>;
+  value: T;
+  onChange: (value: T) => void;
+  counts: Partial<Record<T, number>>;
 }) {
   const t = useTranslations();
   const label = {
     upcoming: t("m03ScheduleFilterUpcoming"),
     past: t("m03ScheduleFilterPast"),
     all: t("m03ScheduleFilterAll"),
+    hidden: t("m03ScheduleFilterHidden"),
   };
   return (
     <div
@@ -88,7 +89,7 @@ export function TimelineFilterBar({
       aria-label={t("m03ScheduleFilter")}
       className="inline-flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1"
     >
-      {(["upcoming", "past", "all"] as const).map((item) => (
+      {(Object.keys(counts) as T[]).map((item) => (
         <button
           key={item}
           type="button"

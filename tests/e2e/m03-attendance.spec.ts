@@ -35,7 +35,7 @@ async function signIn(page: Page) {
     page.getByRole("button", { name: "Đăng nhập", exact: true }),
   ).toHaveCount(0);
 }
-async function audit(page: Page) {
+async function audit(page: Page, scope?: string) {
   await page.evaluate(() =>
     Promise.all(
       document
@@ -47,9 +47,13 @@ async function audit(page: Page) {
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
-  const report = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
+  const axe = new AxeBuilder({ page }).withTags([
+    "wcag2a",
+    "wcag2aa",
+    "wcag21aa",
+  ]);
+  if (scope) axe.include(scope);
+  const report = await axe.analyze();
   expect(
     report.violations
       .filter((v) => v.impact === "serious" || v.impact === "critical")
@@ -111,6 +115,98 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await cleanupFixtures(suffix);
   await owner.$disconnect();
+});
+test("hộp nhắc bắt đầu buổi học giữ chữ và nút mở trong khung", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+
+  const courseName = "Lập trình website từ cơ bản đến nâng cao";
+  const lessonTitle = `Website là gì? Internet hoạt động như thế nào trong ${"HTTPS".repeat(12)}`;
+  const code = "B013";
+  await page.route("**/api/m03/attendance/alerts", (route) => {
+    const now = Date.now();
+    return route.fulfill({
+      json: {
+        data: {
+          now: new Date(now).toISOString(),
+          lessons: [
+            {
+              id: lessonId,
+              classId,
+              code,
+              title: lessonTitle,
+              startsAt: new Date(now - 60_000).toISOString(),
+              endsAt: new Date(now + 3_600_000).toISOString(),
+              timezone: "Asia/Ho_Chi_Minh",
+              classroom: {
+                name: "Lớp Lập Trình Website Online + Offline",
+                course: { name: courseName },
+              },
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  for (const [locale, theme, title, action] of [
+    ["vi", "light", /đang bắt đầu$/, "Mở buổi học"],
+    ["zh-CN", "dark", /即将开始$/, "打开课次"],
+    ["en", "system", /is starting$/, "Open lesson"],
+  ] as const) {
+    if (info.project.name === "mobile")
+      await page.setViewportSize({
+        width: 320,
+        height: theme === "system" ? 320 : 640,
+      });
+    await page.context().addCookies([
+      { name: "locale", value: locale, url: baseURL },
+      { name: "theme", value: theme, url: baseURL },
+    ]);
+    await page.goto("/giaovien/diem-danh");
+
+    const dialog = page.getByRole("dialog", { name: title });
+    const openLesson = dialog.getByRole("button", { name: action });
+    const details = dialog.getByText(
+      `${courseName} · ${code} · ${lessonTitle}`,
+      {
+        exact: true,
+      },
+    );
+    await expect(details).toBeVisible();
+    await expect(openLesson).toBeFocused();
+    const popupBounds = (await dialog.boundingBox())!;
+    const buttonBounds = (await openLesson.boundingBox())!;
+    const leftInset = buttonBounds.x - popupBounds.x;
+    const rightInset = popupBounds.width - leftInset - buttonBounds.width;
+    expect(leftInset).toBeGreaterThanOrEqual(16);
+    expect(rightInset).toBeCloseTo(leftInset, 0);
+    expect(buttonBounds.y + buttonBounds.height).toBeLessThan(
+      page.viewportSize()!.height,
+    );
+    expect(
+      await details.evaluate(
+        ({ scrollWidth, clientWidth }) => scrollWidth - clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await audit(page, '[data-slot="dialog-content"]');
+
+    if (theme === "system") {
+      if (info.project.name === "mobile") {
+        await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("End");
+        await expect(details).toBeInViewport({ ratio: 0.9 });
+      }
+      await openLesson.click();
+      await expect(page).toHaveURL(
+        new RegExp(`/giaovien/buoi-hoc/${lessonId}$`),
+      );
+    }
+  }
 });
 test("màn giáo viên điểm danh và duyệt báo vắng ở desktop, 390 px, sáng/tối, Việt/Trung", async ({
   page,
